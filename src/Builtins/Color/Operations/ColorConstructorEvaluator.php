@@ -23,6 +23,7 @@ use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 
 use function abs;
 use function array_filter;
@@ -426,10 +427,7 @@ final readonly class ColorConstructorEvaluator
             $alpha,
         );
 
-        $collapsed->originColorSpace   = 'hwb';
-        $collapsed->originSrgbChannels = [$red / 255.0, $green / 255.0, $blue / 255.0];
-
-        return $collapsed;
+        return new ColorFunctionValue($collapsed, 'hwb', [$red / 255.0, $green / 255.0, $blue / 255.0]);
     }
 
     /**

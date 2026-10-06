@@ -54,10 +54,10 @@ final readonly class UserFunctionExecutor
 
         $currentScope = $env->getCurrentScope();
 
-        $parentSelector = $callScope->getStringVariable('__parent_selector');
+        $parentSelector = $callScope->ruleExecutionState()->parentSelector();
 
         if ($parentSelector !== null) {
-            $currentScope->setVariableLocal('__parent_selector', $parentSelector);
+            $currentScope->ruleExecutionState()->setParentSelector($parentSelector);
         }
 
         try {

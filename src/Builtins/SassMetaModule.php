@@ -16,24 +16,25 @@ use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\FunctionRefNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\MapPair;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\WhileNode;
+use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\FunctionInvocation;
+use Bugo\SCSS\Runtime\FunctionReference;
+use Bugo\SCSS\Runtime\MixinReference;
+use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\ScopedCallableDefinition;
 use Bugo\SCSS\Runtime\VariableDefinition;
-use Bugo\SCSS\Utils\NameHelper;
 use Bugo\SCSS\Values\AstValueType;
 use Bugo\SCSS\Values\SassCalculation;
 use LogicException;
@@ -135,7 +136,7 @@ final class SassMetaModule extends AbstractModule
      */
     public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context = null): AstNode
     {
-        $previousDisplayName = $this->beginBuiltinCall($name, $context);
+        $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
             if ($named !== []) {
@@ -165,7 +166,7 @@ final class SassMetaModule extends AbstractModule
                 default                  => throw new UnknownSassFunctionException('meta', $name),
             };
         } finally {
-            $this->endBuiltinCall($previousDisplayName);
+            $this->endBuiltinCall($previousContext);
         }
     }
 
@@ -279,13 +280,13 @@ final class SassMetaModule extends AbstractModule
         $original      = $positional[0];
         $qualifiedName = $name;
 
-        if ($original instanceof FunctionRefNode && $original->module !== null) {
+        if ($original instanceof FunctionReference && $original->module !== null) {
             $qualifiedName = $original->module . '.' . $name;
         }
 
         $arguments = array_slice($positional, 1);
 
-        if ($original instanceof FunctionRefNode && $original->css) {
+        if ($original instanceof FunctionReference && $original->css) {
             $parts = [];
 
             foreach ($arguments as $argument) {
@@ -300,25 +301,16 @@ final class SassMetaModule extends AbstractModule
         }
 
         $registry = $context->registry;
-        $result   = $registry->tryCall($qualifiedName, $arguments, $context);
+        $result   = $original instanceof FunctionReference && $original->lockedDefinition !== null
+            ? null
+            : $registry->tryCall($qualifiedName, $arguments, $context);
 
         if ($result === null) {
-            $capturedScope    = null;
-            $lockedDefinition = null;
-
-            if ($original instanceof FunctionRefNode) {
-                $lockedDefinition = $original->lockedDefinition;
-            } elseif ($original instanceof FunctionNode) {
-                $capturedScope    = $original->capturedScope;
-                $lockedDefinition = $original->lockedDefinition;
+            if ($original instanceof FunctionReference) {
+                return new FunctionInvocation($original, $arguments, $context->callLine ?? 0);
             }
 
-            return new FunctionNode(
-                $name,
-                $arguments,
-                capturedScope: $capturedScope,
-                lockedDefinition: $lockedDefinition,
-            );
+            return new FunctionNode($qualifiedName, $arguments);
         }
 
         return $result;
@@ -328,13 +320,9 @@ final class SassMetaModule extends AbstractModule
     {
         $scope = $this->scopeFromContext($context);
 
-        if (! $scope->hasVariable('__meta_content_exists')) {
-            return $this->boolNode(false);
-        }
+        $content = $scope->contentBlock();
 
-        $value = $scope->getAstVariable('__meta_content_exists');
-
-        return $this->boolNode($value instanceof BooleanNode && $value->value);
+        return $this->boolNode($content !== null && $content->hasContent);
     }
 
     /**
@@ -402,7 +390,7 @@ final class SassMetaModule extends AbstractModule
         $cssValue = $named['css'] ?? null;
 
         if ($cssValue instanceof BooleanNode && $cssValue->value) {
-            return new FunctionRefNode($name, css: true);
+            return new FunctionReference($name, css: true);
         }
 
         $scope  = $this->scopeFromContext($context);
@@ -417,10 +405,10 @@ final class SassMetaModule extends AbstractModule
                 if (! $hasBuiltin) {
                     $lockedDefinition = $moduleScope->findFunction($name)?->definition;
 
-                    return new FunctionRefNode($name, $moduleName, $moduleScope, $lockedDefinition);
+                    return new FunctionReference($name, $moduleName, $moduleScope, $lockedDefinition);
                 }
 
-                return new FunctionRefNode($name, $moduleName);
+                return new FunctionReference($name, $moduleName);
             }
 
             if (! $hasBuiltin) {
@@ -431,7 +419,7 @@ final class SassMetaModule extends AbstractModule
                 );
             }
 
-            return new FunctionRefNode($name, module: $moduleName);
+            return new FunctionReference($name, module: $moduleName);
         }
 
         $hasBuiltin = $context?->registry?->hasFunction($name) === true;
@@ -447,10 +435,10 @@ final class SassMetaModule extends AbstractModule
         if ($hasUser && ! $hasBuiltin) {
             $lockedDefinition = $scope->findFunction($name)?->definition;
 
-            return new FunctionRefNode($name, capturedScope: $scope, lockedDefinition: $lockedDefinition);
+            return new FunctionReference($name, capturedScope: $scope, lockedDefinition: $lockedDefinition);
         }
 
-        return new FunctionRefNode($name);
+        return new FunctionReference($name);
     }
 
     /**
@@ -471,11 +459,11 @@ final class SassMetaModule extends AbstractModule
                 $lockedDefinition = $moduleScope->findMixin($name)?->definition;
                 $refName          = $moduleName !== null ? $moduleName . '.' . $name : $name;
 
-                return new MixinRefNode($refName, $lockedDefinition);
+                return new MixinReference($refName, $lockedDefinition);
             }
 
             if ($moduleName === 'meta' && in_array($name, self::BUILTIN_META_MIXINS, true)) {
-                return new MixinRefNode($moduleName . '.' . $name);
+                return new MixinReference($moduleName . '.' . $name);
             }
 
             throw ModuleResolutionException::callableNotFound(
@@ -494,7 +482,7 @@ final class SassMetaModule extends AbstractModule
 
         $lockedDefinition = $scope->findMixin($name)?->definition;
 
-        return new MixinRefNode($name, $lockedDefinition);
+        return new MixinReference($name, $lockedDefinition);
     }
 
     /**
@@ -509,11 +497,11 @@ final class SassMetaModule extends AbstractModule
         $moduleScope = $scope->getModule($name);
 
         if ($builtinName !== null) {
-            return new ModuleRefNode(scope: $moduleScope, builtinName: $builtinName);
+            return new ModuleReference(scope: $moduleScope, builtinName: $builtinName);
         }
 
         if ($moduleScope !== null) {
-            return new ModuleRefNode(scope: $moduleScope);
+            return new ModuleReference(scope: $moduleScope);
         }
 
         throw ModuleResolutionException::unknownNamespace($name);
@@ -615,7 +603,6 @@ final class SassMetaModule extends AbstractModule
     {
         $module     = $this->requireModule($positional, $context, 'meta.module-functions');
         $moduleName = $module->name;
-        $scope      = $this->scopeFromContext($context);
 
         if ($moduleName !== null && $context !== null && $context->registry !== null) {
             $registry         = $context->registry;
@@ -627,7 +614,7 @@ final class SassMetaModule extends AbstractModule
                 foreach ($builtinFunctions as $function) {
                     $pairs[] = new MapPair(
                         new StringNode($function, true),
-                        new FunctionNode($moduleName . '.' . $function, capturedScope: $scope),
+                        new FunctionReference($function, $moduleName),
                     );
                 }
 
@@ -642,7 +629,7 @@ final class SassMetaModule extends AbstractModule
         foreach ($moduleScope->getFunctions() as $name => $_function) {
             $pairs[] = new MapPair(
                 new StringNode($name, true),
-                new FunctionRefNode($name, $moduleName, $moduleScope, $moduleScope->findFunction($name)?->definition),
+                new FunctionReference($name, $moduleName, $moduleScope, $moduleScope->findFunction($name)?->definition),
             );
         }
 
@@ -668,14 +655,14 @@ final class SassMetaModule extends AbstractModule
 
         if ($isMeta) {
             foreach (self::BUILTIN_META_MIXINS as $name) {
-                $pairs[] = new MapPair(new StringNode($name, true), new MixinRefNode($prefix . $name));
+                $pairs[] = new MapPair(new StringNode($name, true), new MixinReference($prefix . $name));
             }
         }
 
         foreach ($scope?->getMixins() ?? [] as $name => $_mixin) {
             $pairs[] = new MapPair(
                 new StringNode($name, true),
-                new MixinRefNode(
+                new MixinReference(
                     $prefix . $name,
                     $scope?->findMixin($name)?->definition,
                 ),
@@ -862,7 +849,7 @@ final class SassMetaModule extends AbstractModule
 
     private function mixinReferenceName(AstNode $value): ?string
     {
-        if ($value instanceof MixinRefNode) {
+        if ($value instanceof MixinReference) {
             return $value->name;
         }
 
@@ -884,11 +871,7 @@ final class SassMetaModule extends AbstractModule
 
     private function functionNameFromValue(AstNode $value): ?string
     {
-        if ($value instanceof FunctionRefNode) {
-            return $value->name;
-        }
-
-        if ($value instanceof FunctionNode) {
+        if ($value instanceof FunctionReference) {
             return $value->name;
         }
 
@@ -982,7 +965,7 @@ final class SassMetaModule extends AbstractModule
             return null;
         }
 
-        if ($moduleNode instanceof ModuleRefNode) {
+        if ($moduleNode instanceof ModuleReference) {
             return new ResolvedModule($moduleNode->scope, $moduleNode->builtinName);
         }
 

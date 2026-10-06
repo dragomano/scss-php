@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Lexer\Tokenizer;
 use Bugo\SCSS\Lexer\TokenType;
+use Bugo\SCSS\Parser\ParseOptions;
 
 describe('Tokenizer', function () {
     it('preserves unicode wildcard suffix boundaries in declarations', function () {
@@ -193,9 +194,7 @@ describe('Tokenizer', function () {
     });
 
     it('supports tokenization without tracking positions', function () {
-        $this->tokenizer->setTrackPositions(false);
-
-        $tokens = $this->tokenizer->tokenize("a\nb");
+        $tokens = $this->tokenizer->tokenize("a\nb", new ParseOptions(trackSourceLocations: false));
 
         expect($tokens[0]->type)->toBe(TokenType::IDENTIFIER)
             ->and($tokens[0]->value)->toBe('a')

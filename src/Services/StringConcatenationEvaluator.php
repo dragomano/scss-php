@@ -15,6 +15,7 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Values\SassCalculation;
 use Closure;
 
@@ -41,8 +42,12 @@ final readonly class StringConcatenationEvaluator
         private ?Closure $isTruthy = null,
     ) {}
 
-    public function evaluate(ListNode $list, ?Environment $env = null): ?AstNode
+    public function evaluate(ListNode $list, ?Environment $env = null, ?EvaluationOptions $options = null): ?AstNode
     {
+        if ($options !== null && $options->skipConcatenation) {
+            return null;
+        }
+
         if ($list->separator !== 'space') {
             return null;
         }

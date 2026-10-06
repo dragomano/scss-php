@@ -24,8 +24,6 @@ use function strtolower;
 
 abstract class AbstractModule implements ModuleInterface
 {
-    protected ?string $activeBuiltinDisplayName = null;
-
     protected ?BuiltinCallContext $activeBuiltinContext = null;
 
     abstract public function getName(): string;
@@ -97,30 +95,25 @@ abstract class AbstractModule implements ModuleInterface
         return $valueFactory;
     }
 
-    protected function beginBuiltinCall(string $name, ?BuiltinCallContext $context): ?string
+    protected function beginBuiltinCall(string $name, ?BuiltinCallContext $context): ?BuiltinCallContext
     {
-        $previousDisplayName = $this->activeBuiltinDisplayName;
+        $previous = $this->activeBuiltinContext;
 
-        $this->activeBuiltinContext = $context;
+        $this->activeBuiltinContext = $context === null
+            ? new BuiltinCallContext(builtinDisplayName: strtolower($name))
+            : ($context->builtinDisplayName === null ? $context->withBuiltinDisplayName(strtolower($name)) : $context);
 
-        if ($context === null || $context->builtinDisplayName === null) {
-            $this->activeBuiltinDisplayName = strtolower($name);
-        } else {
-            $this->activeBuiltinDisplayName = strtolower($context->builtinDisplayName);
-        }
-
-        return $previousDisplayName;
+        return $previous;
     }
 
-    protected function endBuiltinCall(?string $previousDisplayName): void
+    protected function endBuiltinCall(?BuiltinCallContext $previous): void
     {
-        $this->activeBuiltinDisplayName = $previousDisplayName;
-        $this->activeBuiltinContext     = null;
+        $this->activeBuiltinContext = $previous;
     }
 
     protected function builtinErrorContext(string $fallback): string
     {
-        $displayName = $this->activeBuiltinDisplayName ?? strtolower($fallback);
+        $displayName = strtolower($this->activeBuiltinContext->builtinDisplayName ?? $fallback);
 
         if (str_contains($displayName, '.')) {
             return $displayName;
@@ -142,12 +135,12 @@ abstract class AbstractModule implements ModuleInterface
 
     protected function isGlobalBuiltinCall(): bool
     {
-        return ! str_contains($this->activeBuiltinDisplayName ?? '', '.');
+        return ! str_contains($this->activeBuiltinContext->builtinDisplayName ?? '', '.');
     }
 
     protected function deprecatedBuiltinFunctionReference(string $fallback): string
     {
-        $displayName = $this->activeBuiltinDisplayName ?? strtolower($fallback);
+        $displayName = strtolower($this->activeBuiltinContext->builtinDisplayName ?? $fallback);
 
         return $displayName . '()';
     }

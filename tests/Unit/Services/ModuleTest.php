@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
-use Bugo\SCSS\Exceptions\UndefinedSymbolException;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\LoaderInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ForwardNode;
-use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\LoadedModule;
+use Bugo\SCSS\StylesheetParserInterface;
 use Tests\Support\MemoryLoader;
 use Tests\Support\RuntimeFactory;
 
@@ -38,17 +38,13 @@ describe('Module service', function () {
             }
         };
 
-        $this->parser = new class implements ParserInterface {
-            public function setTrackSourceLocations(bool $track): void {}
-
-            public function setPlainCss(bool $plainCss): void {}
-
-            public function parse(string $source): RootNode
+        $this->parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
             {
                 return new RootNode([]);
             }
 
-            public function parseInlineExpression(string $expr): AstNode
+            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
             {
                 return new StringNode($expr);
             }
@@ -61,25 +57,6 @@ describe('Module service', function () {
 
         $this->module = $this->runtime->module();
         $this->state  = $this->module->state();
-    });
-
-    it('assignModuleVariable() throws when module cannot be resolved', function () {
-        $env = new Environment();
-
-        expect(fn() => $this->module->assignModuleVariable(
-            new ModuleVarDeclarationNode('missing', 'color', new StringNode('red')),
-            $env,
-        ))->toThrow(ModuleResolutionException::class);
-    });
-
-    it('assignModuleVariable() throws for private module variables', function () {
-        $env = new Environment();
-        $env->getCurrentScope()->addModule('theme', new Scope());
-
-        expect(fn() => $this->module->assignModuleVariable(
-            new ModuleVarDeclarationNode('theme', '-secret', new StringNode('red')),
-            $env,
-        ))->toThrow(UndefinedSymbolException::class);
     });
 
     it('incrementCallDepth() throws when include recursion limit is reached', function () {

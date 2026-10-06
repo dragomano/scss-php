@@ -4,15 +4,33 @@ declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\CommentNode;
-use Bugo\SCSS\Nodes\Visitable;
+use Bugo\SCSS\Nodes\FunctionNode;
+use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Output\DeferredChunk;
-use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
 use Bugo\SCSS\SourceMap\SourceMapMapping;
 use Bugo\SCSS\SourceMap\SourceMapPosition;
-use Bugo\SCSS\Visitor;
 use Tests\Support\RuntimeFactory;
+
+it('collects source coordinates from syntax values without a visitor protocol', function () {
+    $context = new CompilerContext();
+    $render  = RuntimeFactory::createRuntime(context: $context)->render();
+    $output  = '';
+
+    $context->session()->sourceMapState->collectMappings = true;
+
+    $render->appendChunk($output, '  red', new ColorNode('red', 7, 4));
+    $render->appendChunk($output, 'empty', new RootNode());
+    $render->appendChunk($output, 'custom()', new FunctionNode('custom', line: 9));
+
+    expect($output)->toBe('  redemptycustom()')
+        ->and($context->session()->sourceMapState->mappings)->toHaveCount(1)
+        ->and($context->session()->sourceMapState->mappings[0]->original->line)->toBe(7)
+        ->and($context->session()->sourceMapState->mappings[0]->original->column)->toBe(3)
+        ->and($context->session()->sourceMapState->mappings[0]->generated->column)->toBe(2);
+});
 
 it('renders indentation and trims trailing newlines', function () {
     $runtime = RuntimeFactory::createRuntime();
@@ -34,9 +52,7 @@ it('collects source mappings and builds a source map', function () {
     $render = $runtime->render();
     $output = '';
 
-    $runtime->context()->options();
-
-    $compilerContext->sourceMapState->collectMappings = true;
+    $compilerContext->session()->sourceMapState->collectMappings = true;
 
     $render->appendChunk($output, '.a', new CommentNode('x', false, 2, 3));
 
@@ -62,19 +78,19 @@ it('prepends a charset and shifts mappings only for non-ascii output', function 
 
     $render = $runtime->render();
 
-    $compilerContext->sourceMapState->mappings = [
+    $compilerContext->session()->sourceMapState->mappings = [
         new SourceMapMapping(new SourceMapPosition(1, 0), new SourceMapPosition(1, 0)),
     ];
 
     // ASCII output keeps the CSS and mappings untouched.
     expect($render->prependCharset('.a{color:red}'))->toBe('.a{color:red}')
-        ->and($compilerContext->sourceMapState->mappings[0]->generated->line)->toBe(1);
+        ->and($compilerContext->session()->sourceMapState->mappings[0]->generated->line)->toBe(1);
 
     // Non-ASCII output gets the charset prefix and every mapping shifts down one line.
     $result = $render->prependCharset('.a{content:"→"}');
 
     expect($result)->toBe("@charset \"UTF-8\";\n" . '.a{content:"→"}')
-        ->and($compilerContext->sourceMapState->mappings[0]->generated->line)->toBe(2);
+        ->and($compilerContext->session()->sourceMapState->mappings[0]->generated->line)->toBe(2);
 });
 
 it('handles render edge cases for chunks source maps and remapping helpers', function () {
@@ -93,21 +109,21 @@ it('handles render edge cases for chunks source maps and remapping helpers', fun
 
     expect($output)->toBe('seed');
 
-    $compilerContext->sourceMapState->collectMappings = true;
-    $compilerContext->sourceMapState->generatedLine   = 3;
-    $compilerContext->sourceMapState->generatedColumn = 7;
+    $compilerContext->session()->sourceMapState->collectMappings = true;
+    $compilerContext->session()->sourceMapState->generatedLine   = 3;
+    $compilerContext->session()->sourceMapState->generatedColumn = 7;
 
     expect($render->trimAndAdjustState("abc\n"))->toBe('abc')
-        ->and($compilerContext->sourceMapState->generatedLine)->toBe(2)
-        ->and($compilerContext->sourceMapState->generatedColumn)->toBe(3);
+        ->and($compilerContext->session()->sourceMapState->generatedLine)->toBe(2)
+        ->and($compilerContext->session()->sourceMapState->generatedColumn)->toBe(3);
 
-    $compilerContext->sourceMapState->collectMappings = false;
+    $compilerContext->session()->sourceMapState->collectMappings = false;
 
     $owner = new stdClass();
 
     $render->addPendingValueMapping(2, 4, 5, $owner);
 
-    expect($compilerContext->sourceMapState->pendingValueMappings)->toBe([])
+    expect($compilerContext->session()->sourceMapState->pendingValueMappings)->toBe([])
         ->and($builder->shouldRemapMappingsAfterOptimization(
             'output.css.map',
             20001,
@@ -130,20 +146,9 @@ it('handles render edge cases for chunks source maps and remapping helpers', fun
         ))
         ->toBeTrue();
 
-    $invalidOrigin = new class implements Visitable {
-        public string $line = 'x';
-
-        public string $column = 'y';
-
-        public function accept(Visitor $visitor, TraversalContext $ctx): string
-        {
-            return '';
-        }
-    };
-
     $mappings = [];
 
-    $builder->appendMapping($mappings, 2, 3, $invalidOrigin);
+    $builder->appendMapping($mappings, 2, 3, null, null);
 
     expect($mappings)->toBe([])
         ->and($builder->remapMappingsAfterOptimization([], 'before', 'after'))->toBe([]);
@@ -165,15 +170,15 @@ it('tracks generated positions for multiline chunks', function () {
     $render = $runtime->render();
     $output = '';
 
-    $compilerContext->sourceMapState->collectMappings = true;
-    $compilerContext->sourceMapState->generatedLine   = 1;
-    $compilerContext->sourceMapState->generatedColumn = 0;
+    $compilerContext->session()->sourceMapState->collectMappings = true;
+    $compilerContext->session()->sourceMapState->generatedLine   = 1;
+    $compilerContext->session()->sourceMapState->generatedColumn = 0;
 
     $render->appendChunk($output, "a\nbc");
 
     expect($output)->toBe("a\nbc")
-        ->and($compilerContext->sourceMapState->generatedLine)->toBe(2)
-        ->and($compilerContext->sourceMapState->generatedColumn)->toBe(2);
+        ->and($compilerContext->session()->sourceMapState->generatedLine)->toBe(2)
+        ->and($compilerContext->session()->sourceMapState->generatedColumn)->toBe(2);
 });
 
 it('remaps multiline deferred chunk mappings using the original column on later lines', function () {
@@ -187,9 +192,9 @@ it('remaps multiline deferred chunk mappings using the original column on later 
     $render = $runtime->render();
     $output = '';
 
-    $compilerContext->sourceMapState->collectMappings = true;
-    $compilerContext->sourceMapState->generatedLine   = 10;
-    $compilerContext->sourceMapState->generatedColumn = 4;
+    $compilerContext->session()->sourceMapState->collectMappings = true;
+    $compilerContext->session()->sourceMapState->generatedLine   = 10;
+    $compilerContext->session()->sourceMapState->generatedColumn = 4;
 
     $deferred = new DeferredChunk(
         "x\ny",
@@ -204,11 +209,11 @@ it('remaps multiline deferred chunk mappings using the original column on later 
     $render->appendDeferredChunk($output, $deferred);
 
     expect($output)->toBe("x\ny")
-        ->and($compilerContext->sourceMapState->mappings)->toHaveCount(2)
-        ->and($compilerContext->sourceMapState->mappings[0]->generated->line)->toBe(10)
-        ->and($compilerContext->sourceMapState->mappings[0]->generated->column)->toBe(5)
-        ->and($compilerContext->sourceMapState->mappings[1]->generated->line)->toBe(11)
-        ->and($compilerContext->sourceMapState->mappings[1]->generated->column)->toBe(5);
+        ->and($compilerContext->session()->sourceMapState->mappings)->toHaveCount(2)
+        ->and($compilerContext->session()->sourceMapState->mappings[0]->generated->line)->toBe(10)
+        ->and($compilerContext->session()->sourceMapState->mappings[0]->generated->column)->toBe(5)
+        ->and($compilerContext->session()->sourceMapState->mappings[1]->generated->line)->toBe(11)
+        ->and($compilerContext->session()->sourceMapState->mappings[1]->generated->column)->toBe(5);
 });
 
 it('covers edge branches of the source map remapping helper', function () {
@@ -217,29 +222,11 @@ it('covers edge branches of the source map remapping helper', function () {
     expect($builder->shouldRemapMappingsAfterOptimization(null, 0, 'a', 'b'))->toBeFalse()
         ->and($builder->shouldRemapMappingsAfterOptimization('output.css.map', 10, 'a', 'b'))->toBeTrue();
 
-    $originWithoutPositions = new class implements Visitable {
-        public function accept(Visitor $visitor, TraversalContext $ctx): string
-        {
-            return '';
-        }
-    };
-
     $mappings = [];
-    $builder->appendMapping($mappings, 1, 0, $originWithoutPositions);
-
-    $invalidOrigin = new class implements Visitable {
-        public int $line = 0;
-
-        public int $column = 2;
-
-        public function accept(Visitor $visitor, TraversalContext $ctx): string
-        {
-            return '';
-        }
-    };
+    $builder->appendMapping($mappings, 1, 0, 2, null);
 
     $invalidMappings = [];
-    $builder->appendMapping($invalidMappings, 1, 0, $invalidOrigin);
+    $builder->appendMapping($invalidMappings, 1, 0, 0, 2);
 
     // Deletes a character from the middle of the text.
     $deletionMap = $builder->buildOldToNewOffsetMap('abc', 'ac');
@@ -340,10 +327,10 @@ it('skips remapping when the optimization gate declines large inputs', function 
     $mapping = new SourceMapMapping(new SourceMapPosition(1, 0), new SourceMapPosition(1, 0));
 
     // Over 20000 mappings with a large length delta trips the performance gate to false.
-    $compilerContext->sourceMapState->mappings = array_fill(0, 20001, $mapping);
+    $compilerContext->session()->sourceMapState->mappings = array_fill(0, 20001, $mapping);
 
     $render->remapMappingsAfterOptimization(str_repeat('a', 150001), str_repeat('b', 140001));
 
-    expect($compilerContext->sourceMapState->mappings)->toHaveCount(20001)
-        ->and($compilerContext->sourceMapState->mappings[0])->toBe($mapping);
+    expect($compilerContext->session()->sourceMapState->mappings)->toHaveCount(20001)
+        ->and($compilerContext->session()->sourceMapState->mappings[0])->toBe($mapping);
 });

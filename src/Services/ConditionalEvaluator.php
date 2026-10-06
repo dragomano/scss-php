@@ -14,11 +14,11 @@ use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\BoolConditionResult;
 use Bugo\SCSS\Services\Evaluation\CssConditionResult;
 use Bugo\SCSS\Utils\NameNormalizer;
-use Bugo\SCSS\Utils\StringHelper;
 use Bugo\SCSS\Values\ValueFactory;
 use Throwable;
 

@@ -11,7 +11,6 @@ use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\UseNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Render;
 
@@ -67,7 +66,6 @@ final readonly class RootNodeHandler
 
             $importCount = count($outputState->cssImports);
 
-            /** @var Visitable $child */
             $compiled = $this->dispatcher->compileWithContext($child, $ctx);
 
             if ($inLeadingRun) {

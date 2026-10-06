@@ -7,7 +7,6 @@ namespace Bugo\SCSS\Handlers\Block;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
@@ -15,7 +14,6 @@ use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Output\DeferredAtRuleChunk;
 use Bugo\SCSS\Output\DeferredChunk;
 use Bugo\SCSS\Output\GroupStartChunk;
@@ -25,7 +23,6 @@ use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Context;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
@@ -45,7 +42,7 @@ final readonly class DeferredChunkManager
 {
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
-        private Context $context,
+        private Style $style,
         private Evaluator $evaluation,
         private Render $render,
         private Selector $selector,
@@ -97,7 +94,7 @@ final readonly class DeferredChunkManager
             $previous = $chunk;
         }
 
-        if ($this->context->options()->style === Style::EXPANDED) {
+        if ($this->style === Style::EXPANDED) {
             if ($result === '') {
                 return '';
             }
@@ -149,7 +146,7 @@ final readonly class DeferredChunkManager
         $saved        = $this->render->savePosition();
 
         if ($child instanceof DirectiveNode && strtolower($child->name) === 'media') {
-            $atRuleStack        = $this->selector->getCurrentAtRuleStack($ctx->env);
+            $atRuleStack        = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
             $parentMediaPrelude = $this->findLastMediaPrelude($atRuleStack);
 
             if ($parentMediaPrelude !== null && $bubblingNode instanceof DirectiveNode) {
@@ -314,7 +311,7 @@ final readonly class DeferredChunkManager
             $this->render->restorePosition($preparedChunk['saved']);
 
             if (! $this->appendDeferredAtRuleChunk($preparedChunk['escapeLevels'], $preparedChunk['chunk'])
-                && ! $ctx->env->getCurrentScope()->hasVariable('__parent_selector')
+                && $ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector() === null
             ) {
                 $this->appendOutputChunk($output, $first, $preparedChunk['deferredChunk']);
             }
@@ -328,7 +325,7 @@ final readonly class DeferredChunkManager
             return;
         }
 
-        if (! $ctx->env->getCurrentScope()->hasVariable('__parent_selector')) {
+        if ($ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector() === null) {
             $this->appendOutputChunk($output, $first, $preparedChunk['deferredChunk']);
         }
     }
@@ -348,7 +345,7 @@ final readonly class DeferredChunkManager
             : $this->evaluation->normalizeBubblingNodeForSelector($child, $parentSelector);
 
         if ($child instanceof DirectiveNode && strtolower($child->name) === 'media') {
-            $atRuleStack        = $this->selector->getCurrentAtRuleStack($ctx->env);
+            $atRuleStack        = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
             $parentMediaPrelude = $this->findLastMediaPrelude($atRuleStack);
 
             if ($parentMediaPrelude !== null && $bubblingNode instanceof DirectiveNode) {
@@ -626,7 +623,7 @@ final readonly class DeferredChunkManager
         $saved        = $this->render->savePosition();
 
         if ($child instanceof DirectiveNode && strtolower($child->name) === 'media') {
-            $atRuleStack        = $this->selector->getCurrentAtRuleStack($ctx->env);
+            $atRuleStack        = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
             $parentMediaPrelude = $this->findLastMediaPrelude($atRuleStack);
 
             if ($parentMediaPrelude !== null && $bubblingNode instanceof DirectiveNode) {
@@ -684,8 +681,8 @@ final readonly class DeferredChunkManager
     {
         $output       = '';
         $first        = true;
-        $parentOpened = $callScope->hasVariable('__parent_rule_has_rendered_children')
-            && $callScope->getVariable('__parent_rule_has_rendered_children') === true;
+        $ruleState    = $callScope->ruleExecutionState();
+        $parentOpened = $ruleState->parentRuleHasRenderedChildren();
         $parentReopen = false;
         $blockSplit   = false;
         $parentPrefix = $this->render->indentPrefix(max(0, $ctx->indent - 1));
@@ -702,8 +699,7 @@ final readonly class DeferredChunkManager
             }
 
             if ($this->evaluation->isBubblingAtRuleNode($child)) {
-                $parentHasRendered = $callScope->hasVariable('__parent_rule_has_rendered_children')
-                    && $callScope->getVariable('__parent_rule_has_rendered_children') === true;
+                $parentHasRendered = $ruleState->parentRuleHasRenderedChildren();
 
                 if ($this->shouldSplitParentRuleBlock($body, $childIndex, $output, $parentOpened, $ctx->env)) {
                     $this->closeParentRuleBlock($output, $parentPrefix);
@@ -752,7 +748,6 @@ final readonly class DeferredChunkManager
                 $savedPosition = $this->render->savePosition();
             }
 
-            /** @var Visitable $child */
             $compiled = $this->dispatcher->compileWithContext($child, $ctx);
 
             if ($compiled === '') {
@@ -790,7 +785,7 @@ final readonly class DeferredChunkManager
             $first = false;
         }
 
-        $callScope->setVariableLocal('__include_block_was_split', $blockSplit);
+        $ruleState->setIncludeBlockWasSplit($blockSplit);
 
         return $output;
     }
@@ -808,9 +803,7 @@ final readonly class DeferredChunkManager
             return $this->selector->resolveNestedSelector($childSelector, $parentSelector);
         }
 
-        $flag = $ctx->env->getCurrentScope()->getAstVariable('__at_root_strip_parent');
-
-        if ($flag instanceof BooleanNode && $flag->value) {
+        if ($ctx->env->getCurrentScope()->ruleExecutionState()->stripsIncludedRuleParent()) {
             return null;
         }
 
@@ -966,7 +959,7 @@ final readonly class DeferredChunkManager
      *     saved:array{0: int, 1: int, 2: int}
      * }|null
      */
-    private function prepareCompiledChunk(Visitable $node, TraversalContext $ctx): ?array
+    private function prepareCompiledChunk(AstNode $node, TraversalContext $ctx): ?array
     {
         $saved = $this->render->savePosition();
         $chunk = $this->render->trimAndAdjustState(
@@ -1008,14 +1001,19 @@ final readonly class DeferredChunkManager
             ?? $this->selector->combineMediaQueryPreludes($parentMediaPrelude, $childPrelude);
 
         $mergedNode = new DirectiveNode('media', $mergedPrelude, $bubblingNode->body, true);
-        $scope->setVariableLocal('__at_rule_stack', $this->removeLastMediaEntryFromAtRuleStack($atRuleStack));
+
+        $ruleState = $scope->ruleExecutionState();
+        $ruleState->setAtRuleStack($this->removeLastMediaEntryFromAtRuleStack($atRuleStack));
 
         $outerCtx = new TraversalContext($ctx->env, max(0, $ctx->indent - 1));
-        $chunk    = $this->render->trimAndAdjustState(
-            $this->dispatcher->compileWithContext($mergedNode, $outerCtx),
-        );
 
-        $scope->setVariableLocal('__at_rule_stack', $atRuleStack);
+        try {
+            $chunk = $this->render->trimAndAdjustState(
+                $this->dispatcher->compileWithContext($mergedNode, $outerCtx),
+            );
+        } finally {
+            $ruleState->setAtRuleStack($atRuleStack);
+        }
 
         return [
             'chunk'         => $chunk,

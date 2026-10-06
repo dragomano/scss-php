@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Loader;
@@ -363,7 +364,7 @@ describe('Compiler extend module graph', function () {
         $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
         expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
-            ->toThrow(ModuleResolutionException::class);
+            ->toThrow(CompilationSyntaxException::class);
     });
 
     it('abandons the extend graph when collecting a module store raises a loop boundary error', function () {

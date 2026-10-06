@@ -105,7 +105,7 @@ final class SassSelectorModule extends AbstractModule
      */
     public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context = null): AstNode
     {
-        $previousDisplayName = $this->beginBuiltinCall($name, $context);
+        $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
             if ($named !== []) {
@@ -124,7 +124,7 @@ final class SassSelectorModule extends AbstractModule
                 default            => throw new UnknownSassFunctionException('selector', $name),
             };
         } finally {
-            $this->endBuiltinCall($previousDisplayName);
+            $this->endBuiltinCall($previousContext);
         }
     }
 

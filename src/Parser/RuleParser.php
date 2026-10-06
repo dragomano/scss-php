@@ -26,19 +26,14 @@ use function strtolower;
 use function substr;
 use function trim;
 
-final class RuleParser
+final readonly class RuleParser
 {
     public function __construct(
-        private readonly TokenStream $stream,
-        private readonly RuleParserValueContextInterface $valueContext,
-        private readonly RuleParserContextInterface $context,
+        private TokenStream $stream,
+        private RuleParserValueContextInterface $valueContext,
+        private RuleParserContextInterface $context,
         private bool $trackSourceLocations = true,
     ) {}
-
-    public function setTrackSourceLocations(bool $track): void
-    {
-        $this->trackSourceLocations = $track;
-    }
 
     public function parseVariableDeclaration(): ?VariableDeclarationNode
     {

@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
+use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Handlers\AtRuleNodeHandler;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\NodeDispatcherInterface;
+use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
+use Bugo\SCSS\Nodes\ErrorNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
@@ -17,7 +20,10 @@ use Bugo\SCSS\Output\DeferredChunk;
 use Bugo\SCSS\Output\GroupStartChunk;
 use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
+use Bugo\SCSS\Runtime\ContentBlock;
+use Bugo\SCSS\Runtime\RuleExecutionState;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
@@ -31,23 +37,59 @@ it('handles @at-root blocks', function () {
         new RuleNode('.box', [new DeclarationNode('color', new StringNode('red'))]),
     ]);
 
-    expect($runtime->atRule()->handleAtRoot($node, $ctx))->toContain('.box');
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toContain('.box');
+});
+
+it('restores the temporary directive stack and scope when merged media dispatch throws', function () {
+    $runtime   = RuntimeFactory::createRuntime();
+    $ctx       = RuntimeFactory::context();
+    $scope     = $ctx->env->getCurrentScope();
+    $bodyState = null;
+
+    $dispatcher = mock(NodeDispatcherInterface::class);
+    $dispatcher->shouldReceive('compileWithContext')->once()->andReturnUsing(
+        function (DirectiveNode $node, TraversalContext $bodyCtx) use (&$bodyState): never {
+            $bodyState = $bodyCtx->env->getCurrentScope()->ruleExecutionState();
+            expect($node->prelude)->toBe('screen and (min-width: 1)')
+                ->and($bodyState->atRuleStack())->toBe([]);
+
+            throw new SassErrorException('merged directive failed');
+        },
+    );
+
+    $handler = new AtRuleNodeHandler(
+        $dispatcher,
+        $runtime->evaluation(),
+        $runtime->render(),
+        $runtime->selector(),
+        $runtime->deferredChunks(),
+    );
+
+    expect(fn() => $handler->handleDirective(new DirectiveNode('media', 'screen', [
+        new DirectiveNode('media', '(min-width: 1)', [], true),
+    ], true), $ctx))->toThrow(SassErrorException::class, 'merged directive failed');
+    expect($bodyState)->toBeInstanceOf(RuleExecutionState::class);
+    /** @var RuleExecutionState $bodyState */
+    expect($bodyState->atRuleStack())->toEqual([AtRuleContextEntry::directive('media', 'screen')])
+        ->and($ctx->env->getCurrentScope())->toBe($scope)
+        ->and($scope->ruleExecutionState()->atRuleStack())->toBeNull();
 });
 
 it('returns an empty string for empty @at-root blocks', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    expect($runtime->atRule()->handleAtRoot(new AtRootNode(), $ctx))->toBe('');
+    expect($runtime->dispatcher()->compileWithContext(new AtRootNode(), $ctx))->toBe('');
 });
 
 it('defers escaped @at-root chunks into the current at-rule stack', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
         AtRuleContextEntry::directive('media', 'screen'),
     ]);
+
     $outputState = $runtime->render()->outputState();
     $outputState->deferral->atRuleStack[] = [];
 
@@ -55,7 +97,7 @@ it('defers escaped @at-root chunks into the current at-rule stack', function () 
         new RuleNode('.outside', [new DeclarationNode('color', new StringNode('red'))]),
     ]);
 
-    expect($runtime->atRule()->handleAtRoot($node, $ctx))->toBe('')
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toBe('')
         ->and($outputState->deferral->atRuleStack[0])->toHaveCount(1)
         ->and($outputState->deferral->atRuleStack[0][0]->levels)->toBe(1)
         ->and($outputState->deferral->atRuleStack[0][0]->chunk)->toContain('@media screen');
@@ -65,7 +107,8 @@ it('returns non-escaped @at-root chunks when a parent selector and root stack ar
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    $ctx->env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.host'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.host'));
+
     $outputState = $runtime->render()->outputState();
     $outputState->deferral->atRuleStack[] = [];
 
@@ -73,7 +116,7 @@ it('returns non-escaped @at-root chunks when a parent selector and root stack ar
         new RuleNode('.outside', [new DeclarationNode('color', new StringNode('red'))]),
     ]);
 
-    $result = $runtime->atRule()->handleAtRoot($node, $ctx);
+    $result = $runtime->dispatcher()->compileWithContext($node, $ctx);
 
     expect($result)->toContain('.outside')
         ->toContain('color: red')
@@ -84,22 +127,23 @@ it('returns non-escaped @at-root chunks when a parent selector exists but root d
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    $ctx->env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.host'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.host'));
 
     $node = new AtRootNode([
         new RuleNode('.outside', [new DeclarationNode('color', new StringNode('red'))]),
     ]);
 
-    expect($runtime->atRule()->handleAtRoot($node, $ctx))->toContain('.outside')
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toContain('.outside')
         ->toContain('color: red');
 });
 
 it('defers non-escaped @at-root chunks into the deferred root stack when a parent selector is present', function () {
     $ctx = RuntimeFactory::context();
-    $ctx->env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.host'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.host'));
 
     $savedPosition = [1, 0, 0];
     $deferredChunk = new DeferredChunk('.outside { color: red; }', 1, 0, []);
+
     $outputState = new OutputState();
     $outputState->deferral->atRootStack[] = [];
 
@@ -114,6 +158,7 @@ it('defers non-escaped @at-root chunks into the deferred root stack when a paren
         'chunk'        => '.outside { color: red; }',
         'escapeLevels' => 0,
     ]);
+
     $render->shouldReceive('createDeferredChunk')->once()->with('.outside { color: red; }', $savedPosition)
         ->andReturn($deferredChunk);
     $render->shouldReceive('outputState')->twice()->andReturn($outputState);
@@ -158,7 +203,7 @@ it('handles block directives', function () {
     }
     CSS;
 
-    expect($runtime->atRule()->handleDirective($node, $ctx))->toEqualCss($expected);
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toEqualCss($expected);
 });
 
 it('skips variable declarations while compiling directive bodies', function () {
@@ -177,7 +222,7 @@ it('skips variable declarations while compiling directive bodies', function () {
     }
     CSS;
 
-    expect($runtime->atRule()->handleDirective($node, $ctx))->toEqualCss($expected);
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toEqualCss($expected);
 });
 
 it('ignores empty merged nested media chunks and keeps other directive content', function () {
@@ -196,7 +241,7 @@ it('ignores empty merged nested media chunks and keeps other directive content',
     }
     CSS;
 
-    expect($runtime->atRule()->handleDirective($node, $ctx))->toEqualCss($expected);
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toEqualCss($expected);
 });
 
 it('renders merged nested media blocks before following parent media content', function () {
@@ -222,14 +267,14 @@ it('renders merged nested media blocks before following parent media content', f
     }
     CSS;
 
-    expect($runtime->atRule()->handleDirective($node, $ctx))->toEqualCss($expected);
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toEqualCss($expected);
 });
 
 it('returns an empty string for block directives with no rendered content or escaped chunks', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('media', 'screen', [], true), $ctx))->toBe('');
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('media', 'screen', [], true), $ctx))->toBe('');
 });
 
 it('joins multiple outside chunks when a directive body renders only escaped content', function () {
@@ -250,42 +295,43 @@ it('joins multiple outside chunks when a directive body renders only escaped con
 
     $expected = ".x {\n  color: red;\n}\n" . Render::CONTINUATION_MARK . ".y {\n  color: blue;\n}";
 
-    expect($runtime->atRule()->handleDirective($node, $ctx))->toEqualCss($expected);
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toEqualCss($expected);
 });
 
 it('returns an empty string for @content when there is no content block', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx))->toBe('');
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))->toBe('');
 });
 
-it('returns an empty string for @content when the extracted content block is empty', function () {
+it('returns an empty string for @content when the passed content block is empty', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    $ctx->env->getCurrentScope()->setVariableLocal('__meta_content_block', []);
+    $scope = $ctx->env->getCurrentScope();
+    $scope->setContentBlock(new ContentBlock(true, [], [], $scope));
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx))->toBe('');
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))->toBe('');
 });
 
-it('renders @content from the current scope when no content scope or arguments are provided', function () {
+it('renders @content in its captured scope without parameters', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
     $scope->setVariableLocal('tone', new StringNode('red'));
-    $scope->setVariableLocal('__meta_content_block', [
+    $scope->setContentBlock(new ContentBlock(true, [
         new DeclarationNode('color', new VariableReferenceNode('tone')),
         new DeclarationNode('background', new StringNode('blue')),
-    ]);
+    ], [], $scope));
 
     $expected = /** @lang text */ <<<'CSS'
     color: red;
     background: blue;
     CSS;
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))
         ->toEqualCss($expected);
 });
 
@@ -296,13 +342,28 @@ it('propagates module global target into @content execution scope', function () 
 
     $moduleTarget = new Scope();
     $scope->setVariableLocal('__module_global_target', $moduleTarget);
-    $scope->setVariableLocal('__meta_content_block', [
+    $scope->setContentBlock(new ContentBlock(true, [
         new DeclarationNode('color', new StringNode('red')),
-    ]);
+    ], [], $scope));
 
-    $runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx);
+    $runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx);
 
     expect($scope->getScopeVariable('__module_global_target'))->toBe($moduleTarget);
+});
+
+it('keeps at-root rendering metadata local to content execution', function () {
+    $runtime = RuntimeFactory::createRuntime();
+    $ctx     = RuntimeFactory::context();
+
+    $scope = $ctx->env->getCurrentScope();
+    $scope->ruleExecutionState()->setStripIncludedRuleParent(false);
+    $scope->setContentBlock(new ContentBlock(true, [new DeclarationNode('color', new StringNode('red'))], [], $scope));
+    $scope->ruleExecutionState()->setParentSelector(new StringNode('.host'));
+    $scope->ruleExecutionState()->markAtRootWithoutRule();
+
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))
+        ->toEqualCss('color: red;');
+    expect($scope->ruleExecutionState()->stripsIncludedRuleParent())->toBeFalse();
 });
 
 it('wraps @content in the parent rule when the current at-rule stack requires it', function () {
@@ -310,13 +371,16 @@ it('wraps @content in the parent rule when the current at-rule stack requires it
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
-    $scope->setVariableLocal('__parent_selector', new StringNode('.host'));
+    $scope->ruleExecutionState()->setParentSelector(new StringNode('.host'));
 
     $ctx->env->enterScope();
-    $ctx->env->getCurrentScope()->setVariableLocal('__meta_content_block', [
+
+    $contentScope = $ctx->env->getCurrentScope();
+    $contentScope->setContentBlock(new ContentBlock(true, [
         new DeclarationNode('color', new StringNode('red')),
-    ]);
-    $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
+    ], [], $contentScope));
+
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
         AtRuleContextEntry::supports('(display: grid)'),
     ]);
 
@@ -326,7 +390,7 @@ it('wraps @content in the parent rule when the current at-rule stack requires it
     }
     CSS;
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))
         ->toEqualCss($expected);
 });
 
@@ -335,12 +399,12 @@ it('skips empty compiled nodes inside @content blocks', function () {
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
-    $scope->setVariableLocal('__meta_content_block', [
+    $scope->setContentBlock(new ContentBlock(true, [
         new VariableDeclarationNode('tone', new StringNode('red')),
         new DeclarationNode('color', new VariableReferenceNode('tone')),
-    ]);
+    ], [], $scope));
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))
         ->toEqualCss('color: red;');
 });
 
@@ -359,21 +423,24 @@ it('does not wrap @content when the at-rule stack contains non-directive entries
         ['allowed_classes' => [AtRuleContextEntry::class]],
     );
 
-    $scope->setVariableLocal('__parent_selector', new StringNode('.host'));
+    $scope->ruleExecutionState()->setParentSelector(new StringNode('.host'));
 
     $ctx->env->enterScope();
-    $ctx->env->getCurrentScope()->setVariableLocal('__meta_content_block', [
-        new DeclarationNode('color', new StringNode('red')),
-    ]);
-    $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', [$layerEntry]);
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx))
+    $contentScope = $ctx->env->getCurrentScope();
+    $contentScope->setContentBlock(new ContentBlock(true, [
+        new DeclarationNode('color', new StringNode('red')),
+    ], [], $contentScope));
+
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([$layerEntry]);
+
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))
         ->toEqualCss('color: red;');
 });
 
 it('drops empty children inside directive bodies while source mappings are collected', function () {
     $context = new CompilerContext();
-    $context->sourceMapState->startCollection();
+    $context->session()->sourceMapState->startCollection();
 
     $runtime = RuntimeFactory::createRuntime(context: $context);
     $ctx     = RuntimeFactory::context();
@@ -394,7 +461,7 @@ it('drops empty children inside directive bodies while source mappings are colle
     }
     CSS;
 
-    expect($runtime->atRule()->handleDirective($node, $ctx))->toEqualCss($expected);
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toEqualCss($expected);
 });
 
 it('skips empty compiled children when @content runs inside a non-wrapping at-rule stack', function () {
@@ -402,14 +469,51 @@ it('skips empty compiled children when @content runs inside a non-wrapping at-ru
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
-    $scope->setVariableLocal('__at_rule_stack', [
+    $scope->ruleExecutionState()->setAtRuleStack([
         AtRuleContextEntry::directive('media', 'screen'),
     ]);
-    $scope->setVariableLocal('__meta_content_block', [
+    $scope->setContentBlock(new ContentBlock(true, [
         new DirectiveNode('charset', 'UTF-8', [], false),
         new DeclarationNode('color', new StringNode('red')),
-    ]);
+    ], [], $scope));
 
-    expect($runtime->atRule()->handleDirective(new DirectiveNode('content', '', [], false), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))
         ->toEqualCss('color: red;');
+});
+
+it('keeps private content parameters local when an outer variable has the same name', function () {
+    $runtime  = RuntimeFactory::createRuntime();
+    $ctx      = RuntimeFactory::context();
+    $scope    = $ctx->env->getCurrentScope();
+    $original = new StringNode('original');
+
+    $scope->setVariableLocal('__private', $original);
+    $scope->setContentBlock(new ContentBlock(true, [
+        new DeclarationNode('value', new VariableReferenceNode('__private')),
+    ], [new ArgumentNode('__private')], $scope));
+
+    expect($runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '(updated)', [], false), $ctx))
+        ->toEqualCss('value: updated;');
+    expect($scope->getAstVariable('__private'))->toBe($original);
+});
+
+it('restores content execution scope after an error without replacing captured bindings', function () {
+    $runtime        = RuntimeFactory::createRuntime();
+    $ctx            = RuntimeFactory::context();
+    $executionScope = $ctx->env->getCurrentScope();
+    $caller         = new Scope();
+    $outerContent   = new ContentBlock(true, [], [], $caller);
+
+    $caller->setContentBlock($outerContent);
+
+    $failingContent = new ContentBlock(true, [new ErrorNode(new StringNode('content failure'))], [], $caller);
+
+    $executionScope->setContentBlock($failingContent);
+
+    expect(fn() => $runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx))
+        ->toThrow(SassErrorException::class, 'content failure');
+    expect($ctx->env->getCurrentScope())->toBe($executionScope)
+        ->and($executionScope->contentBlock())->toBe($failingContent)
+        ->and($caller->contentBlock())->toBe($outerContent)
+        ->and($caller->getVariables())->toBe([]);
 });

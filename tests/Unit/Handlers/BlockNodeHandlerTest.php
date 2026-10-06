@@ -27,7 +27,7 @@ it('handles local mixin includes', function () {
         new DeclarationNode('color', new StringNode('red')),
     ]);
 
-    expect($runtime->block()->handleInclude(new IncludeNode(null, 'box'), $context))
+    expect($runtime->dispatcher()->compileWithContext(new IncludeNode(null, 'box'), $context))
         ->toBe('color: red;');
 });
 
@@ -36,7 +36,7 @@ it('handles nested property blocks after applying local and module declarations'
     $context = RuntimeFactory::context();
     $context->env->getCurrentScope()->addModule('theme', new Scope());
 
-    $result = $runtime->block()->handleRule(new RuleNode('font:', [
+    $result = $runtime->dispatcher()->compileWithContext(new RuleNode('font:', [
         new VariableDeclarationNode('size', new NumberNode(12, 'px')),
         new ModuleVarDeclarationNode('theme', 'accent', new StringNode('blue')),
         new DeclarationNode('size', new VariableReferenceNode('size')),
@@ -54,7 +54,7 @@ it('starts a new rule block after standalone nested rule output without source m
     $runtime = RuntimeFactory::createRuntime();
     $context = RuntimeFactory::context();
 
-    $result = $runtime->block()->handleRule(new RuleNode('.parent', [
+    $result = $runtime->dispatcher()->compileWithContext(new RuleNode('.parent', [
         new RuleNode('.child', [
             new DeclarationNode('color', new StringNode('red')),
         ]),
@@ -78,7 +78,7 @@ it('returns escaped at-root chunks when supports body has no direct content', fu
     );
     $context = RuntimeFactory::context();
 
-    $result = $runtime->block()->handleSupports(new SupportsNode('(display: grid)', [
+    $result = $runtime->dispatcher()->compileWithContext(new SupportsNode('(display: grid)', [
         new RuleNode('.inside', [
             new AtRootNode([
                 new RuleNode('.outside', [
@@ -101,7 +101,7 @@ it('returns escaped at-root chunks with a trailing newline for empty supports bl
     $runtime = RuntimeFactory::createRuntime();
     $context = RuntimeFactory::context();
 
-    $result = $runtime->block()->handleSupports(new SupportsNode('(display: grid)', [
+    $result = $runtime->dispatcher()->compileWithContext(new SupportsNode('(display: grid)', [
         new RuleNode('.inside', [
             new AtRootNode([
                 new RuleNode('.outside', [
@@ -125,7 +125,7 @@ it('appends escaped at-root chunks after supports output when content exists', f
     $runtime = RuntimeFactory::createRuntime();
     $context = RuntimeFactory::context();
 
-    $result = $runtime->block()->handleSupports(new SupportsNode('(display: grid)', [
+    $result = $runtime->dispatcher()->compileWithContext(new SupportsNode('(display: grid)', [
         new RuleNode('.inside', [
             new DeclarationNode('display', new StringNode('grid')),
         ]),
@@ -156,7 +156,7 @@ it('omits empty supports blocks', function () {
     $runtime = RuntimeFactory::createRuntime();
     $context = RuntimeFactory::context();
 
-    $result = $runtime->block()->handleSupports(new SupportsNode('(display: grid)', []), $context);
+    $result = $runtime->dispatcher()->compileWithContext(new SupportsNode('(display: grid)', []), $context);
 
     expect($result)->toBe('');
 });
@@ -167,7 +167,7 @@ it('returns compressed supports blocks without trailing newline', function () {
     );
     $context = RuntimeFactory::context();
 
-    $result = $runtime->block()->handleSupports(new SupportsNode('(display: grid)', [
+    $result = $runtime->dispatcher()->compileWithContext(new SupportsNode('(display: grid)', [
         new RuleNode('.inside', [
             new DeclarationNode('display', new StringNode('grid')),
         ]),
@@ -178,7 +178,7 @@ it('returns compressed supports blocks without trailing newline', function () {
 
 it('handles supports bodies with local and module declarations while collecting source mappings', function () {
     $compilerContext = new CompilerContext();
-    $compilerContext->sourceMapState->startCollection();
+    $compilerContext->session()->sourceMapState->startCollection();
 
     $runtime = RuntimeFactory::createRuntime(
         context: $compilerContext,
@@ -188,7 +188,7 @@ it('handles supports bodies with local and module declarations while collecting 
 
     $context->env->getCurrentScope()->addModule('theme', $moduleScope);
 
-    $result = $runtime->block()->handleSupports(new SupportsNode('(display: grid)', [
+    $result = $runtime->dispatcher()->compileWithContext(new SupportsNode('(display: grid)', [
         new VariableDeclarationNode('tone', new StringNode('red')),
         new ModuleVarDeclarationNode('theme', 'accent', new StringNode('blue')),
         new RuleNode('.box', [
@@ -215,14 +215,14 @@ it('handles supports bodies with local and module declarations while collecting 
 
 it('renders non-declaration rule children through deferred chunks while collecting source mappings', function () {
     $compilerContext = new CompilerContext();
-    $compilerContext->sourceMapState->startCollection();
+    $compilerContext->session()->sourceMapState->startCollection();
 
     $runtime = RuntimeFactory::createRuntime(
         context: $compilerContext,
     );
     $context = RuntimeFactory::context();
 
-    $result = $runtime->block()->handleRule(new RuleNode('.parent', [
+    $result = $runtime->dispatcher()->compileWithContext(new RuleNode('.parent', [
         new CommentNode('keep', true, 2, 3),
     ]), $context);
 
@@ -234,5 +234,5 @@ it('renders non-declaration rule children through deferred chunks while collecti
     CSS;
 
     expect($result)->toBe($expected)
-        ->and($compilerContext->sourceMapState->mappings)->not->toBe([]);
+        ->and($compilerContext->session()->sourceMapState->mappings)->not->toBe([]);
 });

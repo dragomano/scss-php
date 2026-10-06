@@ -19,7 +19,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Utils\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 
 use function abs;
 use function count;

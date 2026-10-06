@@ -7,7 +7,7 @@ namespace Bugo\SCSS\Parser;
 use Bugo\SCSS\Lexer\Token;
 use Bugo\SCSS\Lexer\TokenStream;
 use Bugo\SCSS\Lexer\TokenType;
-use Bugo\SCSS\Utils\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Closure;
 
 use function in_array;

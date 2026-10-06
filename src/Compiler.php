@@ -6,8 +6,8 @@ namespace Bugo\SCSS;
 
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StatementNode;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Utils\StringEscapeDecoder;
 use Bugo\SCSS\Values\ValueFactory;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -26,47 +26,39 @@ final readonly class Compiler implements CompilerInterface
     public function __construct(
         private CompilerOptions $options = new CompilerOptions(),
         private LoaderInterface $loader = new Loader(),
-        private ParserInterface $parser = new Parser(),
+        StylesheetParserInterface&ExpressionParserInterface $parser = new Parser(),
         private LoggerInterface $logger = new NullLogger(),
     ) {
         $this->ctx = $this->createContext();
 
-        $this->runtime = new CompilerRuntime(
+        $this->runtime = CompilerRuntimeFactory::create(
             $this->ctx,
             $this->options,
             $this->loader,
-            $this->parser,
+            $parser,
             $this->logger,
         );
     }
 
     public function compileString(string $source, ?Syntax $syntax = null, string $sourceFile = ''): string
     {
-        $this->resetState();
-
-        $this->ctx->currentSourceFile = basename($sourceFile ?: $this->options->sourceFile);
+        $previous = $this->ctx->enterCompilation(basename($sourceFile ?: $this->options->sourceFile));
 
         $syntax ??= Syntax::SCSS;
         $output   = '';
 
         try {
-            $this->ctx->outputState->hoistCssImports = true;
+            $this->ctx->session()->outputState->hoistCssImports = true;
 
-            $source = $this->normalizeSource($source, $syntax);
-
-            $this->parser->setPlainCss($syntax === Syntax::CSS);
-
-            try {
-                $ast = $this->parse($source);
-            } finally {
-                $this->parser->setPlainCss(false);
-            }
+            $parsed = $this->runtime->frontend()->parse($source, $syntax);
+            $source = $parsed->source;
+            $ast    = $parsed->ast;
 
             $environment = $this->buildEnvironment($ast, str_contains($source, '@extend'));
             $compiled    = $this->compileAst($ast, $environment);
             $output      = $this->postProcess($compiled, $source);
         } finally {
-            $this->resetState();
+            $this->ctx->leaveCompilation($previous);
         }
 
         return $output;
@@ -96,22 +88,6 @@ final readonly class Compiler implements CompilerInterface
         );
     }
 
-    private function resetState(): void
-    {
-        $this->ctx->moduleState->reset();
-        $this->ctx->outputState->reset();
-        $this->ctx->conditionCacheState->reset();
-        $this->ctx->functionRegistry->reset();
-        $this->ctx->sourceMapState->reset();
-    }
-
-    private function parse(string $source): RootNode
-    {
-        $this->parser->setTrackSourceLocations(true);
-
-        return $this->parser->parse($source);
-    }
-
     private function buildEnvironment(RootNode $ast, bool $collectExtends): Environment
     {
         $environment = new Environment();
@@ -128,13 +104,13 @@ final readonly class Compiler implements CompilerInterface
     private function compileAst(StatementNode $ast, Environment $environment): string
     {
         if ($this->options->sourceMapFile !== null) {
-            $this->ctx->sourceMapState->startCollection();
+            $this->ctx->session()->sourceMapState->startCollection();
         }
 
         $compiled = $this->runtime->dispatcher()->compile($ast, $environment);
 
         if ($this->options->sourceMapFile !== null) {
-            $this->ctx->sourceMapState->stopCollection();
+            $this->ctx->session()->sourceMapState->stopCollection();
         }
 
         return $compiled;
@@ -161,7 +137,7 @@ final readonly class Compiler implements CompilerInterface
 
     private function optimizeCompiled(string $compiled): string
     {
-        $cssImports = $this->ctx->outputState->cssImports;
+        $cssImports = $this->ctx->session()->outputState->cssImports;
 
         if ($cssImports !== []) {
             $compiled = implode("\n", $cssImports)
@@ -182,7 +158,7 @@ final readonly class Compiler implements CompilerInterface
         // Prefixes are applied outside the diff window as a line/column shift.
         $render->remapMappingsAfterOptimization($compiled, $body);
 
-        $prefix = $this->buildImportPrefix($this->ctx->outputState->cssImports);
+        $prefix = $this->buildImportPrefix($this->ctx->session()->outputState->cssImports);
 
         if ($prefix !== '') {
             $render->shiftMappingsByPrefix($prefix);
@@ -203,8 +179,4 @@ final readonly class Compiler implements CompilerInterface
         return $this->runtime->render()->optimizeBody(implode("\n", $cssImports));
     }
 
-    private function normalizeSource(string $source, Syntax $syntax): string
-    {
-        return $this->ctx->normalizerPipeline->process($source, $syntax);
-    }
 }

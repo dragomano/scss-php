@@ -8,14 +8,12 @@ use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RuleNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
@@ -175,11 +173,10 @@ final readonly class FlowControlNodeHandler
      */
     private function compileBody(array $body, TraversalContext $ctx, string &$output, bool &$first): void
     {
-        $scope            = $ctx->env->getCurrentScope();
-        $hadGuard         = $scope->hasVariable('__flow_control_declaration_guard');
-        $previousGuardSet = $hadGuard && $scope->getVariable('__flow_control_declaration_guard') === true;
+        $ruleState        = $ctx->env->getCurrentScope()->ruleExecutionState();
+        $previousGuardSet = $ruleState->declarationsAreGuarded();
 
-        $scope->setVariableLocal('__flow_control_declaration_guard', true);
+        $ruleState->setDeclarationGuard(true);
 
         try {
             foreach ($body as $child) {
@@ -198,13 +195,12 @@ final readonly class FlowControlNodeHandler
                 }
 
                 if ($child instanceof RuleNode) {
-                    $parentSelector = $ctx->env->getCurrentScope()->getStringVariable('__parent_selector');
-                    $atRootNoRule   = $ctx->env->getCurrentScope()->getAstVariable('__at_root_without_rule');
+                    $parentSelector = $ruleState->parentSelector();
 
                     if (
                         $parentSelector !== null
                         && $parentSelector->value !== ''
-                        && ! ($atRootNoRule instanceof BooleanNode && $atRootNoRule->value)
+                        && ! $ruleState->atRootExcludesRule()
                     ) {
                         $childSelector   = $this->chunks->resolveRuleSelector($child, $ctx);
                         $isPropertyBlock = $this->selector->parseNestedPropertyBlockSelector($childSelector) !== null;
@@ -219,7 +215,6 @@ final readonly class FlowControlNodeHandler
                     }
                 }
 
-                /** @var Visitable $child */
                 $compiled = $this->dispatcher->compileWithContext($child, $ctx);
 
                 if ($compiled === '') {
@@ -234,7 +229,7 @@ final readonly class FlowControlNodeHandler
                 $first   = false;
             }
         } finally {
-            $scope->setVariableLocal('__flow_control_declaration_guard', $hadGuard ? $previousGuardSet : false);
+            $ruleState->setDeclarationGuard($previousGuardSet);
         }
     }
 

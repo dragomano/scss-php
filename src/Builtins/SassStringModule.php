@@ -12,8 +12,8 @@ use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Utils\StringHelper;
 use Bugo\SCSS\Values\AstValueInspector;
 
 use function array_map;
@@ -99,7 +99,7 @@ final class SassStringModule extends AbstractModule
      */
     public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context = null): AstNode
     {
-        $previousDisplayName = $this->beginBuiltinCall($name, $context);
+        $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
             if ($named !== []) {
@@ -120,7 +120,7 @@ final class SassStringModule extends AbstractModule
                 default         => throw new UnknownSassFunctionException('string', $name),
             };
         } finally {
-            $this->endBuiltinCall($previousDisplayName);
+            $this->endBuiltinCall($previousContext);
         }
     }
 

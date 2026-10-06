@@ -247,7 +247,7 @@ final readonly class ModuleNodeHandler
 
     private function isInsideMediaContext(Environment $env): bool
     {
-        foreach ($this->selector->getCurrentAtRuleStack($env) as $entry) {
+        foreach ($env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [] as $entry) {
             if ($entry->type === 'directive' && $entry->name === 'media') {
                 return true;
             }

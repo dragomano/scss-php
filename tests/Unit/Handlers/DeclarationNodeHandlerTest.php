@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Handlers\DeclarationNodeHandler;
+use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
@@ -16,10 +17,12 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\States\OutputState;
+use Bugo\SCSS\Values\NamedColorCompressor;
 use Tests\Support\RuntimeFactory;
 
 it('renders declarations with important flag', function () {
@@ -27,7 +30,7 @@ it('renders declarations with important flag', function () {
     $ctx     = RuntimeFactory::context(indent: 1);
     $node    = new DeclarationNode('color', new StringNode('red'), important: true);
 
-    expect($runtime->declaration()->handle($node, $ctx))
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))
         ->toBe('  color: red !important;');
 });
 
@@ -35,7 +38,7 @@ it('omits declarations whose value resolves to null', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    expect($runtime->declaration()->handle(new DeclarationNode('color', new NullNode()), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new NullNode()), $ctx))
         ->toBe('');
 });
 
@@ -52,21 +55,22 @@ it('replaces declaration value with non-strict arithmetic result when available'
     $evaluation = mock(Evaluator::class);
     $evaluation->shouldReceive('evaluateDeclarationValue')->once()->with($list, 'width', $env)->andReturn($list);
     $evaluation->shouldReceive('shouldUseCompactSlashSpacing')->once()->with('width')->andReturn(false);
-    $evaluation->shouldReceive('evaluateArithmeticList')->once()->with($list, false, $env)->andReturn($resolved);
+    $arithmetic = mock(ArithmeticListEvaluatorInterface::class);
+    $arithmetic->shouldReceive('evaluate')->once()->with($list, false, $env)->andReturn($resolved);
     $evaluation->shouldReceive('isSassNullValue')->once()->with($resolved)->andReturn(false);
     $evaluation->shouldReceive('shouldCompressNamedColorForProperty')->once()->with('width')->andReturn(false);
     $evaluation->shouldReceive('tryEvaluateFormattedDeclarationExpression')->once()->with('width', $resolved, $env, null)->andReturn(null);
-    $evaluation->shouldReceive('format')->once()->with($resolved, $env)->andReturn('5');
     $evaluation->shouldReceive('normalizeDeclarationSlashSpacing')->once()->with('width', '5')->andReturn('5');
 
     $render = mock(Render::class);
+    $render->shouldReceive('format')->once()->with($resolved, $env)->andReturn('5');
     $render->shouldReceive('indentPrefix')->once()->with(0)->andReturn('');
     $render->shouldReceive('outputState')->once()->andReturn(new OutputState());
     $render->shouldReceive('collectSourceMappings')->once()->andReturn(false);
 
     $text = mock(Text::class);
 
-    $handler = new DeclarationNodeHandler($evaluation, $render, $text);
+    $handler = new DeclarationNodeHandler($evaluation, $render, $text, $arithmetic, new NamedColorCompressor());
 
     expect($handler->handle(new DeclarationNode('width', $list), $ctx))
         ->toBe('width: 5;');
@@ -84,10 +88,10 @@ it('interpolates formatted declaration values that still contain interpolation m
     $evaluation->shouldReceive('evaluateDeclarationValue')->once()->with($value, 'color', $env)->andReturn($evaluated);
     $evaluation->shouldReceive('isSassNullValue')->once()->with($evaluated)->andReturn(false);
     $evaluation->shouldReceive('shouldCompressNamedColorForProperty')->once()->with('color')->andReturn(false);
-    $evaluation->shouldReceive('format')->once()->with($evaluated, $env)->andReturn('#{$name}');
     $evaluation->shouldReceive('normalizeDeclarationSlashSpacing')->once()->with('color', '#{$name}')->andReturn('#{$name}');
 
     $render = mock(Render::class);
+    $render->shouldReceive('format')->once()->with($evaluated, $env)->andReturn('#{$name}');
     $render->shouldReceive('indentPrefix')->once()->with(0)->andReturn('');
     $render->shouldReceive('outputState')->once()->andReturn(new OutputState());
     $render->shouldReceive('collectSourceMappings')->once()->andReturn(false);
@@ -95,7 +99,7 @@ it('interpolates formatted declaration values that still contain interpolation m
     $text = mock(Text::class);
     $text->shouldReceive('interpolateText')->once()->with('#{$name}', $env)->andReturn('blue');
 
-    $handler = new DeclarationNodeHandler($evaluation, $render, $text);
+    $handler = new DeclarationNodeHandler($evaluation, $render, $text, mock(ArithmeticListEvaluatorInterface::class), new NamedColorCompressor());
 
     expect($handler->handle(new DeclarationNode('color', $value), $ctx))
         ->toBe('color: blue;');
@@ -103,24 +107,24 @@ it('interpolates formatted declaration values that still contain interpolation m
     Mockery::close();
 });
 
-it('does not reject bare declarations when the flow-control guard is not strictly true', function () {
+it('does not use Sass variables as a flow-control declaration guard', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
-    $ctx->env->getCurrentScope()->setVariableLocal('__flow_control_declaration_guard', 1);
+    $ctx->env->getCurrentScope()->setVariable('__flow_control_declaration_guard', new BooleanNode(true));
 
-    expect($runtime->declaration()->handle(new DeclarationNode('color', new StringNode('red')), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toBe('color: red;');
 });
 
-it('rejects bare declarations when the at-rule stack variable is not an array', function () {
+it('does not use a Sass variable as the at-rule stack for bare declarations', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
-    $scope->setVariableLocal('__flow_control_declaration_guard', true);
-    $scope->setVariableLocal('__at_rule_stack', 'invalid');
+    $scope->ruleExecutionState()->setDeclarationGuard(true);
+    $scope->setVariable('__at_rule_stack', new StringNode('invalid'));
 
-    expect(fn() => $runtime->declaration()->handle(new DeclarationNode('color', new StringNode('red')), $ctx))
+    expect(fn() => $runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toThrow(SassErrorException::class, 'Expected identifier.');
 });
 
@@ -129,10 +133,10 @@ it('rejects bare declarations when the at-rule stack is empty', function () {
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
-    $scope->setVariableLocal('__flow_control_declaration_guard', true);
-    $scope->setVariableLocal('__at_rule_stack', []);
+    $scope->ruleExecutionState()->setDeclarationGuard(true);
+    $scope->ruleExecutionState()->setAtRuleStack([]);
 
-    expect(fn() => $runtime->declaration()->handle(new DeclarationNode('color', new StringNode('red')), $ctx))
+    expect(fn() => $runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toThrow(SassErrorException::class, 'Expected identifier.');
 });
 
@@ -141,12 +145,12 @@ it('rejects bare declarations when the last at-rule stack entry is not a directi
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
-    $scope->setVariableLocal('__flow_control_declaration_guard', true);
-    $scope->setVariableLocal('__at_rule_stack', [
+    $scope->ruleExecutionState()->setDeclarationGuard(true);
+    $scope->ruleExecutionState()->setAtRuleStack([
         AtRuleContextEntry::supports('(display: grid)'),
     ]);
 
-    expect(fn() => $runtime->declaration()->handle(new DeclarationNode('color', new StringNode('red')), $ctx))
+    expect(fn() => $runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toThrow(SassErrorException::class, 'Expected identifier.');
 });
 
@@ -155,19 +159,19 @@ it('allows bare declarations for descriptor-compatible directive contexts and re
     $ctx     = RuntimeFactory::context();
     $scope   = $ctx->env->getCurrentScope();
 
-    $scope->setVariableLocal('__flow_control_declaration_guard', true);
-    $scope->setVariableLocal('__at_rule_stack', [
+    $scope->ruleExecutionState()->setDeclarationGuard(true);
+    $scope->ruleExecutionState()->setAtRuleStack([
         AtRuleContextEntry::directive('font-face'),
     ]);
 
-    expect($runtime->declaration()->handle(new DeclarationNode('color', new StringNode('red')), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toBe('color: red;');
 
-    $scope->setVariableLocal('__at_rule_stack', [
+    $scope->ruleExecutionState()->setAtRuleStack([
         AtRuleContextEntry::directive('media'),
     ]);
 
-    expect(fn() => $runtime->declaration()->handle(new DeclarationNode('color', new StringNode('red')), $ctx))
+    expect(fn() => $runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toThrow(SassErrorException::class, 'Expected identifier.');
 });
 
@@ -175,7 +179,7 @@ it('skips blank lines while reindenting custom property values', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
 
-    expect($runtime->declaration()->handle(new DeclarationNode('--x', new StringNode("1px\n\n2px")), $ctx))
+    expect($runtime->dispatcher()->compileWithContext(new DeclarationNode('--x', new StringNode("1px\n\n2px")), $ctx))
         ->toBe("--x:1px\n\n2px;");
 });
 
@@ -183,7 +187,7 @@ it('preserves sass null arguments in raw css function values when plain css is a
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = new TraversalContext(new Environment(), 0, true);
 
-    expect($runtime->declaration()->handle(
+    expect($runtime->dispatcher()->compileWithContext(
         new DeclarationNode('color', new FunctionNode('fn', [new NullNode()])),
         $ctx,
     ))->toBe('color: fn(null);');
@@ -193,7 +197,7 @@ it('preserves sass null entries in raw css map values when plain css is active',
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = new TraversalContext(new Environment(), 0, true);
 
-    expect($runtime->declaration()->handle(
+    expect($runtime->dispatcher()->compileWithContext(
         new DeclarationNode('color', new MapNode([
             new MapPair(new StringNode('a'), new NullNode()),
         ])),
@@ -205,7 +209,7 @@ it('renders named arguments inside raw css function values when plain css is act
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = new TraversalContext(new Environment(), 0, true);
 
-    expect($runtime->declaration()->handle(
+    expect($runtime->dispatcher()->compileWithContext(
         new DeclarationNode('color', new FunctionNode('fn', [
             new NamedArgumentNode('a', new NumberNode(1)),
             new NullNode(),

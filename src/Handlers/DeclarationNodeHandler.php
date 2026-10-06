@@ -18,11 +18,13 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Values\NamedColorCompressor;
+use Bugo\SCSS\Values\SlashList;
 
 use function array_key_last;
 use function array_map;
@@ -30,7 +32,6 @@ use function array_slice;
 use function explode;
 use function implode;
 use function in_array;
-use function is_array;
 use function ltrim;
 use function max;
 use function min;
@@ -48,6 +49,8 @@ final readonly class DeclarationNodeHandler
         private Evaluator $evaluation,
         private Render $render,
         private Text $text,
+        private ArithmeticListEvaluatorInterface $arithmeticLists,
+        private NamedColorCompressor $colors,
     ) {}
 
     public function handle(DeclarationNode $node, TraversalContext $ctx): string
@@ -78,7 +81,7 @@ final readonly class DeclarationNodeHandler
                     $ctx->env,
                 );
 
-                $value = $this->evaluation->format($evaluatedValue, $ctx->env);
+                $value = $this->render->format($evaluatedValue, $ctx->env);
 
                 return $prefix . $property . ': ' . $value . ';';
             }
@@ -125,10 +128,10 @@ final readonly class DeclarationNodeHandler
             $evaluatedValue instanceof ListNode
             && ! (
                 $this->evaluation->shouldUseCompactSlashSpacing($property)
-                && $this->evaluation->containsSlashToken($evaluatedValue)
+                && SlashList::containsToken($evaluatedValue)
             )
         ) {
-            $strictArithmetic = $this->evaluation->evaluateArithmeticList($evaluatedValue, false, $ctx->env);
+            $strictArithmetic = $this->arithmeticLists->evaluate($evaluatedValue, false, $ctx->env);
 
             if ($strictArithmetic instanceof AstNode) {
                 $evaluatedValue = $strictArithmetic;
@@ -140,7 +143,7 @@ final readonly class DeclarationNodeHandler
         }
 
         if ($this->evaluation->shouldCompressNamedColorForProperty($property)) {
-            $evaluatedValue = $this->evaluation->compressNamedColorsForOutput($evaluatedValue);
+            $evaluatedValue = $this->colors->compress($evaluatedValue);
         }
 
         $formattedValue = null;
@@ -160,7 +163,7 @@ final readonly class DeclarationNodeHandler
 
         $val = $reparsedValue === null && $formattedValue !== null
             ? $formattedValue
-            : $this->evaluation->format($evaluatedValue, $ctx->env);
+            : $this->render->format($evaluatedValue, $ctx->env);
         $val = $this->evaluation->normalizeDeclarationSlashSpacing($property, $val);
 
         if (str_contains($val, '#{')) {
@@ -219,32 +222,25 @@ final readonly class DeclarationNodeHandler
     private function shouldRejectBareDeclarationInCurrentContext(TraversalContext $ctx): bool
     {
         $scope = $ctx->env->getCurrentScope();
+        $ruleState = $scope->ruleExecutionState();
 
-        if (! $scope->hasVariable('__flow_control_declaration_guard')) {
+        if (! $ruleState->declarationsAreGuarded()) {
             return false;
         }
 
-        if ($scope->getVariable('__flow_control_declaration_guard') !== true) {
+        if ($ruleState->parentSelector() !== null) {
             return false;
         }
 
-        if ($scope->hasVariable('__parent_selector')) {
-            return false;
-        }
+        $stack = $ruleState->atRuleStack();
 
-        if (! $scope->hasVariable('__at_rule_stack')) {
+        if ($stack === null || $stack === []) {
             return true;
         }
 
-        $stack = $scope->getVariable('__at_rule_stack');
+        $entry = $stack[array_key_last($stack)];
 
-        if (! is_array($stack) || $stack === []) {
-            return true;
-        }
-
-        $entry = $stack[array_key_last($stack)] ?? null;
-
-        if (! $entry instanceof AtRuleContextEntry || $entry->type !== 'directive') {
+        if ($entry->type !== 'directive') {
             return true;
         }
 

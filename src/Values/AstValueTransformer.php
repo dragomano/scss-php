@@ -76,13 +76,7 @@ final class AstValueTransformer
                 $arguments[] = self::map($argument, $transform);
             }
 
-            return $transform(new FunctionNode(
-                $node->name,
-                $arguments,
-                $node->line,
-                $node->modernSyntax,
-                $node->capturedScope,
-            ));
+            return $transform($node->withArguments($arguments));
         }
 
         return $transform($node);

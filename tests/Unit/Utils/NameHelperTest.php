@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Utils\NameHelper;
+use Bugo\SCSS\Parser\Support\NameHelper;
 
 describe('NameHelper()', function () {
     it('returns null member for unqualified names', function () {

@@ -2,9 +2,16 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Utils\StringHelper;
+use Bugo\SCSS\Parser\Support\StringHelper;
 
 describe('StringHelper', function () {
+    describe('trimPreservingEscapeTerminator()', function () {
+        it('preserves UTF-8 characters after hex escapes when trimming whitespace', function () {
+            expect(StringHelper::trimPreservingEscapeTerminator('  \41é  '))->toBe('\41é')
+                ->and(StringHelper::trimPreservingEscapeTerminator('  café  '))->toBe('café');
+        });
+    });
+
     describe('isQuoted()', function () {
         it('detects double-quoted string', function () {
             expect(StringHelper::isQuoted('"hello"'))->toBeTrue();

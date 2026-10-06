@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\SassThrowable;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Utils\MediaQuery;
-use Bugo\SCSS\Utils\StringEscapeDecoder;
-use Bugo\SCSS\Utils\StringHelper;
 
 use function count;
 use function ctype_alpha;
@@ -42,7 +42,7 @@ use function trim;
 final readonly class Text
 {
     public function __construct(
-        private ParserInterface $parser,
+        private ExpressionParserInterface $parser,
         private AstValueEvaluatorInterface $valueEvaluator,
         private AstValueFormatterInterface $valueFormatter,
     ) {}

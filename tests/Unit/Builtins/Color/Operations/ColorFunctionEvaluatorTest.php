@@ -14,6 +14,7 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 
 describe('ColorFunctionEvaluator', function () {
     beforeEach(function () {
@@ -60,15 +61,14 @@ describe('ColorFunctionEvaluator', function () {
     });
 
     it('reuses origin srgb channels when adjusting whiteness of hsl colors converted from hwb', function () {
-        $hslFromHwb = new FunctionNode(
-            'hsl',
-            [new ListNode([
+        $hslFromHwb = new ColorFunctionValue(
+            new FunctionNode('hsl', [new ListNode([
                 new NumberNode(200),
                 new NumberNode(50, '%'),
                 new NumberNode(40, '%'),
-            ], 'space')],
-            originColorSpace: 'hwb',
-            originSrgbChannels: [0.2, 0.4, 0.6],
+            ], 'space')]),
+            'hwb',
+            [0.2, 0.4, 0.6],
         );
 
         $result = $this->evaluator->adjustColorChannelByPercent(

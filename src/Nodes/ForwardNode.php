@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Nodes;
 
-use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Visitor;
-
 final class ForwardNode extends StatementNode
 {
     /**
@@ -20,9 +17,4 @@ final class ForwardNode extends StatementNode
         public array $members = [],
         public array $configuration = [],
     ) {}
-
-    public function accept(Visitor $visitor, TraversalContext $ctx): string
-    {
-        return $visitor->visitForward($this, $ctx);
-    }
 }

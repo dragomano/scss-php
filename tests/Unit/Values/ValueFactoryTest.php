@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\MapPair;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\FunctionReference;
+use Bugo\SCSS\Runtime\MixinReference;
+use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassMap;
@@ -42,8 +42,8 @@ describe('ValueFactory', function () {
     it('keeps callable names without namespace separator and trims qualified names', function () {
         $scope = new Scope();
 
-        $function = $this->factory->fromAst(new FunctionNode('lighten', capturedScope: $scope));
-        $mixin    = $this->factory->fromAst(new MixinRefNode('theme.button'));
+        $function = $this->factory->fromAst(new FunctionReference('lighten', capturedScope: $scope));
+        $mixin    = $this->factory->fromAst(new MixinReference('theme.button'));
 
         expect($function->toCss())->toBe('get-function("lighten")')
             ->and($mixin->toCss())->toBe('get-mixin("button")');
@@ -65,14 +65,14 @@ describe('ValueFactory', function () {
     });
 
     it('converts a builtin module reference into a named module value', function () {
-        $value = $this->factory->fromAst(new ModuleRefNode(builtinName: 'meta'));
+        $value = $this->factory->fromAst(new ModuleReference(builtinName: 'meta'));
 
         expect($value)->toBeInstanceOf(SassModule::class)
             ->and($value->toCss())->toBe('get-module("meta")');
     });
 
     it('converts a user module reference into an unnamed module value', function () {
-        $value = $this->factory->fromAst(new ModuleRefNode(scope: new Scope()));
+        $value = $this->factory->fromAst(new ModuleReference(scope: new Scope()));
 
         expect($value)->toBeInstanceOf(SassModule::class)
             ->and($value->toCss())->toBe('get-module()');

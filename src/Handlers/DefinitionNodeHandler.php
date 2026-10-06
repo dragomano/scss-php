@@ -10,9 +10,9 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Context;
-use Bugo\SCSS\Services\Evaluator;
-use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\DiagnosticService;
+use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
 
 use function in_array;
 use function str_replace;
@@ -23,15 +23,15 @@ final readonly class DefinitionNodeHandler
     private const DEPRECATED_FUNCTION_NAMES = ['url', 'expression', 'element'];
 
     public function __construct(
-        private Evaluator $evaluation,
-        private Module $module,
-        private Context $context,
+        private AstValueEvaluatorInterface $slashDivision,
+        private ModuleVariableAssignerInterface $moduleVariableAssigner,
+        private DiagnosticService $diagnostics,
     ) {}
 
     public function handleFunction(FunctionDeclarationNode $node, TraversalContext $ctx): string
     {
         if ($this->isDeprecatedName($node->name)) {
-            $this->context->logWarning("Invalid function name: \"$node->name\"", $node->line);
+            $this->diagnostics->warning("Invalid function name: \"$node->name\"", $node->line);
         }
 
         $ctx->env->getCurrentScope()->defineFunction(
@@ -62,7 +62,7 @@ final readonly class DefinitionNodeHandler
 
     public function handleModuleVarDeclaration(ModuleVarDeclarationNode $node, TraversalContext $ctx): string
     {
-        $this->module->assignModuleVariable($node, $ctx->env);
+        $this->moduleVariableAssigner->assign($node, $ctx->env);
 
         return '';
     }
@@ -71,7 +71,7 @@ final readonly class DefinitionNodeHandler
     {
         $scope = $ctx->env->getCurrentScope();
 
-        $value = $this->evaluation->evaluateValueWithSlashDivision($node->value, $ctx->env);
+        $value = $this->slashDivision->evaluate($node->value, $ctx->env);
 
         if ($node->global) {
             $scope->setVariable($node->name, $value, true, $node->default, $node->line);

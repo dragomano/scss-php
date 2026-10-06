@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\LoaderInterface;
 use Bugo\SCSS\Nodes\AstNode;
@@ -22,9 +21,10 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\WhileNode;
-use Bugo\SCSS\ParserInterface;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\Syntax;
+use Closure;
 use Throwable;
 
 use function array_keys;
@@ -80,17 +80,22 @@ final readonly class ExtendsGraphResolver
 
     private const ROOT_ID = '';
 
+    /**
+     * @param Closure(): ExtendsState $extendsState
+     * @param Closure(string, string, string, string, RootNode): void $prefetchModule
+     */
     public function __construct(
-        private CompilerContext $ctx,
+        private Closure $extendsState,
+        private Closure $prefetchModule,
         private LoaderInterface $loader,
-        private ParserInterface $parser,
+        private CompilerFrontend $frontend,
         private ExtendsResolver $extends,
         private Module $module,
     ) {}
 
     public function finalize(RootNode $rootAst): void
     {
-        $state    = $this->ctx->outputState->extends;
+        $state    = ($this->extendsState)();
         $snapshot = $this->captureCollection();
         $graph    = $this->buildGraph($rootAst, $snapshot['events'] !== []);
 
@@ -311,7 +316,7 @@ final readonly class ExtendsGraphResolver
 
             if (isset($graph['seen'][$dependency])) {
                 if (! $fromImport) {
-                    $this->ctx->moduleState->prefetchModule(
+                    ($this->prefetchModule)(
                         $moduleId,
                         $path,
                         $dependency,
@@ -327,20 +332,12 @@ final readonly class ExtendsGraphResolver
 
             $syntax = Syntax::fromPath($dependency, $file->content);
 
-            $this->parser->setPlainCss($syntax === Syntax::CSS);
-
-            try {
-                $dependencyAst = $this->parser->parse(
-                    $this->ctx->normalizerPipeline->process($file->content, $syntax),
-                );
-            } finally {
-                $this->parser->setPlainCss(false);
-            }
+            $dependencyAst = $this->frontend->parse($file->content, $syntax)->ast;
 
             $graph['asts'][$dependency] = $dependencyAst;
 
             if (! $fromImport) {
-                $this->ctx->moduleState->prefetchModule(
+                ($this->prefetchModule)(
                     $moduleId,
                     $path,
                     $dependency,
@@ -511,7 +508,7 @@ final readonly class ExtendsGraphResolver
      */
     private function collectModuleStore(RootNode $ast): array
     {
-        $state = $this->ctx->outputState->extends;
+        $state = ($this->extendsState)();
 
         $state->resetCollection();
 
@@ -765,7 +762,7 @@ final readonly class ExtendsGraphResolver
      */
     private function captureCollection(): array
     {
-        $state = $this->ctx->outputState->extends;
+        $state = ($this->extendsState)();
 
         return [
             'events'           => $state->events,
@@ -782,7 +779,7 @@ final readonly class ExtendsGraphResolver
      */
     private function restoreCollection(array $snapshot): void
     {
-        $state = $this->ctx->outputState->extends;
+        $state = ($this->extendsState)();
 
         $state->resetCollection();
 

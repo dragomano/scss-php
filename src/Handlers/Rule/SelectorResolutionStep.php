@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Handlers\Rule;
 
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Services\Context;
+use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
@@ -27,7 +26,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
         private Evaluator $evaluation,
         private Selector $selector,
         private Render $render,
-        private Context $context,
+        private DiagnosticService $diagnostics,
     ) {}
 
     public function execute(RuleCompilationContext $ruleCtx): ?string
@@ -57,16 +56,15 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
             $ruleCtx->selector       = $selector;
             $ruleCtx->omitOwnRuleOutput = false;
         } else {
-            $insideKeyframes = $scope->isInsideKeyframes();
+            $insideKeyframes = $scope->ruleExecutionState()->isInsideKeyframes();
 
             // Normalize scientific notation in keyframe selectors (13E+1% → 13e+1%)
             if ($insideKeyframes) {
                 $selector = $this->normalizeScientificNotation($selector);
             }
 
-            $scopeParentSelector = $scope->getStringVariable('__parent_selector')?->value;
-            $atRootVar           = $scope->getAstVariable('__at_root_context');
-            $isAtRootContext     = $atRootVar instanceof BooleanNode && $atRootVar->value;
+            $scopeParentSelector = $scope->ruleExecutionState()->parentSelector()?->value;
+            $isAtRootContext     = $scope->ruleExecutionState()->atRootContext() === true;
 
             if (
                 $isAtRootContext
@@ -91,7 +89,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
                 || str_ends_with($trimmedSelector, '~');
 
             if ($ruleCtx->omitOwnRuleOutput) {
-                $this->context->logWarning(
+                $this->diagnostics->warning(
                     implode(', ', [
                         "The selector \"$selector\" uses multiple consecutive combinators",
                         'which is deprecated and will be an error in a future release.',
@@ -101,7 +99,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
             }
 
             if ($this->selector->hasAdjacentCompoundSelectors($diagnosticSelector)) {
-                $this->context->logWarning(
+                $this->diagnostics->warning(
                     "The selector \"$diagnosticSelector\" uses adjacent compound selectors "
                     . '(e.g. "[attr]a"). This is not valid CSS and will be an error in a future release. '
                     . 'Add a combinator or whitespace between the compound selectors.',
@@ -121,7 +119,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
 
         $parentSelectorValue = str_replace("\n", ' ', $ruleCtx->parentSelector);
 
-        $scope->setVariableLocal('__parent_selector', new StringNode($parentSelectorValue));
+        $scope->ruleExecutionState()->setParentSelector(new StringNode($parentSelectorValue));
 
         return null;
     }

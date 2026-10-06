@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Exceptions\UnexpectedTokenException;
 use Bugo\SCSS\Lexer\Token;
 use Bugo\SCSS\Lexer\TokenStream;
 use Bugo\SCSS\Lexer\TokenType;
+use Bugo\SCSS\Parser\Exceptions\UnexpectedTokenException;
 
 function makeTokens(array $pairs): array
 {
@@ -115,6 +115,20 @@ describe('TokenStream', function () {
 
         expect(fn() => $stream->expect(TokenType::COLON))
             ->toThrow(UnexpectedTokenException::class);
+    });
+
+    it('reports the unexpected token source position', function () {
+        $stream = new TokenStream([
+            new Token(TokenType::SEMICOLON, ';', 2, 8),
+            new Token(TokenType::EOF, '', 2, 9),
+        ]);
+
+        expect(fn() => $stream->expect(TokenType::STRING))
+            ->toThrow(function (UnexpectedTokenException $exception) {
+                expect($exception->getMessage())->toBe('Expected STRING, got SEMICOLON at line 2')
+                    ->and($exception->sourceLine)->toBe(2)
+                    ->and($exception->sourceColumn)->toBe(8);
+            });
     });
 
     it('skipWhitespace() skips whitespace tokens', function () {

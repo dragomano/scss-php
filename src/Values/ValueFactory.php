@@ -10,14 +10,14 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\FunctionRefNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\FunctionReference;
+use Bugo\SCSS\Runtime\MixinReference;
+use Bugo\SCSS\Runtime\ModuleReference;
 
 use function array_values;
 use function strrpos;
@@ -60,7 +60,7 @@ final readonly class ValueFactory
             return new SassString($node->value, $node->quoted);
         }
 
-        if ($node instanceof FunctionRefNode) {
+        if ($node instanceof FunctionReference) {
             return new SassFunctionRef($this->callableDisplayName($node->name));
         }
 
@@ -94,10 +94,6 @@ final readonly class ValueFactory
         }
 
         if ($node instanceof FunctionNode) {
-            if ($node->capturedScope !== null && $node->arguments === []) {
-                return new SassFunctionRef($this->callableDisplayName($node->name));
-            }
-
             $isCalculation = SassCalculation::isCalculationFunctionName($node->name);
             $arguments     = [];
 
@@ -120,11 +116,11 @@ final readonly class ValueFactory
             return new SassCalculation($name, $arguments);
         }
 
-        if ($node instanceof MixinRefNode) {
+        if ($node instanceof MixinReference) {
             return new SassMixin($this->callableDisplayName($node->name));
         }
 
-        if ($node instanceof ModuleRefNode) {
+        if ($node instanceof ModuleReference) {
             return new SassModule($node->builtinName);
         }
 

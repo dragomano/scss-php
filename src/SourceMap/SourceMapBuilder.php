@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\SourceMap;
 
-use Bugo\SCSS\Nodes\Visitable;
-
 use function abs;
 use function count;
 use function intdiv;
-use function is_numeric;
 use function max;
 use function min;
 use function strlen;
@@ -73,27 +70,23 @@ final class SourceMapBuilder
     /**
      * @param array<int, SourceMapMapping> $mappings
      */
-    public function appendMapping(array &$mappings, int $generatedLine, int $generatedColumn, Visitable $origin): void
-    {
-        $originData   = (array) $origin;
-        $originLine   = $originData['line'] ?? null;
-        $originColumn = $originData['column'] ?? null;
-
-        if (! is_numeric($originLine) || ! is_numeric($originColumn)) {
+    public function appendMapping(
+        array &$mappings,
+        int $generatedLine,
+        int $generatedColumn,
+        ?int $sourceLine,
+        ?int $sourceColumn,
+    ): void {
+        if ($sourceLine === null || $sourceColumn === null || $sourceLine < 1) {
             return;
         }
 
-        if ((int) $originLine < 1) {
-            return;
-        }
-
-        $mappings[] = new SourceMapMapping(
-            new SourceMapPosition($generatedLine, $generatedColumn),
-            new SourceMapPosition(
-                max(1, (int) $originLine),
-                max(0, (int) $originColumn - 1),
-            ),
-            0,
+        $this->appendRawMapping(
+            $mappings,
+            $generatedLine,
+            $generatedColumn,
+            $sourceLine,
+            $sourceColumn,
         );
     }
 

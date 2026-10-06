@@ -19,11 +19,12 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Nodes\Visitable;
+use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Context;
+use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\Style;
@@ -44,13 +45,15 @@ final readonly class BlockNodeHandler
 
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
-        private Context $context,
+        private Style $style,
         private Evaluator $evaluation,
         FunctionRegistry $registry,
         private Module $module,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
+        private ModuleVariableAssignerInterface $moduleVariableAssigner,
+        DiagnosticService $diagnostics,
     ) {
         $this->mixin = new MixinHandler(
             $this->evaluation,
@@ -61,7 +64,7 @@ final readonly class BlockNodeHandler
         );
 
         $this->compilationSteps = [
-            new SelectorResolutionStep($this->evaluation, $this->selector, $this->render, $this->context),
+            new SelectorResolutionStep($this->evaluation, $this->selector, $this->render, $diagnostics),
             new NestedPropertyCheckStep($this->chunks, $this->render),
             new ChildrenCompilationStep($this->dispatcher, $this->evaluation, $this->render, $this->chunks),
         ];
@@ -119,19 +122,16 @@ final readonly class BlockNodeHandler
 
         $this->render->appendChunk($output, $prefix . '@supports ' . $condition . ' {');
 
-        $parentAtRuleStack = $this->selector->getCurrentAtRuleStack($ctx->env);
+        $parentAtRuleStack = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
 
         $currentAtRuleStack   = $parentAtRuleStack;
-        $currentAtRuleStack[] = [
-            'type'      => 'supports',
-            'condition' => trim($condition),
-        ];
+        $currentAtRuleStack[] = AtRuleContextEntry::supports(trim($condition));
 
         $outputState = $this->render->outputState();
         $outputState->deferral->atRuleStack[] = [];
 
         $ctx->env->enterScope();
-        $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', $currentAtRuleStack);
+        $ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack($currentAtRuleStack);
 
         $childCtx = new TraversalContext($ctx->env, $ctx->indent + 1);
 
@@ -155,7 +155,7 @@ final readonly class BlockNodeHandler
                 }
 
                 if ($child instanceof ModuleVarDeclarationNode) {
-                    $this->module->assignModuleVariable($child, $ctx->env);
+                    $this->moduleVariableAssigner->assign($child, $ctx->env);
 
                     continue;
                 }
@@ -164,7 +164,6 @@ final readonly class BlockNodeHandler
                     $this->render->appendChunk($output, "\n");
                 }
 
-                /** @var Visitable $child */
                 $compiled = $this->render->trimAndAdjustState(
                     $this->dispatcher->compileWithContext($child, $childCtx),
                 );
@@ -200,7 +199,7 @@ final readonly class BlockNodeHandler
                 $separator = $this->render->outputSeparator();
                 $outside   = implode($separator, $outsideChunks);
 
-                if ($this->context->options()->style === Style::EXPANDED) {
+                if ($this->style === Style::EXPANDED) {
                     return $outside . "\n";
                 }
 
@@ -218,7 +217,7 @@ final readonly class BlockNodeHandler
             $output .= $separator . implode($separator, $outsideChunks);
         }
 
-        if ($this->context->options()->style === Style::EXPANDED) {
+        if ($this->style === Style::EXPANDED) {
             if ($this->render->collectSourceMappings()) {
                 $dummy = '';
 

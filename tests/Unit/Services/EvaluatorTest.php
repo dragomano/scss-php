@@ -10,6 +10,7 @@ use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
@@ -19,7 +20,6 @@ use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\MapPair;
-use Bugo\SCSS\Nodes\MixinRefNode;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
@@ -31,12 +31,13 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Parser;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\StylesheetParserInterface;
 use Tests\Support\RuntimeFactory;
 
 it('evaluates variable references and resolves spread arguments', function () {
@@ -70,8 +71,9 @@ it('parses content call arguments and concatenates strings', function () {
     $runtime = RuntimeFactory::createRuntime();
 
     $arguments    = $runtime->evaluation()->parseContentCallArguments('(10px, $tone: red)');
-    $concatenated = $runtime->evaluation()->evaluateStringConcatenationList(
+    $concatenated = $runtime->evaluation()->evaluateValue(
         new ListNode([new StringNode('foo'), new StringNode('+'), new StringNode('bar')], 'space'),
+        new Environment(),
     );
 
     expect(count($arguments))->toBe(2)
@@ -150,14 +152,14 @@ it('evaluates logical operators in list expressions', function () {
     $g = $runtime->evaluation()->evaluateValue($declarations[6]->value, $env);
     $h = $runtime->evaluation()->evaluateValue($declarations[7]->value, $env);
 
-    expect($runtime->evaluation()->format($a, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($b, $env))->toBe('false')
-        ->and($runtime->evaluation()->format($c, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($d, $env))->toBe('false')
-        ->and($runtime->evaluation()->format($e, $env))->toBe('false')
-        ->and($runtime->evaluation()->format($f, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($g, $env))->toBe('1px')
-        ->and($runtime->evaluation()->format($h, $env))->toBe('1px');
+    expect($runtime->render()->format($a, $env))->toBe('true')
+        ->and($runtime->render()->format($b, $env))->toBe('false')
+        ->and($runtime->render()->format($c, $env))->toBe('true')
+        ->and($runtime->render()->format($d, $env))->toBe('false')
+        ->and($runtime->render()->format($e, $env))->toBe('false')
+        ->and($runtime->render()->format($f, $env))->toBe('true')
+        ->and($runtime->render()->format($g, $env))->toBe('1px')
+        ->and($runtime->render()->format($h, $env))->toBe('1px');
 });
 
 it('evaluates comparison operators with correct precedence', function () {
@@ -202,14 +204,14 @@ it('evaluates comparison operators with correct precedence', function () {
     $g = $runtime->evaluation()->evaluateValue($declarations[6]->value, $env);
     $h = $runtime->evaluation()->evaluateValue($declarations[7]->value, $env);
 
-    expect($runtime->evaluation()->format($a, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($b, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($c, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($d, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($e, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($f, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($g, $env))->toBe('true')
-        ->and($runtime->evaluation()->format($h, $env))->toBe('true');
+    expect($runtime->render()->format($a, $env))->toBe('true')
+        ->and($runtime->render()->format($b, $env))->toBe('true')
+        ->and($runtime->render()->format($c, $env))->toBe('true')
+        ->and($runtime->render()->format($d, $env))->toBe('true')
+        ->and($runtime->render()->format($e, $env))->toBe('true')
+        ->and($runtime->render()->format($f, $env))->toBe('true')
+        ->and($runtime->render()->format($g, $env))->toBe('true')
+        ->and($runtime->render()->format($h, $env))->toBe('true');
 });
 
 it('preserves literal slash sublists while still evaluating changed list items', function () {
@@ -260,32 +262,7 @@ it('returns comparison results directly from list evaluation', function () {
         throw new RuntimeException('Expected result to be BooleanNode.');
     }
 
-    expect($runtime->evaluation()->format($result, $env))->toBe('true');
-});
-
-it('returns null for malformed comparison lists', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-
-    expect($runtime->evaluation()->evaluateComparisonList(new ListNode([
-        new StringNode('<'),
-        new NumberNode(2.0),
-    ], 'space'), $env))->toBeNull()
-        ->and($runtime->evaluation()->evaluateComparisonList(new ListNode([
-            new NumberNode(1.0),
-            new NumberNode(2.0),
-            new StringNode('<'),
-        ], 'space'), $env))->toBeNull()
-        ->and($runtime->evaluation()->evaluateComparisonList(new ListNode([
-            new NumberNode(1.0),
-            new StringNode('between'),
-            new NumberNode(2.0),
-        ], 'space'), $env))->toBeNull()
-        ->and($runtime->evaluation()->evaluateComparisonList(new ListNode([
-            new NumberNode(1.0),
-            new StringNode('<'),
-            new NumberNode(2.0),
-        ], 'comma'), $env))->toBeNull();
+    expect($runtime->render()->format($result, $env))->toBe('true');
 });
 
 it('evaluates argument list items and keywords lazily', function () {
@@ -408,7 +385,7 @@ it('rebuilds named arguments when their value changes', function () {
 
 it('throws when user function recursion exceeds the evaluator limit', function () {
     $ctx = new CompilerContext();
-    $ctx->moduleState->callDepth = 100;
+    $ctx->session()->moduleState->callDepth = 100;
 
     $runtime = RuntimeFactory::createRuntime(context: $ctx);
 
@@ -551,17 +528,13 @@ it('reparses formatted declaration expressions conservatively', function () {
 });
 
 it('returns null when reparsing formatted declaration expressions fails or does not yield a declaration', function () {
-    $badParser = new class implements ParserInterface {
-        public function setTrackSourceLocations(bool $track): void {}
-
-        public function setPlainCss(bool $plainCss): void {}
-
-        public function parse(string $source): RootNode
+    $badParser = new class implements ExpressionParserInterface, StylesheetParserInterface {
+        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
         {
             throw new SassErrorException('bad parse');
         }
 
-        public function parseInlineExpression(string $expr): AstNode
+        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
         {
             throw new SassErrorException('bad parse');
         }
@@ -575,19 +548,15 @@ it('returns null when reparsing formatted declaration expressions fails or does 
         new Environment(),
     );
 
-    $nonDeclarationParser = new class implements ParserInterface {
-        public function setTrackSourceLocations(bool $track): void {}
-
-        public function setPlainCss(bool $plainCss): void {}
-
-        public function parse(string $source): RootNode
+    $nonDeclarationParser = new class implements ExpressionParserInterface, StylesheetParserInterface {
+        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
         {
             return new RootNode([
                 new RuleNode('.__tmp__', [new StringNode('not-a-declaration')]),
             ]);
         }
 
-        public function parseInlineExpression(string $expr): AstNode
+        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
         {
             return new StringNode($expr);
         }
@@ -606,17 +575,13 @@ it('returns null when reparsing formatted declaration expressions fails or does 
 });
 
 it('returns null when reparsed formatted declarations do not start with a rule node', function () {
-    $parser = new class implements ParserInterface {
-        public function setTrackSourceLocations(bool $track): void {}
-
-        public function setPlainCss(bool $plainCss): void {}
-
-        public function parse(string $source): RootNode
+    $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
+        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
         {
             return new RootNode([new StringNode('not-a-rule')]);
         }
 
-        public function parseInlineExpression(string $expr): AstNode
+        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
         {
             return new StringNode($expr);
         }
@@ -629,30 +594,6 @@ it('returns null when reparsed formatted declarations do not start with a rule n
         new StringNode('(10px / 2)'),
         new Environment(),
     ))->toBeNull();
-});
-
-it('formats variable references parent selectors mixin refs and named arguments', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-    $scope   = $env->getCurrentScope();
-
-    $scope->setVariable('value', new StringNode('resolved'));
-    $scope->setVariable('__parent_selector', new StringNode('.parent'));
-
-    expect($runtime->evaluation()->format(new VariableReferenceNode('value'), $env))->toBe('resolved')
-        ->and($runtime->evaluation()->format(new StringNode('&'), $env))->toBe('.parent')
-        ->and($runtime->evaluation()->format(new MixinRefNode('theme-mixin'), $env))->toBe('theme-mixin')
-        ->and($runtime->evaluation()->format(
-            new NamedArgumentNode('tone', new StringNode('red')),
-            $env,
-        ))->toBe('$tone: red');
-});
-
-it('falls back to plain string formatting when no parent selector is set', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-
-    expect($runtime->evaluation()->format(new StringNode('&'), $env))->toBe('&');
 });
 
 it('throws when resolving malformed or missing namespaced variables', function () {
@@ -757,28 +698,16 @@ it('re-evaluates formatted slash expressions into strict arithmetic results', fu
         ->and($result->unit)->toBe('px');
 });
 
-it('formats unsupported ast nodes as an empty string', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-    $node    = new class extends AstNode {};
-
-    expect($runtime->evaluation()->format($node, $env))->toBe('');
-});
-
 it('returns null when reparsed formatted declarations do not yield a declaration node', function () {
-    $parser = new class implements ParserInterface {
-        public function setTrackSourceLocations(bool $track): void {}
-
-        public function setPlainCss(bool $plainCss): void {}
-
-        public function parse(string $source): RootNode
+    $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
+        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
         {
             return new RootNode([
                 new RuleNode('.__tmp__', [new StringNode('not-a-declaration')]),
             ]);
         }
 
-        public function parseInlineExpression(string $expr): AstNode
+        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
         {
             return new StringNode($expr);
         }
@@ -805,19 +734,6 @@ it('evaluates slash triples as division for non-compact declaration properties',
 
     expect($result)->toBeInstanceOf(NumberNode::class)
         ->and($result->value)->toBe(3.0);
-});
-
-it('keeps the evaluated list when incompatible units are used in a slash mod expression', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-    $value   = new ListNode(
-        [new NumberNode(10, 's'), new StringNode('%', true), new NumberNode(2, 'px')],
-        'space',
-    );
-
-    $result = $runtime->evaluation()->evaluateValueWithSlashDivision($value, $env);
-
-    expect($result)->toBeInstanceOf(ListNode::class);
 });
 
 it('leaves multi slash chains with non numeric operands un-divided', function () {
@@ -850,7 +766,7 @@ it('preserves hwb calls with non list arguments in formatting', function () {
     $runtime = RuntimeFactory::createRuntime();
     $env     = new Environment();
 
-    expect($runtime->evaluation()->format(
+    expect($runtime->render()->format(
         new FunctionNode('hwb', [new StringNode('red')]),
         $env,
     ))->toBe('hwb(red)');

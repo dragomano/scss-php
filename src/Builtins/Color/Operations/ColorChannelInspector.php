@@ -20,6 +20,7 @@ use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 
 use function abs;
 use function count;
@@ -289,7 +290,7 @@ final readonly class ColorChannelInspector
     {
         $color = $this->runtime->argumentParser->requireColor($positional, 0, 'space');
 
-        if ($color instanceof FunctionNode && $color->originColorSpace !== null) {
+        if ($color instanceof ColorFunctionValue) {
             return new StringNode($color->originColorSpace);
         }
 

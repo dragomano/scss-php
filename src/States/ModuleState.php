@@ -157,29 +157,4 @@ final class ModuleState
         $this->emittedUseCss     = $snapshot['use'];
         $this->emittedModuleCss  = $snapshot['module'];
     }
-
-    public function reset(): void
-    {
-        $this->loadedModules         = [];
-        $this->idToNamespace         = [];
-        $this->importedModules       = [];
-        $this->forwardedModules      = [];
-        $this->emittedForwardCss     = [];
-        $this->emittedUseCss         = [];
-        $this->emittedModuleCss      = [];
-        $this->anonymousUseModules   = [];
-        $this->importEvaluationDepth = 0;
-        $this->callDepth             = 0;
-        $this->loadingFiles          = [];
-        $this->hasUseDirective       = false;
-        $this->prefetchedFiles       = [];
-        $this->prefetchedAsts        = [];
-        $this->currentModuleId       = '';
-        $this->currentImportRoot     = '';
-        $this->branchModuleCss       = [];
-        $this->branchCompileFiles    = [];
-        $this->branchEmittedCss      = [];
-        $this->importEmittedSnapshot = null;
-        $this->branchSessionDepth    = 0;
-    }
 }

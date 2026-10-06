@@ -4,24 +4,29 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Output\DeferredChunk;
 use Bugo\SCSS\Output\GroupStartChunk;
 use Bugo\SCSS\Output\OutputChunk;
+use Bugo\SCSS\Output\OutputOptimizer;
+use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
+use Bugo\SCSS\SourceMap\SourceMapGenerator;
 use Bugo\SCSS\SourceMap\SourceMapOptions;
 use Bugo\SCSS\SourceMap\SourceMapPosition;
 use Bugo\SCSS\States\OutputState;
+use Bugo\SCSS\States\SourceMapState;
+use Closure;
 
 use function array_slice;
 use function array_splice;
 use function count;
 use function explode;
+use function get_object_vars;
 use function implode;
+use function is_int;
 use function rtrim;
 use function str_ends_with;
 use function str_repeat;
@@ -33,16 +38,26 @@ final readonly class Render
 {
     public const CONTINUATION_MARK = "\x00";
 
+    /**
+     * @param Closure(): OutputState $outputState
+     * @param Closure(): SourceMapState $sourceMapState
+     * @param Closure(): string $sourceFile
+     */
     public function __construct(
-        private CompilerContext $ctx,
         private CompilerOptions $options,
         private AstValueFormatterInterface $valueFormatter,
+        private OutputRenderer $renderer,
+        private OutputOptimizer $optimizer,
+        private SourceMapGenerator $sourceMapGenerator,
+        private Closure $outputState,
+        private Closure $sourceMapState,
+        private Closure $sourceFile,
         private SourceMapBuilder $sourceMapping = new SourceMapBuilder(),
     ) {}
 
     public function indentPrefix(int $indent): string
     {
-        return $this->ctx->renderer->indentCache[$indent] ??= str_repeat('  ', $indent);
+        return $this->renderer->indentCache[$indent] ??= str_repeat('  ', $indent);
     }
 
     public function format(AstNode $node, Environment $env): string
@@ -52,12 +67,12 @@ final readonly class Render
 
     public function optimizeBody(string $compiled): string
     {
-        return $this->ctx->optimizer->optimizeBody($compiled, $this->options);
+        return $this->optimizer->optimizeBody($compiled, $this->options);
     }
 
     public function prependCharset(string $css): string
     {
-        $prefix = $this->ctx->optimizer->charsetPrefix($css);
+        $prefix = $this->optimizer->charsetPrefix($css);
 
         if ($prefix === '') {
             return $css;
@@ -70,7 +85,7 @@ final readonly class Render
 
     public function remapMappingsAfterOptimization(string $before, string $after): void
     {
-        $sourceMapState = $this->ctx->sourceMapState;
+        $sourceMapState = ($this->sourceMapState)();
 
         if (! $this->sourceMapping->shouldRemapMappingsAfterOptimization(
             $this->options->sourceMapFile,
@@ -90,7 +105,7 @@ final readonly class Render
 
     public function shiftMappingsByPrefix(string $prefix): void
     {
-        $sourceMapState = $this->ctx->sourceMapState;
+        $sourceMapState = ($this->sourceMapState)();
 
         $sourceMapState->mappings = $this->sourceMapping->shiftMappingsByPrefix(
             $sourceMapState->mappings,
@@ -98,13 +113,13 @@ final readonly class Render
         );
     }
 
-    public function appendChunk(string &$output, string $chunk, ?Visitable $origin = null): void
+    public function appendChunk(string &$output, string $chunk, ?AstNode $origin = null): void
     {
         if ($chunk === '') {
             return;
         }
 
-        $sourceMapState  = $this->ctx->sourceMapState;
+        $sourceMapState  = ($this->sourceMapState)();
         $collectMappings = $sourceMapState->collectMappings;
 
         if (! $collectMappings) {
@@ -123,11 +138,16 @@ final readonly class Render
 
             $sourceMapState->generatedColumn = $baseColumn + $indent;
 
+            $originData   = get_object_vars($origin);
+            $originLine   = isset($originData['line']) && is_int($originData['line']) ? $originData['line'] : null;
+            $originColumn = isset($originData['column']) && is_int($originData['column']) ? $originData['column'] : null;
+
             $this->sourceMapping->appendMapping(
                 $sourceMapState->mappings,
                 $sourceMapState->generatedLine,
                 $sourceMapState->generatedColumn,
-                $origin,
+                $originLine,
+                $originColumn,
             );
 
             if ($sourceMapState->pendingValueMappings !== []) {
@@ -173,7 +193,7 @@ final readonly class Render
 
     public function outputState(): OutputState
     {
-        return $this->ctx->outputState;
+        return ($this->outputState)();
     }
 
     public function trimTrailingNewlines(string $value): string
@@ -191,11 +211,16 @@ final readonly class Render
     {
         $trimmed = $this->trimTrailingNewlines($value);
 
-        if ($trimmed === $value || ! $this->ctx->sourceMapState->collectMappings) {
+        if ($trimmed === $value) {
             return $trimmed;
         }
 
-        $state   = $this->ctx->sourceMapState;
+        $state = ($this->sourceMapState)();
+
+        if (! $state->collectMappings) {
+            return $trimmed;
+        }
+
         $removed = strlen($value) - strlen($trimmed);
 
         $state->generatedLine -= $removed;
@@ -230,12 +255,12 @@ final readonly class Render
 
     public function outputSeparator(): string
     {
-        return $this->ctx->renderer->separator;
+        return $this->renderer->separator;
     }
 
     public function collectSourceMappings(): bool
     {
-        return $this->ctx->sourceMapState->collectMappings;
+        return ($this->sourceMapState)()->collectMappings;
     }
 
     /**
@@ -243,7 +268,7 @@ final readonly class Render
      */
     public function savePosition(): array
     {
-        $state = $this->ctx->sourceMapState;
+        $state = ($this->sourceMapState)();
 
         return [$state->generatedLine, $state->generatedColumn, count($state->mappings)];
     }
@@ -253,7 +278,7 @@ final readonly class Render
      */
     public function restorePosition(array $saved): void
     {
-        $state = $this->ctx->sourceMapState;
+        $state = ($this->sourceMapState)();
 
         $state->generatedLine   = $saved[0];
         $state->generatedColumn = $saved[1];
@@ -265,11 +290,13 @@ final readonly class Render
 
     public function addPendingValueMapping(int $offset, int $sourceLine, int $sourceColumn, object $owner): void
     {
-        if (! $this->ctx->sourceMapState->collectMappings) {
+        $state = ($this->sourceMapState)();
+
+        if (! $state->collectMappings) {
             return;
         }
 
-        $this->ctx->sourceMapState->pendingValueMappings[] = [
+        $state->pendingValueMappings[] = [
             'offset' => $offset,
             'line'   => $sourceLine,
             'column' => $sourceColumn,
@@ -286,18 +313,19 @@ final readonly class Render
             $chunk,
             $saved[0],
             $saved[1],
-            array_slice($this->ctx->sourceMapState->mappings, $saved[2]),
+            array_slice(($this->sourceMapState)()->mappings, $saved[2]),
         );
     }
 
     public function appendDeferredChunk(string &$output, DeferredChunk $deferred): void
     {
-        $startLine   = $this->ctx->sourceMapState->generatedLine;
-        $startColumn = $this->ctx->sourceMapState->generatedColumn;
+        $state       = ($this->sourceMapState)();
+        $startLine   = $state->generatedLine;
+        $startColumn = $state->generatedColumn;
 
         $this->appendChunk($output, $deferred->content());
 
-        if (! $this->ctx->sourceMapState->collectMappings || $deferred->mappings === []) {
+        if (! $state->collectMappings || $deferred->mappings === []) {
             return;
         }
 
@@ -308,7 +336,7 @@ final readonly class Render
                 ? $startColumn + ($generated->column - $deferred->baseColumn)
                 : $generated->column;
 
-            $this->ctx->sourceMapState->mappings[] = $mapping->withGeneratedPosition(
+            $state->mappings[] = $mapping->withGeneratedPosition(
                 new SourceMapPosition($startLine + $lineDelta, $column),
             );
         }
@@ -333,7 +361,7 @@ final readonly class Render
 
     public function buildSourceMap(string $compiled, string $source): string
     {
-        $mappings    = $this->ctx->sourceMapState->mappings;
+        $mappings    = ($this->sourceMapState)()->mappings;
         $outputLines = substr_count($compiled, "\n") + 1;
 
         if ($compiled !== '' && str_ends_with($compiled, "\n")) {
@@ -346,9 +374,9 @@ final readonly class Render
             includeSources: $this->options->includeSources,
         );
 
-        return $this->ctx->sourceMapGenerator->generate(
+        return $this->sourceMapGenerator->generate(
             $mappings,
-            $this->ctx->currentSourceFile,
+            ($this->sourceFile)(),
             $this->options->outputFile,
             $options,
         );

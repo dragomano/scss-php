@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Lexer;
 
-use Bugo\SCSS\Utils\StringEscapeDecoder;
+use Bugo\SCSS\Parser\ParseOptions;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 
 use function array_map;
 use function chr;
@@ -53,21 +54,14 @@ final class Tokenizer
         return str_replace(["\r\n", "\r"], "\n", $source);
     }
 
-    public function setTrackPositions(bool $trackPositions): void
-    {
-        $this->trackPositions = $trackPositions;
-    }
-
-    public function setPlainCss(bool $plainCss): void
-    {
-        $this->plainCss = $plainCss;
-    }
-
     /**
      * @return array<int, Token>
      */
-    public function tokenize(string $source): array
+    public function tokenize(string $source, ParseOptions $options = new ParseOptions()): array
     {
+        $this->trackPositions = $options->trackSourceLocations;
+        $this->plainCss = $options->plainCss;
+
         $this->source   = self::normalizeLineEndings($source);
         $this->length   = strlen($this->source);
         $this->position = 0;

@@ -17,7 +17,7 @@ it('joins compiled root children with line breaks', function () {
         new CommentNode('second', true),
     ]);
 
-    expect($runtime->root()->handle($node, $ctx))->toBe("/*!first*/\n/*!second*/");
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toBe("/*!first*/\n/*!second*/");
 });
 
 it('restores the saved mapping position when a following root child compiles to an empty string', function () {
@@ -34,11 +34,11 @@ it('restores the saved mapping position when a following root child compiles to 
         new RuleNode('.empty', []),
     ]);
 
-    $compilerContext->sourceMapState->collectMappings = true;
-    $compilerContext->sourceMapState->generatedLine = 1;
-    $compilerContext->sourceMapState->generatedColumn = 0;
+    $compilerContext->session()->sourceMapState->collectMappings = true;
+    $compilerContext->session()->sourceMapState->generatedLine = 1;
+    $compilerContext->session()->sourceMapState->generatedColumn = 0;
 
-    expect($runtime->root()->handle($node, $ctx))->toBe('/*!first*/')
-        ->and($compilerContext->sourceMapState->generatedLine)->toBe(1)
-        ->and($compilerContext->sourceMapState->generatedColumn)->toBe(10);
+    expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toBe('/*!first*/')
+        ->and($compilerContext->session()->sourceMapState->generatedLine)->toBe(1)
+        ->and($compilerContext->session()->sourceMapState->generatedColumn)->toBe(10);
 });

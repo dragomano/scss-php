@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Output\DeferredAtRuleChunk;
+use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\States\OutputState;
 
 describe('OutputState', function () {
@@ -17,7 +19,7 @@ describe('OutputState', function () {
             ->and($state->extends->pendingExtends)->toBe([]);
     });
 
-    it('reset() clears all collections', function () {
+    it('starts clean output collections and restores them after a nested compilation', function () {
         $state = new OutputState();
 
         $state->extends->extendMap['selector'] = ['replaced'];
@@ -27,7 +29,12 @@ describe('OutputState', function () {
         $state->deferral->atRuleStack[] = [new DeferredAtRuleChunk(1, 'x')];
         $state->extends->selectorContexts['sel'] = ['ctx' => true];
 
-        $state->reset();
+        $ctx = new CompilerContext(
+            currentSession: new CompilationSession(outputState: $state),
+        );
+
+        $previous = $ctx->enterCompilation('next.scss');
+        $state    = $ctx->session()->outputState;
 
         expect($state->extends->extendMap)->toBe([])
             ->and($state->deferral->atRootStack)->toBe([])
@@ -35,11 +42,15 @@ describe('OutputState', function () {
             ->and($state->deferral->atRuleStack)->toBe([])
             ->and($state->extends->selectorContexts)->toBe([])
             ->and($state->extends->pendingExtends)->toBe([]);
+
+        $ctx->leaveCompilation($previous);
+
+        expect($ctx->session()->outputState)->toBe($previous->outputState)
+            ->and($ctx->session()->outputState->extends->extendMap)->toBe(['selector' => ['replaced']]);
     });
 
     it('can store and retrieve extend map entries', function () {
         $state = new OutputState();
-
         $state->extends->extendMap['.foo'] = ['.bar'];
 
         expect($state->extends->extendMap['.foo'])->toBe(['.bar']);
@@ -47,7 +58,6 @@ describe('OutputState', function () {
 
     it('can accumulate pending extends', function () {
         $state = new OutputState();
-
         $state->extends->pendingExtends[] = ['target' => '.placeholder', 'source' => '.component', 'context' => ''];
         $state->extends->pendingExtends[] = ['target' => '.other', 'source' => '.thing', 'context' => ''];
 

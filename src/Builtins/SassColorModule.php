@@ -178,7 +178,7 @@ final class SassColorModule extends AbstractModule
      */
     private function dispatch(string $name, array $positional, array $named, ?BuiltinCallContext $context): AstNode
     {
-        $previousDisplayName = $this->beginBuiltinCall($name, $context);
+        $previousContext = $this->beginBuiltinCall($name, $context);
 
         if (! isset($positional[0]) && isset($named['color'])) {
             $positional[0] = $named['color'];
@@ -257,7 +257,7 @@ final class SassColorModule extends AbstractModule
                 default                  => throw new UnknownSassFunctionException('color', $name),
             };
         } finally {
-            $this->endBuiltinCall($previousDisplayName);
+            $this->endBuiltinCall($previousContext);
         }
     }
 

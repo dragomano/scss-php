@@ -4,13 +4,41 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\ExtendOutsideStyleRuleException;
 use Bugo\SCSS\Exceptions\InvalidSyntaxException;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Syntax;
+use Tests\Support\MemoryLoader;
 
 describe('Compiler', function () {
+    it('converts syntax errors in loaded modules and preserves their source positions', function () {
+        $loader = new MemoryLoader([
+            'broken.scss' => ".rule { color: red; }\n  @use \"sass:math\";",
+        ]);
+
+        $compiler = new Compiler(loader: $loader);
+
+        expect(fn() => $compiler->compileString('@use "broken";'))
+            ->toThrow(function (CompilationSyntaxException $exception) {
+                expect($exception->sourceLine)->toBe(2)
+                    ->and($exception->sourceColumn)->toBe(3)
+                    ->and($exception->getPrevious())->toBeInstanceOf(DirectiveOrderException::class);
+            });
+    });
+
+    it('can compile SCSS after a syntax failure in plain CSS mode', function () {
+        $compiler = new Compiler();
+
+        expect(fn() => $compiler->compileString('.a {} @use "sass:math";', Syntax::CSS))
+            ->toThrow(CompilationSyntaxException::class);
+
+        expect($compiler->compileString('$color: red; .a { color: $color; }'))
+            ->toEqualCss(".a {\n  color: red;\n}");
+    });
+
     it('compiles basic color to hex in compressed style', function () {
         $compiler = new Compiler(options: new CompilerOptions(style: Style::COMPRESSED));
         $css      = $compiler->compileString('.test { color: rgb(255, 0, 0); }');

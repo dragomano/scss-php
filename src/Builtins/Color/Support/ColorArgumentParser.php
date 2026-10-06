@@ -15,7 +15,7 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Utils\StringHelper;
+use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Values\AstValueInspector;
 
 use function array_map;

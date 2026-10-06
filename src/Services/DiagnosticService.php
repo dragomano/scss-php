@@ -4,25 +4,48 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Closure;
 use Psr\Log\LoggerInterface;
 
 final readonly class DiagnosticService
 {
+    /** @param Closure(): string $sourceFile */
     public function __construct(
-        private CompilerContext $ctx,
-        private CompilerOptions $options,
+        private Closure $sourceFile,
+        private bool $verboseLogging,
         private LoggerInterface $logger,
     ) {}
 
     public function log(DiagnosticType $type, string $message, ?int $line = null, ?int $column = null): void
     {
-        $sourceFile = $this->ctx->currentSourceFile;
+        $this->emit($type, $message, ($this->sourceFile)(), $line, $column);
+    }
+
+    public function warning(string $message, ?int $line = null): void
+    {
+        $this->log(DiagnosticType::WARNING, $message, $line);
+    }
+
+    public function error(string $message, ?int $line = null, ?int $column = null): never
+    {
+        $sourceFile = ($this->sourceFile)();
+
+        $this->emit(DiagnosticType::ERROR, $message, $sourceFile, $line, $column);
+
+        throw new SassErrorException($message, $sourceFile, $line, $column);
+    }
+
+    private function emit(
+        DiagnosticType $type,
+        string $message,
+        string $sourceFile,
+        ?int $line,
+        ?int $column,
+    ): void {
         $directive  = $type->directive();
 
-        if ($this->options->verboseLogging) {
+        if ($this->verboseLogging) {
             $logMessage = $message;
 
             $context = [
@@ -45,15 +68,4 @@ final readonly class DiagnosticService
         };
     }
 
-    public function warning(string $message, ?int $line = null): void
-    {
-        $this->log(DiagnosticType::WARNING, $message, $line);
-    }
-
-    public function error(string $message, ?int $line = null, ?int $column = null): never
-    {
-        $this->log(DiagnosticType::ERROR, $message, $line, $column);
-
-        throw new SassErrorException($message, $this->ctx->currentSourceFile, $line, $column);
-    }
 }

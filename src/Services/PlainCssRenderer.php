@@ -10,8 +10,8 @@ use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\SupportsNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 
@@ -81,7 +81,7 @@ final readonly class PlainCssRenderer
             return $out;
         }
 
-        if (! $child instanceof Visitable) {
+        if (! $child instanceof StatementNode) {
             return '';
         }
 

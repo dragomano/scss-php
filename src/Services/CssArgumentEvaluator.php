@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Builtins\Color\Support\CssNamedColors;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
@@ -18,12 +16,10 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Values\AstValueTransformer;
 
 use function array_merge;
 use function count;
 use function in_array;
-use function str_contains;
 use function strtolower;
 use function trim;
 
@@ -427,35 +423,4 @@ final readonly class CssArgumentEvaluator
         return false;
     }
 
-    public function compressNamedColorsForOutput(AstNode $value): AstNode
-    {
-        return AstValueTransformer::map($value, function (AstNode $node): AstNode {
-            if ($node instanceof ColorNode) {
-                $hex = $this->resolveNamedColorHex($node->value);
-
-                return $hex === null ? $node : new ColorNode($hex);
-            }
-
-            if (! $node instanceof StringNode) {
-                return $node;
-            }
-
-            if ($node->quoted || str_contains($node->value, '#{')) {
-                return $node;
-            }
-
-            $hex = $this->resolveNamedColorHex($node->value);
-
-            return $hex === null ? $node : new ColorNode($hex);
-        });
-    }
-
-    public function resolveNamedColorHex(string $value): ?string
-    {
-        if ($value === '') {
-            return null;
-        }
-
-        return CssNamedColors::NAMED_HEX[strtolower($value)] ?? null;
-    }
 }

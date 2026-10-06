@@ -7,11 +7,11 @@ namespace Bugo\SCSS\Services\Evaluation\Strategy;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
-use Bugo\SCSS\Utils\StringEscapeDecoder;
 use Closure;
 
 use function str_contains;

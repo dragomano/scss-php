@@ -12,13 +12,15 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Utils\NameNormalizer;
 
 use function array_key_exists;
-use function is_array;
-use function str_ends_with;
 use function str_starts_with;
 
 final class Scope
 {
     private readonly VariableRegistry $variables;
+
+    private ?RuleExecutionState $ruleExecutionState = null;
+
+    private ?ContentBlock $contentBlock = null;
 
     private ?CallableDefinitionMap $mixins = null;
 
@@ -68,6 +70,21 @@ final class Scope
         return $this->parent;
     }
 
+    public function ruleExecutionState(): RuleExecutionState
+    {
+        return $this->ruleExecutionState ??= new RuleExecutionState($this->parent?->ruleExecutionState());
+    }
+
+    public function contentBlock(): ?ContentBlock
+    {
+        return $this->contentBlock ?? $this->parent?->contentBlock();
+    }
+
+    public function setContentBlock(ContentBlock $contentBlock): void
+    {
+        $this->contentBlock = $contentBlock;
+    }
+
     public function setInsideCssFunctionBody(bool $flag): void
     {
         $this->insideCssFunctionBody = $flag;
@@ -76,28 +93,6 @@ final class Scope
     public function isInsideCssFunctionBody(): bool
     {
         return $this->insideCssFunctionBody;
-    }
-
-    public function isInsideKeyframes(): bool
-    {
-        if (! $this->hasVariable('__at_rule_stack')) {
-            return false;
-        }
-
-        $atRuleStack = $this->getVariable('__at_rule_stack');
-
-        if (! is_array($atRuleStack)) {
-            return false;
-        }
-
-        /** @var list<AtRuleContextEntry|array<string, mixed>> $atRuleStack */
-        foreach ($atRuleStack as $entry) {
-            if ($entry instanceof AtRuleContextEntry && $entry->name !== null && str_ends_with($entry->name, 'keyframes')) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public function markAsFlowControlScope(): void
@@ -271,27 +266,6 @@ final class Scope
         $value = $scope->variables->get($normalized);
 
         return $value instanceof AstNode ? $value : null;
-    }
-
-    public function isInsideAtRootWithoutRule(): bool
-    {
-        $withoutRuleName = $this->normalizeName('__at_root_without_rule');
-        $parentName      = $this->normalizeName('__parent_selector');
-        $scope           = $this;
-
-        while ($scope !== null) {
-            if ($scope->variables->has($withoutRuleName)) {
-                return true;
-            }
-
-            if ($scope->variables->has($parentName)) {
-                return false;
-            }
-
-            $scope = $scope->parent;
-        }
-
-        return false;
     }
 
     public function getStringVariable(string $name): ?StringNode

@@ -23,6 +23,7 @@ use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\Values\AstValueInspector;
 
 use function abs;
@@ -453,7 +454,7 @@ final class ColorSpaceConverter
         $name = strtolower($color->name);
 
         if ($name === 'hsl' || $name === 'hsla') {
-            if ($color->originSrgbChannels !== null) {
+            if ($color instanceof ColorFunctionValue && $color->originSrgbChannels !== null) {
                 $exact = $color->originSrgbChannels;
 
                 return [
@@ -651,7 +652,7 @@ final class ColorSpaceConverter
     private function extractToGamutSourceChannels(AstNode $color): array
     {
         if ($color instanceof FunctionNode) {
-            $origin = $color->originColorSpace;
+            $origin = $color instanceof ColorFunctionValue ? $color->originColorSpace : null;
 
             if (($origin === 'rgb' || $origin === 'hwb') && in_array(strtolower($color->name), ['hsl', 'hsla'], true)) {
                 $raw = $this->extractRawHslChannels($color);
@@ -1029,7 +1030,7 @@ final class ColorSpaceConverter
     {
         [$srcSpace, $channels] = $this->extractNativeSpaceAndChannels($color) ?? ['', [0.0, 0.0, 0.0]];
 
-        if ($srcSpace === 'hsl' && $color->originSrgbChannels !== null) {
+        if ($srcSpace === 'hsl' && $color instanceof ColorFunctionValue && $color->originSrgbChannels !== null) {
             $srcSpace = 'srgb';
             $channels = $color->originSrgbChannels;
         }
@@ -1078,6 +1079,7 @@ final class ColorSpaceConverter
 
         if (
             $space === 'hsl'
+            && $color instanceof ColorFunctionValue
             && $color->originSrgbChannels !== null
             && ! in_array($dest, ['rgb', 'hsl', 'hwb'], true)
         ) {

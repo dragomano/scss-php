@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\SassThrowable;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
@@ -23,9 +22,8 @@ use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Output\DeferredAtRuleChunk;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
@@ -33,7 +31,7 @@ use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Utils\MediaQuery;
-use Bugo\SCSS\Utils\StringHelper;
+use Bugo\SCSS\Values\NamedColorCompressor;
 
 use function array_fill_keys;
 use function array_pop;
@@ -44,9 +42,7 @@ use function ctype_alpha;
 use function ctype_digit;
 use function implode;
 use function in_array;
-use function is_array;
 use function is_numeric;
-use function is_string;
 use function ltrim;
 use function str_contains;
 use function str_ends_with;
@@ -62,18 +58,17 @@ final readonly class Selector
     private SelectorRuleOptimizer $optimizer;
 
     public function __construct(
-        private CompilerContext $ctx,
-        private CompilerOptions $options,
+        private Style $style,
         private Render $render,
         private Text $text,
         private SelectorTokenizer $tokenizer,
         private NodeDispatcherInterface $dispatcher,
         private ExtendsResolver $extends,
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
-        private CssArgumentEvaluator $cssArgumentEvaluator,
+        private NamedColorCompressor $colors,
         private AstValueEvaluatorInterface $valueEvaluator,
         private AstValueFormatterInterface $valueFormatter,
-        private ParserInterface $parser,
+        private ExpressionParserInterface $parser,
     ) {
         $this->optimizer = new SelectorRuleOptimizer();
     }
@@ -152,37 +147,6 @@ final readonly class Selector
     public function normalizeAdjacentSelectorCompounds(string $selector): string
     {
         return $this->tokenizer->normalizeAdjacentSelectorCompounds($selector);
-    }
-
-    /**
-     * @return list<AtRuleContextEntry>
-     */
-    public function getCurrentAtRuleStack(Environment $env): array
-    {
-        if (! $env->getCurrentScope()->hasVariable('__at_rule_stack')) {
-            return [];
-        }
-
-        $stack = $env->getCurrentScope()->getVariable('__at_rule_stack');
-
-        if (! is_array($stack)) {
-            return [];
-        }
-
-        /** @var list<AtRuleContextEntry|array<string, mixed>> $stack */
-        $normalized = [];
-
-        foreach ($stack as $entry) {
-            $normalizedEntry = $this->normalizeAtRuleStackEntry($entry);
-
-            if ($normalizedEntry === null) {
-                continue;
-            }
-
-            $normalized[] = $normalizedEntry;
-        }
-
-        return $normalized;
     }
 
     public function combineMediaQueryPreludes(string $outer, string $inner): string
@@ -298,7 +262,7 @@ final readonly class Selector
      */
     public function drainDeferredAtRuleEscapes(): array
     {
-        $outputState     = $this->ctx->outputState;
+        $outputState     = $this->render->outputState();
         $deferredEscapes = array_pop($outputState->deferral->atRuleStack) ?? [];
         $outsideChunks   = [];
 
@@ -344,23 +308,17 @@ final readonly class Selector
         $chunks          = [];
         $rootCtx         = new TraversalContext($env, 0);
         $parentSelector  = $this->getCurrentParentSelector($env);
-        $currentStack    = $this->getCurrentAtRuleStack($env);
+        $currentStack    = $env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
         $normalizedRules = $this->normalizeAtRootQueryRules($node->queryRules);
         $stack           = $this->filterAtRootStackByQuery($currentStack, $node->queryMode, $normalizedRules);
         $escapeLevels    = count($currentStack);
         $keepRuleContext = $this->shouldKeepAtRootRuleContext($node->queryMode, $normalizedRules);
 
         $env->enterScope();
-        $env->getCurrentScope()->setVariableLocal(
-            '__at_root_context',
-            $this->ctx->valueFactory->createBooleanNode(true),
-        );
+        $env->getCurrentScope()->ruleExecutionState()->setAtRootContext(true);
 
         if (! $keepRuleContext) {
-            $env->getCurrentScope()->setVariableLocal(
-                '__at_root_without_rule',
-                $this->ctx->valueFactory->createBooleanNode(true),
-            );
+            $env->getCurrentScope()->ruleExecutionState()->markAtRootWithoutRule();
         }
 
         try {
@@ -394,13 +352,9 @@ final readonly class Selector
 
     public function getCurrentParentSelector(Environment $env): ?string
     {
-        if (! $env->getCurrentScope()->hasVariable('__parent_selector')) {
-            return null;
-        }
+        $parentSelectorNode = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
 
-        $parentSelectorNode = $env->getCurrentScope()->getVariable('__parent_selector');
-
-        if (! ($parentSelectorNode instanceof StringNode)) {
+        if ($parentSelectorNode === null) {
             return null;
         }
 
@@ -460,7 +414,7 @@ final readonly class Selector
         string $baseProperty,
         ?string $baseValue = null,
     ): string {
-        $outputState    = $this->ctx->outputState;
+        $outputState    = $this->render->outputState();
         $activeProperty = $outputState->nestedPropertyName;
 
         if ($activeProperty === null) {
@@ -596,7 +550,7 @@ final readonly class Selector
 
     public function optimizeRuleBlock(string $ruleBlock): string
     {
-        return $this->optimizer->optimizeRuleBlock($ruleBlock, $this->options->style === Style::COMPRESSED);
+        return $this->optimizer->optimizeRuleBlock($ruleBlock, $this->style === Style::COMPRESSED);
     }
 
     public function optimizeAdjacentSiblingRuleBlocks(string $block): string
@@ -669,11 +623,11 @@ final readonly class Selector
         $lastRenderedLine = null;
 
         $s = $env->getCurrentScope();
-        if (! $s->hasVariable('__parent_selector')) {
-            $s->setVariableLocal('__parent_selector', new StringNode(''));
+        if ($s->ruleExecutionState()->parentSelector() === null) {
+            $s->ruleExecutionState()->setParentSelector(new StringNode(''));
         }
 
-        $s->setVariableLocal('__flow_control_declaration_guard', true);
+        $s->ruleExecutionState()->setDeclarationGuard(true);
 
         if ($baseValue !== null) {
             $evaluatedBaseValue = $this->evaluateNestedPropertyBaseValue($baseValue, $env);
@@ -710,8 +664,8 @@ final readonly class Selector
                     continue;
                 }
 
-                if ($this->options->style === Style::COMPRESSED && ! str_starts_with($fullProperty, '--')) {
-                    $evaluatedValue = $this->cssArgumentEvaluator->compressNamedColorsForOutput($evaluatedValue);
+                if ($this->style === Style::COMPRESSED && ! str_starts_with($fullProperty, '--')) {
+                    $evaluatedValue = $this->colors->compress($evaluatedValue);
                 }
 
                 $value     = $this->valueFormatter->format($evaluatedValue, $env);
@@ -810,7 +764,7 @@ final readonly class Selector
                     $baseProperty . '-' . $nestedProperty['property'],
                     $nestedProperty['value'],
                 );
-            } elseif ($child instanceof Visitable) {
+            } elseif ($child instanceof StatementNode) {
                 $chunk = $this->compileNestedPropertyBlockChild($child, $env, $indent, $baseProperty);
             } else {
                 continue;
@@ -839,12 +793,12 @@ final readonly class Selector
     }
 
     private function compileNestedPropertyBlockChild(
-        Visitable $child,
+        StatementNode $child,
         Environment $env,
         int $indent,
         string $baseProperty,
     ): string {
-        $outputState      = $this->ctx->outputState;
+        $outputState      = $this->render->outputState();
         $previousProperty = $outputState->nestedPropertyName;
 
         $outputState->nestedPropertyName = $baseProperty;
@@ -856,27 +810,6 @@ final readonly class Selector
         } finally {
             $outputState->nestedPropertyName = $previousProperty;
         }
-    }
-
-    private function normalizeAtRuleText(string $value): string
-    {
-        if ($value === '') {
-            return '';
-        }
-
-        $lastIndex = strlen($value) - 1;
-        $first     = $value[0];
-        $last      = $value[$lastIndex];
-
-        // Explicit comparisons are faster than in_array array allocation + linear search
-        if (
-            ($first === ' ' || $first === "\t" || $first === "\n" || $first === "\r" || $first === "\0" || $first === "\x0B")
-            || ($last === ' ' || $last === "\t" || $last === "\n" || $last === "\r" || $last === "\0" || $last === "\x0B")
-        ) {
-            return trim($value);
-        }
-
-        return $value;
     }
 
     /**
@@ -1033,11 +966,9 @@ final readonly class Selector
 
     /**
      * @param list<AtRuleContextEntry> $stack
-     * @return Visitable&AstNode
      */
-    private function wrapNodeWithAtRuleStack(AstNode $node, array $stack): Visitable
+    private function wrapNodeWithAtRuleStack(AstNode $node, array $stack): AstNode
     {
-        /** @var Visitable&AstNode $wrapped */
         $wrapped = $node;
 
         for ($index = count($stack) - 1; $index >= 0; $index--) {
@@ -1158,46 +1089,6 @@ final readonly class Selector
         }
 
         return $outerPart . ' and ' . $innerPart;
-    }
-
-    private function normalizeAtRuleStackEntry(mixed $entry): ?AtRuleContextEntry
-    {
-        if ($entry instanceof AtRuleContextEntry) {
-            return $entry;
-        }
-
-        if (! is_array($entry) || ! isset($entry['type']) || ! is_string($entry['type'])) {
-            return null;
-        }
-
-        $type = match ($entry['type']) {
-            'directive',
-            'supports' => $entry['type'],
-            default    => strtolower($this->normalizeAtRuleText($entry['type'])),
-        };
-
-        if ($type === 'directive') {
-            if (! isset($entry['name']) || ! is_string($entry['name'])) {
-                return null;
-            }
-
-            $name = match ($entry['name']) {
-                'media' => 'media',
-                default => strtolower($this->normalizeAtRuleText($entry['name'])),
-            };
-
-            $prelude = isset($entry['prelude']) && is_string($entry['prelude'])
-                ? $this->normalizeAtRuleText($entry['prelude'])
-                : '';
-
-            return AtRuleContextEntry::directive($name, $prelude);
-        }
-
-        if ($type !== 'supports' || ! isset($entry['condition']) || ! is_string($entry['condition'])) {
-            return null;
-        }
-
-        return AtRuleContextEntry::supports($this->normalizeAtRuleText($entry['condition']));
     }
 
     private function evaluateNestedPropertyBaseValue(string $value, Environment $env): string

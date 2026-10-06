@@ -27,7 +27,7 @@ jobs:
 
       - name: Run tests with coverage
         shell: bash
-        run: RUN_SASS_SPEC=1 vendor/bin/pest --colors=always --coverage-clover build/logs/clover.xml --exclude-group=performance
+        run: RUN_SASS_SPEC=1 vendor/bin/pest --colors=always --coverage --min=100 --coverage-clover build/logs/clover.xml --exclude-group=performance
 
       - name: Upload coverage results to Coveralls
         env:

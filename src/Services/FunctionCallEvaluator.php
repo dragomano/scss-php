@@ -5,23 +5,26 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Builtins\Color\Conversion\HexColorConverter;
-use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\CallableDefinition;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\FunctionInvocation;
+use Bugo\SCSS\Runtime\ModuleReference;
+use Bugo\SCSS\Runtime\ResolvedCssFunction;
+use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\Style;
-use Bugo\SCSS\Utils\NameHelper;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Bugo\SCSS\Values\AstValueInspector;
 use Bugo\SCSS\Values\SassCalculation;
@@ -61,15 +64,15 @@ final readonly class FunctionCallEvaluator
         'unquote'              => true,
     ];
 
-    /**
-     * @param Closure(): Module $moduleAccessor
-     */
+    /** @param Closure(): ModuleState $moduleState */
     public function __construct(
-        private CompilerContext $ctx,
-        private CompilerOptions $options,
+        private FunctionRegistry $functionRegistry,
+        private Closure $moduleState,
+        private Style $style,
         private UserFunctionExecutor $userFunction,
         private CallArgumentResolver $callArguments,
         private CalculationEvaluator $calculation,
+        private CalculationArgumentNormalizerInterface $calculationArgumentNormalizer,
         private ConditionalEvaluator $conditional,
         private HexColorConverter $hexColorConverter,
         private DiagnosticDirectiveHandlerInterface $diagnosticHandler,
@@ -77,7 +80,7 @@ final readonly class FunctionCallEvaluator
         private AstValueFormatterInterface $valueFormatter,
         private AstValueEvaluatorInterface $slashDivisionValueEvaluator,
         private LoggerInterface $logger,
-        private Closure $moduleAccessor,
+        private ModuleReferenceLoaderInterface $moduleLoader,
     ) {}
 
     /**
@@ -85,7 +88,7 @@ final readonly class FunctionCallEvaluator
      */
     public function evaluate(FunctionNode $node, Environment $env): AstNode
     {
-        if ($node->capturedScope !== null && $node->arguments === []) {
+        if ($node instanceof ColorFunctionValue) {
             return $node;
         }
 
@@ -96,7 +99,6 @@ final readonly class FunctionCallEvaluator
                 name: $this->valueFormatter->format($dynamicNameNode, $env),
                 arguments: $node->arguments,
                 line: $node->line,
-                capturedScope: $node->capturedScope,
             );
 
             return $this->evaluateDynamicNameCssFunction($node, $env);
@@ -125,6 +127,21 @@ final readonly class FunctionCallEvaluator
         return $this->evaluateBuiltinOrCssFunction($node, $env);
     }
 
+    public function evaluateInvocation(FunctionInvocation $invocation, Environment $env): AstNode
+    {
+        $reference  = $invocation->reference;
+        $name       = $reference->module === null ? $reference->name : $reference->module . '.' . $reference->name;
+        $node       = new FunctionNode($name, $invocation->arguments, $invocation->line);
+        $definition = $reference->lockedDefinition
+            ?? $reference->capturedScope?->findFunction($reference->name)?->definition;
+
+        if ($definition !== null) {
+            return $this->executeUserFunction($node, ['name' => $name, 'definition' => $definition], $env);
+        }
+
+        return $this->evaluate($node, $env);
+    }
+
     private function isMetaLoad(FunctionNode $node, Environment $env): bool
     {
         if (! NameHelper::hasNamespace($node->name)) {
@@ -141,7 +158,7 @@ final readonly class FunctionCallEvaluator
             return false;
         }
 
-        return $this->ctx->functionRegistry->resolveModuleAlias($parts['namespace']) === 'meta';
+        return $this->functionRegistry->resolveModuleAlias($parts['namespace']) === 'meta';
     }
 
     private function handleMetaLoad(FunctionNode $node, Environment $env): AstNode
@@ -164,10 +181,10 @@ final readonly class FunctionCallEvaluator
             $builtinName = substr($path, 5);
             $moduleScope = $env->getCurrentScope()->getModule($builtinName);
 
-            return new ModuleRefNode(scope: $moduleScope, builtinName: $builtinName);
+            return new ModuleReference(scope: $moduleScope, builtinName: $builtinName);
         }
 
-        return ($this->moduleAccessor)()->loadModuleReference($path, $configuration);
+        return $this->moduleLoader->loadModuleReference($path, $configuration);
     }
 
     /**
@@ -234,14 +251,14 @@ final readonly class FunctionCallEvaluator
 
             $context = new BuiltinCallContext(
                 $env,
-                $this->ctx->functionRegistry,
+                $this->functionRegistry,
                 $this->buildWarningEmitter($env, $node),
                 null,
                 $node->arguments,
                 $node->line,
             );
 
-            $result = $this->ctx->functionRegistry->tryCallForwardedBuiltin(
+            $result = $this->functionRegistry->tryCallForwardedBuiltin(
                 $forwarded['module'],
                 $candidate,
                 $node->arguments,
@@ -264,13 +281,6 @@ final readonly class FunctionCallEvaluator
         $currentScope     = $env->getCurrentScope();
         $userFunction     = null;
         $userFunctionName = $node->name;
-
-        if ($node->lockedDefinition !== null) {
-            return [
-                'name'       => $node->name,
-                'definition' => $node->lockedDefinition,
-            ];
-        }
 
         if (NameHelper::hasNamespace($node->name)) {
             $parts = NameHelper::splitQualifiedName($node->name);
@@ -310,8 +320,10 @@ final readonly class FunctionCallEvaluator
         $namedArguments       = $resolved->named;
         $restSeparator        = $resolved->separator;
 
-        if (++$this->ctx->moduleState->callDepth > 100) {
-            $this->ctx->moduleState->callDepth--;
+        $state = ($this->moduleState)();
+
+        if (++$state->callDepth > 100) {
+            $state->callDepth--;
 
             throw new MaxIterationsExceededException('@function');
         }
@@ -326,7 +338,7 @@ final readonly class FunctionCallEvaluator
                 $restSeparator,
             );
         } finally {
-            $this->ctx->moduleState->callDepth--;
+            $state->callDepth--;
         }
     }
 
@@ -412,7 +424,7 @@ final readonly class FunctionCallEvaluator
 
         return new FunctionNode(
             name: $cssName,
-            arguments: $this->calculation->normalizeArguments($cssName, $arguments),
+            arguments: $this->calculationArgumentNormalizer->normalize($cssName, $arguments),
             line: $node->line,
             parenthesized: $node->parenthesized,
         );
@@ -475,7 +487,7 @@ final readonly class FunctionCallEvaluator
                 throw $expandFailure;
             }
 
-            $arguments = $this->calculation->normalizeArguments($node->name, $arguments);
+            $arguments = $this->calculationArgumentNormalizer->normalize($node->name, $arguments);
 
             $this->restoreCalcParenthesized($arguments, $node->arguments);
 
@@ -534,7 +546,7 @@ final readonly class FunctionCallEvaluator
 
         $context = new BuiltinCallContext(
             $env,
-            $this->ctx->functionRegistry,
+            $this->functionRegistry,
             $this->buildWarningEmitter($env, $node),
             null,
             $node->arguments,
@@ -547,7 +559,7 @@ final readonly class FunctionCallEvaluator
             return $simplifiedFunction;
         }
 
-        $resolved = $this->ctx->functionRegistry->tryCall(
+        $resolved = $this->functionRegistry->tryCall(
             $node->name,
             isset(self::STRING_FUNCTION_NAMES[$lowerName])
                 ? $this->stringifyCssFunctionArguments($arguments, $env)
@@ -556,6 +568,10 @@ final readonly class FunctionCallEvaluator
         );
 
         if ($resolved !== null) {
+            if ($resolved instanceof FunctionInvocation) {
+                return $this->valueEvaluator->evaluate($resolved, $env);
+            }
+
             if ($this->isSlashTriple($resolved)) {
                 return $this->slashDivisionValueEvaluator->evaluate($resolved, $env);
             }
@@ -591,15 +607,14 @@ final readonly class FunctionCallEvaluator
                 SassCalculation::isCalculationFunctionName($node->name),
             );
 
-        $fallback = new FunctionNode(
+        $fallback = new ResolvedCssFunction(
             name: $cssName,
-            arguments: $this->calculation->normalizeArguments($cssName, $fallbackArguments),
+            arguments: $this->calculationArgumentNormalizer->normalize($cssName, $fallbackArguments),
             line: $node->line,
             parenthesized: $node->parenthesized,
-            resolved: true,
         );
 
-        if ($this->options->style === Style::COMPRESSED) {
+        if ($this->style === Style::COMPRESSED) {
             $compressedColor = $this->hexColorConverter->tryConvert($fallback);
 
             if ($compressedColor !== null) {

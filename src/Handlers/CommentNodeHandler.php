@@ -6,7 +6,6 @@ namespace Bugo\SCSS\Handlers;
 
 use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Context;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Style;
@@ -27,7 +26,7 @@ use function substr;
 final readonly class CommentNodeHandler
 {
     public function __construct(
-        private Context $context,
+        private Style $style,
         private Evaluator $evaluation,
         private Render $render,
     ) {}
@@ -50,7 +49,7 @@ final readonly class CommentNodeHandler
             return $output;
         }
 
-        if ($this->context->options()->style === Style::EXPANDED) {
+        if ($this->style === Style::EXPANDED) {
             $this->render->appendChunk($output, $this->formatComment($comment, false, $prefix, $node->column), $node);
 
             return $output;

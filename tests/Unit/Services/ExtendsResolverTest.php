@@ -6,6 +6,7 @@ use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
@@ -21,7 +22,7 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\WhileNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\VariableDefinition;
 use Bugo\SCSS\Selector\SelectorComponent;
@@ -42,17 +43,8 @@ describe('ExtendsResolver', function () {
         $this->iterationValues  = [];
         $this->conditionResults = [];
 
-        $parser = new class implements ParserInterface {
-            public function setTrackSourceLocations(bool $track): void {}
-
-            public function setPlainCss(bool $plainCss): void {}
-
-            public function parse(string $source): RootNode
-            {
-                return new RootNode();
-            }
-
-            public function parseInlineExpression(string $expr): AstNode
+        $parser = new class implements ExpressionParserInterface {
+            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
             {
                 return new StringNode($expr);
             }
@@ -94,7 +86,7 @@ describe('ExtendsResolver', function () {
             );
 
             return new ExtendsResolver(
-                $this->ctx,
+                $this->ctx->extendsState(...),
                 $text,
                 $tokenizer,
                 new class ($evaluateValue) implements AstValueEvaluatorInterface {
@@ -163,6 +155,36 @@ describe('ExtendsResolver', function () {
         expect($this->iterationValues)->toBe([1, 2]);
     });
 
+    it('uses the active extends state after nested and successive session switches', function () {
+        $idle  = $this->ctx->enterCompilation('outer.scss');
+        $outer = $this->ctx->session()->outputState->extends;
+
+        $this->resolver->registerExtend('.base', '.outer');
+
+        $previous = $this->ctx->enterCompilation('inner.scss');
+
+        expect($this->resolver->hasCollectedExtends())->toBeFalse();
+
+        $this->resolver->registerExtend('.base', '.inner');
+
+        expect($this->resolver->applyExtendsToSelector('.base'))->toBe('.base, .inner')
+            ->and($outer->extendMap['.base'][0]['source'])->toBe('.outer');
+
+        $this->ctx->leaveCompilation($previous);
+
+        expect($this->resolver->applyExtendsToSelector('.base'))->toBe('.base, .outer');
+
+        $this->ctx->leaveCompilation($idle);
+
+        expect($this->resolver->hasCollectedExtends())->toBeFalse();
+
+        $this->ctx->enterCompilation('next.scss');
+        $this->resolver->registerExtend('.base', '.next');
+
+        expect($this->resolver->applyExtendsToSelector('.base'))->toBe('.base, .next')
+            ->and($outer->extendMap['.base'][0]['source'])->toBe('.outer');
+    });
+
     it('throws max iteration guards for for and while collections', function () {
         $this->conditionResults['forever'] = true;
 
@@ -189,7 +211,7 @@ describe('ExtendsResolver', function () {
 
         $this->resolver->collectExtends($node, new Environment());
 
-        expect($this->ctx->outputState->extends->pendingExtends)->toBe([
+        expect($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
             [
                 'target'   => '%picked-target',
                 'source'   => '.picked',
@@ -216,7 +238,7 @@ describe('ExtendsResolver', function () {
         expect($env->getCurrentScope()->getVariable('theme-color'))->toBeInstanceOf(StringNode::class)
             ->and($definition)->not->toBeNull()
             ->and($definition->line())->toBe(12)
-            ->and($this->ctx->outputState->extends->pendingExtends)->toBe([
+            ->and($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
                 [
                     'target'   => '%picked-target',
                     'source'   => '.picked',
@@ -229,15 +251,15 @@ describe('ExtendsResolver', function () {
 
     it('resolves nested selectors against the current parent selector when collecting rule extends', function () {
         $env = new Environment();
-        $env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.parent'));
+        $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
 
         $this->resolver->collectExtends(
             new RuleNode('&:hover', [new ExtendNode('%hover-target')]),
             $env,
         );
 
-        expect($this->ctx->outputState->extends->selectorContexts)->toHaveKey('.parent:hover')
-            ->and($this->ctx->outputState->extends->pendingExtends)->toBe([
+        expect($this->ctx->session()->outputState->extends->selectorContexts)->toHaveKey('.parent:hover')
+            ->and($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
                 [
                     'target'   => '%hover-target',
                     'source'   => '.parent:hover',
@@ -272,7 +294,7 @@ describe('ExtendsResolver', function () {
             $env,
         );
 
-        expect($this->ctx->outputState->extends->pendingExtends)->toBe([
+        expect($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
             [
                 'target'   => '%grid-target',
                 'source'   => '.grid',
@@ -295,19 +317,10 @@ describe('ExtendsResolver', function () {
         $state->assigned = [];
 
         $resolver = new ExtendsResolver(
-            $this->ctx,
+            $this->ctx->extendsState(...),
             new Text(
-                new class implements ParserInterface {
-                    public function setTrackSourceLocations(bool $track): void {}
-
-                    public function setPlainCss(bool $plainCss): void {}
-
-                    public function parse(string $source): RootNode
-                    {
-                        return new RootNode();
-                    }
-
-                    public function parseInlineExpression(string $expr): AstNode
+                new class implements ExpressionParserInterface {
+                    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new StringNode($expr);
                     }
@@ -377,7 +390,7 @@ describe('ExtendsResolver', function () {
         );
 
         expect($state->assigned)->toBe(['first', 'second'])
-            ->and($this->ctx->outputState->extends->pendingExtends)->toBe([
+            ->and($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
                 [
                     'target'   => '%item-target',
                     'source'   => '.item',
@@ -406,7 +419,7 @@ describe('ExtendsResolver', function () {
             new RuleNode('.rooted', [new ExtendNode('%root-target')]),
         ]), $env);
 
-        expect($this->ctx->outputState->extends->pendingExtends)->toBe([
+        expect($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
             [
                 'target'   => '%root-target',
                 'source'   => '.rooted',
@@ -437,7 +450,7 @@ describe('ExtendsResolver', function () {
         $this->resolver->registerExtend('', '.source');
         $this->resolver->registerExtend('.target', '');
 
-        expect($this->ctx->outputState->extends->extendMap)->toBe([])
+        expect($this->ctx->session()->outputState->extends->extendMap)->toBe([])
             ->and($this->resolver->extractSimpleExtendTargetSelectors('   '))->toBe([]);
     });
 
@@ -452,7 +465,7 @@ describe('ExtendsResolver', function () {
             new Environment(),
         );
 
-        expect($this->ctx->outputState->extends->pendingExtends)->toBe([
+        expect($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
             [
                 'target'   => '%target',
                 'source'   => '.source',
@@ -465,28 +478,28 @@ describe('ExtendsResolver', function () {
 
     it('does not replace partial selector token matches when applying extends', function () {
         $this->resolver->registerExtend('bar', '.baz');
-        $this->ctx->outputState->extends->selectorContexts['bar'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['bar'] = ['' => true];
 
         expect($this->resolver->applyExtendsToSelector('.foobar'))->toBe('.foobar');
     });
 
     it('falls back to substring replacement when structured selector extension cannot be used', function () {
         $this->resolver->registerExtend('bar', '> baz');
-        $this->ctx->outputState->extends->selectorContexts['bar'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['bar'] = ['' => true];
 
         expect($this->resolver->applyExtendsToSelector('foobar bar'))->toBe('foobar bar, foobar > baz');
     });
 
     it('falls back to direct replacement when weaving cannot apply without a preceding combinator', function () {
         $this->resolver->registerExtend('.bar', '.baz');
-        $this->ctx->outputState->extends->selectorContexts['.bar'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['.bar'] = ['' => true];
 
         expect($this->resolver->applyExtendsToSelector('foo .bar > baz'))->toBe('foo .bar > baz, foo .baz > baz');
     });
 
     it('replaces the target directly when fallback weaving has no combinator before the match', function () {
         $this->resolver->registerExtend('.bar', '.baz');
-        $this->ctx->outputState->extends->selectorContexts['.bar'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['.bar'] = ['' => true];
 
         expect($this->resolver->applyExtendsToSelector('foo > .bar'))->toBe('foo > .bar, foo > .baz');
     });
@@ -500,9 +513,9 @@ describe('ExtendsResolver', function () {
             $env,
         );
 
-        expect($this->ctx->outputState->extends->selectorContexts)->toHaveKey('.foo')
-            ->and($this->ctx->outputState->extends->pendingExtends)->toHaveCount(1)
-            ->and($this->ctx->outputState->extends->pendingExtends[0]['source'])->toBe('.foo');
+        expect($this->ctx->session()->outputState->extends->selectorContexts)->toHaveKey('.foo')
+            ->and($this->ctx->session()->outputState->extends->pendingExtends)->toHaveCount(1)
+            ->and($this->ctx->session()->outputState->extends->pendingExtends[0]['source'])->toBe('.foo');
     });
 
     it('skips empty parts in applyExtendsToSelector', function () {
@@ -527,7 +540,7 @@ describe('ExtendsResolver', function () {
         $this->resolver->registerExtend('.a', '.c');
         $this->resolver->registerExtend('.c', '.b');
 
-        $this->ctx->outputState->extends->selectorContexts['.a'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['.a'] = ['' => true];
 
         $result = $this->resolver->applyExtendsToSelector('.a');
 
@@ -543,7 +556,7 @@ describe('ExtendsResolver', function () {
         $this->resolver->registerExtend('.b', '.d');
         $this->resolver->registerExtend('.c', '.d');
 
-        $this->ctx->outputState->extends->selectorContexts['.a'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['.a'] = ['' => true];
 
         $result = $this->resolver->applyExtendsToSelector('.a');
 
@@ -558,19 +571,10 @@ describe('ExtendsResolver', function () {
         $env->getCurrentScope()->setVariableLocal('__extend_directive_context', new StringNode(''));
 
         $resolver = new ExtendsResolver(
-            $this->ctx,
+            $this->ctx->extendsState(...),
             new Text(
-                new class implements ParserInterface {
-                    public function setTrackSourceLocations(bool $track): void {}
-
-                    public function setPlainCss(bool $plainCss): void {}
-
-                    public function parse(string $source): RootNode
-                    {
-                        return new RootNode();
-                    }
-
-                    public function parseInlineExpression(string $expr): AstNode
+                new class implements ExpressionParserInterface {
+                    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new StringNode($expr);
                     }
@@ -648,7 +652,7 @@ describe('ExtendsResolver', function () {
             $env,
         );
 
-        $targets = array_column($this->ctx->outputState->extends->pendingExtends, 'target');
+        $targets = array_column($this->ctx->session()->outputState->extends->pendingExtends, 'target');
 
         expect($targets)->toBe([
             '%target',
@@ -686,7 +690,7 @@ describe('ExtendsResolver', function () {
             $env,
         );
 
-        expect($this->ctx->outputState->extends->pendingExtends)->toBe([
+        expect($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
             [
                 'target'   => '%if-target',
                 'source'   => '.if-body',
@@ -705,7 +709,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('applies pending extends on finalize and skips optional missing private placeholders', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
 
         $state->pendingExtends = [
             [
@@ -736,7 +740,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('rejects pending extends that cross media query contexts', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
 
         $state->pendingExtends[] = [
             'target'   => '.target',
@@ -775,7 +779,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('merges repeated extension of the same extender into one non-optional record', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
 
         $this->resolver->collectExtends(new RootNode([
             new RuleNode('.base', []),
@@ -794,7 +798,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('returns a selector unchanged when it is already one of the rendered box selectors', function () {
-        $this->ctx->outputState->extends->boxes = [
+        $this->ctx->session()->outputState->extends->boxes = [
             ['rawParts' => ['.a'], 'selectors' => ['.a', '.b'], 'originals' => ['.a'], 'context' => ''],
         ];
 
@@ -803,21 +807,21 @@ describe('ExtendsResolver', function () {
 
     it('uses the direct substring fallback when the extend target has no selector tokens', function () {
         $this->resolver->registerExtend('>', '.baz');
-        $this->ctx->outputState->extends->selectorContexts['>'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['>'] = ['' => true];
 
         expect($this->resolver->applyExtendsToSelector('foo > bar'))->toBe('foo > bar, foo .baz bar');
     });
 
     it('weaves a multi-compound extender across a preceding combinator during fallback replacement', function () {
         $this->resolver->registerExtend('+', '.x .y');
-        $this->ctx->outputState->extends->selectorContexts['+'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['+'] = ['' => true];
 
         expect($this->resolver->applyExtendsToSelector('a > b + c'))->toBe('a > b + c, .x a > b .y c');
     });
 
     it('falls back to direct replacement when the weaved extender has a single compound', function () {
         $this->resolver->registerExtend('+', '.x');
-        $this->ctx->outputState->extends->selectorContexts['+'] = ['' => true];
+        $this->ctx->session()->outputState->extends->selectorContexts['+'] = ['' => true];
 
         expect($this->resolver->applyExtendsToSelector('a > b + c'))->toBe('a > b + c, a > b .x c');
     });
@@ -836,11 +840,11 @@ describe('ExtendsResolver', function () {
 
     it('keeps the child selector when an empty parent selector cannot be combined', function () {
         $env = new Environment();
-        $env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode(''));
+        $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode(''));
 
         $this->resolver->collectExtends(new RuleNode('.foo', [new ExtendNode('%t')]), $env);
 
-        expect($this->ctx->outputState->extends->selectorContexts)->toHaveKey('.foo');
+        expect($this->ctx->session()->outputState->extends->selectorContexts)->toHaveKey('.foo');
     });
 
     it('computes structural specificity for nth-of pseudos while building the store', function () {
@@ -850,7 +854,7 @@ describe('ExtendsResolver', function () {
 
         $this->resolver->finalizeCollectedExtends();
 
-        expect($this->ctx->outputState->extends->boxes)->not->toBeEmpty();
+        expect($this->ctx->session()->outputState->extends->boxes)->not->toBeEmpty();
     });
 
     it('drops an extended variant that is equivalent to another variant', function () {
@@ -909,7 +913,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('skips foreign extensions whose own target is missing from the local store', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
         $state->resetCollection();
 
         $ghost = [
@@ -963,7 +967,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('propagates a transitive extension from a chained extender', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
         $state->resetCollection();
 
         $state->events = [
@@ -982,7 +986,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('unifies extenders that carry different leading combinators', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
         $state->resetCollection();
 
         $state->events = [
@@ -1000,7 +1004,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('unifies extenders that carry different trailing combinators', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
         $state->resetCollection();
 
         $state->events = [
@@ -1018,7 +1022,7 @@ describe('ExtendsResolver', function () {
     });
 
     it('expands a nested nth-of pseudo when its inner selector is extended', function () {
-        $state = $this->ctx->outputState->extends;
+        $state = $this->ctx->session()->outputState->extends;
         $state->resetCollection();
 
         $state->events = [

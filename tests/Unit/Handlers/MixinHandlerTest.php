@@ -5,7 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
-use Bugo\SCSS\Nodes\BooleanNode;
+use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
+use Bugo\SCSS\Handlers\Block\MixinHandler;
 use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\IncludeNode;
@@ -16,6 +17,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Runtime\TraversalContext;
 use Tests\Support\RuntimeFactory;
 
 beforeEach(function () {
@@ -31,12 +33,12 @@ beforeEach(function () {
 });
 
 it('throws for unresolved local mixin includes', function () {
-    expect(fn() => $this->runtime->block()->handleInclude(new IncludeNode(null, 'missing'), $this->ctx))
+    expect(fn() => $this->runtime->dispatcher()->compileWithContext(new IncludeNode(null, 'missing'), $this->ctx))
         ->toThrow(UndefinedSymbolException::class, 'Undefined mixin: missing');
 });
 
 it('returns an empty string for meta.apply when the first argument is not a mixin reference', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'apply', [new NumberNode(10, 'px')]),
         $this->ctx,
     );
@@ -45,7 +47,7 @@ it('returns an empty string for meta.apply when the first argument is not a mixi
 });
 
 it('returns an empty string for meta.apply when the referenced mixin cannot be resolved', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'apply', [new StringNode('theme.missing')]),
         $this->ctx,
     );
@@ -54,7 +56,7 @@ it('returns an empty string for meta.apply when the referenced mixin cannot be r
 });
 
 it('returns an empty string for meta.apply when an unqualified referenced mixin cannot be resolved', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'apply', [new StringNode('missing')]),
         $this->ctx,
     );
@@ -63,7 +65,7 @@ it('returns an empty string for meta.apply when an unqualified referenced mixin 
 });
 
 it('returns an empty string for meta.load-css when the first argument is not a string', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'load-css', [new NumberNode(10, 'px')]),
         $this->ctx,
     );
@@ -72,7 +74,7 @@ it('returns an empty string for meta.load-css when the first argument is not a s
 });
 
 it('returns an empty string for meta.load-css when the loaded module has no css', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'load-css', [new StringNode('functions')]),
         $this->ctx,
     );
@@ -81,7 +83,7 @@ it('returns an empty string for meta.load-css when the loaded module has no css'
 });
 
 it('returns loaded css for meta.load-css without a parent selector', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'load-css', [new StringNode('meta-load-css')]),
         $this->ctx,
     );
@@ -96,9 +98,9 @@ it('returns loaded css for meta.load-css without a parent selector', function ()
 });
 
 it('qualifies loaded css with the parent selector for meta.load-css', function () {
-    $this->ctx->env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.host'));
+    $this->ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.host'));
 
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'load-css', [new StringNode('meta-load-css')]),
         $this->ctx,
     );
@@ -118,10 +120,10 @@ it('propagates at-root context into mixin execution for nested selector rules', 
             new DeclarationNode('color', new StringNode('red')),
         ]),
     ]);
-    $this->ctx->env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.host'));
-    $this->ctx->env->getCurrentScope()->setVariableLocal('__at_root_context', new BooleanNode(true));
+    $this->ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.host'));
+    $this->ctx->env->getCurrentScope()->ruleExecutionState()->setAtRootContext(true);
 
-    $result = $this->runtime->block()->handleInclude(new IncludeNode(null, 'compact'), $this->ctx);
+    $result = $this->runtime->dispatcher()->compileWithContext(new IncludeNode(null, 'compact'), $this->ctx);
 
     $expected = /** @lang text */ <<<'CSS'
     .host.compact {
@@ -139,7 +141,7 @@ it('adds a newline between multiple declaration outputs in mixins', function () 
         new DeclarationNode('background', new StringNode('blue')),
     ]);
 
-    $result = $this->runtime->block()->handleInclude(new IncludeNode(null, 'decls'), $this->ctx);
+    $result = $this->runtime->dispatcher()->compileWithContext(new IncludeNode(null, 'decls'), $this->ctx);
 
     $expected = /** @lang text */ <<<'CSS'
     color: red;
@@ -155,7 +157,7 @@ it('appends non-declaration mixin output directly when source mappings are disab
         new CommentNode('again', true),
     ]);
 
-    $result = $this->runtime->block()->handleInclude(new IncludeNode(null, 'comments'), $this->ctx);
+    $result = $this->runtime->dispatcher()->compileWithContext(new IncludeNode(null, 'comments'), $this->ctx);
 
     expect($result)->toBe("/*!note*/\n/*!again*/");
 });
@@ -163,7 +165,7 @@ it('appends non-declaration mixin output directly when source mappings are disab
 it('defers non-declaration mixin output through deferred chunks when source mappings are enabled', function () {
     $compilerContext = new CompilerContext();
     $compilerContext->functionRegistry->registerUse('sass:meta', 'meta');
-    $compilerContext->sourceMapState->collectMappings = true;
+    $compilerContext->session()->sourceMapState->collectMappings = true;
 
     $runtime = RuntimeFactory::createRuntime(
         [__DIR__ . '/../../fixtures'],
@@ -178,10 +180,10 @@ it('defers non-declaration mixin output through deferred chunks when source mapp
         new CommentNode('note', true, 2, 3),
     ]);
 
-    $result = $runtime->block()->handleInclude(new IncludeNode(null, 'mixed'), $ctx);
+    $result = $runtime->dispatcher()->compileWithContext(new IncludeNode(null, 'mixed'), $ctx);
 
     expect($result)->toBe("color: red;\n/*!note*/")
-        ->and($compilerContext->sourceMapState->mappings)->toHaveCount(2);
+        ->and($compilerContext->session()->sourceMapState->mappings)->toHaveCount(2);
 });
 
 it('resolves unqualified meta.apply mixin references from the current scope', function () {
@@ -189,7 +191,7 @@ it('resolves unqualified meta.apply mixin references from the current scope', fu
         new DeclarationNode('color', new StringNode('red')),
     ]);
 
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'apply', [new StringNode('plain')]),
         $this->ctx,
     );
@@ -205,7 +207,7 @@ it('resolves qualified meta.apply mixin references from module scopes', function
 
     $this->ctx->env->getCurrentScope()->addModule('theme', $moduleScope);
 
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'apply', [new StringNode('theme.box')]),
         $this->ctx,
     );
@@ -214,7 +216,7 @@ it('resolves qualified meta.apply mixin references from module scopes', function
 });
 
 it('ignores non-map with arguments for meta.load-css configuration', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'load-css', [
             new StringNode('configurable_with_css'),
             new NamedArgumentNode('with', new StringNode('bad')),
@@ -233,7 +235,7 @@ it('ignores non-map with arguments for meta.load-css configuration', function ()
 });
 
 it('uses only string keyed with entries for meta.load-css configuration maps', function () {
-    $result = $this->runtime->block()->handleInclude(
+    $result = $this->runtime->dispatcher()->compileWithContext(
         new IncludeNode('meta', 'load-css', [
             new StringNode('configurable_with_css'),
             new NamedArgumentNode('with', new MapNode([
@@ -253,3 +255,42 @@ it('uses only string keyed with entries for meta.load-css configuration maps', f
 
     expect($result)->toEqualCss($expected);
 });
+
+it('copies a defined at-root flag from the caller and inherits the definition flag when absent', function (?bool $callFlag, bool $expected) {
+    $definitionScope = new Scope();
+    $definitionScope->ruleExecutionState()->setAtRootContext(true);
+
+    $callScope = $this->ctx->env->getCurrentScope();
+    $callScope->defineMixin('probe', [], [], closureScope: $definitionScope);
+
+    if ($callFlag !== null) {
+        $callScope->ruleExecutionState()->setAtRootContext($callFlag);
+    }
+
+    $chunks = mock(DeferredChunkManager::class);
+    $chunks->shouldReceive('compileBodyChunks')->once()->andReturnUsing(
+        function (array $body, TraversalContext $ctx, Scope $scope) use ($callScope, $expected): string {
+            expect($ctx->env->getCurrentScope()->ruleExecutionState()->atRootContext())->toBe($expected)
+                ->and($scope)->toBe($callScope);
+
+            return '';
+        },
+    );
+
+    $handler = new MixinHandler(
+        $this->runtime->evaluation(),
+        $this->compilerContext->functionRegistry,
+        $this->runtime->module(),
+        $this->runtime->selector(),
+        $chunks,
+    );
+
+    expect($handler->handleInclude(new IncludeNode(null, 'probe'), $this->ctx))->toBe('')
+        ->and($this->ctx->env->getCurrentScope())->toBe($callScope)
+        ->and($definitionScope->ruleExecutionState()->atRootContext())->toBeTrue()
+        ->and($this->runtime->module()->state()->callDepth)->toBe(0);
+})->with([
+    'absent caller context' => [null, true],
+    'false caller context'  => [false, false],
+    'true caller context'   => [true, true],
+]);

@@ -118,12 +118,8 @@ final class AstValueComparator
         return $node;
     }
 
-    private static function functionToCss(FunctionNode $node): ?string
+    private static function functionToCss(FunctionNode $node): string
     {
-        if ($node->capturedScope !== null) {
-            return null;
-        }
-
         return (new ValueFactory())->fromAst($node)->toCss();
     }
 }

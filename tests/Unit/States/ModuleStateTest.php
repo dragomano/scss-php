@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\CompilerContext;
+use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\LoadedModule;
 use Bugo\SCSS\States\ModuleState;
@@ -22,7 +24,7 @@ describe('ModuleState', function () {
             ->and($state->loadingFiles)->toBe([]);
     });
 
-    it('reset() restores default values', function () {
+    it('starts a clean compilation without modifying the previous module state', function () {
         $state = new ModuleState();
         $scope = new Scope();
 
@@ -34,7 +36,12 @@ describe('ModuleState', function () {
         $state->emittedForwardCss['x'] = true;
         $state->emittedUseCss['y'] = true;
 
-        $state->reset();
+        $ctx = new CompilerContext(
+            currentSession: new CompilationSession(moduleState: $state),
+        );
+
+        $previous = $ctx->enterCompilation('next.scss');
+        $state    = $ctx->session()->moduleState;
 
         expect($state->getByNamespace('mod'))->toBeNull()
             ->and($state->getById('x'))->toBeNull()
@@ -46,11 +53,15 @@ describe('ModuleState', function () {
             ->and($state->callDepth)->toBe(0)
             ->and($state->hasUseDirective)->toBeFalse()
             ->and($state->loadingFiles)->toBe([]);
+
+        $ctx->leaveCompilation($previous);
+
+        expect($ctx->session()->moduleState)->toBe($previous->moduleState)
+            ->and($ctx->session()->moduleState->getByNamespace('mod'))->toBeInstanceOf(LoadedModule::class);
     });
 
     it('can track call depth', function () {
         $state = new ModuleState();
-
         $state->callDepth++;
         $state->callDepth++;
 
@@ -59,7 +70,6 @@ describe('ModuleState', function () {
 
     it('can track loading files', function () {
         $state = new ModuleState();
-
         $state->loadingFiles['style.scss'] = true;
 
         expect(isset($state->loadingFiles['style.scss']))->toBeTrue()
@@ -126,7 +136,6 @@ describe('ModuleState', function () {
 
     it('restoreEmittedCssState() puts the snapshot back', function () {
         $state = new ModuleState();
-
         $state->emittedUseCss['inner'] = true;
 
         $state->restoreEmittedCssState([

@@ -7,8 +7,9 @@ namespace Bugo\SCSS\Builtins;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
+use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Utils\NameHelper;
+use Bugo\SCSS\States\BuiltinModuleBindings;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Closure;
 
@@ -26,14 +27,8 @@ final class FunctionRegistry
     /** @var array<string, class-string<ModuleInterface>|Closure(): ModuleInterface> */
     private array $moduleFactories = [];
 
-    /** @var array<string, string> */
-    private array $moduleAliases = [];
-
     /** @var array<string, array{0: string, 1: string}> */
     private array $globalAliases = [];
-
-    /** @var array<int, string> */
-    private array $starModules = [];
 
     private bool $allDefaultModulesLoaded = false;
 
@@ -50,7 +45,7 @@ final class FunctionRegistry
     /**
      * @param iterable<ModuleInterface> $modules
      */
-    public function __construct(iterable $modules = [])
+    public function __construct(iterable $modules = [], private BuiltinModuleBindings $moduleBindings = new BuiltinModuleBindings())
     {
         foreach (self::DEFAULT_MODULE_CLASSES as $moduleName => $class) {
             $this->moduleFactories[$moduleName] = $class;
@@ -74,10 +69,9 @@ final class FunctionRegistry
         }
     }
 
-    public function reset(): void
+    public function bindModules(BuiltinModuleBindings $bindings): void
     {
-        $this->moduleAliases = [];
-        $this->starModules   = [];
+        $this->moduleBindings = $bindings;
     }
 
     public function registerUse(string $path, ?string $namespace): void
@@ -95,14 +89,14 @@ final class FunctionRegistry
         $alias = $namespace ?? $moduleName;
 
         if ($alias === '*') {
-            if (! in_array($moduleName, $this->starModules, true)) {
-                $this->starModules[] = $moduleName;
+            if (! in_array($moduleName, $this->moduleBindings->starModules, true)) {
+                $this->moduleBindings->starModules[] = $moduleName;
             }
 
             return;
         }
 
-        $this->moduleAliases[$alias] = $moduleName;
+        $this->moduleBindings->aliases[$alias] = $moduleName;
     }
 
     /**
@@ -121,7 +115,7 @@ final class FunctionRegistry
             $alias = $parts['namespace'];
 
             $function   = $this->normalizeName($parts['member']);
-            $moduleName = $this->moduleAliases[$alias] ?? null;
+            $moduleName = $this->moduleBindings->aliases[$alias] ?? null;
 
             if ($moduleName === null) {
                 return null;
@@ -249,12 +243,12 @@ final class FunctionRegistry
 
     public function isBuiltinAlias(string $alias): bool
     {
-        return isset($this->moduleAliases[$alias]);
+        return isset($this->moduleBindings->aliases[$alias]);
     }
 
     public function resolveModuleAlias(string $alias): ?string
     {
-        return $this->moduleAliases[$alias] ?? null;
+        return $this->moduleBindings->aliases[$alias] ?? null;
     }
 
     /**
@@ -321,7 +315,7 @@ final class FunctionRegistry
 
     private function resolveModuleByAlias(string $alias): ?ModuleInterface
     {
-        return $this->getModule($this->moduleAliases[$alias] ?? $alias);
+        return $this->getModule($this->moduleBindings->aliases[$alias] ?? $alias);
     }
 
     /**
@@ -331,7 +325,7 @@ final class FunctionRegistry
     {
         $normalizedName = $this->normalizeName($functionName);
 
-        foreach ($this->starModules as $moduleName) {
+        foreach ($this->moduleBindings->starModules as $moduleName) {
             $module = $this->loadModule($moduleName);
 
             foreach ($module->getFunctions() as $function) {

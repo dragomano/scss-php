@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\ColorNode;
@@ -28,11 +27,10 @@ use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
-use Bugo\SCSS\Services\CalculationArgumentNormalizerInterface;
-use Bugo\SCSS\Services\CssArgumentEvaluator;
 use Bugo\SCSS\Services\ModuleVariableAssigner;
 use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\NamedColorCompressor;
 use Tests\Support\RuntimeFactory;
 
 describe('Selector', function () {
@@ -40,33 +38,6 @@ describe('Selector', function () {
         $this->ctx      = new CompilerContext();
         $this->runtime  = RuntimeFactory::createRuntime(context: $this->ctx);
         $this->selector = $this->runtime->selector();
-    });
-
-    describe('getCurrentAtRuleStack()', function () {
-        it('returns empty array when at-rule stack variable is not an array', function () {
-            $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__at_rule_stack', 'invalid');
-
-            expect($this->selector->getCurrentAtRuleStack($env))->toBe([]);
-        });
-
-        it('normalizes directive and supports entries and skips invalid supports payloads', function () {
-            $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
-                'broken',
-                ['type' => ''],
-                ['type' => 'directive'],
-                ['type' => 'Media', 'name' => 'Screen', 'prelude' => '  ignored  '],
-                ['type' => 'directive', 'name' => 'Screen', 'prelude' => '  (MIN-WIDTH: 10PX)  '],
-                ['type' => 'supports', 'condition' => '  display:grid  '],
-                ['type' => 'supports'],
-            ]);
-
-            expect($this->selector->getCurrentAtRuleStack($env))->toEqual([
-                AtRuleContextEntry::directive('screen', '(MIN-WIDTH: 10PX)'),
-                AtRuleContextEntry::supports('display:grid'),
-            ]);
-        });
     });
 
     describe('combineMediaQueryPreludes()', function () {
@@ -236,15 +207,47 @@ describe('Selector', function () {
     });
 
     describe('drainDeferredAtRuleEscapes()', function () {
-        it('skips empty deferred chunks', function () {
-            $this->ctx->outputState->deferral->atRuleStack = [[new DeferredAtRuleChunk(1, '')]];
+        it('drains the active session and preserves outer chunks across nested runs', function () {
+            $idle = $this->ctx->enterCompilation('outer.scss');
+
+            $outer = $this->ctx->session()->outputState;
+            $outer->deferral->atRuleStack = [
+                [new DeferredAtRuleChunk(1, 'outer')],
+                [new DeferredAtRuleChunk(2, 'nested')],
+            ];
+
+            $previous = $this->ctx->enterCompilation('inner.scss');
+
+            $inner = $this->ctx->session()->outputState;
+            $inner->deferral->atRuleStack = [[new DeferredAtRuleChunk(1, 'inner')]];
+
+            expect($this->selector->drainDeferredAtRuleEscapes())->toBe(['inner'])
+                ->and($inner->deferral->atRuleStack)->toBe([])
+                ->and($outer->deferral->atRuleStack)->toHaveCount(2);
+
+            $this->ctx->leaveCompilation($previous);
 
             expect($this->selector->drainDeferredAtRuleEscapes())->toBe([])
-                ->and($this->ctx->outputState->deferral->atRuleStack)->toBe([]);
+                ->and($outer->deferral->atRuleStack)->toEqual([
+                    [new DeferredAtRuleChunk(1, 'outer'), new DeferredAtRuleChunk(1, 'nested')],
+                ])
+                ->and($this->selector->drainDeferredAtRuleEscapes())->toBe(['outer', 'nested']);
+
+            $this->ctx->leaveCompilation($idle);
+            $this->ctx->enterCompilation('next.scss');
+
+            expect($this->selector->drainDeferredAtRuleEscapes())->toBe([]);
+        });
+
+        it('skips empty deferred chunks', function () {
+            $this->ctx->session()->outputState->deferral->atRuleStack = [[new DeferredAtRuleChunk(1, '')]];
+
+            expect($this->selector->drainDeferredAtRuleEscapes())->toBe([])
+                ->and($this->ctx->session()->outputState->deferral->atRuleStack)->toBe([]);
         });
 
         it('moves deeper deferred chunks to the parent stack level', function () {
-            $this->ctx->outputState->deferral->atRuleStack = [
+            $this->ctx->session()->outputState->deferral->atRuleStack = [
                 [],
                 [
                     new DeferredAtRuleChunk(2, 'nested'),
@@ -254,23 +257,23 @@ describe('Selector', function () {
             $result = $this->selector->drainDeferredAtRuleEscapes();
 
             expect($result)->toBe([])
-                ->and($this->ctx->outputState->deferral->atRuleStack)->toEqual([
+                ->and($this->ctx->session()->outputState->deferral->atRuleStack)->toEqual([
                     [new DeferredAtRuleChunk(1, 'nested')],
                 ]);
         });
 
         it('returns deferred chunks outside when no parent at-rule level exists', function () {
-            $this->ctx->outputState->deferral->atRuleStack = [[new DeferredAtRuleChunk(2, 'outside')]];
+            $this->ctx->session()->outputState->deferral->atRuleStack = [[new DeferredAtRuleChunk(2, 'outside')]];
 
             expect($this->selector->drainDeferredAtRuleEscapes())->toBe(['outside'])
-                ->and($this->ctx->outputState->deferral->atRuleStack)->toBe([]);
+                ->and($this->ctx->session()->outputState->deferral->atRuleStack)->toBe([]);
         });
     });
 
     describe('getCurrentParentSelector()', function () {
-        it('returns null when current parent selector is not a string node', function () {
+        it('does not use a Sass variable as the parent selector', function () {
             $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__parent_selector', 'invalid');
+            $env->getCurrentScope()->setVariable('__parent_selector', new StringNode('.fake'));
 
             expect($this->selector->getCurrentParentSelector($env))->toBeNull();
         });
@@ -300,23 +303,14 @@ describe('Selector', function () {
             };
 
             $this->testSelector = new Selector(
-                $this->ctx,
-                new CompilerOptions(style: Style::COMPRESSED),
+                Style::COMPRESSED,
                 $this->runtime->render(),
                 $this->runtime->text(),
                 new SelectorTokenizer(),
                 $this->runtime->dispatcher(),
                 $this->runtime->extends(),
-                new ModuleVariableAssigner($this->runtime),
-                new CssArgumentEvaluator(
-                    $valueEvaluator,
-                    new class implements CalculationArgumentNormalizerInterface {
-                        public function normalize(string $name, array $arguments): array
-                        {
-                            return $arguments;
-                        }
-                    },
-                ),
+                new ModuleVariableAssigner($this->ctx->functionRegistry, $this->runtime->evaluation()),
+                new NamedColorCompressor(),
                 $valueEvaluator,
                 new class implements AstValueFormatterInterface {
                     public function format($node, Environment $env): string
@@ -392,14 +386,52 @@ describe('Selector', function () {
         it('prefixes the active nested property during recursion and restores it', function () {
             $env = new Environment();
 
-            $this->ctx->outputState->nestedPropertyName = 'border';
+            $this->ctx->session()->outputState->nestedPropertyName = 'border';
 
             $result = $this->testSelector->compileNestedPropertyBlockChildren([
                 new DeclarationNode('style', new StringNode('solid')),
             ], $env, 0, 'style', null);
 
             expect($result)->toBe('border-style-style: solid;')
-                ->and($this->ctx->outputState->nestedPropertyName)->toBe('border');
+                ->and($this->ctx->session()->outputState->nestedPropertyName)->toBe('border');
+        });
+
+        it('reads nested properties from the active session and restores them after errors', function () {
+            $idle = $this->ctx->enterCompilation('outer.scss');
+
+            $outer = $this->ctx->session()->outputState;
+            $outer->nestedPropertyName = 'border';
+
+            $previous = $this->ctx->enterCompilation('inner.scss');
+
+            $inner = $this->ctx->session()->outputState;
+            $inner->nestedPropertyName = 'outline';
+
+            $children = [new DeclarationNode('width', new StringNode('2px'))];
+
+            expect($this->testSelector->compileNestedPropertyBlockChildren($children, new Environment(), 0, 'edge'))
+                ->toBe('outline-edge-width: 2px;')
+                ->and(fn() => $this->testSelector->compileNestedPropertyBlockChildren(
+                    [new ForNode('i', new StringNode('bad'), new NumberNode(3), true)],
+                    new Environment(),
+                    0,
+                    'edge',
+                ))->toThrow(InvalidLoopBoundaryException::class)
+                ->and($inner->nestedPropertyName)->toBe('outline')
+                ->and($outer->nestedPropertyName)->toBe('border');
+
+            $this->ctx->leaveCompilation($previous);
+
+            expect($this->testSelector->compileNestedPropertyBlockChildren($children, new Environment(), 0, 'edge'))
+                ->toBe('border-edge-width: 2px;')
+                ->and($outer->nestedPropertyName)->toBe('border');
+
+            $this->ctx->leaveCompilation($idle);
+            $this->ctx->enterCompilation('next.scss');
+
+            expect($this->testSelector->compileNestedPropertyBlockChildren($children, new Environment(), 0, 'edge'))
+                ->toBe('edge-width: 2px;')
+                ->and($this->ctx->session()->outputState->nestedPropertyName)->toBeNull();
         });
 
         it('converts numeric string boundaries of for nodes inside nested property blocks', function () {
@@ -462,7 +494,7 @@ describe('Selector', function () {
                 ]),
             ], $env, 0, 'border');
 
-            expect($env->getCurrentScope()->getVariable('__parent_selector'))
+            expect($env->getCurrentScope()->ruleExecutionState()->parentSelector())
                 ->toBeInstanceOf(StringNode::class);
         });
 
@@ -532,8 +564,8 @@ describe('Selector', function () {
     describe('compileAtRootBody()', function () {
         it('preserves the current stack when at-root query rules normalize to an empty list', function () {
             $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
-                ['type' => 'directive', 'name' => 'media'],
+            $env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
+                AtRuleContextEntry::directive('media'),
             ]);
 
             $result = $this->selector->compileAtRootBody(
@@ -553,10 +585,9 @@ describe('Selector', function () {
 
         it('keeps rule context only for matching at-root query modes and rules', function () {
             $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.parent'));
-            $env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
-                ['type' => 'other', 'name' => '  media  ', 'prelude' => '  screen  '],
-                ['type' => 'supports', 'condition' => '  (display: grid)  '],
+            $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
+            $env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
+                AtRuleContextEntry::supports('(display: grid)'),
             ]);
 
             $withSupports = $this->selector->compileAtRootBody(
@@ -603,8 +634,8 @@ describe('Selector', function () {
 
         it('drops unmatched directive entries from at-root query filtering', function () {
             $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
-                ['type' => 'directive', 'name' => 'font-face'],
+            $env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
+                AtRuleContextEntry::directive('font-face'),
             ]);
 
             $result = $this->selector->compileAtRootBody(
@@ -624,7 +655,7 @@ describe('Selector', function () {
 
         it('resolves parent references in kept rules inside at-root bodies', function () {
             $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.parent'));
+            $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
 
             $result = $this->selector->compileAtRootBody(
                 new AtRootNode([
@@ -640,7 +671,7 @@ describe('Selector', function () {
 
         it('wraps declarations with the parent selector but leaves rules and nested at-root nodes unchanged', function () {
             $env = new Environment();
-            $env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode('.parent'));
+            $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
 
             $result = $this->selector->compileAtRootBody(
                 new AtRootNode([

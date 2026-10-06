@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
+use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AtRootNode;
+use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\NumberNode;
@@ -13,20 +16,58 @@ use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
+use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Render;
+use Bugo\SCSS\Style;
 use Tests\Support\RuntimeFactory;
 
 describe('DeferredChunkManager', function () {
     beforeEach(function () {
         $this->runtime = RuntimeFactory::createRuntime();
         $this->ctx     = RuntimeFactory::context();
+
         $this->manager = new DeferredChunkManager(
             $this->runtime->dispatcher(),
-            $this->runtime->context(),
+            Style::EXPANDED,
             $this->runtime->evaluation(),
             $this->runtime->render(),
             $this->runtime->selector(),
         );
+    });
+
+    it('restores the directive stack when a merged media chunk throws', function () {
+        $scope    = $this->ctx->env->getCurrentScope();
+        $supports = AtRuleContextEntry::supports('(display: grid)');
+
+        $stack = [$supports, AtRuleContextEntry::directive('media', 'screen')];
+        $scope->ruleExecutionState()->setAtRuleStack($stack);
+
+        $dispatcher = mock(NodeDispatcherInterface::class);
+        $dispatcher->shouldReceive('compileWithContext')->once()->andReturnUsing(
+            function (DirectiveNode $node, TraversalContext $ctx) use ($supports): never {
+                expect($node->prelude)->toBe('screen and (min-width: 1)')
+                    ->and($ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack())->toBe([$supports]);
+
+                throw new SassErrorException('merged media failed');
+            },
+        );
+
+        $manager = new DeferredChunkManager(
+            $dispatcher,
+            Style::EXPANDED,
+            $this->runtime->evaluation(),
+            $this->runtime->render(),
+            $this->runtime->selector(),
+        );
+
+        expect(fn() => $manager->compileInterleavedBubblingChunk(
+            '.host',
+            $scope,
+            new DirectiveNode('media', '(min-width: 1)', [], true),
+            $this->ctx,
+        ))->toThrow(SassErrorException::class, 'merged media failed');
+
+        expect($scope->ruleExecutionState()->atRuleStack())->toBe($stack);
     });
 
     it('returns false when there is no deferred at-rule stack', function () {
@@ -41,7 +82,7 @@ describe('DeferredChunkManager', function () {
 
     it('collects merged media chunks into leading root chunks when children were not rendered yet', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -66,14 +107,14 @@ describe('DeferredChunkManager', function () {
         expect($leading)->toHaveCount(1)
             ->and($leading[0]->content())->toContain('@media screen and (min-width: 1)')
             ->and($trailing)->toBe([])
-            ->and($scope->getVariable('__at_rule_stack'))->toEqual([
+            ->and($scope->ruleExecutionState()->atRuleStack())->toEqual([
                 AtRuleContextEntry::directive('media', 'screen'),
             ]);
     });
 
     it('defers merged media chunks into the at-rule stack when available', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -107,7 +148,7 @@ describe('DeferredChunkManager', function () {
 
     it('collects merged media chunks into trailing root chunks after children were rendered', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -171,7 +212,7 @@ describe('DeferredChunkManager', function () {
     });
 
     it('appends escaped @at-root chunks to trailing root chunks when deferral is unavailable', function () {
-        $this->ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
+        $this->ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -238,7 +279,7 @@ describe('DeferredChunkManager', function () {
     });
 
     it('appends escaped included @at-root chunks directly to output without a parent selector', function () {
-        $this->ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', [
+        $this->ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -411,7 +452,7 @@ describe('DeferredChunkManager', function () {
 
     it('returns an interleaved merged media chunk when deferral is unavailable', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -431,14 +472,14 @@ describe('DeferredChunkManager', function () {
         expect($chunk)->not->toBeNull()
             ->and($chunk->content())->toContain('@media screen and (min-width: 1)')
             ->and($chunk->content())->toContain('.host .item')
-            ->and($scope->getVariable('__at_rule_stack'))->toEqual([
+            ->and($scope->ruleExecutionState()->atRuleStack())->toEqual([
                 AtRuleContextEntry::directive('media', 'screen'),
             ]);
     });
 
     it('defers interleaved merged media chunks into the at-rule stack when available', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -489,7 +530,7 @@ describe('DeferredChunkManager', function () {
 
     it('returns null for empty interleaved merged media chunks', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -501,14 +542,14 @@ describe('DeferredChunkManager', function () {
         );
 
         expect($chunk)->toBeNull()
-            ->and($scope->getVariable('__at_rule_stack'))->toEqual([
+            ->and($scope->ruleExecutionState()->atRuleStack())->toEqual([
                 AtRuleContextEntry::directive('media', 'screen'),
             ]);
     });
 
     it('finds the last media prelude even when newer non-media entries are above it on the stack', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
             AtRuleContextEntry::supports('(display: grid)'),
         ]);
@@ -526,7 +567,7 @@ describe('DeferredChunkManager', function () {
 
         expect($chunk)->not->toBeNull()
             ->and($chunk->content())->toContain('@media screen and (min-width: 1)')
-            ->and($scope->getVariable('__at_rule_stack'))->toEqual([
+            ->and($scope->ruleExecutionState()->atRuleStack())->toEqual([
                 AtRuleContextEntry::directive('media', 'screen'),
                 AtRuleContextEntry::supports('(display: grid)'),
             ]);
@@ -584,7 +625,7 @@ describe('DeferredChunkManager', function () {
 
     it('returns early when a merged media chunk compiles to nothing', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -602,7 +643,7 @@ describe('DeferredChunkManager', function () {
 
     it('appends a merged media chunk to output when at-rule deferral is unavailable', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
@@ -625,7 +666,7 @@ describe('DeferredChunkManager', function () {
 
     it('falls back to combining media preludes when the merge cannot be represented', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__at_rule_stack', [
+        $scope->ruleExecutionState()->setAtRuleStack([
             AtRuleContextEntry::directive('media', 'not screen'),
         ]);
 
@@ -648,7 +689,7 @@ describe('DeferredChunkManager', function () {
 
     it('splits the parent rule block around a bubbling directive with a renderable sibling', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->setVariableLocal('__parent_selector', new StringNode('.host'));
+        $scope->ruleExecutionState()->setParentSelector(new StringNode('.host'));
 
         $body = [
             new DeclarationNode('color', new StringNode('red')),
@@ -669,4 +710,20 @@ describe('DeferredChunkManager', function () {
             ->and($result)->toContain('.host .m')
             ->and($result)->toContain('.host .b');
     });
+
+    it('strips implicit included parents while preserving explicit references', function (bool $stripParent, string $selector, string $expected) {
+        $scope = $this->ctx->env->getCurrentScope();
+        $scope->ruleExecutionState()->setParentSelector(new StringNode('.host'));
+        $scope->ruleExecutionState()->setStripIncludedRuleParent($stripParent);
+        $scope->setVariableLocal('__at_root_strip_parent', new BooleanNode(! $stripParent));
+
+        $body = [new RuleNode($selector, [new DeclarationNode('color', new StringNode('red'))])];
+
+        expect($this->manager->compileBodyChunks($body, $this->ctx, $scope))
+            ->toEqualCss($expected . " {\n  color: red;\n}");
+    })->with([
+        'implicit parent stripped'  => [true, '.leaf', '.leaf'],
+        'explicit parent preserved' => [true, '&.leaf', '.host.leaf'],
+        'implicit parent retained'  => [false, '.leaf', '.host .leaf'],
+    ]);
 });

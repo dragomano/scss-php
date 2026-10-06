@@ -11,8 +11,6 @@ use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\RuleNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Output\DeferredAtRuleChunk;
 use Bugo\SCSS\Output\GroupStartChunk;
 use Bugo\SCSS\Output\OutputChunk;
@@ -80,7 +78,7 @@ final readonly class AtRuleNodeHandler
             }
         }
 
-        if (! $ctx->env->getCurrentScope()->hasVariable('__parent_selector')) {
+        if ($ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector() === null) {
             return $chunk;
         }
 
@@ -171,7 +169,7 @@ final readonly class AtRuleNodeHandler
         $orderedChunks      = [];
         $parentSegmentSaved = $this->render->savePosition();
         $hasParentContent   = false;
-        $parentAtRuleStack  = $this->selector->getCurrentAtRuleStack($ctx->env);
+        $parentAtRuleStack  = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
 
         $currentAtRuleStack   = $parentAtRuleStack;
         $currentAtRuleStack[] = AtRuleContextEntry::directive(
@@ -180,7 +178,7 @@ final readonly class AtRuleNodeHandler
         );
 
         $ctx->env->enterScope();
-        $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', $currentAtRuleStack);
+        $ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack($currentAtRuleStack);
 
         $bodyCtx   = new TraversalContext($ctx->env, $ctx->indent + 1);
         $mergedCtx = $ctx;
@@ -265,15 +263,18 @@ final readonly class AtRuleNodeHandler
                         $mergedNode = new DirectiveNode('media', $mergedPrelude, $child->body, true);
                         $saved      = $this->render->savePosition();
 
-                        $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', $parentAtRuleStack);
+                        $ruleState = $ctx->env->getCurrentScope()->ruleExecutionState();
+                        $ruleState->setAtRuleStack($parentAtRuleStack);
 
-                        $mergedChunk = $this->render->trimTrailingNewlines(
-                            $this->dispatcher->compileWithContext($mergedNode, $mergedCtx),
-                        );
+                        try {
+                            $mergedChunk = $this->render->trimTrailingNewlines(
+                                $this->dispatcher->compileWithContext($mergedNode, $mergedCtx),
+                            );
+                        } finally {
+                            $ruleState->setAtRuleStack($currentAtRuleStack);
+                        }
 
                         $deferredMergedChunk = $this->render->createDeferredChunk($mergedChunk, $saved);
-
-                        $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', $currentAtRuleStack);
 
                         $this->render->restorePosition($saved);
 
@@ -304,7 +305,6 @@ final readonly class AtRuleNodeHandler
                     $this->render->appendChunk($output, "\n");
                 }
 
-                /** @var Visitable $child */
                 $compiled = $this->render->trimAndAdjustState(
                     $this->dispatcher->compileWithContext($child, $bodyCtx),
                 );
@@ -484,38 +484,26 @@ final readonly class AtRuleNodeHandler
 
     private function compileContentDirective(DirectiveNode $node, TraversalContext $ctx): string
     {
-        if (! $ctx->env->getCurrentScope()->hasVariable('__meta_content_block')) {
+        $content = $ctx->env->getCurrentScope()->contentBlock();
+
+        if ($content === null || $content->body === []) {
             return '';
         }
 
-        $contentBlock = $this->evaluation->extractAstNodes(
-            $ctx->env->getCurrentScope()->getVariable('__meta_content_block'),
-        );
-
-        if ($contentBlock === []) {
-            return '';
-        }
-
-        $contentArguments = $ctx->env->getCurrentScope()->hasVariable('__meta_content_arguments')
-            ? $this->evaluation->extractArgumentNodes(
-                $ctx->env->getCurrentScope()->getVariable('__meta_content_arguments'),
-            )
-            : [];
-
-        $contentScope          = $ctx->env->getCurrentScope()->getScopeVariable('__meta_content_scope');
-        $mixinParentSelector   = $ctx->env->getCurrentScope()->getStringVariable('__parent_selector');
+        $contentBlock          = $content->body;
+        $contentArguments      = $content->arguments;
+        $contentScope          = $content->closureScope;
+        $mixinParentSelector   = $ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector();
         $moduleGlobalTarget    = $ctx->env->getCurrentScope()->getScopeVariable('__module_global_target');
         $contentCallArguments  = $this->evaluation->parseContentCallArguments($node->prelude);
-        $atRuleStack           = $this->selector->getCurrentAtRuleStack($ctx->env);
+        $atRuleStack           = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
         $executionEntryScope   = $ctx->env->getCurrentScope();
-        $isDirectAtRootContent = $executionEntryScope->isInsideAtRootWithoutRule();
+        $isDirectAtRootContent = $executionEntryScope->ruleExecutionState()->isInsideAtRootWithoutRule();
 
         $resolved = $this->evaluation->resolveCallArguments(
             $contentCallArguments,
             $ctx->env,
         );
-
-        $contentScope ??= $ctx->env->getCurrentScope();
 
         $ctx->env->enterScope($contentScope);
 
@@ -523,12 +511,12 @@ final readonly class AtRuleNodeHandler
 
         $childScope->markAsCallableBody();
 
-        if ($mixinParentSelector instanceof StringNode) {
-            $childScope->setVariableLocal('__parent_selector', $mixinParentSelector);
+        if ($mixinParentSelector !== null) {
+            $childScope->ruleExecutionState()->setParentSelector($mixinParentSelector);
         }
 
         if ($isDirectAtRootContent && $mixinParentSelector !== null && $mixinParentSelector->value !== '') {
-            $childScope->setVariableLocal('__at_root_strip_parent', $this->evaluation->createBooleanNode(true));
+            $childScope->ruleExecutionState()->setStripIncludedRuleParent(true);
         }
 
         if ($moduleGlobalTarget instanceof Scope) {
@@ -536,7 +524,7 @@ final readonly class AtRuleNodeHandler
         }
 
         if ($atRuleStack !== []) {
-            $childScope->setVariableLocal('__at_rule_stack', $atRuleStack);
+            $childScope->ruleExecutionState()->setAtRuleStack($atRuleStack);
         }
 
         if ($contentArguments !== []) {
@@ -563,10 +551,10 @@ final readonly class AtRuleNodeHandler
 
         try {
             if (
-                $mixinParentSelector instanceof StringNode
+                $mixinParentSelector !== null
                 && ! $isDirectAtRootContent
                 && $this->shouldWrapContentInParentRule($atRuleStack)
-                && ! $this->isEnclosingRuleCloserThanAtRule($executionEntryScope)
+                && ! $executionEntryScope->ruleExecutionState()->isEnclosingRuleCloserThanAtRule()
             ) {
                 $wrappedContent = new RuleNode($mixinParentSelector->value, $contentBlock);
                 $compiled       = $this->dispatcher->compileWithContext($wrappedContent, $contentCtx);
@@ -579,18 +567,13 @@ final readonly class AtRuleNodeHandler
             }
 
             if ($atRuleStack === []) {
-                $childScope->setVariableLocal(
-                    '__parent_rule_has_rendered_children',
+                $childScope->ruleExecutionState()->setParentRuleHasRenderedChildren(
                     $this->render->outputState()->deferral->currentRuleHasOutput,
                 );
 
                 $output = $this->chunks->compileBodyChunks($contentBlock, $contentCtx, $contentScope);
             } else {
-                /**
-                 * @var iterable<AstNode> $contentBlock
-                 */
                 foreach ($contentBlock as $child) {
-                    /** @var Visitable $child */
                     $compiled = $this->render->trimAndAdjustState(
                         $this->dispatcher->compileWithContext($child, $contentCtx),
                     );
@@ -660,17 +643,4 @@ final readonly class AtRuleNodeHandler
         return false;
     }
 
-    private function isEnclosingRuleCloserThanAtRule(Scope $scope): bool
-    {
-        $ruleDefinition      = $scope->findVariableDefinition('__parent_selector');
-        $directiveDefinition = $scope->findVariableDefinition('__at_rule_stack');
-
-        for ($current = $ruleDefinition?->scope; $current !== null; $current = $current->getParent()) {
-            if ($current === $directiveDefinition?->scope) {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

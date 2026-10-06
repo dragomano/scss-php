@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Nodes\AstNode;
@@ -27,6 +26,7 @@ use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\Utils\NameNormalizer;
+use Closure;
 
 use function array_flip;
 use function array_key_exists;
@@ -76,8 +76,11 @@ use function usort;
  */
 final readonly class ExtendsResolver
 {
+    /**
+     * @param Closure(): ExtendsState $extendsState
+     */
     public function __construct(
-        private CompilerContext $ctx,
+        private Closure $extendsState,
         private Text $text,
         private SelectorTokenizer $tokenizer,
         private AstValueEvaluatorInterface $valueEvaluator,
@@ -147,7 +150,7 @@ final readonly class ExtendsResolver
 
     public function finalizeCollectedExtends(): void
     {
-        $state = $this->ctx->outputState->extends;
+        $state = ($this->extendsState)();
 
         if ($state->events === []) {
             foreach ($state->pendingExtends as [
@@ -180,7 +183,7 @@ final readonly class ExtendsResolver
      */
     public function buildExtensionStore(): array
     {
-        $state = $this->ctx->outputState->extends;
+        $state = ($this->extendsState)();
 
         /** @var ExtensionStore $store */
         $store = [
@@ -365,7 +368,7 @@ final readonly class ExtendsResolver
      */
     public function applyExtensionStore(array $store, array $meta): void
     {
-        $state        = $this->ctx->outputState->extends;
+        $state        = ($this->extendsState)();
         $materialized = $this->materializeExtensionStore($store, $meta);
 
         $state->boxes     = $materialized['boxes'];
@@ -385,10 +388,10 @@ final readonly class ExtendsResolver
             return;
         }
 
-        $state = $this->ctx->outputState;
+        $state = ($this->extendsState)();
 
-        $state->extends->extendMap[$target] ??= [];
-        $state->extends->extendMap[$target][] = [
+        $state->extendMap[$target] ??= [];
+        $state->extendMap[$target][] = [
             'source'   => $source,
             'priority' => $priority,
         ];
@@ -418,8 +421,9 @@ final readonly class ExtendsResolver
 
     public function applyExtendsToSelector(string $selector): string
     {
+        $state = ($this->extendsState)();
         $lineBreaks = array_merge(
-            $this->ctx->outputState->extends->partLineBreaks,
+            $state->partLineBreaks,
             $this->collectLineBreakMap($selector),
         );
 
@@ -428,8 +432,6 @@ final readonly class ExtendsResolver
         if (! $this->hasCollectedExtends() && ! str_contains($selector, '%')) {
             return $selector;
         }
-
-        $state = $this->ctx->outputState->extends;
 
         if ($state->boxes !== []) {
             $parts = $this->splitTopLevelSelectorList($selector);
@@ -497,7 +499,7 @@ final readonly class ExtendsResolver
 
     public function hasCollectedExtends(): bool
     {
-        $state = $this->ctx->outputState->extends;
+        $state = ($this->extendsState)();
 
         return $state->extendMap !== []
             || $state->pendingExtends !== []
@@ -1917,7 +1919,7 @@ final readonly class ExtendsResolver
      */
     private function orderedExtends(): array
     {
-        $state = $this->ctx->outputState->extends;
+        $state = ($this->extendsState)();
 
         if ($state->orderedExtends !== null) {
             return $state->orderedExtends;
@@ -1970,7 +1972,7 @@ final readonly class ExtendsResolver
         $rawSelector = $this->text->interpolateText($node->selector, $env);
         $selector    = $rawSelector;
 
-        $parentSelectorNode = $env->getCurrentScope()->getStringVariable('__parent_selector');
+        $parentSelectorNode = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
         $parentSelector     = $parentSelectorNode?->value;
 
         if ($parentSelector !== null) {
@@ -1983,10 +1985,10 @@ final readonly class ExtendsResolver
         $selector    = $this->tokenizer->canonicalizeSelectorEscapes($selector);
 
         $currentContext = $this->getCurrentExtendDirectiveContext($env);
-        $outputState    = $this->ctx->outputState;
+        $state          = ($this->extendsState)();
 
         foreach ($this->collectLineBreakMap($selector) as $part => $hasBreak) {
-            $outputState->extends->partLineBreaks += [$part => $hasBreak];
+            $state->partLineBreaks += [$part => $hasBreak];
         }
 
         $rawParts = $this->splitTopLevelSelectorList($rawSelector);
@@ -1998,35 +2000,35 @@ final readonly class ExtendsResolver
 
             $resolvedParts[] = $selectorPart;
 
-            $outputState->extends->selectorContexts[$selectorPart] ??= [];
-            $outputState->extends->selectorContexts[$selectorPart][$currentContext] = true;
+            $state->selectorContexts[$selectorPart] ??= [];
+            $state->selectorContexts[$selectorPart][$currentContext] = true;
 
             foreach ($this->splitSelectorCompoundsByDescendant($selectorPart) as $compound) {
                 foreach ($this->tokenizeSelectorCompound($compound) as $simpleSelector) {
-                    $outputState->extends->selectorContexts[$simpleSelector] ??= [];
-                    $outputState->extends->selectorContexts[$simpleSelector][$currentContext] = true;
+                    $state->selectorContexts[$simpleSelector] ??= [];
+                    $state->selectorContexts[$simpleSelector][$currentContext] = true;
                 }
             }
         }
 
-        $outputState->extends->ruleCount++;
+        $state->ruleCount++;
 
-        $outputState->extends->events[] = [
+        $state->events[] = [
             'type'          => 'rule',
-            'boxId'         => $outputState->extends->ruleCount - 1,
+            'boxId'         => $state->ruleCount - 1,
             'rawParts'      => $rawParts,
             'resolvedParts' => $resolvedParts,
             'context'       => $currentContext,
         ];
 
         $env->enterScope();
-        $env->getCurrentScope()->setVariableLocal('__parent_selector', new StringNode($selector));
+        $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode($selector));
 
-        $outputState->extends->ruleStack[] = $outputState->extends->ruleCount - 1;
+        $state->ruleStack[] = $state->ruleCount - 1;
 
         $this->collectChildren($node->children, $env, $selector, $currentContext, applyDeclarations: true);
 
-        array_pop($outputState->extends->ruleStack);
+        array_pop($state->ruleStack);
 
         $env->exitScope();
     }
@@ -2363,7 +2365,7 @@ final readonly class ExtendsResolver
             if ($child instanceof ExtendNode && $selector !== null) {
                 $extendTargetSelector = $this->text->interpolateText($child->selector, $env);
 
-                $state = $this->ctx->outputState->extends;
+                $state = ($this->extendsState)();
                 $state->extendSequence++;
 
                 $boxId = $state->ruleStack !== [] ? $state->ruleStack[count($state->ruleStack) - 1] : null;
@@ -2639,7 +2641,7 @@ final readonly class ExtendsResolver
 
     private function assertExtendContextIsCompatible(string $target, string $sourceContext): void
     {
-        foreach (array_keys($this->ctx->outputState->extends->selectorContexts[$target] ?? []) as $targetContext) {
+        foreach (array_keys(($this->extendsState)()->selectorContexts[$target] ?? []) as $targetContext) {
             if ($targetContext !== $sourceContext) {
                 throw new SassErrorException('You may not @extend selectors across media queries.');
             }
@@ -2648,7 +2650,7 @@ final readonly class ExtendsResolver
 
     private function assertExtendTargetExists(string $target, bool $optional = false): bool
     {
-        if (isset($this->ctx->outputState->extends->selectorContexts[$target])) {
+        if (isset(($this->extendsState)()->selectorContexts[$target])) {
             return true;
         }
 

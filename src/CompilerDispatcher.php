@@ -4,31 +4,31 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS;
 
-use Bugo\SCSS\Nodes\Visitable;
+use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 use LogicException;
 
 final class CompilerDispatcher implements NodeDispatcherInterface
 {
-    private ?Visitor $visitor = null;
+    private ?CompilerVisitor $visitor = null;
 
-    public function setVisitor(Visitor $visitor): void
+    public function setVisitor(CompilerVisitor $visitor): void
     {
         $this->visitor = $visitor;
     }
 
-    public function compile(Visitable $node, Environment $env, int $indent = 0): string
+    public function compile(AstNode $node, Environment $env, int $indent = 0): string
     {
         return $this->compileWithContext($node, new TraversalContext($env, $indent));
     }
 
-    public function compileWithContext(Visitable $node, TraversalContext $ctx): string
+    public function compileWithContext(AstNode $node, TraversalContext $ctx): string
     {
-        return $node->accept($this->visitor(), $ctx);
+        return $this->visitor()->compile($node, $ctx);
     }
 
-    private function visitor(): Visitor
+    private function visitor(): CompilerVisitor
     {
         return $this->visitor ?? throw new LogicException('Compiler visitor is not initialized.');
     }

@@ -12,6 +12,7 @@ use Bugo\SCSS\Nodes\MapPair;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\FunctionReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Values\AstValueComparator;
 
@@ -96,8 +97,8 @@ describe('AstValueComparator', function () {
                 ->and(AstValueComparator::equals(new StringNode('rgb(0, 0, 0)'), $fn))->toBeFalse();
         });
 
-        it('compares a string with a function node holding a captured scope as unequal', function () {
-            $fn = new FunctionNode('get-function', capturedScope: new Scope());
+        it('compares a string with a function reference as unequal', function () {
+            $fn = new FunctionReference('get-function', capturedScope: new Scope());
 
             expect(AstValueComparator::equals(new StringNode('get-function'), $fn))->toBeFalse();
         });

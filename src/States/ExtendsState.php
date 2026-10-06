@@ -168,13 +168,4 @@ final class ExtendsState
         $this->boxes            = [];
         $this->orderedExtends   = null;
     }
-
-    public function reset(): void
-    {
-        $this->resetCollection();
-
-        $this->moduleScopes       = [];
-        $this->moduleScopesImport = [];
-        $this->orderedExtends     = null;
-    }
 }

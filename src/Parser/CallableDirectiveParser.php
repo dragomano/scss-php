@@ -14,7 +14,7 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MixinNode;
 use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Utils\NameHelper;
+use Bugo\SCSS\Parser\Support\NameHelper;
 
 use function count;
 use function str_contains;

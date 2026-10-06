@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Utils\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 
 describe('StringEscapeDecoder', function () {
     describe('decodeLiteral()', function () {
@@ -21,6 +21,12 @@ describe('StringEscapeDecoder', function () {
 
         it('does not consume non-whitespace after hex escape', function () {
             expect(StringEscapeDecoder::decodeLiteral('\41x'))->toBe('Ax');
+        });
+
+        it('preserves UTF-8 characters beside escapes', function () {
+            expect(StringEscapeDecoder::decodeLiteral('\41é'))->toBe('Aé')
+                ->and(StringEscapeDecoder::decodeLiteral('\é'))->toBe('é')
+                ->and(StringEscapeDecoder::decodeLiteral('\41' . "\u{00A0}"))->toBe('A' . "\u{00A0}");
         });
 
         it('keeps extra whitespace after the terminator', function () {
@@ -70,6 +76,13 @@ describe('StringEscapeDecoder', function () {
 
         it('copies a bare hash verbatim', function () {
             expect(StringEscapeDecoder::decodeLiteral('a#b'))->toBe('a#b');
+        });
+    });
+
+    describe('decodeUnquotedUrlEscapes()', function () {
+        it('preserves UTF-8 characters beside hex and non-hex escapes', function () {
+            expect(StringEscapeDecoder::decodeUnquotedUrlEscapes('\41é'))->toBe('Aé')
+                ->and(StringEscapeDecoder::decodeUnquotedUrlEscapes('\é'))->toBe('\é');
         });
     });
 

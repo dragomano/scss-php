@@ -17,6 +17,7 @@ use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\States\BuiltinModuleBindings;
 
 describe('BuiltinFunctionRegistry', function () {
     beforeEach(function () {
@@ -329,15 +330,41 @@ describe('BuiltinFunctionRegistry', function () {
         expect($registry->hasFunction('missing-fn', 'math'))->toBeFalse();
     });
 
-    it('resets registered aliases from @use', function () {
+    it('isolates registered aliases when binding another compilation', function () {
         $registry = new FunctionRegistry([$this->testModule]);
         $registry->registerUse('sass:test', null);
 
         expect($registry->tryCall('test.echo', [new StringNode('ok')]))->toBeInstanceOf(StringNode::class);
 
-        $registry->reset();
+        $registry->bindModules(new BuiltinModuleBindings());
 
         expect($registry->tryCall('test.echo', [new StringNode('ok')]))->toBeNull();
+    });
+
+    it('preserves registered modules while switching alias and star bindings', function () {
+        $outer = new BuiltinModuleBindings();
+
+        $registry = new FunctionRegistry([$this->testModule], $outer);
+        $registry->registerUse('sass:test', 'custom');
+        $registry->registerUse('sass:test', '*');
+
+        $inner = new BuiltinModuleBindings();
+
+        $registry->bindModules($inner);
+
+        expect($registry->tryCall('custom.echo', [new StringNode('outer')]))->toBeNull()
+            ->and($registry->tryCall('named', []))->toBeNull()
+            ->and($registry->tryCall('echo-test', [new StringNode('global')]))->toEqual(new StringNode('global'));
+
+        $registry->registerUse('sass:test', 'inner');
+
+        expect($registry->tryCall('inner.echo', [new StringNode('inner')]))->toEqual(new StringNode('inner'));
+
+        $registry->bindModules($outer);
+
+        expect($registry->tryCall('custom.echo', [new StringNode('restored')]))->toEqual(new StringNode('restored'))
+            ->and($registry->tryCall('named', []))->toEqual(new StringNode('missing'))
+            ->and($registry->tryCall('inner.echo', []))->toBeNull();
     });
 
     it('returns null when forwarding to an unknown module or function', function () {

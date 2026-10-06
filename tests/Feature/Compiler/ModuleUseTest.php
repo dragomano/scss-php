@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\CannotModifyBuiltInVariableException;
+use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\LoadedFile;
@@ -330,7 +331,7 @@ describe('Compiler', function () {
 
             expect(fn() => $this->compiler->compileString($source))
                 ->toThrow(
-                    ModuleResolutionException::class,
+                    CompilationSyntaxException::class,
                     '@use rules must be written before any other rules',
                 );
         });
@@ -346,7 +347,7 @@ describe('Compiler', function () {
 
             expect(fn() => $compiler->compileString($source))
                 ->toThrow(
-                    ModuleResolutionException::class,
+                    CompilationSyntaxException::class,
                     '@forward rules must be written before any other rules',
                 );
         });

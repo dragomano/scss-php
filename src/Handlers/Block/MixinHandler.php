@@ -10,17 +10,18 @@ use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\IncludeNode;
 use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\RawChunk;
+use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\CallableDefinition;
+use Bugo\SCSS\Runtime\ContentBlock;
+use Bugo\SCSS\Runtime\MixinReference;
+use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\Selector;
-use Bugo\SCSS\Utils\NameHelper;
 
 use function array_slice;
 use function str_contains;
@@ -104,13 +105,13 @@ final readonly class MixinHandler
         $resolved = $this->evaluation->resolveCallArguments($node->arguments, $ctx->env);
         $first    = $resolved->positional[0] ?? $resolved->named['mixin'] ?? null;
 
-        if ((! ($first instanceof StringNode) && ! ($first instanceof MixinRefNode))) {
+        if ((! ($first instanceof StringNode) && ! ($first instanceof MixinReference))) {
             return '';
         }
 
-        $mixinName = $first instanceof MixinRefNode ? $first->name : $first->value;
+        $mixinName = $first instanceof MixinReference ? $first->name : $first->value;
 
-        if ($first instanceof MixinRefNode && $first->lockedDefinition !== null) {
+        if ($first instanceof MixinReference && $first->lockedDefinition !== null) {
             $mixin = $first->lockedDefinition;
 
             $moduleScopeForInclude = null;
@@ -124,7 +125,7 @@ final readonly class MixinHandler
             return '';
         }
 
-        $restPositional = $first instanceof MixinRefNode
+        $restPositional = $first instanceof MixinReference
             ? array_slice($resolved->positional, 1)
             : $resolved->positional;
 
@@ -199,7 +200,7 @@ final readonly class MixinHandler
         $resolved  = $this->evaluation->resolveCallArguments($node->arguments, $ctx->env);
         $moduleArg = $resolved->positional[0] ?? $resolved->named['module'] ?? null;
 
-        if ($moduleArg instanceof ModuleRefNode) {
+        if ($moduleArg instanceof ModuleReference) {
             $scope  = $moduleArg->scope;
             $loaded = $scope !== null ? $this->module->state()->findByScope($scope) : null;
 
@@ -271,41 +272,40 @@ final readonly class MixinHandler
                 $executionScope->setVariableLocal('__module_global_target', $moduleScopeForInclude);
             }
 
-            $parentSelector = $includeCallScope->getStringVariable('__parent_selector');
+            $callRuleState  = $includeCallScope->ruleExecutionState();
+            $executionState = $executionScope->ruleExecutionState();
+            $parentSelector = $callRuleState->parentSelector();
 
             if ($parentSelector !== null) {
-                $executionScope->setVariableLocal('__parent_selector', $parentSelector);
+                $executionState->setParentSelector($parentSelector);
             }
 
             if (
-                $includeCallScope->isInsideAtRootWithoutRule()
+                $callRuleState->isInsideAtRootWithoutRule()
                 && $parentSelector !== null
                 && $parentSelector->value !== ''
             ) {
-                $executionScope->setVariableLocal(
-                    '__at_root_strip_parent',
-                    $this->evaluation->createBooleanNode(true),
-                );
+                $executionState->setStripIncludedRuleParent(true);
             }
 
-            $atRootContext = $includeCallScope->getAstVariable('__at_root_context');
+            $atRootContext = $callRuleState->atRootContext();
 
             if ($atRootContext !== null) {
-                $executionScope->setVariableLocal('__at_root_context', $atRootContext);
+                $executionState->setAtRootContext($atRootContext);
             }
 
-            if ($includeCallScope->hasVariable('__at_rule_stack')) {
-                $executionScope->setVariableLocal('__at_rule_stack', $includeCallScope->getVariable('__at_rule_stack'));
+            $atRuleStack = $callRuleState->atRuleStack();
+
+            if ($atRuleStack !== null) {
+                $executionState->setAtRuleStack($atRuleStack);
             }
 
-            $executionScope->setVariableLocal(
-                '__meta_content_exists',
-                $this->evaluation->createBooleanNode($hasContent),
-            );
-
-            $executionScope->setVariableLocal('__meta_content_block', $contentBlock);
-            $executionScope->setVariableLocal('__meta_content_arguments', $contentArguments);
-            $executionScope->setVariableLocal('__meta_content_scope', $includeCallScope);
+            $executionScope->setContentBlock(new ContentBlock(
+                $hasContent,
+                $contentBlock,
+                $contentArguments,
+                $includeCallScope,
+            ));
 
             $this->evaluation->bindParametersToCurrentScope(
                 $mixin->arguments,

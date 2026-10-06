@@ -4,21 +4,23 @@ declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\FunctionRefNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\MapPair;
-use Bugo\SCSS\Nodes\MixinRefNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\FunctionReference;
+use Bugo\SCSS\Runtime\MixinReference;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\StylesheetParserInterface;
 use Tests\Support\RuntimeFactory;
 
 describe('Condition', function () {
@@ -32,7 +34,7 @@ describe('Condition', function () {
     it('evaluates boolean expressions and compares values', function () {
         expect($this->condition->evaluate('1 < 2 and 3 > 1', $this->env))->toBeTrue()
             ->and($this->condition->compare(new NumberNode(2), '>=', new NumberNode(1), $this->env))->toBeTrue()
-            ->and($this->condition->isTruthy($this->runtime->evaluation()->createBooleanNode(false)))->toBeFalse();
+            ->and($this->condition->isTruthy($this->ctx->valueFactory->createBooleanNode(false)))->toBeFalse();
     });
 
     it('caches top level operator splits', function () {
@@ -44,7 +46,7 @@ describe('Condition', function () {
     });
 
     it('reuses normalized cached conditions and handles empty or wrapped inputs', function () {
-        $this->ctx->conditionCacheState->parsed['1 < 2'] = [
+        $this->ctx->session()->conditionCacheState->parsed['1 < 2'] = [
             'type'     => 'comparison',
             'left'     => '1',
             'operator' => '<',
@@ -52,21 +54,21 @@ describe('Condition', function () {
         ];
 
         expect($this->condition->evaluate(' 1 < 2 ', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->parsed[' 1 < 2 ']['type'])->toBe('comparison')
-            ->and($this->ctx->conditionCacheState->parsed[' 1 < 2 ']['left'])->toBe('1')
-            ->and($this->ctx->conditionCacheState->parsed[' 1 < 2 '])->toBe($this->ctx->conditionCacheState->parsed['1 < 2'])
+            ->and($this->ctx->session()->conditionCacheState->parsed[' 1 < 2 ']['type'])->toBe('comparison')
+            ->and($this->ctx->session()->conditionCacheState->parsed[' 1 < 2 ']['left'])->toBe('1')
+            ->and($this->ctx->session()->conditionCacheState->parsed[' 1 < 2 '])->toBe($this->ctx->session()->conditionCacheState->parsed['1 < 2'])
             ->and($this->condition->evaluate('   ', $this->env))->toBeFalse()
-            ->and($this->ctx->conditionCacheState->parsed[''])->toBe(['type' => 'empty'])
+            ->and($this->ctx->session()->conditionCacheState->parsed[''])->toBe(['type' => 'empty'])
             ->and($this->condition->evaluate('(1 < 2)', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->parsed['(1 < 2)']['type'])->toBe('comparison');
+            ->and($this->ctx->session()->conditionCacheState->parsed['(1 < 2)']['type'])->toBe('comparison');
     });
 
     it('parses top-level or conditions and falls back to leaf values when operators stay nested', function () {
         expect($this->condition->evaluate('1 < 0 or 2 < 3', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->parsed['1 < 0 or 2 < 3']['type'])->toBe('or')
-            ->and($this->ctx->conditionCacheState->parsed['1 < 0 or 2 < 3']['items'])->toHaveCount(2)
+            ->and($this->ctx->session()->conditionCacheState->parsed['1 < 0 or 2 < 3']['type'])->toBe('or')
+            ->and($this->ctx->session()->conditionCacheState->parsed['1 < 0 or 2 < 3']['items'])->toHaveCount(2)
             ->and($this->condition->evaluate('fn(1 or 2)', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->parsed['fn(1 or 2)'])->toBe([
+            ->and($this->ctx->session()->conditionCacheState->parsed['fn(1 or 2)'])->toBe([
                 'type' => 'value',
                 'raw'  => 'fn(1 or 2)',
             ]);
@@ -79,8 +81,8 @@ describe('Condition', function () {
     });
 
     it('compares booleans colors lists maps and function identities for equality', function () {
-        $trueNode       = $this->runtime->evaluation()->createBooleanNode(true);
-        $falseNode      = $this->runtime->evaluation()->createBooleanNode(false);
+        $trueNode       = $this->ctx->valueFactory->createBooleanNode(true);
+        $falseNode      = $this->ctx->valueFactory->createBooleanNode(false);
         $sharedFunction = new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]);
 
         expect($this->condition->compare($trueNode, '==', $trueNode, $this->env))->toBeTrue()
@@ -188,60 +190,56 @@ describe('Condition', function () {
     });
 
     it('resolves literal values and caches split comparisons', function () {
-        $this->ctx->conditionCacheState->comparison['foo >= bar'] = ['foo', '>=', 'bar'];
+        $this->ctx->session()->conditionCacheState->comparison['foo >= bar'] = ['foo', '>=', 'bar'];
 
         expect($this->condition->evaluate('#AbCd', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue['#AbCd'])->toBeInstanceOf(ColorNode::class)
-            ->and($this->ctx->conditionCacheState->literalValue['#AbCd']->value)->toBe('#AbCd')
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#AbCd'])->toBeInstanceOf(ColorNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#AbCd']->value)->toBe('#AbCd')
             ->and($this->condition->evaluate('foo >= bar', $this->env))->toBeTrue()
             ->and($this->condition->evaluate('foo >= bar', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->comparison['foo >= bar'])->toBe(['foo', '>=', 'bar']);
+            ->and($this->ctx->session()->conditionCacheState->comparison['foo >= bar'])->toBe(['foo', '>=', 'bar']);
     });
 
     it('ignores incomplete comparison operands and caches the miss', function () {
         expect($this->condition->evaluate('>= 10', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->comparison['>= 10'])->toBeNull();
+            ->and($this->ctx->session()->conditionCacheState->comparison['>= 10'])->toBeNull();
     });
 
     it('handles number and color literal edge cases', function () {
-        $this->ctx->conditionCacheState->parsed['cached-empty'] = [
+        $this->ctx->session()->conditionCacheState->parsed['cached-empty'] = [
             'type' => 'value',
             'raw'  => '',
         ];
 
         expect($this->condition->evaluate('+', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue['+'])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['+'])->toBeInstanceOf(StringNode::class)
             ->and($this->condition->evaluate('1.25em', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue['1.25em'])->toBeInstanceOf(NumberNode::class)
-            ->and($this->ctx->conditionCacheState->literalValue['1.25em']->value)->toBe(1.25)
-            ->and($this->ctx->conditionCacheState->literalValue['1.25em']->unit)->toBe('em')
+            ->and($this->ctx->session()->conditionCacheState->literalValue['1.25em'])->toBeInstanceOf(NumberNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['1.25em']->value)->toBe(1.25)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['1.25em']->unit)->toBe('em')
             ->and($this->condition->evaluate('cached-empty', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue[''])->toBeInstanceOf(StringNode::class)
-            ->and($this->ctx->conditionCacheState->literalValue['']->value)->toBe('')
+            ->and($this->ctx->session()->conditionCacheState->literalValue[''])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['']->value)->toBe('')
             ->and($this->condition->evaluate('1px2', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue['1px2'])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['1px2'])->toBeInstanceOf(StringNode::class)
             ->and($this->condition->evaluate('#abcd', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue['#abcd'])->toBeInstanceOf(ColorNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#abcd'])->toBeInstanceOf(ColorNode::class)
             ->and($this->condition->evaluate('#12', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue['#12'])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#12'])->toBeInstanceOf(StringNode::class)
             ->and($this->condition->evaluate('#xyz', $this->env))->toBeTrue()
-            ->and($this->ctx->conditionCacheState->literalValue['#xyz'])->toBeInstanceOf(StringNode::class);
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#xyz'])->toBeInstanceOf(StringNode::class);
     });
 
     it('resolves parsed function-like values and falls back when reparsing does not yield a declaration', function () {
         expect($this->condition->evaluate('calc(1px + 2px) == 3px', $this->env))->toBeTrue();
 
-        $parser = new class implements ParserInterface {
-            public function setTrackSourceLocations(bool $track): void {}
-
-            public function setPlainCss(bool $plainCss): void {}
-
-            public function parse(string $source): RootNode
+        $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
             {
                 return new RootNode([new StringNode('not-a-rule')]);
             }
 
-            public function parseInlineExpression(string $expr): AstNode
+            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
             {
                 return new StringNode($expr);
             }
@@ -253,8 +251,8 @@ describe('Condition', function () {
         $env       = new Environment();
 
         expect($condition->evaluate('func(test)', $env))->toBeTrue()
-            ->and($ctx->conditionCacheState->literalValue['func(test)'])->toBeInstanceOf(StringNode::class)
-            ->and($ctx->conditionCacheState->literalValue['func(test)']->value)->toBe('func(test)');
+            ->and($ctx->session()->conditionCacheState->literalValue['func(test)'])->toBeInstanceOf(StringNode::class)
+            ->and($ctx->session()->conditionCacheState->literalValue['func(test)']->value)->toBe('func(test)');
     });
 
     it('falls back to raw color comparison when colors cannot be parsed', function () {
@@ -340,15 +338,15 @@ describe('Condition', function () {
         $definition = new CallableDefinition([], [], new Scope(), 1);
 
         expect($this->condition->compare(
-            new FunctionRefNode('a', lockedDefinition: $definition),
+            new FunctionReference('a', lockedDefinition: $definition),
             '==',
-            new FunctionRefNode('a'),
+            new FunctionReference('a'),
             $this->env,
         ))->toBeFalse()
             ->and($this->condition->compare(
-                new MixinRefNode('a', $definition),
+                new MixinReference('a', $definition),
                 '==',
-                new MixinRefNode('a'),
+                new MixinReference('a'),
                 $this->env,
             ))->toBeFalse();
     });

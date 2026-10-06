@@ -2,18 +2,20 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\RootNode;
-use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\CalculationArgumentNormalizer;
 use Bugo\SCSS\Services\CallArgumentResolver;
+use Bugo\SCSS\Services\CssArgumentEvaluator;
 use Tests\Support\RuntimeFactory;
 
 describe('CallArgumentResolver', function () {
@@ -22,23 +24,14 @@ describe('CallArgumentResolver', function () {
 
         $this->env      = new Environment();
         $this->resolver = $runtime->evaluation();
-        $this->cssArg   = $runtime->cssArgumentEvaluator();
+        $this->cssArg   = new CssArgumentEvaluator($this->resolver, new CalculationArgumentNormalizer());
         $this->evaluate = fn($node, $env) => $node;
     });
 
-    it('returns an empty list when content call parsing does not start with a rule node', function () {
+    it('returns an empty list when the content expression is not a function', function () {
         $resolver = new CallArgumentResolver(
-            new class implements ParserInterface {
-                public function setTrackSourceLocations(bool $track): void {}
-
-                public function setPlainCss(bool $plainCss): void {}
-
-                public function parse(string $source): RootNode
-                {
-                    return new RootNode([new StringNode('not-a-rule')]);
-                }
-
-                public function parseInlineExpression(string $expr): AstNode
+            new class implements ExpressionParserInterface {
+                public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                 {
                     return new StringNode($expr);
                 }
@@ -57,23 +50,12 @@ describe('CallArgumentResolver', function () {
         expect($resolver->parseContentCallArguments('(1, 2)'))->toBe([]);
     });
 
-    it('returns an empty list when content call parsing does not produce the expected declaration', function () {
+    it('returns an empty list when the content expression has an unexpected function name', function () {
         $resolver = new CallArgumentResolver(
-            new class implements ParserInterface {
-                public function setTrackSourceLocations(bool $track): void {}
-
-                public function setPlainCss(bool $plainCss): void {}
-
-                public function parse(string $source): RootNode
+            new class implements ExpressionParserInterface {
+                public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                 {
-                    return new RootNode([
-                        new RuleNode('.__content__', [new StringNode('unexpected')]),
-                    ]);
-                }
-
-                public function parseInlineExpression(string $expr): AstNode
-                {
-                    return new StringNode($expr);
+                    return new FunctionNode('unexpected');
                 }
             },
             $this->cssArg,
@@ -90,13 +72,6 @@ describe('CallArgumentResolver', function () {
         expect($resolver->parseContentCallArguments('(1, 2)'))->toBe([]);
     });
 
-    it('returns no ast nodes when extractAstNodes receives a non-array value', function () {
-        expect($this->resolver->extractAstNodes('nope'))->toBe([]);
-    });
-
-    it('returns no argument nodes when extractArgumentNodes receives a non-array value', function () {
-        expect($this->resolver->extractArgumentNodes('nope'))->toBe([]);
-    });
 
     it('collects named values from expanded spread call arguments', function () {
         $resolved = $this->resolver->resolveCallArguments([

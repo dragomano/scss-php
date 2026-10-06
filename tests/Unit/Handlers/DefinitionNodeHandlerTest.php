@@ -19,13 +19,13 @@ it('registers functions mixins and variables in scope', function () {
 
     $ctx->env->getCurrentScope()->addModule('theme', $moduleScope);
 
-    $runtime->definition()->handleFunction(new FunctionDeclarationNode('size'), $ctx);
-    $runtime->definition()->handleMixin(new MixinNode('box'), $ctx);
-    $runtime->definition()->handleVariableDeclaration(
+    $runtime->dispatcher()->compileWithContext(new FunctionDeclarationNode('size'), $ctx);
+    $runtime->dispatcher()->compileWithContext(new MixinNode('box'), $ctx);
+    $runtime->dispatcher()->compileWithContext(
         new VariableDeclarationNode('gap', new NumberNode(12, 'px')),
         $ctx,
     );
-    $runtime->definition()->handleModuleVarDeclaration(
+    $runtime->dispatcher()->compileWithContext(
         new ModuleVarDeclarationNode('theme', 'tone', new NumberNode(3)),
         $ctx,
     );

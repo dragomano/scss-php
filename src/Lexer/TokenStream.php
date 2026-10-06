@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Lexer;
 
-use Bugo\SCSS\Exceptions\UnexpectedTokenException;
+use Bugo\SCSS\Parser\Exceptions\UnexpectedTokenException;
 
 use function count;
 use function in_array;
@@ -71,7 +71,7 @@ final class TokenStream
         if ($result === false) {
             $token = $this->tokens[$this->position];
 
-            throw new UnexpectedTokenException($type->value, $token->type->value, $token->line);
+            throw new UnexpectedTokenException($type->value, $token->type->value, $token->line, $token->column);
         }
 
         return $result;

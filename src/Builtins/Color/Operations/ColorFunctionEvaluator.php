@@ -23,6 +23,7 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\Values\AstValueInspector;
 
 use function abs;
@@ -548,7 +549,7 @@ final readonly class ColorFunctionEvaluator
                     return $this->converter->buildModernHslFunctionNode([$c0, $c1, $c2], $alpha);
                 }
 
-                if ($original instanceof FunctionNode
+                if ($original instanceof ColorFunctionValue
                     && $original->originColorSpace === 'hwb'
                     && $this->dartMath->fuzzyEquals($c1, 0.0)
                 ) {
@@ -954,7 +955,7 @@ final readonly class ColorFunctionEvaluator
 
         if (
             $nativeSpace === 'hsl'
-            && $color instanceof FunctionNode
+            && $color instanceof ColorFunctionValue
             && $color->originColorSpace === 'hwb'
             && $color->originSrgbChannels !== null
             && $this->sniffLegacySpace($named) === 'hwb'
@@ -1403,9 +1404,7 @@ final readonly class ColorFunctionEvaluator
         if ($this->isOutOfByteRange($c0, $c1, $c2)) {
             $collapsed = $this->converter->serializeAsUnclampedHsl($c0, $c1, $c2, $resolvedAlpha);
 
-            $collapsed->originColorSpace = 'rgb';
-
-            return $collapsed;
+            return new ColorFunctionValue($collapsed, 'rgb');
         }
 
         $opaque = abs($resolvedAlpha - 1.0) < 0.000001;

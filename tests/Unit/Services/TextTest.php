@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
@@ -332,17 +332,8 @@ describe('Text service', function () {
 
         it('returns original interpolation expression when parser does not yield a rule node', function () {
             $text = new Text(
-                new class implements ParserInterface {
-                    public function setTrackSourceLocations(bool $track): void {}
-
-                    public function setPlainCss(bool $plainCss): void {}
-
-                    public function parse(string $source): RootNode
-                    {
-                        return new RootNode([new StringNode('not-a-rule')]);
-                    }
-
-                    public function parseInlineExpression(string $expr): AstNode
+                new class implements ExpressionParserInterface {
+                    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new StringNode($expr);
                     }
@@ -409,17 +400,8 @@ describe('Text service', function () {
 
         it('keeps the original operand when formatting yields an empty value', function () {
             $text = new Text(
-                new class implements ParserInterface {
-                    public function setTrackSourceLocations(bool $track): void {}
-
-                    public function setPlainCss(bool $plainCss): void {}
-
-                    public function parse(string $source): RootNode
-                    {
-                        return new RootNode([]);
-                    }
-
-                    public function parseInlineExpression(string $expr): AstNode
+                new class implements ExpressionParserInterface {
+                    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new NumberNode(1);
                     }

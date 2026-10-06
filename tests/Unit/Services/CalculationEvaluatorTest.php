@@ -2,68 +2,18 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
-use Bugo\SCSS\Services\AstToSassValueConverterInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\CalculationEvaluator;
-use Bugo\SCSS\Values\SassString;
-use Bugo\SCSS\Values\SassValue;
 
 function createCalculationEvaluator(?Closure $evaluateArithmetic = null): CalculationEvaluator
 {
-    $format = null;
-
-    $format = static function (AstNode $node, Environment $env) use (&$format): string {
-        if ($node instanceof NumberNode) {
-            return $node->value . ($node->unit ?? '');
-        }
-
-        if ($node instanceof StringNode) {
-            return $node->value;
-        }
-
-        if ($node instanceof NamedArgumentNode) {
-            return $node->name . ': ' . $format($node->value, $env);
-        }
-
-        if ($node instanceof FunctionNode) {
-            $arguments = array_map(
-                static fn(AstNode $argument): string => $format($argument, $env),
-                $node->arguments,
-            );
-
-            return $node->name . '(' . implode(', ', $arguments) . ')';
-        }
-
-        if ($node instanceof ListNode || $node instanceof ArgumentListNode) {
-            $separator = $node->separator === 'comma' ? ', ' : ' ';
-
-            return implode($separator, array_map(
-                static fn(AstNode $item): string => $format($item, $env),
-                $node->items,
-            ));
-        }
-
-        return '';
-    };
-
     return new CalculationEvaluator(
-        new class ($format) implements AstValueFormatterInterface {
-            public function __construct(private readonly Closure $format) {}
-
-            public function format(AstNode $node, Environment $env): string
-            {
-                return ($this->format)($node, $env);
-            }
-        },
         new class ($evaluateArithmetic) implements ArithmeticListEvaluatorInterface {
             public function __construct(private readonly ?Closure $evaluateArithmetic) {}
 
@@ -74,14 +24,6 @@ function createCalculationEvaluator(?Closure $evaluateArithmetic = null): Calcul
                 }
 
                 return ($this->evaluateArithmetic)($list, $strict, $env, $insideCalc);
-            }
-        },
-        new class ($format) implements AstToSassValueConverterInterface {
-            public function __construct(private readonly Closure $format) {}
-
-            public function convert(AstNode $node, Environment $env): SassValue
-            {
-                return new SassString(($this->format)($node, $env));
             }
         },
     );
@@ -115,58 +57,6 @@ describe('CalculationEvaluator', function () {
         expect($result)->toBeInstanceOf(NumberNode::class)
             ->and($result->value)->toBe(42)
             ->and($result->unit)->toBe('px');
-    });
-
-    it('unwraps named calc arguments during normalization', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $result = $evaluator->normalizeArguments('calc', [
-            new NamedArgumentNode('size', new FunctionNode('calc', [new NumberNode(10, 'px')])),
-        ]);
-
-        expect($result)->toHaveCount(1)
-            ->and($result[0])->toBeInstanceOf(NamedArgumentNode::class);
-
-        /** @var NamedArgumentNode $namedArgument */
-        $namedArgument = $result[0];
-
-        expect($namedArgument->name)->toBe('size')
-            ->and($namedArgument->value)->toBeInstanceOf(NumberNode::class);
-
-        /** @var NumberNode $value */
-        $value = $namedArgument->value;
-
-        expect($value->value)->toBe(10)
-            ->and($value->unit)->toBe('px');
-    });
-
-    it('detects nested calculations inside function, list, argument list and named arguments', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $nestedNamed = new FunctionNode('rgb', [
-            new NamedArgumentNode('channel', new FunctionNode('min', [new NumberNode(1), new NumberNode(2)])),
-        ]);
-
-        $nestedList = new ListNode([
-            new StringNode('solid'),
-            new FunctionNode('calc', [new NumberNode(1, 'px')]),
-        ]);
-
-        $nestedArgumentList = new ArgumentListNode([
-            new StringNode('alpha'),
-            new FunctionNode('calc', [new NumberNode(50, '%')]),
-        ]);
-
-        $plainFunction = new FunctionNode('rgb', [new NumberNode(1), new NumberNode(2), new NumberNode(3)]);
-
-        expect($evaluator->detectUnsupportedOperation([$nestedNamed, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedList, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedArgumentList, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$plainFunction, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->toBeNull();
     });
 
     it('handles round edge cases for argument count step fallback and incompatible units', function () {
@@ -225,84 +115,6 @@ describe('CalculationEvaluator', function () {
         expect($evaluator->simplifyFunction('calc', [
             new ListNode([new StringNode('-'), new NumberNode(1, 'px')]),
         ], $this->env))->toBeNull();
-    });
-
-    it('formats non-finite calc operands without a nested calc wrapper', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $argument = new ListNode([
-            new FunctionNode('var', [new StringNode('--c')]),
-            new StringNode('+'),
-            new NumberNode(INF, '%'),
-        ], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc(var(--c) + infinity * 1%)');
-    });
-
-    it('wraps nested calc lists with grouping markers in parentheses', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $nested = new FunctionNode('calc', [
-            new ListNode([new NumberNode(1), new StringNode('+'), new NumberNode(2)], 'space'),
-        ]);
-
-        $argument = new ListNode([$nested], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc((1 + 2))');
-    });
-
-    it('keeps parentheses around operator-free calc sub lists', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $argument = new ListNode([
-            new ListNode([new NumberNode(1), new NumberNode(2)], 'space', false, 1),
-            new StringNode('+'),
-            new NumberNode(3),
-        ], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc((1 2) + 3)');
-    });
-
-    it('strips redundant parentheses from calc sub lists without adjacent operators', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $argument = new ListNode([
-            new ListNode([
-                new NumberNode(1),
-                new StringNode('+'),
-                new NumberNode(2),
-            ], 'space', false, 1),
-            new NumberNode(3),
-        ], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc(1 + 2 3)');
-    });
-
-    it('keeps parentheses around single-item calc sub lists in operator context', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $argument = new ListNode([
-            new ListNode([new NumberNode(1)], 'space', false, 1),
-            new StringNode('+'),
-            new NumberNode(3),
-        ], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc((1) + 3)');
     });
 
     it('simplifies round not-a-number values without step', function () {

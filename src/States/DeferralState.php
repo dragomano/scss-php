@@ -19,12 +19,4 @@ final class DeferralState
     public array $atRuleStack = [];
 
     public bool $currentRuleHasOutput = false;
-
-    public function reset(): void
-    {
-        $this->atRootStack          = [];
-        $this->bubblingStack        = [];
-        $this->atRuleStack          = [];
-        $this->currentRuleHasOutput = false;
-    }
 }

@@ -17,12 +17,4 @@ final class ConditionCacheState
 
     /** @var array<string, mixed> */
     public array $parsed = [];
-
-    public function reset(): void
-    {
-        $this->split        = [];
-        $this->comparison   = [];
-        $this->literalValue = [];
-        $this->parsed       = [];
-    }
 }

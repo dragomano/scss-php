@@ -9,7 +9,7 @@ use Bugo\SCSS\Runtime\Environment;
 
 use function array_key_exists;
 
-final class EvaluationStrategyRegistry
+final class EvaluationStrategyRegistry implements ValueEvaluatorInterface
 {
     /** @var array<class-string<AstNode>, EvaluationStrategyInterface|null> */
     private array $strategyByNodeClass = [];

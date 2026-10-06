@@ -4,33 +4,30 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\Exceptions\CannotModifyBuiltInVariableException;
+use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
-use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\LoaderInterface;
-use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\ImportNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
-use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\ParserInterface;
 use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\States\LoadedModule;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\Syntax;
 use Bugo\SCSS\Utils\NameNormalizer;
+use Closure;
 use Throwable;
 
 use function array_filter;
@@ -57,71 +54,28 @@ use function substr;
 use function substr_count;
 use function trim;
 
-final readonly class Module
+final readonly class Module implements ModuleReferenceLoaderInterface
 {
+    /**
+     * @param Closure(): ModuleState $moduleState
+     * @param Closure(): ExtendsState $extendsState
+     * @param Closure(RootNode, Environment, Syntax): string $compileModuleBody
+     */
     public function __construct(
-        private CompilerContext $ctx,
+        private FunctionRegistry $functionRegistry,
+        private Closure $moduleState,
+        private Closure $extendsState,
         private LoaderInterface $loader,
-        private ParserInterface $parser,
-        private Evaluator $evaluation,
+        private CompilerFrontend $frontend,
         private Selector $selector,
-        private NodeDispatcherInterface $dispatcher,
-        private PlainCssRenderer $plainCssRenderer,
+        private Closure $compileModuleBody,
+        private AstValueFormatterInterface $valueFormatter,
+        private AstValueEvaluatorInterface $slashDivision,
     ) {}
-
-    public function assignModuleVariable(
-        ModuleVarDeclarationNode $node,
-        Environment $env,
-        bool $evaluateValue = true,
-    ): void {
-        if ($this->ctx->functionRegistry->isBuiltinAlias($node->module)) {
-            throw new CannotModifyBuiltInVariableException();
-        }
-
-        $moduleScope = $env->getCurrentScope()->getModule($node->module);
-
-        if (! $moduleScope) {
-            throw ModuleResolutionException::notFound($node->module);
-        }
-
-        if (NameNormalizer::isPrivate($node->name)) {
-            throw UndefinedSymbolException::variableInModule($node->module, $node->name);
-        }
-
-        $value  = $evaluateValue ? $this->evaluation->evaluateValue($node->value, $env) : $node->value;
-
-        if ($moduleScope->findImportedVariableOrigin($node->name) !== null) {
-            $moduleScope->setVariableLocal($node->name, $value, $node->default);
-
-            return;
-        }
-
-        $origin = $moduleScope->findForwardedVariableOrigin($node->name);
-
-        if ($origin !== null) {
-            $originScope = $origin['scope'];
-            $originName  = $origin['name'];
-
-            while (true) {
-                $originScope->setVariableLocal($originName, $value, $node->default);
-
-                $forwarded = $originScope->findForwardedVariableOrigin($originName);
-
-                if ($forwarded === null) {
-                    break;
-                }
-
-                $originScope = $forwarded['scope'];
-                $originName  = $forwarded['name'];
-            }
-        } else {
-            $moduleScope->setVariableLocal($node->name, $value, $node->default);
-        }
-    }
 
     public function state(): ModuleState
     {
-        return $this->ctx->moduleState;
+        return ($this->moduleState)();
     }
 
     public function incrementCallDepth(): void
@@ -153,7 +107,7 @@ final readonly class Module
                 throw ModuleResolutionException::builtInModuleConfiguration($node->path);
             }
 
-            $this->ctx->functionRegistry->registerUse($node->path, $node->namespace);
+            $this->functionRegistry->registerUse($node->path, $node->namespace);
 
             $moduleName = substr($node->path, 5);
             $alias      = $node->namespace ?? $moduleName;
@@ -162,7 +116,7 @@ final readonly class Module
                 return '';
             }
 
-            $variables   = $this->ctx->functionRegistry->moduleVariablesByAlias($alias) ?? [];
+            $variables   = $this->functionRegistry->moduleVariablesByAlias($alias) ?? [];
             $moduleScope = new Scope();
 
             foreach ($variables as $name => $value) {
@@ -231,9 +185,8 @@ final readonly class Module
             throw ModuleResolutionException::circularDependency($moduleId);
         }
 
-        $syntax       = Syntax::fromPath($file->path, $file->content);
-        $moduleSource = $this->ctx->normalizerPipeline->process($file->content, $syntax);
-        $moduleAst    = $this->parseModuleAst($file->path, $moduleSource);
+        $syntax    = Syntax::fromPath($file->path, $file->content);
+        $moduleAst = $this->parseModuleAst($file->path, $file->content, $syntax);
 
         if ($node->configuration !== []) {
             $defaultVars = $this->collectDefaultVariableNames($moduleAst);
@@ -248,7 +201,7 @@ final readonly class Module
         $moduleEnv = new Environment();
 
         $incomingConfig = array_map(
-            fn($valueNode): AstNode => $this->evaluation->evaluateValueWithSlashDivision($valueNode, $env),
+            fn($valueNode): AstNode => $this->slashDivision->evaluate($valueNode, $env),
             $node->configuration,
         );
 
@@ -261,19 +214,18 @@ final readonly class Module
 
         $state->loadingFiles[$moduleId] = true;
 
-        $previousExtends  = $this->ctx->outputState->extends->enterModuleScope($moduleId);
+        $extends          = ($this->extendsState)();
+        $previousExtends  = $extends->enterModuleScope($moduleId);
         $previousModuleId = $state->currentModuleId;
 
         $state->currentModuleId = $moduleId;
 
         try {
-            $compiledCss = $syntax === Syntax::CSS
-                ? $this->plainCssRenderer->render($moduleAst, $moduleEnv)
-                : $this->dispatcher->compile($moduleAst, $moduleEnv);
+            $compiledCss = ($this->compileModuleBody)($moduleAst, $moduleEnv, $syntax);
         } finally {
             $state->currentModuleId = $previousModuleId;
 
-            $this->ctx->outputState->extends->leaveModuleScope($previousExtends);
+            $extends->leaveModuleScope($previousExtends);
 
             unset($state->loadingFiles[$moduleId]);
         }
@@ -432,7 +384,7 @@ final readonly class Module
 
         $moduleData = $state->forwardedModules[$forwardKey];
 
-        if (! ($this->importEvaluationDepth() === 0 && $this->ctx->moduleState->currentModuleId === '')) {
+        if (! ($this->importEvaluationDepth() === 0 && $state->currentModuleId === '')) {
             $this->mergeScopeExports(
                 $moduleData['scope'],
                 $env->getCurrentScope(),
@@ -518,13 +470,13 @@ final readonly class Module
     /**
      * @param array<string, AstNode> $configuration
      */
-    public function loadModuleReference(string $path, array $configuration = []): ModuleRefNode
+    public function loadModuleReference(string $path, array $configuration = []): ModuleReference
     {
         $resolvedPath = $this->resolveModulePath($path) ?? $path;
         $loaded       = $this->state()->getById($resolvedPath);
 
         if ($loaded !== null) {
-            return new ModuleRefNode(scope: $loaded->scope);
+            return new ModuleReference(scope: $loaded->scope);
         }
 
         $state              = $this->state();
@@ -542,7 +494,7 @@ final readonly class Module
 
         $state->registerModule($namespace, $resolvedPath, $result['scope'], $result['css']);
 
-        return new ModuleRefNode(scope: $result['scope']);
+        return new ModuleReference(scope: $result['scope']);
     }
 
     /**
@@ -561,8 +513,10 @@ final readonly class Module
 
         $this->loader->addPath(dirname($file->path));
 
+        $state = $this->state();
+
         if ($fromImport && $this->isImportOnlyFile($file->path)) {
-            $cached = $this->ctx->moduleState->importedModules[$file->path] ?? null;
+            $cached = $state->importedModules[$file->path] ?? null;
 
             if ($cached !== null) {
                 return ['scope' => $cached->scope, 'css' => $cached->css, 'cached' => true];
@@ -570,8 +524,7 @@ final readonly class Module
         }
 
         $syntax       = Syntax::fromPath($file->path, $file->content);
-        $moduleSource = $this->ctx->normalizerPipeline->process($file->content, $syntax);
-        $moduleAst    = $this->parseModuleAstWithSyntax($moduleSource, $syntax);
+        $moduleAst    = $this->frontend->parse($file->content, $syntax)->ast;
         $moduleEnv    = new Environment();
 
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
@@ -593,68 +546,65 @@ final readonly class Module
         if ($fromImport) {
             $resolvedPath = $file->path;
 
-            if (isset($this->ctx->moduleState->loadingFiles[$resolvedPath])) {
+            if (isset($state->loadingFiles[$resolvedPath])) {
                 throw ModuleResolutionException::circularDependency($resolvedPath);
             }
 
-            $this->ctx->moduleState->loadingFiles[$resolvedPath] = true;
-            $this->ctx->moduleState->importEvaluationDepth++;
+            $state->loadingFiles[$resolvedPath] = true;
+            $state->importEvaluationDepth++;
 
-            $emittedCss         = $this->ctx->moduleState->takeEmittedCssState();
-            $previousImportRoot = $this->ctx->moduleState->currentImportRoot;
+            $emittedCss         = $state->takeEmittedCssState();
+            $previousImportRoot = $state->currentImportRoot;
 
-            $this->ctx->moduleState->currentImportRoot = $file->path;
+            $state->currentImportRoot = $file->path;
 
-            $previousEmittedSnapshot = $this->ctx->moduleState->importEmittedSnapshot;
+            $previousEmittedSnapshot = $state->importEmittedSnapshot;
 
-            $this->ctx->moduleState->importEmittedSnapshot = $emittedCss;
+            $state->importEmittedSnapshot = $emittedCss;
         }
 
-        $importRoot       = $this->ctx->moduleState->currentImportRoot;
+        $extends          = ($this->extendsState)();
+        $importRoot       = $state->currentImportRoot;
         $hasBranchScope   = $importRoot === $file->path
-            && isset($this->ctx->outputState->extends->moduleScopesImport[$importRoot][$file->path]);
+            && isset($extends->moduleScopesImport[$importRoot][$file->path]);
 
         $previousExtends = $fromImport
             ? null
             : ($importRoot === $file->path
                 ? ($hasBranchScope
-                    ? $this->ctx->outputState->extends->enterImportModuleScope($importRoot, $file->path)
+                    ? $extends->enterImportModuleScope($importRoot, $file->path)
                     : null)
-                : $this->ctx->outputState->extends->enterModuleScope($file->path));
+                : $extends->enterModuleScope($file->path));
 
-        $previousModuleId = $this->ctx->moduleState->currentModuleId;
+        $previousModuleId = $state->currentModuleId;
 
         if (! $fromImport) {
-            $this->ctx->moduleState->currentModuleId = $file->path;
+            $state->currentModuleId = $file->path;
         }
 
         $this->prescanGlobalNullSlots($moduleAst->children, $moduleEnv->getCurrentScope());
 
         try {
-            $css = $compileCss
-                ? ($syntax === Syntax::CSS
-                    ? $this->plainCssRenderer->render($moduleAst, $moduleEnv)
-                    : $this->dispatcher->compile($moduleAst, $moduleEnv))
-                : '';
+            $css = $compileCss ? ($this->compileModuleBody)($moduleAst, $moduleEnv, $syntax) : '';
         } finally {
-            $this->ctx->moduleState->currentModuleId = $previousModuleId;
+            $state->currentModuleId = $previousModuleId;
 
-            $this->ctx->outputState->extends->leaveModuleScope($previousExtends);
+            $extends->leaveModuleScope($previousExtends);
 
             if ($emittedCss !== null) {
-                $this->ctx->moduleState->importEvaluationDepth--;
-                unset($this->ctx->moduleState->loadingFiles[$file->path]);
+                $state->importEvaluationDepth--;
+                unset($state->loadingFiles[$file->path]);
 
-                $this->ctx->moduleState->restoreEmittedCssState($emittedCss);
+                $state->restoreEmittedCssState($emittedCss);
 
-                $this->ctx->moduleState->currentImportRoot = $previousImportRoot;
+                $state->currentImportRoot = $previousImportRoot;
 
-                $this->ctx->moduleState->importEmittedSnapshot = $previousEmittedSnapshot;
+                $state->importEmittedSnapshot = $previousEmittedSnapshot;
             }
         }
 
         if ($fromImport && $this->isImportOnlyFile($file->path)) {
-            $this->ctx->moduleState->importedModules[$file->path] = new LoadedModule(
+            $state->importedModules[$file->path] = new LoadedModule(
                 $file->path,
                 $moduleEnv->getCurrentScope(),
                 $css,
@@ -691,29 +641,28 @@ final readonly class Module
 
         $file   = $this->loadModuleFile($moduleId);
         $syntax = Syntax::fromPath($file->path, $file->content);
-        $ast    = $this->parseModuleAst($file->path, $this->ctx->normalizerPipeline->process($file->content, $syntax));
+        $ast    = $this->parseModuleAst($file->path, $file->content, $syntax);
 
         $moduleEnv = new Environment();
 
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
 
+        $extends            = ($this->extendsState)();
         $previousImportRoot = $state->currentImportRoot;
         $previousModuleId   = $state->currentModuleId;
-        $previousExtends    = $this->ctx->outputState->extends->enterImportModuleScope($branchRoot, $moduleId);
+        $previousExtends    = $extends->enterImportModuleScope($branchRoot, $moduleId);
 
         $state->currentImportRoot = $branchRoot;
         $state->currentModuleId   = $moduleId;
 
         try {
-            $css = $syntax === Syntax::CSS
-                ? $this->plainCssRenderer->render($ast, $moduleEnv)
-                : $this->dispatcher->compile($ast, $moduleEnv);
+            $css = ($this->compileModuleBody)($ast, $moduleEnv, $syntax);
         } finally {
             $state->branchSessionDepth--;
             $state->currentImportRoot = $previousImportRoot;
             $state->currentModuleId   = $previousModuleId;
 
-            $this->ctx->outputState->extends->leaveModuleScope($previousExtends);
+            $extends->leaveModuleScope($previousExtends);
         }
 
         return $state->branchModuleCss[$branchRoot][$moduleId] = $css;
@@ -741,7 +690,7 @@ final readonly class Module
             throw ModuleResolutionException::circularDependency($resolvedPath);
         }
 
-        $ast = $this->parser->parse($this->ctx->normalizerPipeline->process($file->content, $syntax));
+        $ast = $this->frontend->parse($file->content, $syntax)->ast;
 
         $state->loadingFiles[$resolvedPath] = true;
         $state->importEvaluationDepth++;
@@ -842,7 +791,7 @@ final readonly class Module
                 continue;
             }
 
-            $resolved[$name] = $this->evaluation->evaluateValueWithSlashDivision($valueNode, $env);
+            $resolved[$name] = $this->slashDivision->evaluate($valueNode, $env);
         }
 
         return $resolved;
@@ -894,7 +843,7 @@ final readonly class Module
         }
 
         $normalized = array_map(
-            fn(AstNode $value): string => $this->evaluation->format($value, $env),
+            fn(AstNode $value): string => $this->valueFormatter->format($value, $env),
             $configuration,
         );
 
@@ -905,7 +854,7 @@ final readonly class Module
 
     public function importEvaluationDepth(): int
     {
-        return $this->ctx->moduleState->importEvaluationDepth;
+        return $this->state()->importEvaluationDepth;
     }
 
     /**
@@ -1116,7 +1065,7 @@ final readonly class Module
 
     private function loadModuleFile(string $path): LoadedFile
     {
-        return $this->ctx->moduleState->prefetchedFile($path) ?? $this->loader->load($path);
+        return $this->state()->prefetchedFile($path) ?? $this->loader->load($path);
     }
 
     private function findLoadedByPath(string $path): ?LoadedModule
@@ -1130,34 +1079,15 @@ final readonly class Module
         return $this->state()->getById($moduleId);
     }
 
-    private function parseModuleAst(string $path, string $source): RootNode
+    private function parseModuleAst(string $path, string $source, Syntax $syntax): RootNode
     {
-        $prefetched = $this->ctx->moduleState->prefetchedAst($path);
+        $prefetched = $this->state()->prefetchedAst($path);
 
         if ($prefetched instanceof RootNode) {
             return $prefetched;
         }
 
-        $isCss = Syntax::fromPath($path, $source) === Syntax::CSS;
-
-        $this->parser->setPlainCss($isCss);
-
-        try {
-            return $this->parser->parse($source);
-        } finally {
-            $this->parser->setPlainCss(false);
-        }
-    }
-
-    private function parseModuleAstWithSyntax(string $source, Syntax $syntax): RootNode
-    {
-        $this->parser->setPlainCss($syntax === Syntax::CSS);
-
-        try {
-            return $this->parser->parse($source);
-        } finally {
-            $this->parser->setPlainCss(false);
-        }
+        return $this->frontend->parse($source, $syntax)->ast;
     }
 
     /**
@@ -1251,9 +1181,8 @@ final readonly class Module
 
             $this->loader->addPath(dirname($file->path));
 
-            $syntax       = Syntax::fromPath($file->path, $file->content);
-            $moduleSource = $this->ctx->normalizerPipeline->process($file->content, $syntax);
-            $moduleAst    = $this->parser->parse($moduleSource);
+            $syntax    = Syntax::fromPath($file->path, $file->content);
+            $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
 
             return $this->collectDefaultVariableNames($moduleAst, $depth);
         } catch (Throwable) {
@@ -1269,9 +1198,8 @@ final readonly class Module
 
             $this->loader->addPath(dirname($file->path));
 
-            $syntax       = Syntax::fromPath($file->path, $file->content);
-            $moduleSource = $this->ctx->normalizerPipeline->process($file->content, $syntax);
-            $moduleAst    = $this->parser->parse($moduleSource);
+            $syntax    = Syntax::fromPath($file->path, $file->content);
+            $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
 
             return $this->collectDefaultVariableNames($moduleAst, $depth);
         } catch (Throwable) {

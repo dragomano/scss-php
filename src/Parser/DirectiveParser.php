@@ -25,7 +25,7 @@ use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\WarnNode;
 use Bugo\SCSS\Nodes\WhileNode;
-use Bugo\SCSS\Utils\StringHelper;
+use Bugo\SCSS\Parser\Support\StringHelper;
 
 use function array_reverse;
 use function ctype_alnum;

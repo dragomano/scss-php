@@ -9,6 +9,7 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
+use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\StringConcatenationEvaluator;
 
 describe('StringConcatenationEvaluator', function () {
@@ -29,6 +30,12 @@ describe('StringConcatenationEvaluator', function () {
     });
 
     describe('evaluate()', function () {
+        it('preserves a list when concatenation is disabled for the current expression', function () {
+            $list = new ListNode([new StringNode('sans'), new StringNode('+'), new StringNode('serif')], 'space');
+
+            expect($this->evaluator->evaluate($list, null, EvaluationOptions::default()->withSkipConcatenation()))->toBeNull()
+                ->and($this->evaluator->evaluate($list))->toEqual(new StringNode('sansserif'));
+        });
         it('returns null for non-space-separated list', function () {
             $list = new ListNode([new StringNode('a'), new StringNode('b')], 'comma');
 

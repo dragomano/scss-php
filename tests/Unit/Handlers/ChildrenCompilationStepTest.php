@@ -16,7 +16,7 @@ use Tests\Support\RuntimeFactory;
 describe('ChildrenCompilationStep', function () {
     it('restores the saved position for a preserved comment on the rule opening line', function () {
         $compilerContext = new CompilerContext();
-        $compilerContext->sourceMapState->startCollection();
+        $compilerContext->session()->sourceMapState->startCollection();
 
         $runtime = RuntimeFactory::createRuntime(
             context: $compilerContext,
@@ -45,10 +45,10 @@ describe('ChildrenCompilationStep', function () {
             ->and($ruleCtx->hasRenderedChildren)->toBeTrue();
     });
 
-    it('treats a non-array at-rule stack as not being inside keyframes', function () {
+    it('does not let a Sass variable suppress media bubbling as keyframes', function () {
         $runtime = RuntimeFactory::createRuntime();
         $context = RuntimeFactory::context();
-        $context->env->getCurrentScope()->setVariableLocal('__at_rule_stack', 'oops');
+        $context->env->getCurrentScope()->setVariable('__at_rule_stack', new StringNode('oops'));
 
         $step = new ChildrenCompilationStep(
             $runtime->dispatcher(),

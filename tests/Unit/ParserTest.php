@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Lexer\Tokenizer;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\BooleanNode;
@@ -36,6 +37,8 @@ use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Nodes\WarnNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Parser;
+use Bugo\SCSS\Parser\ParseOptions;
+use Bugo\SCSS\Parser\ParsingSession;
 
 describe('Parser', function () {
     beforeEach(function () {
@@ -885,21 +888,21 @@ describe('Parser', function () {
     });
 
     it('returns an empty string node for blank inline expressions through public api', function () {
-        $value = $this->parser->parseInlineValue('   ');
+        $value = (new ParsingSession('', new Tokenizer(), $this->parser, new ParseOptions()))->parseInlineValue('   ');
 
         expect($value)->toBeInstanceOf(StringNode::class)
             ->and($value->value)->toBe('');
     });
 
     it('returns the raw inline expression when inline parsing produces a non-declaration child', function () {
-        $value = $this->parser->parseInlineValue('@if true {a:b}');
+        $value = $this->parser->parseInlineExpression('@if true {a:b}');
 
         expect($value)->toBeInstanceOf(StringNode::class)
             ->and($value->value)->toBe('@if true {a:b}');
     });
 
     it('returns the raw inline expression when it cannot extract a declaration value', function () {
-        $value = $this->parser->parseInlineValue('broken');
+        $value = $this->parser->parseInlineExpression('broken');
 
         expect($value)->toBeInstanceOf(StringNode::class)
             ->and($value->value)->toBe('broken');

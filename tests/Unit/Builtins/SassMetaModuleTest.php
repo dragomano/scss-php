@@ -13,19 +13,21 @@ use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\ElseIfNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\FunctionRefNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\MapPair;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\ContentBlock;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\FunctionInvocation;
+use Bugo\SCSS\Runtime\FunctionReference;
+use Bugo\SCSS\Runtime\MixinReference;
+use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 
 describe('SassMetaModule', function () {
@@ -94,7 +96,7 @@ describe('SassMetaModule', function () {
 
     it('evaluates accepts-content false without arguments or for missing mixins', function () {
         $withoutArguments = $this->module->call('accepts-content', [], [], $this->context);
-        $missingMixin     = $this->module->call('accepts-content', [new MixinRefNode('missing')], [], $this->context);
+        $missingMixin     = $this->module->call('accepts-content', [new MixinReference('missing')], [], $this->context);
         $invalidReference = $this->module->call('accepts-content', [new NumberNode(1)], [], $this->context);
 
         expect($withoutArguments->value)->toBeFalse()
@@ -113,7 +115,7 @@ describe('SassMetaModule', function () {
     it('evaluates accepts-content for mixin references returned by get-mixin', function () {
         $this->env->getCurrentScope()->defineMixin('wrap', [], [new DirectiveNode('content')]);
 
-        $acceptsContent = $this->module->call('accepts-content', [new MixinRefNode('wrap')], [], $this->context);
+        $acceptsContent = $this->module->call('accepts-content', [new MixinReference('wrap')], [], $this->context);
 
         expect($acceptsContent->value)->toBeTrue();
     });
@@ -150,18 +152,21 @@ describe('SassMetaModule', function () {
         expect($result->value)->toBe(2);
     });
 
-    it('returns a function node for unresolved meta.call and validates input', function () {
+    it('returns a runtime invocation for unresolved meta.call and validates input', function () {
         $capturedScope = new Scope();
-        $function      = new FunctionNode('user-fn', capturedScope: $capturedScope);
+        $function      = new FunctionReference('user-fn', capturedScope: $capturedScope);
         $result        = $this->module->call('call', [$function, new NumberNode(2)], [], $this->context);
 
-        expect($result)->toBeInstanceOf(FunctionNode::class)
-            ->and($result->name)->toBe('user-fn')
-            ->and($result->capturedScope)->toBe($capturedScope)
+        expect($result)->toBeInstanceOf(FunctionInvocation::class)
+            ->and($result->reference)->toBe($function)
+            ->and($result->reference->capturedScope)->toBe($capturedScope)
+            ->and($result->line)->toBe(0)
             ->and(count($result->arguments))->toBe(1)
             ->and(fn() => $this->module->call('call', [], [], $this->context))
             ->toThrow(MissingFunctionArgumentsException::class)
             ->and(fn() => $this->module->call('call', [new NumberNode(1)], [], $this->context))
+            ->toThrow(MissingFunctionArgumentsException::class)
+            ->and(fn() => $this->module->call('call', [new FunctionNode('user-fn')], [], $this->context))
             ->toThrow(MissingFunctionArgumentsException::class);
     });
 
@@ -172,7 +177,8 @@ describe('SassMetaModule', function () {
     });
 
     it('evaluates content-exists true in include-content context', function () {
-        $this->env->getCurrentScope()->setVariable('__meta_content_exists', new BooleanNode(true));
+        $scope = $this->env->getCurrentScope();
+        $scope->setContentBlock(new ContentBlock(true, [], [], $scope));
 
         $contentExists = $this->module->call('content-exists', [], [], $this->context);
 
@@ -237,7 +243,7 @@ describe('SassMetaModule', function () {
 
         $fn = $this->module->call('get-function', [new StringNode('length')], ['module' => new StringNode('list')], $this->context);
 
-        expect($fn)->toBeInstanceOf(FunctionRefNode::class)
+        expect($fn)->toBeInstanceOf(FunctionReference::class)
             ->and($fn->module)->toBe('list')
             ->and($fn->name)->toBe('length');
     });
@@ -247,7 +253,7 @@ describe('SassMetaModule', function () {
 
         $userFunction = $this->module->call('get-function', [new StringNode('custom-fn')], [], $this->context);
 
-        expect($userFunction)->toBeInstanceOf(FunctionRefNode::class)
+        expect($userFunction)->toBeInstanceOf(FunctionReference::class)
             ->and($userFunction->name)->toBe('custom-fn')
             ->and(fn() => $this->module->call('get-function', [new StringNode('missing-fn')], [], $this->context))
             ->toThrow(ModuleResolutionException::class)
@@ -358,7 +364,7 @@ describe('SassMetaModule', function () {
 
         expect($result)->toBeInstanceOf(MapNode::class)
             ->and($result->pairs[0]->key->value)->toBe('append')
-            ->and($result->pairs[0]->value)->toBeInstanceOf(FunctionNode::class);
+            ->and($result->pairs[0]->value)->toBeInstanceOf(FunctionReference::class);
     });
 
     it('throws for unknown namespaces in module export helpers', function () {
@@ -404,7 +410,7 @@ describe('SassMetaModule', function () {
             ->and($this->module->call('type-of', [new MapNode([])], [])->value)->toBe('map')
             ->and($this->module->call('type-of', [new FunctionNode('calc')], [])->value)->toBe('calculation')
             ->and($this->module->call('type-of', [new FunctionNode('fn')], [])->value)->toBe('function')
-            ->and($this->module->call('type-of', [new MixinRefNode('wrap')], [])->value)->toBe('mixin')
+            ->and($this->module->call('type-of', [new MixinReference('wrap')], [])->value)->toBe('mixin')
             ->and($this->module->call('type-of', [new BooleanNode(true)], [])->value)->toBe('bool')
             ->and($this->module->call('type-of', [new NullNode()], [])->value)->toBe('null')
             ->and($this->module->call('type-of', [new StringNode('abc')], [])->value)->toBe('string');
@@ -433,7 +439,7 @@ describe('SassMetaModule', function () {
 
         expect($functions)->toBeInstanceOf(MapNode::class)
             ->and($functions->pairs[0]->key->value)->toBe('custom-fn')
-            ->and($functions->pairs[0]->value)->toBeInstanceOf(FunctionRefNode::class)
+            ->and($functions->pairs[0]->value)->toBeInstanceOf(FunctionReference::class)
             ->and($mixins)->toBeInstanceOf(MapNode::class)
             ->and($mixins->pairs[0]->key->value)->toBe('custom-mixin')
             ->and($variables)->toBeInstanceOf(MapNode::class)
@@ -513,7 +519,7 @@ describe('SassMetaModule', function () {
 
         $reference = $this->module->call('get-function', [new StringNode('div')], ['module' => new StringNode('math')], $this->context);
 
-        expect($reference)->toBeInstanceOf(FunctionRefNode::class)
+        expect($reference)->toBeInstanceOf(FunctionReference::class)
             ->and($reference->name)->toBe('div')
             ->and($reference->module)->toBe('math')
             ->and($reference->lockedDefinition)->toBeNull();
@@ -524,7 +530,7 @@ describe('SassMetaModule', function () {
 
         $module = $this->module->call('get-module', [new StringNode('meta')], [], $this->context);
 
-        expect($module)->toBeInstanceOf(ModuleRefNode::class)
+        expect($module)->toBeInstanceOf(ModuleReference::class)
             ->and($module->builtinName)->toBe('meta')
             ->and($module->scope)->toBeNull();
     });
@@ -536,7 +542,7 @@ describe('SassMetaModule', function () {
 
         $module = $this->module->call('get-module', [new StringNode('helpers')], [], $this->context);
 
-        expect($module)->toBeInstanceOf(ModuleRefNode::class)
+        expect($module)->toBeInstanceOf(ModuleReference::class)
             ->and($module->scope)->toBe($moduleScope)
             ->and($module->builtinName)->toBeNull();
     });

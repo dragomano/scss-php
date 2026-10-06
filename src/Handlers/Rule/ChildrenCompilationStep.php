@@ -19,7 +19,6 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 
@@ -78,7 +77,7 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                 continue;
             }
 
-            if ($this->evaluation->isBubblingAtRuleNode($child) && ! $scope->isInsideKeyframes()) {
+            if ($this->evaluation->isBubblingAtRuleNode($child) && ! $scope->ruleExecutionState()->isInsideKeyframes()) {
                 if ($ruleCtx->hasRenderedChildren) {
                     $ruleCtx->output = $this->render->trimTrailingNewlines($ruleCtx->output);
 
@@ -137,8 +136,9 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
             $atRootStackIndex    = count($outputState->deferral->atRootStack) - 1;
 
             if ($inlinesBody) {
-                $scope->setVariableLocal('__parent_rule_has_rendered_children', $ruleCtx->hasRenderedChildren);
-                $scope->setVariableLocal('__include_block_was_split', false);
+                $ruleState = $scope->ruleExecutionState();
+                $ruleState->setParentRuleHasRenderedChildren($ruleCtx->hasRenderedChildren);
+                $ruleState->setIncludeBlockWasSplit(false);
             }
 
             if ($atRootStackIndex >= 0) {
@@ -153,7 +153,6 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                 $savedPosition = $this->render->savePosition();
             }
 
-            /** @var Visitable $child */
             $compiled = $this->render->trimAndAdjustState(
                 $this->dispatcher->compileWithContext($child, $childCtx),
             );
@@ -205,7 +204,7 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                 );
             }
 
-            if ($inlinesBody && $scope->hasVariable('__include_block_was_split') && $scope->getVariable('__include_block_was_split') === true) {
+            if ($inlinesBody && $scope->ruleExecutionState()->includeBlockWasSplit()) {
                 $ruleCtx->hasRenderedChildren                = false;
                 $ruleCtx->containsStandaloneNestedRuleChunks = true;
             }

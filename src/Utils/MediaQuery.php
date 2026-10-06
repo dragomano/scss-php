@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Utils;
 
+use Bugo\SCSS\Parser\Support\StringHelper;
+
 use function array_diff;
 use function count;
 use function ctype_alnum;

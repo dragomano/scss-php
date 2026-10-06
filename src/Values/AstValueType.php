@@ -9,13 +9,13 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\FunctionRefNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
+use Bugo\SCSS\Runtime\FunctionReference;
+use Bugo\SCSS\Runtime\MixinReference;
+use Bugo\SCSS\Runtime\ModuleReference;
 
 use function in_array;
 use function strtolower;
@@ -62,7 +62,7 @@ enum AstValueType: string
             return self::Map;
         }
 
-        if ($node instanceof FunctionRefNode) {
+        if ($node instanceof FunctionReference) {
             return self::Function;
         }
 
@@ -82,11 +82,11 @@ enum AstValueType: string
             return self::Function;
         }
 
-        if ($node instanceof MixinRefNode) {
+        if ($node instanceof MixinReference) {
             return self::Mixin;
         }
 
-        if ($node instanceof ModuleRefNode) {
+        if ($node instanceof ModuleReference) {
             return self::Module;
         }
 
