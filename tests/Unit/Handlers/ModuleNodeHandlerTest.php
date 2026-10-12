@@ -142,7 +142,6 @@ it('skips sass imports that resolve to an empty path', function () {
         'path' => '',
     ]);
     $module->shouldNotReceive('loadAndEvaluateModule');
-    $module->shouldNotReceive('extractAstVariables');
     $module->shouldNotReceive('mergeScopeExports');
 
     $handler = new ModuleNodeHandler(

@@ -85,7 +85,6 @@ final readonly class DefinitionNodeHandler
             && $scope->findForwardedVariableOrigin($node->name) !== null;
 
         if ($origin !== null && ($this->isGlobalAssignment($node, $scope) || $isForwardedOrigin)) {
-            /** @psalm-var mixed $value */
             $value       = $scope->getVariable($node->name);
             $originScope = $origin['scope'];
             $originName  = $origin['name'];

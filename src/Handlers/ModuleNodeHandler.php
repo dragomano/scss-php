@@ -138,7 +138,7 @@ final readonly class ModuleNodeHandler
                 $ctx->env->getCurrentScope()->getConfiguredVariables(),
                 true,
                 true,
-                $this->module->extractAstVariables($ctx->env->getCurrentScope()->getVariables()),
+                $ctx->env->getCurrentScope()->getVariables(),
             );
 
             if (! ($data['cached'] ?? false)) {

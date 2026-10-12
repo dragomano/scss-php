@@ -7,6 +7,26 @@ use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\Scope;
 
 describe('Rule execution state', function () {
+    it('inherits extend context dynamically and allows an empty local override', function () {
+        $parent = new Scope();
+        $child  = new Scope($parent);
+
+        expect($child->ruleExecutionState()->extendDirectiveContext())->toBe('');
+
+        $parent->ruleExecutionState()->setExtendDirectiveContext('@media screen');
+        $child->setVariableLocal('__extend_directive_context', new StringNode('user-context'));
+
+        expect($child->ruleExecutionState()->extendDirectiveContext())->toBe('@media screen')
+            ->and($parent->getVariables())->toBe([]);
+
+        $child->ruleExecutionState()->setExtendDirectiveContext('');
+        $parent->ruleExecutionState()->setExtendDirectiveContext('@supports (display: grid)');
+
+        expect((new Scope($child))->ruleExecutionState()->extendDirectiveContext())->toBe('')
+            ->and($parent->ruleExecutionState()->extendDirectiveContext())->toBe('@supports (display: grid)')
+            ->and((new Scope())->ruleExecutionState()->extendDirectiveContext())->toBe('');
+    });
+
     it('defaults to inactive flags and keeps the same state within a scope', function () {
         $scope = new Scope();
         $state = $scope->ruleExecutionState();

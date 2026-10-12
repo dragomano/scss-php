@@ -341,14 +341,18 @@ it('propagates module global target into @content execution scope', function () 
     $scope   = $ctx->env->getCurrentScope();
 
     $moduleTarget = new Scope();
-    $scope->setVariableLocal('__module_global_target', $moduleTarget);
+    $moduleTarget->setVariableLocal('tone', new StringNode('before'));
+    $scope->setModuleGlobalTarget($moduleTarget);
     $scope->setContentBlock(new ContentBlock(true, [
+        new VariableDeclarationNode('tone', new StringNode('after'), true),
         new DeclarationNode('color', new StringNode('red')),
-    ], [], $scope));
+    ], [], new Scope()));
 
     $runtime->dispatcher()->compileWithContext(new DirectiveNode('content', '', [], false), $ctx);
 
-    expect($scope->getScopeVariable('__module_global_target'))->toBe($moduleTarget);
+    expect($scope->moduleGlobalTarget())->toBe($moduleTarget)
+        ->and($moduleTarget->getVariable('tone'))->toEqual(new StringNode('after'))
+        ->and($scope->hasVariable('tone'))->toBeFalse();
 });
 
 it('keeps at-root rendering metadata local to content execution', function () {

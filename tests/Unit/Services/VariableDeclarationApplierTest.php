@@ -68,7 +68,7 @@ describe('VariableDeclarationApplier', function () {
         $moduleScope = new Scope();
 
         $moduleScope->setVariableLocal('theme-color', new StringNode('existing'));
-        $env->getCurrentScope()->setVariableLocal('__module_global_target', $moduleScope);
+        $env->getCurrentScope()->setModuleGlobalTarget($moduleScope);
 
         $applied = $this->applier->apply(
             new VariableDeclarationNode('theme-color', new StringNode('slash'), true, true),

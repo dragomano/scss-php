@@ -683,10 +683,6 @@ final class SassMetaModule extends AbstractModule
         $pairs = [];
 
         foreach ($scope->getVariables() as $name => $value) {
-            if (! $value instanceof AstNode) {
-                continue;
-            }
-
             $pairs[] = new MapPair(new StringNode($name, true), $value);
         }
 

@@ -9,6 +9,48 @@ use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Scope;
 
 describe('Scope', function () {
+    it('applies the same write-through rules to every Sass variable name', function (string $name) {
+        $root  = new Scope();
+        $flow  = new Scope($root);
+        $value = new StringNode('updated');
+
+        $root->setVariableLocal($name, new StringNode('initial'));
+        $flow->markAsFlowControlScope();
+        $flow->setVariableLocal($name, $value);
+
+        expect($root->getVariable($name))->toBe($value)
+            ->and($flow->getVariables())->toBe([]);
+
+        $call = new Scope($root);
+        $call->markAsCallableBody();
+        $call->setVariableLocal($name, new StringNode('local'));
+
+        expect($root->getVariable($name))->toBe($value)
+            ->and($call->getVariable($name))->toEqual(new StringNode('local'));
+    })->with(['count', '_count', '__count', '--count']);
+
+    it('inherits the module global target independently of Sass variables', function () {
+        $root   = new Scope();
+        $child  = new Scope($root);
+        $target = new Scope();
+
+        expect($child->moduleGlobalTarget())->toBeNull();
+
+        $root->setModuleGlobalTarget($target);
+        $child->setVariableLocal('__module_global_target', new StringNode('user-value'));
+
+        expect($child->moduleGlobalTarget())->toBe($target)
+            ->and($root->getVariables())->toBe([])
+            ->and((new Scope())->moduleGlobalTarget())->toBeNull();
+
+        $localTarget = new Scope();
+
+        $child->setModuleGlobalTarget($localTarget);
+
+        expect((new Scope($child))->moduleGlobalTarget())->toBe($localTarget)
+            ->and($root->moduleGlobalTarget())->toBe($target);
+    });
+
     it('sets and gets a variable', function () {
         $scope = new Scope();
         $node  = new StringNode('red');
@@ -44,7 +86,6 @@ describe('Scope', function () {
 
     it('child scope inherits parent variables', function () {
         $parent = new Scope();
-
         $parent->setVariable('inherited', new StringNode('yes'));
 
         $child = new Scope($parent);
@@ -97,7 +138,6 @@ describe('Scope', function () {
         $original = new StringNode('original');
 
         $scope->setVariable('x', $original);
-
         $scope->setVariable('x', new StringNode('new'), default: true);
 
         expect($scope->getVariable('x'))->toBe($original);
@@ -114,21 +154,20 @@ describe('Scope', function () {
 
     it('setVariableLocal with default skips overriding non-null local values', function () {
         $scope    = new Scope();
-        $original = 'value';
+        $original = new StringNode('value');
 
         $scope->setVariableLocal('v', $original);
-
-        $scope->setVariableLocal('v', 'new-value', default: true);
+        $scope->setVariableLocal('v', new StringNode('new-value'), default: true);
 
         expect($scope->getVariable('v'))->toBe($original);
     });
 
     it('setVariableLocal with default replaces null local values', function () {
         $scope = new Scope();
-        $scope->setVariableLocal('v', null);
-        $scope->setVariableLocal('v', 'new-value', default: true);
+        $scope->setVariableLocal('v', new NullNode());
+        $scope->setVariableLocal('v', new StringNode('new-value'), default: true);
 
-        expect($scope->getVariable('v'))->toBe('new-value');
+        expect($scope->getVariable('v'))->toEqual(new StringNode('new-value'));
     });
 
     it('getVariables() returns only variables in current scope', function () {
@@ -141,15 +180,14 @@ describe('Scope', function () {
             ->and($vars)->toHaveKey('b');
     });
 
-    it('getAstVariable(), getStringVariable(), and getScopeVariable() return null for mismatched stored types', function () {
+    it('getAstVariable() distinguishes missing variables from Sass null values', function () {
         $scope = new Scope();
-        $scope->setVariableLocal('plain', 'text');
-        $scope->setVariableLocal('ast', new NullNode());
-        $scope->setVariableLocal('string', new StringNode('value'));
+        $null  = new NullNode();
+        $scope->setVariableLocal('empty', $null);
 
-        expect($scope->getAstVariable('plain'))->toBeNull()
-            ->and($scope->getStringVariable('ast'))->toBeNull()
-            ->and($scope->getScopeVariable('string'))->toBeNull();
+        expect($scope->getAstVariable('missing'))->toBeNull()
+            ->and($scope->getAstVariable('empty'))->toBe($null)
+            ->and($scope->hasVariable('empty'))->toBeTrue();
     });
 
     it('setMixin and getMixin work', function () {
@@ -195,7 +233,6 @@ describe('Scope', function () {
 
     it('getFunction() resolves definitions from parent scopes', function () {
         $parent = new Scope();
-
         $parent->defineFunction('shared-fn', [], []);
 
         $child = new Scope($parent);
@@ -261,7 +298,6 @@ describe('Scope', function () {
         $configured = new StringNode('configured');
 
         $scope->setConfiguredVariables(['x' => $configured]);
-
         $scope->setVariable('x', new StringNode('new'), default: true);
 
         expect($scope->getVariable('x'))->toBe($configured);

@@ -23,7 +23,7 @@ final readonly class VariableDeclarationApplier implements VariableDeclarationAp
             $currentScope   = $env->getCurrentScope();
 
             if ($node->global) {
-                $moduleScopeTarget = $currentScope->getScopeVariable('__module_global_target');
+                $moduleScopeTarget = $currentScope->moduleGlobalTarget();
 
                 if ($moduleScopeTarget !== null && $moduleScopeTarget->hasVariable($node->name)) {
                     $moduleScopeTarget->setVariableLocal($node->name, $evaluatedValue, $node->default, $node->line);

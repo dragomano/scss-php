@@ -1984,7 +1984,7 @@ final readonly class ExtendsResolver
         $rawSelector = $this->tokenizer->canonicalizeSelectorEscapes($rawSelector);
         $selector    = $this->tokenizer->canonicalizeSelectorEscapes($selector);
 
-        $currentContext = $this->getCurrentExtendDirectiveContext($env);
+        $currentContext = $env->getCurrentScope()->ruleExecutionState()->extendDirectiveContext();
         $state          = ($this->extendsState)();
 
         foreach ($this->collectLineBreakMap($selector) as $part => $hasBreak) {
@@ -2026,11 +2026,13 @@ final readonly class ExtendsResolver
 
         $state->ruleStack[] = $state->ruleCount - 1;
 
-        $this->collectChildren($node->children, $env, $selector, $currentContext, applyDeclarations: true);
+        try {
+            $this->collectChildren($node->children, $env, $selector, $currentContext, applyDeclarations: true);
+        } finally {
+            array_pop($state->ruleStack);
 
-        array_pop($state->ruleStack);
-
-        $env->exitScope();
+            $env->exitScope();
+        }
     }
 
     private function collectSupportsExtends(SupportsNode $node, Environment $env): void
@@ -2071,13 +2073,15 @@ final readonly class ExtendsResolver
 
         $env->enterScope();
 
-        foreach ($items as $item) {
-            $this->eachLoopBinder->assign($node->variables, $item, $env);
+        try {
+            foreach ($items as $item) {
+                $this->eachLoopBinder->assign($node->variables, $item, $env);
 
-            $this->collectChildren($node->body, $env, $selector, $currentContext, applyDeclarations: true);
+                $this->collectChildren($node->body, $env, $selector, $currentContext, applyDeclarations: true);
+            }
+        } finally {
+            $env->exitScope();
         }
-
-        $env->exitScope();
     }
 
     private function collectForExtends(ForNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void
@@ -2339,16 +2343,18 @@ final readonly class ExtendsResolver
      */
     private function collectExtendsInDirectiveContext(array $children, string $contextSegment, Environment $env): void
     {
-        $parentContext = $this->getCurrentExtendDirectiveContext($env);
+        $parentContext = $env->getCurrentScope()->ruleExecutionState()->extendDirectiveContext();
 
         $context = $parentContext === '' ? $contextSegment : $parentContext . '|' . $contextSegment;
 
         $env->enterScope();
-        $env->getCurrentScope()->setVariableLocal('__extend_directive_context', new StringNode($context));
+        $env->getCurrentScope()->ruleExecutionState()->setExtendDirectiveContext($context);
 
-        $this->collectChildren($children, $env);
-
-        $env->exitScope();
+        try {
+            $this->collectChildren($children, $env);
+        } finally {
+            $env->exitScope();
+        }
     }
 
     /**
@@ -2473,13 +2479,6 @@ final readonly class ExtendsResolver
         }
 
         return (float) $formatted;
-    }
-
-    private function getCurrentExtendDirectiveContext(Environment $env): string
-    {
-        $node = $env->getCurrentScope()->getStringVariable('__extend_directive_context');
-
-        return $node !== null ? $node->value : '';
     }
 
     private function assertSimpleExtendTargetSelector(string $target): void

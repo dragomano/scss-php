@@ -35,8 +35,54 @@ use Bugo\SCSS\Services\FunctionConditionEvaluatorInterface;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
+use Tests\Support\RuntimeFactory;
 
 describe('ExtendsResolver', function () {
+    it('restores nested directive contexts after successful collection', function () {
+        $env   = new Environment();
+        $scope = $env->getCurrentScope();
+        $scope->setVariableLocal('__extend_directive_context', new StringNode('user-context'));
+
+        $this->resolver->collectExtends(new DirectiveNode('media', 'screen', [
+            new SupportsNode('(display: grid)', [new RuleNode('.grid', [new ExtendNode('%target')])]),
+            new RuleNode('.screen', [new ExtendNode('%target')]),
+        ], true), $env);
+        $this->resolver->collectExtends(new RuleNode('.root', [new ExtendNode('%target')]), $env);
+
+        expect(array_column($this->ctx->extendsState()->pendingExtends, 'context'))
+            ->toBe(['@media screen|@supports (display: grid)', '@media screen', ''])
+            ->and($env->getCurrentScope())->toBe($scope)
+            ->and($scope->ruleExecutionState()->extendDirectiveContext())->toBe('')
+            ->and($scope->getVariable('__extend_directive_context'))->toEqual(new StringNode('user-context'));
+    });
+
+    it('restores scope and rule stack after errors inside nested directive loops', function (string $loop) {
+        $context = new CompilerContext();
+        $runtime = RuntimeFactory::createRuntime(context: $context);
+        $env     = new Environment();
+        $scope   = $env->getCurrentScope();
+        $scope->ruleExecutionState()->setExtendDirectiveContext('@layer outer');
+
+        $broken = new ForNode('i', new StringNode('invalid'), new NumberNode(1), true);
+        $body = $loop === 'each'
+            ? new EachNode(['item'], new NumberNode(1), [$broken])
+            : new ForNode('j', new NumberNode(1), new NumberNode(1), true, [$broken]);
+        $node = new SupportsNode('(display: grid)', [
+            new DirectiveNode('media', 'screen', [new RuleNode('.broken', [$body])], true),
+        ]);
+
+        expect(fn() => $runtime->extends()->collectExtends($node, $env))
+            ->toThrow(InvalidLoopBoundaryException::class)
+            ->and($env->getCurrentScope())->toBe($scope)
+            ->and($scope->ruleExecutionState()->extendDirectiveContext())->toBe('@layer outer')
+            ->and($context->extendsState()->ruleStack)->toBe([])
+            ->and($scope->getVariables())->toBe([]);
+
+        $runtime->extends()->collectExtends(new RuleNode('.ready', [new ExtendNode('%target')]), $env);
+
+        expect($context->extendsState()->pendingExtends[0]['context'])->toBe('@layer outer');
+    })->with(['each', 'for']);
+
     beforeEach(function () {
         $this->ctx = new CompilerContext();
 
@@ -568,7 +614,7 @@ describe('ExtendsResolver', function () {
 
     it('collects extends from each and while loops nested inside rules', function () {
         $env = new Environment();
-        $env->getCurrentScope()->setVariableLocal('__extend_directive_context', new StringNode(''));
+        $env->getCurrentScope()->ruleExecutionState()->setExtendDirectiveContext('');
 
         $resolver = new ExtendsResolver(
             $this->ctx->extendsState(...),

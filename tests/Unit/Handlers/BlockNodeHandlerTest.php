@@ -43,7 +43,7 @@ it('handles nested property blocks after applying local and module declarations'
     ]), $context);
 
     /** @var StringNode $moduleVariable */
-    $moduleVariable = $context->env->getCurrentScope()->getModule('theme')?->getStringVariable('accent');
+    $moduleVariable = $context->env->getCurrentScope()->getModule('theme')?->getAstVariable('accent');
 
     expect($result)->toBe('font-size: 12px;')
         ->and($moduleVariable)->toBeInstanceOf(StringNode::class)
@@ -197,7 +197,7 @@ it('handles supports bodies with local and module declarations while collecting 
     ]), $context);
 
     /** @var StringNode $moduleVariable */
-    $moduleVariable = $moduleScope->getStringVariable('accent');
+    $moduleVariable = $moduleScope->getAstVariable('accent');
 
     $expected = /** @lang text */ <<<'CSS'
     @supports (display: grid) {

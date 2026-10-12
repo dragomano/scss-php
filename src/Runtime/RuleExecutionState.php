@@ -27,7 +27,19 @@ final class RuleExecutionState
 
     private ?bool $stripIncludedRuleParent = null;
 
+    private ?string $extendDirectiveContext = null;
+
     public function __construct(private readonly ?self $parent = null) {}
+
+    public function extendDirectiveContext(): string
+    {
+        return $this->extendDirectiveContext ?? $this->parent?->extendDirectiveContext() ?? '';
+    }
+
+    public function setExtendDirectiveContext(string $context): void
+    {
+        $this->extendDirectiveContext = $context;
+    }
 
     public function declarationsAreGuarded(): bool
     {

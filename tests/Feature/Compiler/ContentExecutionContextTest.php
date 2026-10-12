@@ -6,6 +6,33 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\SassErrorException;
 
 describe('Content execution context', function () {
+    it('updates captured private variables and keeps normalized using parameters local', function () {
+        $source = <<<'SCSS'
+        @mixin shell { @content(argument); }
+        .test {
+          $__value: initial;
+          $_parameter_name: caller;
+          @include shell using ($_parameter-name) {
+            $__value: updated;
+            parameter: $_parameter_name;
+            $_parameter_name: local;
+          }
+          after: $__value;
+          parameter-after: $_parameter_name;
+        }
+        SCSS;
+        
+        $expected = /** @lang text */ <<<'CSS'
+        .test {
+          parameter: argument;
+          after: updated;
+          parameter-after: caller;
+        }
+        CSS;
+
+        expect((new Compiler())->compileString($source))->toEqualCss($expected);
+    });
+
     it('preserves Sass variables with former metadata names and binds using parameters', function () {
         $source = <<<'SCSS'
         @use 'sass:meta';

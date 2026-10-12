@@ -30,7 +30,6 @@ use Bugo\SCSS\Utils\NameNormalizer;
 use Closure;
 use Throwable;
 
-use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -333,10 +332,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
                 $defaultKey = $this->forwardCacheKey($path, [], $env);
 
                 if (! isset($state->forwardedModules[$defaultKey])) {
-                    $resolvedConfiguration = array_filter(
-                        $env->getCurrentScope()->getVariables(),
-                        static fn(mixed $value): bool => $value instanceof AstNode,
-                    );
+                    $resolvedConfiguration = $env->getCurrentScope()->getVariables();
                 }
             }
         }
@@ -702,15 +698,6 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
             unset($state->loadingFiles[$resolvedPath]);
         }
-    }
-
-    /**
-     * @param array<string, mixed> $variables
-     * @return array<string, AstNode>
-     */
-    public function extractAstVariables(array $variables): array
-    {
-        return array_filter($variables, static fn(mixed $value): bool => $value instanceof AstNode);
     }
 
     public function qualifyImportedCssWithParentSelector(string $css, string $parentSelector): string

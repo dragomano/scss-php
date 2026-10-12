@@ -391,7 +391,6 @@ describe('SassMetaModule', function () {
     it('evaluates module-variables', function () {
         $moduleScope = new Scope();
         $moduleScope->setVariable('primary-color', new ColorNode('#112233'));
-        $moduleScope->setVariableLocal('helper', 'not-an-ast-node');
 
         $this->env->getCurrentScope()->addModule('theme', $moduleScope);
 

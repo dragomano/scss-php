@@ -269,7 +269,7 @@ final readonly class MixinHandler
             $executionScope = $ctx->env->getCurrentScope();
 
             if ($moduleScopeForInclude instanceof Scope) {
-                $executionScope->setVariableLocal('__module_global_target', $moduleScopeForInclude);
+                $executionScope->setModuleGlobalTarget($moduleScopeForInclude);
             }
 
             $callRuleState  = $includeCallScope->ruleExecutionState();

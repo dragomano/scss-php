@@ -8,11 +8,9 @@ use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Utils\NameNormalizer;
 
 use function array_key_exists;
-use function str_starts_with;
 
 final class Scope
 {
@@ -21,6 +19,8 @@ final class Scope
     private ?RuleExecutionState $ruleExecutionState = null;
 
     private ?ContentBlock $contentBlock = null;
+
+    private ?Scope $moduleGlobalTarget = null;
 
     private ?CallableDefinitionMap $mixins = null;
 
@@ -83,6 +83,16 @@ final class Scope
     public function setContentBlock(ContentBlock $contentBlock): void
     {
         $this->contentBlock = $contentBlock;
+    }
+
+    public function moduleGlobalTarget(): ?Scope
+    {
+        return $this->moduleGlobalTarget ?? $this->parent?->moduleGlobalTarget();
+    }
+
+    public function setModuleGlobalTarget(Scope $target): void
+    {
+        $this->moduleGlobalTarget = $target;
     }
 
     public function setInsideCssFunctionBody(bool $flag): void
@@ -211,10 +221,8 @@ final class Scope
         $this->variables->set($name, $value, $line);
     }
 
-    public function setVariableLocal(string $name, mixed $value, bool $default = false, int $line = 1): void
+    public function setVariableLocal(string $name, AstNode $value, bool $default = false, int $line = 1): void
     {
-        $isInternal = str_starts_with($name, '__');
-
         $name = $this->normalizeName($name);
 
         if (! $default) {
@@ -222,7 +230,6 @@ final class Scope
 
             if ($existingScope !== null
                 && $existingScope !== $this
-                && ! $isInternal
                 && $this->isWriteThroughTarget($existingScope)
             ) {
                 $existingScope->setVariableLocal($name, $value, false, $line);
@@ -238,17 +245,13 @@ final class Scope
                 return;
             }
 
-            /** @var AstNode|null $configured */
-            $configured = $this->configuredValueFor($name);
-
-            /** @var mixed $value */
-            $value = $configured ?? $value;
+            $value = $this->configuredValueFor($name) ?? $value;
         }
 
         $this->variables->set($name, $value, $line);
     }
 
-    public function getVariable(string $name): mixed
+    public function getVariable(string $name): AstNode
     {
         return $this->getVariableNormalized($this->normalizeName($name));
     }
@@ -262,44 +265,11 @@ final class Scope
             return null;
         }
 
-        /** @psalm-var mixed $value */
-        $value = $scope->variables->get($normalized);
-
-        return $value instanceof AstNode ? $value : null;
-    }
-
-    public function getStringVariable(string $name): ?StringNode
-    {
-        $normalized = $this->normalizeName($name);
-        $scope      = $this->findScopeForVariable($normalized);
-
-        if ($scope === null) {
-            return null;
-        }
-
-        /** @psalm-var mixed $value */
-        $value = $scope->variables->get($normalized);
-
-        return $value instanceof StringNode ? $value : null;
-    }
-
-    public function getScopeVariable(string $name): ?Scope
-    {
-        $normalized = $this->normalizeName($name);
-        $scope      = $this->findScopeForVariable($normalized);
-
-        if ($scope === null) {
-            return null;
-        }
-
-        /** @psalm-var mixed $value */
-        $value = $scope->variables->get($normalized);
-
-        return $value instanceof self ? $value : null;
+        return $scope->variables->get($normalized);
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<string, AstNode>
      */
     public function getVariables(): array
     {
@@ -557,7 +527,7 @@ final class Scope
         return $value;
     }
 
-    private function getVariableNormalized(string $name): mixed
+    private function getVariableNormalized(string $name): AstNode
     {
         $scope = $this->findScopeForVariable($name);
 
@@ -652,7 +622,7 @@ final class Scope
         return $this->parent?->findFunctionNormalized($name);
     }
 
-    private function setVariableForce(string $name, mixed $value, bool $default, int $line): void
+    private function setVariableForce(string $name, AstNode $value, bool $default, int $line): void
     {
         if ($default && $this->variables->has($name)) {
             if (! $this->isSassNull($this->variables->get($name))) {
@@ -661,22 +631,14 @@ final class Scope
         }
 
         if ($default) {
-            /** @var AstNode|null $configured */
-            $configured = $this->configuredValueFor($name);
-
-            /** @var mixed $value */
-            $value = $configured ?? $value;
+            $value = $this->configuredValueFor($name) ?? $value;
         }
 
         $this->variables->set($name, $value, $line);
     }
 
-    private function isSassNull(mixed $value): bool
+    private function isSassNull(AstNode $value): bool
     {
-        if ($value === null) {
-            return true;
-        }
-
         return $value instanceof NullNode;
     }
 

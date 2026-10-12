@@ -22,6 +22,7 @@ use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Utils\NameNormalizer;
 
 use function count;
 use function in_array;
@@ -494,7 +495,7 @@ final readonly class AtRuleNodeHandler
         $contentArguments      = $content->arguments;
         $contentScope          = $content->closureScope;
         $mixinParentSelector   = $ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector();
-        $moduleGlobalTarget    = $ctx->env->getCurrentScope()->getScopeVariable('__module_global_target');
+        $moduleGlobalTarget    = $ctx->env->getCurrentScope()->moduleGlobalTarget();
         $contentCallArguments  = $this->evaluation->parseContentCallArguments($node->prelude);
         $atRuleStack           = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
         $executionEntryScope   = $ctx->env->getCurrentScope();
@@ -520,7 +521,7 @@ final readonly class AtRuleNodeHandler
         }
 
         if ($moduleGlobalTarget instanceof Scope) {
-            $childScope->setVariableLocal('__module_global_target', $moduleGlobalTarget);
+            $childScope->setModuleGlobalTarget($moduleGlobalTarget);
         }
 
         if ($atRuleStack !== []) {
@@ -542,7 +543,7 @@ final readonly class AtRuleNodeHandler
         $contentParameterNames = [];
 
         foreach ($contentArguments as $argument) {
-            $contentParameterNames[] = $argument->name;
+            $contentParameterNames[] = NameNormalizer::normalize($argument->name);
         }
 
         $output     = '';
@@ -600,15 +601,7 @@ final readonly class AtRuleNodeHandler
         $executionScope = $ctx->env->getCurrentScope();
 
         foreach ($childSnapshotAfter as $name => $value) {
-            if (! $value instanceof AstNode) {
-                continue;
-            }
-
             if (isset($contentVarsBefore[$name]) && $contentVarsBefore[$name] !== $value) {
-                if ($name !== '' && $name[0] === '-') {
-                    continue;
-                }
-
                 if (in_array($name, $contentParameterNames, true)) {
                     continue;
                 }

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Nodes\NullNode;
+use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\VariableRegistry;
 
 describe('VariableRegistry', function () {
@@ -10,18 +12,22 @@ describe('VariableRegistry', function () {
     });
 
     it('stores and retrieves values', function () {
-        $this->registry->set('color', 'red', 3);
+        $value = new StringNode('red');
+
+        $this->registry->set('color', $value, 3);
 
         expect($this->registry->has('color'))->toBeTrue()
-            ->and($this->registry->get('color'))->toBe('red')
+            ->and($this->registry->get('color'))->toBe($value)
             ->and($this->registry->getLine('color'))->toBe(3);
     });
 
     it('preserves null values as defined entries', function () {
-        $this->registry->set('empty', null, 5);
+        $null = new NullNode();
+
+        $this->registry->set('empty', $null, 5);
 
         expect($this->registry->has('empty'))->toBeTrue()
-            ->and($this->registry->get('empty'))->toBeNull()
+            ->and($this->registry->get('empty'))->toBe($null)
             ->and($this->registry->getLine('empty'))->toBe(5);
     });
 
@@ -31,12 +37,15 @@ describe('VariableRegistry', function () {
     });
 
     it('returns all stored values', function () {
-        $this->registry->set('first', 'a', 1);
-        $this->registry->set('second', 'b', 2);
+        $first  = new StringNode('a');
+        $second = new StringNode('b');
+        
+        $this->registry->set('first', $first, 1);
+        $this->registry->set('second', $second, 2);
 
         expect($this->registry->all())->toBe([
-            'first'  => 'a',
-            'second' => 'b',
+            'first'  => $first,
+            'second' => $second,
         ]);
     });
 });
