@@ -9,6 +9,7 @@ use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\StylesheetParserInterface;
@@ -114,9 +115,9 @@ describe('Condition', function () {
         expect($this->condition->evaluate('calc(1px + 2px) == 3px', $this->env))->toBeTrue();
 
         $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
             {
-                return new RootNode([new StringNode('not-a-rule')]);
+                return new ParsedStylesheet(new RootNode([new StringNode('not-a-rule')]), $source);
             }
 
             public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode

@@ -11,6 +11,7 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
+use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
@@ -37,9 +38,9 @@ describe('Module service', function () {
         };
 
         $this->parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
             {
-                return new RootNode([]);
+                return new ParsedStylesheet(new RootNode([]), $source);
             }
 
             public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode

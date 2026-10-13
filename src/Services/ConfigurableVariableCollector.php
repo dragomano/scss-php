@@ -9,7 +9,6 @@ use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Syntax;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Throwable;
 
@@ -95,7 +94,7 @@ final readonly class ConfigurableVariableCollector
 
             $this->loader->addPath(dirname($file->path));
 
-            $syntax    = Syntax::fromPath($file->path, $file->content);
+            $syntax    = SyntaxDetector::detect($file->path, $file->content);
             $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
 
             return $this->collectAtDepth($moduleAst, $depth);

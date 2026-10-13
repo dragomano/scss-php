@@ -8,7 +8,7 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerInterface;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Loader;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 use Psr\SimpleCache\CacheInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;

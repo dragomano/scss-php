@@ -31,7 +31,7 @@ composer require bugo/scss-php
 require __DIR__ . '/vendor/autoload.php';
 
 use Bugo\SCSS\Compiler;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 
 $compiler = new Compiler();
 

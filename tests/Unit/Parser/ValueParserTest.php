@@ -49,7 +49,7 @@ describe('ValueParser', function () {
 
     describe('numbers', function () {
         it('parses integer values', function () {
-            $ast  = $this->parser->parse('.a { z-index: 10; }');
+            $ast  = $this->parser->parse('.a { z-index: 10; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(NumberNode::class)
@@ -58,7 +58,7 @@ describe('ValueParser', function () {
         });
 
         it('parses float values', function () {
-            $ast  = $this->parser->parse('.a { opacity: 0.75; }');
+            $ast  = $this->parser->parse('.a { opacity: 0.75; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(NumberNode::class)
@@ -66,7 +66,7 @@ describe('ValueParser', function () {
         });
 
         it('parses negative numbers', function () {
-            $ast  = $this->parser->parse('.a { margin: -10px; }');
+            $ast  = $this->parser->parse('.a { margin: -10px; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(NumberNode::class)
@@ -75,7 +75,7 @@ describe('ValueParser', function () {
         });
 
         it('parses numbers with various units', function (string $declaration, int|float $expectedValue, string $expectedUnit) {
-            $ast   = $this->parser->parse(".a { $declaration }");
+            $ast   = $this->parser->parse(".a { $declaration }")->ast;
             $value = $ast->children[0]->children[0]->value;
 
             expect($value)->toBeInstanceOf(NumberNode::class)
@@ -92,7 +92,7 @@ describe('ValueParser', function () {
 
     describe('strings', function () {
         it('parses unquoted string identifiers', function () {
-            $ast  = $this->parser->parse('.a { display: flex; }');
+            $ast  = $this->parser->parse('.a { display: flex; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(StringNode::class)
@@ -100,7 +100,7 @@ describe('ValueParser', function () {
         });
 
         it('parses double-quoted strings', function () {
-            $ast  = $this->parser->parse('$x: "hello world";');
+            $ast  = $this->parser->parse('$x: "hello world";')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(StringNode::class)
@@ -108,7 +108,7 @@ describe('ValueParser', function () {
         });
 
         it('parses single-quoted strings', function () {
-            $ast  = $this->parser->parse('$x: \'hello\';');
+            $ast  = $this->parser->parse('$x: \'hello\';')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(StringNode::class)
@@ -165,7 +165,7 @@ describe('ValueParser', function () {
 
     describe('colors', function () {
         it('parses 3-digit hex color', function () {
-            $ast  = $this->parser->parse('.a { color: #f00; }');
+            $ast  = $this->parser->parse('.a { color: #f00; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(ColorNode::class)
@@ -173,7 +173,7 @@ describe('ValueParser', function () {
         });
 
         it('parses 6-digit hex color', function () {
-            $ast  = $this->parser->parse('.a { color: #ff0000; }');
+            $ast  = $this->parser->parse('.a { color: #ff0000; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(ColorNode::class)
@@ -183,7 +183,7 @@ describe('ValueParser', function () {
 
     describe('boolean and null', function () {
         it('parses true', function () {
-            $ast  = $this->parser->parse('$x: true;');
+            $ast  = $this->parser->parse('$x: true;')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(BooleanNode::class)
@@ -191,7 +191,7 @@ describe('ValueParser', function () {
         });
 
         it('parses false', function () {
-            $ast  = $this->parser->parse('$x: false;');
+            $ast  = $this->parser->parse('$x: false;')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(BooleanNode::class)
@@ -199,7 +199,7 @@ describe('ValueParser', function () {
         });
 
         it('parses null', function () {
-            $ast  = $this->parser->parse('$x: null;');
+            $ast  = $this->parser->parse('$x: null;')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(NullNode::class);
@@ -208,7 +208,7 @@ describe('ValueParser', function () {
 
     describe('variable references', function () {
         it('parses variable reference', function () {
-            $ast  = $this->parser->parse('.a { color: $primary; }');
+            $ast  = $this->parser->parse('.a { color: $primary; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(VariableReferenceNode::class)
@@ -216,7 +216,7 @@ describe('ValueParser', function () {
         });
 
         it('parses namespaced variable as combined name', function () {
-            $ast  = $this->parser->parse('@use "colors"; .a { color: colors.$primary; }');
+            $ast  = $this->parser->parse('@use "colors"; .a { color: colors.$primary; }')->ast;
             $decl = $ast->children[1]->children[0];
 
             // Namespace is encoded as "namespace.varname" in the name property
@@ -225,7 +225,7 @@ describe('ValueParser', function () {
         });
 
         it('re-parses dotted identifiers as namespaced functions when no dollar follows the dot', function () {
-            $ast  = $this->parser->parse('.a { color: color.adjust(10px); }');
+            $ast  = $this->parser->parse('.a { color: color.adjust(10px); }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(FunctionNode::class)
@@ -236,7 +236,7 @@ describe('ValueParser', function () {
 
     describe('lists', function () {
         it('parses comma-separated list', function () {
-            $ast  = $this->parser->parse('$x: (a, b, c);');
+            $ast  = $this->parser->parse('$x: (a, b, c);')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(ListNode::class)
@@ -245,7 +245,7 @@ describe('ValueParser', function () {
         });
 
         it('parses space-separated list', function () {
-            $ast  = $this->parser->parse('.a { margin: 10px 20px 10px 20px; }');
+            $ast  = $this->parser->parse('.a { margin: 10px 20px 10px 20px; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(ListNode::class)
@@ -254,7 +254,7 @@ describe('ValueParser', function () {
         });
 
         it('parses bracketed list', function () {
-            $ast  = $this->parser->parse('$x: [a, b, c];');
+            $ast  = $this->parser->parse('$x: [a, b, c];')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(ListNode::class)
@@ -304,7 +304,7 @@ describe('ValueParser', function () {
     });
     describe('maps', function () {
         it('parses simple map', function () {
-            $ast  = $this->parser->parse('$x: (key: value, other: thing);');
+            $ast  = $this->parser->parse('$x: (key: value, other: thing);')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(MapNode::class)
@@ -312,7 +312,7 @@ describe('ValueParser', function () {
         });
 
         it('parses map pair keys and values', function () {
-            $ast  = $this->parser->parse('$x: (primary: #f00);');
+            $ast  = $this->parser->parse('$x: (primary: #f00);')->ast;
             $decl = $ast->children[0];
 
             expect($decl->value)->toBeInstanceOf(MapNode::class);
@@ -326,7 +326,7 @@ describe('ValueParser', function () {
 
     describe('function calls', function () {
         it('parses simple function call', function () {
-            $ast  = $this->parser->parse('.a { color: rgb(255, 0, 0); }');
+            $ast  = $this->parser->parse('.a { color: rgb(255, 0, 0); }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(FunctionNode::class)
@@ -335,7 +335,7 @@ describe('ValueParser', function () {
         });
 
         it('parses function call with named arguments', function () {
-            $ast  = $this->parser->parse('@use "sass:color"; .a { color: color.adjust($c, $red: 10); }');
+            $ast  = $this->parser->parse('@use "sass:color"; .a { color: color.adjust($c, $red: 10); }')->ast;
             $decl = $ast->children[1]->children[0];
 
             expect($decl->value)->toBeInstanceOf(FunctionNode::class);
@@ -346,7 +346,7 @@ describe('ValueParser', function () {
         });
 
         it('parses CSS var() function', function () {
-            $ast  = $this->parser->parse('.a { color: var(--primary); }');
+            $ast  = $this->parser->parse('.a { color: var(--primary); }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(FunctionNode::class)
@@ -354,7 +354,7 @@ describe('ValueParser', function () {
         });
 
         it('parses url() function', function () {
-            $ast  = $this->parser->parse('.a { background: url(image.png); }');
+            $ast  = $this->parser->parse('.a { background: url(image.png); }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl->value)->toBeInstanceOf(FunctionNode::class)
@@ -366,7 +366,7 @@ describe('ValueParser', function () {
         it('parses !important as part of value list in AST', function () {
             // !important is stored as a StringNode("!important") inside the value ListNode at parse time,
             // and gets resolved to DeclarationNode::$important=true during evaluation
-            $ast  = $this->parser->parse('.a { color: red !important; }');
+            $ast  = $this->parser->parse('.a { color: red !important; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl)->toBeInstanceOf(DeclarationNode::class)
@@ -379,7 +379,7 @@ describe('ValueParser', function () {
         });
 
         it('parses !default on variable', function () {
-            $ast  = $this->parser->parse('$primary: blue !default;');
+            $ast  = $this->parser->parse('$primary: blue !default;')->ast;
             $decl = $ast->children[0];
 
             expect($decl)->toBeInstanceOf(VariableDeclarationNode::class)
@@ -388,7 +388,7 @@ describe('ValueParser', function () {
         });
 
         it('parses !global on variable', function () {
-            $ast  = $this->parser->parse('.a { $x: 10 !global; }');
+            $ast  = $this->parser->parse('.a { $x: 10 !global; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl)->toBeInstanceOf(VariableDeclarationNode::class)
@@ -595,7 +595,7 @@ describe('ValueParser', function () {
 
     describe('custom properties', function () {
         it('parses CSS custom property value as raw string', function () {
-            $ast  = $this->parser->parse('.a { --color: #f00; }');
+            $ast  = $this->parser->parse('.a { --color: #f00; }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl)->toBeInstanceOf(DeclarationNode::class)
@@ -603,7 +603,7 @@ describe('ValueParser', function () {
         });
 
         it('parses custom property with complex value', function () {
-            $ast  = $this->parser->parse('.a { --shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }');
+            $ast  = $this->parser->parse('.a { --shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }')->ast;
             $decl = $ast->children[0]->children[0];
 
             expect($decl)->toBeInstanceOf(DeclarationNode::class)

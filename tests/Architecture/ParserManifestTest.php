@@ -91,6 +91,9 @@ describe('Parser manifest', function () {
         $root = dirname(__DIR__, 2) . '/src/';
 
         foreach ([
+            'Syntax.php', 'Services/ParsedStylesheet.php',
+            'Normalizers/SourceNormalizer.php', 'Normalizers/NoOpNormalizer.php',
+            'Normalizers/NormalizerPipeline.php', 'Normalizers/SassNormalizer.php',
             'ParserInterface.php', 'Visitor.php', 'Nodes/Visitable.php',
             'Nodes/FunctionReference.php', 'Nodes/MixinReference.php', 'Nodes/ModuleReference.php', 'Nodes/FunctionInvocation.php',
             'Utils/NameHelper.php', 'Utils/StringHelper.php', 'Utils/StringEscapeDecoder.php',

@@ -66,7 +66,7 @@ describe('Parser dependencies', function () {
         @error "stop";
         SCSS);
 
-        $function = $ast->children[0];
+        $function = $ast->ast->children[0];
         $branch   = $function->body[0];
         $map      = $branch->body[0]->value;
 
@@ -74,7 +74,7 @@ describe('Parser dependencies', function () {
         echo $map::class . ':' . $map->pairs[0]->value::class . PHP_EOL;
         echo $branch->elseIfBranches[0]->body[0]->value::class . PHP_EOL;
         echo $branch->elseBody[0]->value::class . PHP_EOL;
-        echo $ast->children[1]::class . PHP_EOL;
+        echo $ast->ast->children[1]::class . PHP_EOL;
         PHP;
 
         $process = new Process([PHP_BINARY, '-r', $code], dirname(__DIR__, 2));
@@ -104,21 +104,21 @@ describe('Parser dependencies', function () {
 
         $ast = (new Bugo\SCSS\Parser())->parse('.test { color: ReD; alpha: transparent; custom: currentColor; }');
 
-        foreach ($ast->children[0]->children as $declaration) {
+        foreach ($ast->ast->children[0]->children as $declaration) {
             echo $declaration->value::class . ':' . $declaration->value->value . PHP_EOL;
         }
 
         $ast = (new Bugo\SCSS\Parser())->parse('@media screen and (min-width: 1px) { .test { content: "\41 café"; width: custom(1px); } }');
 
-        echo $ast->children[0]->prelude . PHP_EOL;
-        echo $ast->children[0]->body[0]->children[0]->value->value . PHP_EOL;
-        echo $ast->children[0]->body[0]->children[1]->value->name . PHP_EOL;
+        echo $ast->ast->children[0]->prelude . PHP_EOL;
+        echo $ast->ast->children[0]->body[0]->children[0]->value->value . PHP_EOL;
+        echo $ast->ast->children[0]->body[0]->children[1]->value->name . PHP_EOL;
 
         $parser = new Bugo\SCSS\Parser();
         $source = ".a { width: 1px; }\n.b { width: 2px; }";
-        $parser->parse($source, new Bugo\SCSS\Parser\ParseOptions(plainCss: true, trackSourceLocations: false));
+        $parser->parse($source, new Bugo\SCSS\Parser\ParseOptions(syntax: Bugo\SCSS\Parser\Syntax::CSS, trackSourceLocations: false));
 
-        echo $parser->parse($source)->children[1]->line . PHP_EOL;
+        echo $parser->parse($source)->ast->children[1]->line . PHP_EOL;
 
         $value = $parser->parseInlineExpression('173px');
         $value->value = 999;

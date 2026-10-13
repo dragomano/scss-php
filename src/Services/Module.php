@@ -12,13 +12,13 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\UseNode;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\States\LoadedModule;
 use Bugo\SCSS\States\ModuleState;
-use Bugo\SCSS\Syntax;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Closure;
 use Throwable;
@@ -164,7 +164,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             throw ModuleResolutionException::circularDependency($moduleId);
         }
 
-        $syntax    = Syntax::fromPath($file->path, $file->content);
+        $syntax    = SyntaxDetector::detect($file->path, $file->content);
         $moduleAst = $this->parseModuleAst($file->path, $file->content, $syntax);
 
         if ($node->configuration !== []) {
@@ -420,7 +420,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             }
         }
 
-        $syntax       = Syntax::fromPath($file->path, $file->content);
+        $syntax       = SyntaxDetector::detect($file->path, $file->content);
         $moduleAst    = $this->frontend->parse($file->content, $syntax)->ast;
         $moduleEnv    = new Environment();
 
@@ -537,7 +537,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $state->branchSessionDepth++;
 
         $file   = $this->paths->load($moduleId);
-        $syntax = Syntax::fromPath($file->path, $file->content);
+        $syntax = SyntaxDetector::detect($file->path, $file->content);
         $ast    = $this->parseModuleAst($file->path, $file->content, $syntax);
 
         $moduleEnv = new Environment();
@@ -575,7 +575,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $this->loader->addPath(dirname($file->path));
 
         $resolvedPath = $file->path;
-        $syntax       = Syntax::fromPath($resolvedPath, $file->content);
+        $syntax       = SyntaxDetector::detect($resolvedPath, $file->content);
 
         if ($syntax === Syntax::CSS) {
             return null;

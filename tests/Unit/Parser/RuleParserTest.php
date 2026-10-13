@@ -115,7 +115,7 @@ describe('RuleParser', function () {
 
     describe('variable declarations', function () {
         it('parses simple variable declaration', function () {
-            $ast  = $this->parser->parse('$color: red;');
+            $ast  = $this->parser->parse('$color: red;')->ast;
             $node = $ast->children[0];
 
             /** @var VariableDeclarationNode $node */
@@ -127,7 +127,7 @@ describe('RuleParser', function () {
         });
 
         it('parses variable declaration with !default', function () {
-            $ast  = $this->parser->parse('$primary: blue !default;');
+            $ast  = $this->parser->parse('$primary: blue !default;')->ast;
             $node = $ast->children[0];
 
             /** @var VariableDeclarationNode $node */
@@ -138,7 +138,7 @@ describe('RuleParser', function () {
         });
 
         it('parses variable declaration with !global', function () {
-            $ast  = $this->parser->parse('.a { $x: 10 !global; }');
+            $ast  = $this->parser->parse('.a { $x: 10 !global; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -151,7 +151,7 @@ describe('RuleParser', function () {
         });
 
         it('parses variable declaration with numeric value', function () {
-            $ast  = $this->parser->parse('$size: 16px;');
+            $ast  = $this->parser->parse('$size: 16px;')->ast;
             $node = $ast->children[0];
 
             /** @var VariableDeclarationNode $node */
@@ -167,7 +167,7 @@ describe('RuleParser', function () {
         });
 
         it('parses multiple variable declarations', function () {
-            $ast    = $this->parser->parse('$a: 1; $b: 2; $c: 3;');
+            $ast    = $this->parser->parse('$a: 1; $b: 2; $c: 3;')->ast;
             $first  = $ast->children[0];
             $second = $ast->children[1];
             $third  = $ast->children[2];
@@ -221,7 +221,7 @@ describe('RuleParser', function () {
 
     describe('CSS declarations', function () {
         it('parses simple CSS declaration', function () {
-            $ast  = $this->parser->parse('.a { color: red; }');
+            $ast  = $this->parser->parse('.a { color: red; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -234,7 +234,7 @@ describe('RuleParser', function () {
         });
 
         it('parses declaration with vendor prefix', function () {
-            $ast  = $this->parser->parse('.a { -webkit-transform: rotate(45deg); }');
+            $ast  = $this->parser->parse('.a { -webkit-transform: rotate(45deg); }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -246,7 +246,7 @@ describe('RuleParser', function () {
         });
 
         it('parses declaration with !important (stored in value at parse time)', function () {
-            $ast  = $this->parser->parse('.a { color: red !important; }');
+            $ast  = $this->parser->parse('.a { color: red !important; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -266,7 +266,7 @@ describe('RuleParser', function () {
         });
 
         it('parses multiple declarations in one rule', function () {
-            $ast  = $this->parser->parse('.a { color: red; margin: 0; padding: 0; }');
+            $ast  = $this->parser->parse('.a { color: red; margin: 0; padding: 0; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -312,7 +312,7 @@ describe('RuleParser', function () {
 
     describe('CSS rules', function () {
         it('parses class selector rule', function () {
-            $ast  = $this->parser->parse('.button { display: flex; }');
+            $ast  = $this->parser->parse('.button { display: flex; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -321,7 +321,7 @@ describe('RuleParser', function () {
         });
 
         it('parses ID selector rule', function () {
-            $ast  = $this->parser->parse('#header { background: blue; }');
+            $ast  = $this->parser->parse('#header { background: blue; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -330,7 +330,7 @@ describe('RuleParser', function () {
         });
 
         it('parses element selector rule', function () {
-            $ast  = $this->parser->parse('body { margin: 0; }');
+            $ast  = $this->parser->parse('body { margin: 0; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -339,7 +339,7 @@ describe('RuleParser', function () {
         });
 
         it('parses compound selector', function () {
-            $ast  = $this->parser->parse('.btn.primary:hover { color: white; }');
+            $ast  = $this->parser->parse('.btn.primary:hover { color: white; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -348,7 +348,7 @@ describe('RuleParser', function () {
         });
 
         it('parses selector list (comma-separated)', function () {
-            $ast  = $this->parser->parse('h1, h2, h3 { font-weight: bold; }');
+            $ast  = $this->parser->parse('h1, h2, h3 { font-weight: bold; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -359,7 +359,7 @@ describe('RuleParser', function () {
         });
 
         it('parses descendant combinator', function () {
-            $ast  = $this->parser->parse('.parent .child { color: red; }');
+            $ast  = $this->parser->parse('.parent .child { color: red; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -368,7 +368,7 @@ describe('RuleParser', function () {
         });
 
         it('parses child combinator >', function () {
-            $ast  = $this->parser->parse('.parent > .child { color: red; }');
+            $ast  = $this->parser->parse('.parent > .child { color: red; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -377,7 +377,7 @@ describe('RuleParser', function () {
         });
 
         it('parses nested rules', function () {
-            $ast    = $this->parser->parse('.parent { color: red; .child { color: blue; } }');
+            $ast    = $this->parser->parse('.parent { color: red; .child { color: blue; } }')->ast;
             $parent = $ast->children[0];
 
             /** @var RuleNode $parent */
@@ -391,7 +391,7 @@ describe('RuleParser', function () {
         });
 
         it('parses & parent reference in nested rule', function () {
-            $ast  = $this->parser->parse('.btn { &:hover { color: red; } }');
+            $ast  = $this->parser->parse('.btn { &:hover { color: red; } }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -403,7 +403,7 @@ describe('RuleParser', function () {
         });
 
         it('parses pseudo-class selectors', function () {
-            $ast  = $this->parser->parse('a:hover { color: red; }');
+            $ast  = $this->parser->parse('a:hover { color: red; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -412,7 +412,7 @@ describe('RuleParser', function () {
         });
 
         it('parses pseudo-element selectors', function () {
-            $ast  = $this->parser->parse('p::before { content: ""; }');
+            $ast  = $this->parser->parse('p::before { content: ""; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -421,7 +421,7 @@ describe('RuleParser', function () {
         });
 
         it('parses attribute selectors', function () {
-            $ast  = $this->parser->parse('input[type="text"] { border: none; }');
+            $ast  = $this->parser->parse('input[type="text"] { border: none; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -430,7 +430,7 @@ describe('RuleParser', function () {
         });
 
         it('parses top-level likely selectors followed by a block after a colon', function () {
-            $ast  = $this->parser->parse('a: { color: red; }');
+            $ast  = $this->parser->parse('a: { color: red; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -439,7 +439,7 @@ describe('RuleParser', function () {
         });
 
         it('parses top-level non-selector colon syntax with a block as a rule', function () {
-            $ast  = $this->parser->parse('border-color: { color: red; }');
+            $ast  = $this->parser->parse('border-color: { color: red; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -502,7 +502,7 @@ describe('RuleParser', function () {
 
     describe('custom properties', function () {
         it('parses CSS custom property declaration', function () {
-            $ast  = $this->parser->parse('.a { --primary: #ff0000; }');
+            $ast  = $this->parser->parse('.a { --primary: #ff0000; }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -515,7 +515,7 @@ describe('RuleParser', function () {
         });
 
         it('parses custom property with fallback value', function () {
-            $ast  = $this->parser->parse('.a { --shadow: 0 2px 4px rgba(0,0,0,.5); }');
+            $ast  = $this->parser->parse('.a { --shadow: 0 2px 4px rgba(0,0,0,.5); }')->ast;
             $rule = $ast->children[0];
 
             /** @var RuleNode $rule */
@@ -576,7 +576,7 @@ describe('RuleParser', function () {
 
     describe('module variable declarations', function () {
         it('parses module variable reassignment', function () {
-            $ast  = $this->parser->parse('@use "theme"; theme.$color: blue;');
+            $ast  = $this->parser->parse('@use "theme"; theme.$color: blue;')->ast;
             $node = $ast->children[1];
 
             /** @var ModuleVarDeclarationNode $node */

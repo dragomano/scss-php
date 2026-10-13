@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Services\SyntaxDetector;
 use Tests\Support\MemoryLoader;
 
 $specDir = getenv('SASS_SPEC_DIR') ?: dirname(__DIR__, 3) . '/spec';
@@ -66,7 +66,7 @@ if (getenv('RUN_SASS_SPEC') && is_dir($specDir)) {
                         try {
                             $actualCss = $testCompiler->compileString(
                                 $input,
-                                Syntax::fromPath($inputName),
+                                SyntaxDetector::detect($inputName),
                                 $inputName,
                             );
                         } catch (Throwable $e) {

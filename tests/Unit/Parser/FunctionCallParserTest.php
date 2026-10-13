@@ -583,7 +583,7 @@ describe('FunctionCallParser edge cases', function () {
     });
 
     it('consumes the dangling semicolon before closing an inline if call', function () {
-        $ast  = (new Parser())->parse('.a { color: if(b: 1; c;) }');
+        $ast  = (new Parser())->parse('.a { color: if(b: 1; c;) }')->ast;
         $rule = $ast->children[0];
 
         /** @var RuleNode $rule */

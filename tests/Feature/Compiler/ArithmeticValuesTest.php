@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\Exceptions\UndefinedOperationException;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {

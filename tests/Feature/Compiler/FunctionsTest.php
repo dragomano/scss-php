@@ -6,7 +6,7 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\FunctionReturnValueException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\SassErrorException;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {

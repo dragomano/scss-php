@@ -6,14 +6,30 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\ExtendOutsideStyleRuleException;
-use Bugo\SCSS\Exceptions\InvalidSyntaxException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
+use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Style;
-use Bugo\SCSS\Syntax;
 use Tests\Support\MemoryLoader;
 
 describe('Compiler', function () {
+    it('bridges normalization errors in loaded Sass modules and recovers', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            'broken.sass' => ".bad\n  color: red)",
+        ]));
+
+        expect(fn() => $compiler->compileString('@use "broken";'))
+            ->toThrow(function (CompilationSyntaxException $error) {
+                expect($error->getMessage())->toBe("Unexpected ')' at line 2.")
+                    ->and($error->sourceLine)->toBe(2)
+                    ->and($error->sourceColumn)->toBe(1)
+                    ->and($error->getPrevious())->toBeInstanceOf(SassSyntaxException::class);
+            });
+
+        expect($compiler->compileString(".ok\n  width: 2px", Syntax::SASS))->toEqualCss(".ok {\n  width: 2px;\n}");
+    });
+
     it('converts syntax errors in loaded modules and preserves their source positions', function () {
         $loader = new MemoryLoader([
             'broken.scss' => ".rule { color: red; }\n  @use \"sass:math\";",
@@ -59,7 +75,7 @@ describe('Compiler', function () {
 
         expect(fn() => $compiler->compileString($source, Syntax::SASS))
             ->toThrow(
-                InvalidSyntaxException::class,
+                CompilationSyntaxException::class,
                 "Expected closing ')' for '(' opened at line 2.",
             );
     });
@@ -93,7 +109,7 @@ describe('Compiler', function () {
         $source   = ".grid\n  color: red)\n";
 
         expect(fn() => $compiler->compileString($source, Syntax::SASS))
-            ->toThrow(InvalidSyntaxException::class, "Unexpected ')' at line 2.");
+            ->toThrow(CompilationSyntaxException::class, "Unexpected ')' at line 2.");
     });
 
     it('throws for unterminated strings in indented sass before compilation', function () {
@@ -102,7 +118,7 @@ describe('Compiler', function () {
 
         expect(fn() => $compiler->compileString($source, Syntax::SASS))
             ->toThrow(
-                InvalidSyntaxException::class,
+                CompilationSyntaxException::class,
                 'Unterminated string starting at line 2.',
             );
     });
@@ -112,7 +128,7 @@ describe('Compiler', function () {
         $source   = ".grid\n  /* comment\n";
 
         expect(fn() => $compiler->compileString($source, Syntax::SASS))
-            ->not->toThrow(InvalidSyntaxException::class);
+            ->not->toThrow(CompilationSyntaxException::class);
     });
 
     it('throws for incomplete directive headers in indented sass before compilation', function () {
@@ -121,7 +137,7 @@ describe('Compiler', function () {
 
         expect(fn() => $compiler->compileString($source, Syntax::SASS))
             ->toThrow(
-                InvalidSyntaxException::class,
+                CompilationSyntaxException::class,
                 "Incomplete directive header for '@for' at line 1.",
             );
     });
@@ -132,7 +148,7 @@ describe('Compiler', function () {
 
         expect(fn() => $compiler->compileString($source, Syntax::SASS))
             ->toThrow(
-                InvalidSyntaxException::class,
+                CompilationSyntaxException::class,
                 "Directive header continuation for '@for' cannot be separated by an empty line after line 1.",
             );
     });

@@ -19,6 +19,7 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Selector\NestedSelectorCombiner;
@@ -248,7 +249,7 @@ final class CompilerRuntimeFactory
         $this->importedCss          = new ImportedCssQualifier($this->nestedSelectors);
         $this->diagnosticDirectives = $this->createDiagnosticDirectiveHandler();
         $this->moduleExports        = new ModuleExportMerger();
-        
+
         $this->modulePaths = new ModulePathResolver(
             $loader,
             static fn(string $path): ?LoadedFile => $ctx->moduleState()->prefetchedFile($path),

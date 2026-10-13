@@ -49,7 +49,7 @@ describe('Parser', function () {
         it('parses simple CSS rules', function () {
             $source = '.test { color: red; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast)->toBeInstanceOf(RootNode::class)
                 ->and(count($ast->children))->toBe(1);
@@ -75,7 +75,7 @@ describe('Parser', function () {
             }
             SCSS;
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(VariableDeclarationNode::class)
                 ->and($ast->children[0]->value)->toBeInstanceOf(NullNode::class)
@@ -91,7 +91,7 @@ describe('Parser', function () {
         it('parses nested rules', function () {
             $source = '.parent { .child { margin: 10px; } }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $parentRule = $ast->children[0];
             expect($parentRule->selector)->toBe('.parent');
@@ -110,7 +110,7 @@ describe('Parser', function () {
         it('parses color values', function () {
             $source = '.colors { hex3: #f00; hex6: #ff0000; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $declarations = $ast->children[0]->children;
 
@@ -123,7 +123,7 @@ describe('Parser', function () {
         it('parses number values with units', function () {
             $source = '.numbers { width: 100px; opacity: 0.5; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $declarations = $ast->children[0]->children;
 
@@ -138,7 +138,7 @@ describe('Parser', function () {
         it('parses @use directives', function () {
             $source = '@use "functions"; @use "sass:color" as *;';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(UseNode::class)
                 ->and($ast->children[0]->path)->toBe('functions')
@@ -151,7 +151,7 @@ describe('Parser', function () {
         it('parses @import directives', function () {
             $source = '@import "_imported.scss";';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ImportNode::class)
                 ->and($ast->children[0]->imports)->toBe(['"_imported.scss"']);
@@ -160,7 +160,7 @@ describe('Parser', function () {
         it('parses @import directives with multiple files', function () {
             $source = '@import "code", "lists";';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ImportNode::class)
                 ->and($ast->children[0]->imports)->toBe(['"code"', '"lists"']);
@@ -169,7 +169,7 @@ describe('Parser', function () {
         it('parses css-like @import directives as raw import entries', function () {
             $source = '@import "theme.css", "http://example.com/a.css", url(theme), "landscape" screen and (orientation: landscape);';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ImportNode::class)
                 ->and($ast->children[0]->imports)->toBe([
@@ -183,7 +183,7 @@ describe('Parser', function () {
         it('keeps bracketed raw @import fragments intact', function () {
             $source = '@import url(theme) [foo, bar];';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ImportNode::class)
                 ->and($ast->children[0]->imports)->toBe(['url(theme) [foo, bar]']);
@@ -192,7 +192,7 @@ describe('Parser', function () {
         it('stops @import entries at the closing brace of a nested block', function () {
             $source = 'a {@import "_imported.scss"}';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(RuleNode::class)
                 ->and($ast->children[0]->children[0])->toBeInstanceOf(ImportNode::class)
@@ -202,7 +202,7 @@ describe('Parser', function () {
         it('parses @forward directives', function () {
             $source = '@forward "_forwarded.scss";';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ForwardNode::class)
                 ->and($ast->children[0]->path)->toBe('_forwarded.scss');
@@ -211,7 +211,7 @@ describe('Parser', function () {
         it('parses @forward directives with as prefix-*', function () {
             $source = '@forward "_forwarded.scss" as list-*;';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ForwardNode::class)
                 ->and($ast->children[0]->path)->toBe('_forwarded.scss')
@@ -221,7 +221,7 @@ describe('Parser', function () {
         it('parses @forward directives with hide members', function () {
             $source = '@forward "_forwarded.scss" hide $forward-color, forwarded-fn;';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ForwardNode::class)
                 ->and($ast->children[0]->path)->toBe('_forwarded.scss')
@@ -232,7 +232,7 @@ describe('Parser', function () {
         it('parses @forward directives with show members', function () {
             $source = '@forward "_forwarded.scss" show $forward-color, forwarded-mixin;';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ForwardNode::class)
                 ->and($ast->children[0]->path)->toBe('_forwarded.scss')
@@ -243,7 +243,7 @@ describe('Parser', function () {
         it('parses @forward directives with visibility and configuration', function () {
             $source = '@forward "_forwarded.scss" show $public with ($primary: blue !default);';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ForwardNode::class)
                 ->and($ast->children[0]->visibility)->toBe('show')
@@ -255,7 +255,7 @@ describe('Parser', function () {
         it('parses @forward directives with configuration and !default', function () {
             $source = '@forward "code" with ($black: #222 !default, $radius: 1rem);';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ForwardNode::class)
                 ->and($ast->children[0]->path)->toBe('code')
@@ -269,7 +269,7 @@ describe('Parser', function () {
         it('returns empty configuration when @use with is not followed by parentheses', function () {
             $source = '@use "functions" with;';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(UseNode::class)
                 ->and($ast->children[0]->path)->toBe('functions')
@@ -279,7 +279,7 @@ describe('Parser', function () {
         it('parses @include directives', function () {
             $source = '.test { @include mixin-name; @include namespace.mixin(10px, #fff); }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $includes = [
                 $ast->children[0]->children[0],
@@ -308,7 +308,7 @@ describe('Parser', function () {
             }
             SCSS;
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(IncludeNode::class)
                 ->and($ast->children[0]->name)->toBe('media')
@@ -326,7 +326,7 @@ describe('Parser', function () {
             }
             SCSS;
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(IncludeNode::class)
                 ->and($ast->children[0]->contentArguments)->toHaveCount(1)
@@ -338,7 +338,7 @@ describe('Parser', function () {
         it('parses @extend directives inside rules', function () {
             $source = '.test { @extend .base; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(RuleNode::class)
                 ->and($ast->children[0]->children[0])->toBeInstanceOf(ExtendNode::class)
@@ -348,7 +348,7 @@ describe('Parser', function () {
         it('parses @at-root directives', function () {
             $source = '.test { @at-root { .outside { color: red; } } }';
 
-            $ast    = $this->parser->parse($source);
+            $ast    = $this->parser->parse($source)->ast;
             $atRoot = $ast->children[0]->children[0];
 
             expect($atRoot)->toBeInstanceOf(AtRootNode::class)
@@ -360,7 +360,7 @@ describe('Parser', function () {
         it('parses @debug, @warn and @error directives', function () {
             $source = '@debug hello; @warn careful; @error stop;';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(DebugNode::class)
                 ->and($ast->children[0]->line)->toBe(1)
@@ -376,7 +376,7 @@ describe('Parser', function () {
         it('parses @use directive with namespace and with configuration', function () {
             $source = '@use "_configurable.scss" as cfg with ($primary: blue, $gap: 12px);';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(UseNode::class)
                 ->and($ast->children[0]->path)->toBe('_configurable.scss')
@@ -388,7 +388,7 @@ describe('Parser', function () {
         it('parses @mixin directives', function () {
             $source = '@mixin button-style($color) { color: $color; border: 1px solid $color; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(MixinNode::class)
                 ->and($ast->children[0]->name)->toBe('button-style');
@@ -397,7 +397,7 @@ describe('Parser', function () {
         it('parses @function directives', function () {
             $source = '@function scale($value, $factor: 2) { @return $value * $factor; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(FunctionDeclarationNode::class)
                 ->and($ast->children[0]->name)->toBe('scale')
@@ -414,7 +414,7 @@ describe('Parser', function () {
         it('parses rest parameter in @function directives', function () {
             $source = '@function collect($args...) { @return $args; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(FunctionDeclarationNode::class)
                 ->and($ast->children[0]->arguments)->toHaveCount(1)
@@ -426,7 +426,7 @@ describe('Parser', function () {
         it('parses @for directives', function () {
             $source = '@for $i from 1 through 3 { .item-$i { width: $i; } }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ForNode::class)
                 ->and($ast->children[0]->variable)->toBe('i')
@@ -437,7 +437,7 @@ describe('Parser', function () {
         it('parses @while directives', function () {
             $source = '$i: 1; @while $i <= 3 { .item { width: $i; } $i: $i + 1; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[1])->toBeInstanceOf(WhileNode::class)
                 ->and($ast->children[1]->condition)->toBe('$i <= 3')
@@ -447,7 +447,7 @@ describe('Parser', function () {
         it('parses @supports directives', function () {
             $source = '@supports (display: grid) { .item { display: grid; } }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(SupportsNode::class)
                 ->and($ast->children[0]->condition)->toBe('(display: grid)')
@@ -458,7 +458,7 @@ describe('Parser', function () {
         it('parses function calls', function () {
             $source = '.test { background: color.mix(#fff, #000, 20%); }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $functionCall = $ast->children[0]->children[0]->value;
             expect($functionCall)->toBeInstanceOf(FunctionNode::class)
@@ -469,7 +469,7 @@ describe('Parser', function () {
         it('parses spread arguments in function calls', function () {
             $source = '.test { value: list.zip($values...); }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $functionCall = $ast->children[0]->children[0]->value;
             expect($functionCall)->toBeInstanceOf(FunctionNode::class)
@@ -480,7 +480,7 @@ describe('Parser', function () {
         it('parses identifier followed by parenthesized expression as declaration value, not function call', function () {
             $source = '.slider { transition: left (120px - 10px) * $speed; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $value = $ast->children[0]->children[0]->value;
             expect($value)->toBeInstanceOf(ListNode::class)
@@ -498,7 +498,7 @@ describe('Parser', function () {
         it('parses bracketed lists', function () {
             $source = '.test { values: [1, 2, 3]; }';
 
-            $ast   = $this->parser->parse($source);
+            $ast   = $this->parser->parse($source)->ast;
             $value = $ast->children[0]->children[0]->value;
 
             expect($value)->toBeInstanceOf(ListNode::class)
@@ -509,7 +509,7 @@ describe('Parser', function () {
         it('parses map literals in declarations', function () {
             $source = '.test { data: (a: 1, b: 2); }';
 
-            $ast   = $this->parser->parse($source);
+            $ast   = $this->parser->parse($source)->ast;
             $value = $ast->children[0]->children[0]->value;
 
             expect($value)->toBeInstanceOf(MapNode::class)
@@ -520,7 +520,7 @@ describe('Parser', function () {
         it('parses variable declarations', function () {
             $source = '$primary-color: #333; $font-size: 16px;';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(VariableDeclarationNode::class)
                 ->and($ast->children[0]->name)->toBe('primary-color')
@@ -536,7 +536,7 @@ describe('Parser', function () {
         it('parses pseudo-selectors and combinators', function () {
             $source = '.item:hover { color: blue; } #id > .child + .sibling { margin: 5px; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0]->selector)->toBe('.item:hover')
                 ->and($ast->children[1]->selector)->toBe('#id > .child + .sibling');
@@ -545,7 +545,7 @@ describe('Parser', function () {
         it('parses complex selector combinations', function () {
             $source = '#lp_blocks .item &:hover { box-shadow: 0 2px 5px rgba(0, 0, 0, .3); }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $rule = $ast->children[0];
             expect($rule->selector)->toBe('#lp_blocks .item &:hover');
@@ -557,7 +557,7 @@ describe('Parser', function () {
         it('handles comments and whitespace', function () {
             $source = "/* comment */\n.test {\n  // another comment\n  color: red;\n}";
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(CommentNode::class)
                 ->and($ast->children[0]->value)->toBe(' comment ')
@@ -575,7 +575,7 @@ describe('Parser', function () {
             }
             SCSS;
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(RuleNode::class)
                 ->and($ast->children[0]->selector)->toBe('.item');
@@ -589,7 +589,7 @@ describe('Parser', function () {
             }
             SCSS;
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(CommentNode::class)
                 ->and($ast->children[0]->value)->toBe(' comment ')
@@ -604,7 +604,7 @@ describe('Parser', function () {
             }
             SCSS;
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast->children[0])->toBeInstanceOf(CommentNode::class)
                 ->and($ast->children[0]->value)->toBe(' comment ')
@@ -768,7 +768,7 @@ describe('Parser', function () {
                 ], 51, 1, 51),
             ]);
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             expect($ast)->toEqual($expected);
         });
@@ -776,7 +776,7 @@ describe('Parser', function () {
         it('parses vendor prefixes correctly', function () {
             $source = '.test-class { display: -webkit-box; display: -moz-box; display: -ms-flexbox; display: flex; }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $declarations = $ast->children[0]->children;
 
@@ -798,7 +798,7 @@ describe('Parser', function () {
         it('parses comma-separated lists with space-separated values', function () {
             $source = '.test { box-shadow: 0 1px 3px 0 rgba(0, 0, 0, .1), 0 1px 2px 0 rgba(0, 0, 0, .06); }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $declaration = $ast->children[0]->children[0];
             expect($declaration->property)->toBe('box-shadow')
@@ -835,7 +835,7 @@ describe('Parser', function () {
         it('parses function arguments with space-separated values', function () {
             $source = '.test { background-image: linear-gradient(to bottom, transparent, #111827); }';
 
-            $ast = $this->parser->parse($source);
+            $ast = $this->parser->parse($source)->ast;
 
             $functionCall = $ast->children[0]->children[0]->value;
             expect($functionCall)->toBeInstanceOf(FunctionNode::class)
@@ -863,13 +863,13 @@ describe('Parser', function () {
     });
 
     it('handles empty input gracefully', function () {
-        $ast = $this->parser->parse('');
+        $ast = $this->parser->parse('')->ast;
         expect($ast)->toBeInstanceOf(RootNode::class)
             ->and(count($ast->children))->toBe(0);
     });
 
     it('stops parsing a block when only whitespace remains before eof', function () {
-        $ast = $this->parser->parse('@mixin sample {   ');
+        $ast = $this->parser->parse('@mixin sample {   ')->ast;
 
         expect($ast)->toBeInstanceOf(RootNode::class)
             ->and($ast->children)->toHaveCount(1)
@@ -878,7 +878,7 @@ describe('Parser', function () {
     });
 
     it('returns an empty rule for a custom property function declaration without a body', function () {
-        $ast = $this->parser->parse('@function --foo()');
+        $ast = $this->parser->parse('@function --foo()')->ast;
 
         expect($ast)->toBeInstanceOf(RootNode::class)
             ->and($ast->children)->toHaveCount(1)
@@ -909,7 +909,7 @@ describe('Parser', function () {
     });
 
     it('stops parsing a directive block when the next statement cannot be parsed', function () {
-        $ast = $this->parser->parse('@mixin sample { x }');
+        $ast = $this->parser->parse('@mixin sample { x }')->ast;
 
         expect($ast)->toBeInstanceOf(RootNode::class)
             ->and($ast->children)->not->toBe([])
@@ -924,7 +924,7 @@ describe('Parser', function () {
             $comments[] = '/*! kept */';
         }
 
-        $ast = $this->parser->parse('@mixin sample { ' . implode(' ', $comments) . ' }');
+        $ast = $this->parser->parse('@mixin sample { ' . implode(' ', $comments) . ' }')->ast;
 
         expect($ast)->toBeInstanceOf(RootNode::class)
             ->and($ast->children)->toHaveCount(2)
@@ -936,7 +936,7 @@ describe('Parser', function () {
     it('parses legacy = operator in function arguments for IE compatibility', function () {
         $source = '.test { filter: chroma(color=#0000ff); }';
 
-        $ast = $this->parser->parse($source);
+        $ast = $this->parser->parse($source)->ast;
 
         $rule = $ast->children[0];
         expect($rule)->toBeInstanceOf(RuleNode::class)

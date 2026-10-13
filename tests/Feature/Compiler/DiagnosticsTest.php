@@ -5,8 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Style;
-use Bugo\SCSS\Syntax;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {

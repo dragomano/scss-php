@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Bugo\SCSS\Services;
+namespace Bugo\SCSS\Parser;
 
 use Bugo\SCSS\Nodes\RootNode;
 

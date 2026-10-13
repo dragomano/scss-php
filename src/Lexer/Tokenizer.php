@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Lexer;
 
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Syntax;
 
 use function array_map;
 use function chr;
@@ -60,7 +61,7 @@ final class Tokenizer
     public function tokenize(string $source, ParseOptions $options = new ParseOptions()): array
     {
         $this->trackPositions = $options->trackSourceLocations;
-        $this->plainCss = $options->plainCss;
+        $this->plainCss = $options->syntax === Syntax::CSS;
 
         $this->source   = self::normalizeLineEndings($source);
         $this->length   = strlen($this->source);

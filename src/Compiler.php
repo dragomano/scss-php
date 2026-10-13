@@ -7,7 +7,9 @@ namespace Bugo\SCSS;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Services\SyntaxDetector;
 use Bugo\SCSS\SourceMap\SourceMapEmitter;
 use Bugo\SCSS\Values\ValueFactory;
 use Psr\Log\LoggerInterface;
@@ -83,7 +85,7 @@ final readonly class Compiler implements CompilerInterface
 
         return $this->compileString(
             $loaded->content,
-            Syntax::fromPath($path, $loaded->content),
+            SyntaxDetector::detect($path, $loaded->content),
             $sourceFile,
         );
     }

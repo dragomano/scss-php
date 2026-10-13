@@ -121,7 +121,7 @@ it('evaluates logical operators in list expressions', function () {
       g: false or 1px;
       h: true and 1px;
     }
-    SCSS);
+    SCSS)->ast;
 
     $rule = $ast->children[0];
 
@@ -173,7 +173,7 @@ it('evaluates comparison operators with correct precedence', function () {
       g: 5 * 2 >= 10;
       h: 8 - 3 < 10;
     }
-    SCSS);
+    SCSS)->ast;
 
     $rule = $ast->children[0];
 

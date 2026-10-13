@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Exceptions\InvalidSyntaxException;
-use Bugo\SCSS\Normalizers\SassNormalizer;
+use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
+use Bugo\SCSS\Parser\Normalizers\SassNormalizer;
 
 describe('SassNormalizer', function () {
     beforeEach(function () {
@@ -605,7 +605,7 @@ describe('SassNormalizer', function () {
 
         expect(fn() => $this->normalizer->normalize($sass))
             ->toThrow(
-                InvalidSyntaxException::class,
+                SassSyntaxException::class,
                 "Directive header continuation for '@for' cannot be separated by an empty line after line 1.",
             );
     });
@@ -621,7 +621,7 @@ describe('SassNormalizer', function () {
 
         expect(fn() => $this->normalizer->normalize($sass))
             ->toThrow(
-                InvalidSyntaxException::class,
+                SassSyntaxException::class,
                 "Directive header continuation for '@for' cannot be separated by an empty line after line 1.",
             );
     });
@@ -635,7 +635,7 @@ describe('SassNormalizer', function () {
         SASS;
 
         expect(fn() => $this->normalizer->normalize($sass))
-            ->toThrow(InvalidSyntaxException::class, "Incomplete directive header for '@for' at line 1.");
+            ->toThrow(SassSyntaxException::class, "Incomplete directive header for '@for' at line 1.");
     });
 
     it('throws when a parenthesized declaration is interrupted by an empty line', function () {
@@ -647,7 +647,7 @@ describe('SassNormalizer', function () {
         SASS;
 
         expect(fn() => $this->normalizer->normalize($sass))
-            ->toThrow(InvalidSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
+            ->toThrow(SassSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
     });
 
     it('throws when a balanced parenthesized declaration is interrupted by an empty line', function () {
@@ -659,7 +659,7 @@ describe('SassNormalizer', function () {
         SASS;
 
         expect(fn() => $this->normalizer->normalize($sass))
-            ->toThrow(InvalidSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
+            ->toThrow(SassSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
     });
 
     it('throws when a parenthesized declaration dedents before closing', function () {
@@ -671,7 +671,7 @@ describe('SassNormalizer', function () {
         SASS;
 
         expect(fn() => $this->normalizer->normalize($sass))
-            ->toThrow(InvalidSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
+            ->toThrow(SassSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
     });
 
     it('throws when a balanced parenthesized declaration dedents before closing', function () {
@@ -682,7 +682,7 @@ describe('SassNormalizer', function () {
         SASS;
 
         expect(fn() => $this->normalizer->normalize($sass))
-            ->toThrow(InvalidSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
+            ->toThrow(SassSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
     });
 
     it('throws when a same-level parenthesized continuation does not close the declaration', function () {
@@ -694,7 +694,7 @@ describe('SassNormalizer', function () {
         SASS;
 
         expect(fn() => $this->normalizer->normalize($sass))
-            ->toThrow(InvalidSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
+            ->toThrow(SassSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
     });
 
     it('merges a balanced same-level continuation into the parenthesized declaration', function () {
@@ -1084,7 +1084,7 @@ describe('SassNormalizer', function () {
             $sass = "@media (\n\n)\n  a: b\n";
 
             expect(fn() => $this->normalizer->normalize($sass))
-                ->toThrow(InvalidSyntaxException::class, "Expected closing ')' for '(' opened at line 1.");
+                ->toThrow(SassSyntaxException::class, "Expected closing ')' for '(' opened at line 1.");
         });
 
         it('stops a selector comma continuation at an empty line', function () {
@@ -1281,28 +1281,28 @@ describe('SassNormalizer', function () {
             $malformed = ".grid\n  color: rgb(255, 0, 0\n";
 
             expect(fn() => $this->normalizer->normalize($malformed))
-                ->toThrow(InvalidSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
+                ->toThrow(SassSyntaxException::class, "Expected closing ')' for '(' opened at line 2.");
         });
 
         it('throws for unexpected closing parentheses in indented sass', function () {
             $malformed = ".grid\n  color: red)\n";
 
             expect(fn() => $this->normalizer->normalize($malformed))
-                ->toThrow(InvalidSyntaxException::class, "Unexpected ')' at line 2.");
+                ->toThrow(SassSyntaxException::class, "Unexpected ')' at line 2.");
         });
 
         it('throws for unterminated strings in indented sass', function () {
             $malformed = ".grid\n  content: \"red\n";
 
             expect(fn() => $this->normalizer->normalize($malformed))
-                ->toThrow(InvalidSyntaxException::class, 'Unterminated string starting at line 2.');
+                ->toThrow(SassSyntaxException::class, 'Unterminated string starting at line 2.');
         });
 
         it('auto-closes unterminated multiline comments at end of file in indented sass', function () {
             $malformed = ".grid\n  /* comment\n";
 
             expect(fn() => $this->normalizer->normalize($malformed))
-                ->not->toThrow(InvalidSyntaxException::class)
+                ->not->toThrow(SassSyntaxException::class)
                 ->and($this->normalizer->normalize($malformed))->toContain('.grid');
         });
     });

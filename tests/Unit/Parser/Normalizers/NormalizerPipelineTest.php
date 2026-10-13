@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Normalizers\NormalizerPipeline;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Normalizers\NormalizerPipeline;
+use Bugo\SCSS\Parser\Syntax;
 
 describe('NormalizerPipeline', function () {
     beforeEach(function () {

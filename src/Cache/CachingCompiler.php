@@ -6,7 +6,7 @@ namespace Bugo\SCSS\Cache;
 
 use Bugo\SCSS\CompilerInterface;
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 use Psr\SimpleCache\CacheInterface;
 use Psr\SimpleCache\InvalidArgumentException;
 

@@ -11,6 +11,7 @@ use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Parser;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
@@ -21,7 +22,6 @@ use Bugo\SCSS\Services\ForwardConfigurationResolver;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\ModuleExportMerger;
 use Bugo\SCSS\Services\ModulePathResolver;
-use Bugo\SCSS\Syntax;
 use Tests\Support\MemoryLoader;
 
 describe('Module body execution', function () {
@@ -395,7 +395,7 @@ describe('Module body execution', function () {
 
             if ($state->currentModuleId === '/_outer.scss') {
                 $inner = $module->loadModuleReference('inner');
-                
+
                 $env->getCurrentScope()->setVariableLocal('inner', $inner);
                 expect($state->currentModuleId)->toBe('/_outer.scss')
                     ->and($state->currentImportRoot)->toBe('/_outer.scss');

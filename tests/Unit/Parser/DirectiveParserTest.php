@@ -164,7 +164,7 @@ describe('DirectiveParser', function () {
 
     describe('@forward', function () {
         it('parses @forward with show clause', function () {
-            $ast  = $this->parser->parse('@forward "utils" show $color, mix;');
+            $ast  = $this->parser->parse('@forward "utils" show $color, mix;')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(ForwardNode::class)
@@ -175,7 +175,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @forward with hide clause', function () {
-            $ast  = $this->parser->parse('@forward "utils" hide $internal;');
+            $ast  = $this->parser->parse('@forward "utils" hide $internal;')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(ForwardNode::class)
@@ -184,7 +184,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @forward with as prefix', function () {
-            $ast  = $this->parser->parse('@forward "utils" as u-*;');
+            $ast  = $this->parser->parse('@forward "utils" as u-*;')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(ForwardNode::class)
@@ -192,7 +192,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @forward without options', function () {
-            $ast  = $this->parser->parse('@forward "utils";');
+            $ast  = $this->parser->parse('@forward "utils";')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(ForwardNode::class)
@@ -204,7 +204,7 @@ describe('DirectiveParser', function () {
 
     describe('@mixin', function () {
         it('parses mixin without parameters', function () {
-            $ast  = $this->parser->parse('@mixin clearfix { content: ""; }');
+            $ast  = $this->parser->parse('@mixin clearfix { content: ""; }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(MixinNode::class)
@@ -213,7 +213,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses mixin with parameters', function () {
-            $ast  = $this->parser->parse('@mixin flex($dir: row, $wrap: nowrap) { }');
+            $ast  = $this->parser->parse('@mixin flex($dir: row, $wrap: nowrap) { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(MixinNode::class)
@@ -222,7 +222,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses mixin with content block', function () {
-            $ast  = $this->parser->parse('@mixin hover { &:hover { @content; } }');
+            $ast  = $this->parser->parse('@mixin hover { &:hover { @content; } }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(MixinNode::class)
@@ -232,7 +232,7 @@ describe('DirectiveParser', function () {
 
     describe('@include', function () {
         it('parses include without arguments', function () {
-            $ast  = $this->parser->parse('.a { @include clearfix; }');
+            $ast  = $this->parser->parse('.a { @include clearfix; }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(IncludeNode::class)
@@ -241,7 +241,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses include with positional arguments', function () {
-            $ast  = $this->parser->parse('.a { @include flex(column, wrap); }');
+            $ast  = $this->parser->parse('.a { @include flex(column, wrap); }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(IncludeNode::class)
@@ -249,7 +249,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses namespaced include', function () {
-            $ast  = $this->parser->parse('@use "lib"; .a { @include lib.mixin; }');
+            $ast  = $this->parser->parse('@use "lib"; .a { @include lib.mixin; }')->ast;
             $node = $ast->children[1]->children[0];
 
             expect($node)->toBeInstanceOf(IncludeNode::class)
@@ -260,7 +260,7 @@ describe('DirectiveParser', function () {
 
     describe('@function', function () {
         it('parses function declaration without parameters', function () {
-            $ast  = $this->parser->parse('@function pi() { @return 3.14159; }');
+            $ast  = $this->parser->parse('@function pi() { @return 3.14159; }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(FunctionDeclarationNode::class)
@@ -269,7 +269,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses function with parameters', function () {
-            $ast  = $this->parser->parse('@function double($n) { @return $n * 2; }');
+            $ast  = $this->parser->parse('@function double($n) { @return $n * 2; }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(FunctionDeclarationNode::class)
@@ -278,7 +278,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses function with default parameter', function () {
-            $ast  = $this->parser->parse('@function pad($n, $min: 0) { @return $n; }');
+            $ast  = $this->parser->parse('@function pad($n, $min: 0) { @return $n; }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(FunctionDeclarationNode::class)
@@ -288,7 +288,7 @@ describe('DirectiveParser', function () {
 
     describe('@return', function () {
         it('parses @return inside function body', function () {
-            $ast  = $this->parser->parse('@function f() { @return 42; }');
+            $ast  = $this->parser->parse('@function f() { @return 42; }')->ast;
             $node = $ast->children[0]->body[0];
 
             expect($node)->toBeInstanceOf(ReturnNode::class);
@@ -297,7 +297,7 @@ describe('DirectiveParser', function () {
 
     describe('@extend', function () {
         it('parses extend directive with selector', function () {
-            $ast  = $this->parser->parse('.error { @extend .alert; }');
+            $ast  = $this->parser->parse('.error { @extend .alert; }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(ExtendNode::class)
@@ -305,7 +305,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses extend with class selector', function () {
-            $ast  = $this->parser->parse('.button--primary { @extend .button; }');
+            $ast  = $this->parser->parse('.button--primary { @extend .button; }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(ExtendNode::class)
@@ -313,7 +313,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses extend without trailing semicolon', function () {
-            $ast  = $this->parser->parse('.error { @extend .alert }');
+            $ast  = $this->parser->parse('.error { @extend .alert }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(ExtendNode::class)
@@ -322,7 +322,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses extend before a sibling rule without trailing semicolon', function () {
-            $ast  = $this->parser->parse('.error { @extend .alert } .alert { color: red; }');
+            $ast  = $this->parser->parse('.error { @extend .alert } .alert { color: red; }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(ExtendNode::class)
@@ -330,7 +330,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses optional extend', function () {
-            $ast  = $this->parser->parse('.error { @extend .alert !optional; }');
+            $ast  = $this->parser->parse('.error { @extend .alert !optional; }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(ExtendNode::class)
@@ -339,7 +339,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses optional extend without trailing semicolon', function () {
-            $ast  = $this->parser->parse('.error { @extend .alert !optional }');
+            $ast  = $this->parser->parse('.error { @extend .alert !optional }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(ExtendNode::class)
@@ -350,7 +350,7 @@ describe('DirectiveParser', function () {
 
     describe('@at-root', function () {
         it('parses @at-root without query', function () {
-            $ast  = $this->parser->parse('.parent { @at-root .child { color: red; } }');
+            $ast  = $this->parser->parse('.parent { @at-root .child { color: red; } }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(AtRootNode::class)
@@ -358,7 +358,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @at-root with without query', function () {
-            $ast  = $this->parser->parse('.a { @at-root (without: media) { color: red; } }');
+            $ast  = $this->parser->parse('.a { @at-root (without: media) { color: red; } }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(AtRootNode::class)
@@ -367,7 +367,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @at-root with with query', function () {
-            $ast  = $this->parser->parse('.a { @at-root (with: rule) { color: red; } }');
+            $ast  = $this->parser->parse('.a { @at-root (with: rule) { color: red; } }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(AtRootNode::class)
@@ -375,7 +375,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @at-root query with multiple rules separated by commas and whitespace', function () {
-            $ast  = $this->parser->parse('.a { @at-root (with: rule, media tabs_and_spaces) { color: red; } }');
+            $ast  = $this->parser->parse('.a { @at-root (with: rule, media tabs_and_spaces) { color: red; } }')->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(AtRootNode::class)
@@ -384,7 +384,7 @@ describe('DirectiveParser', function () {
         });
 
         it('falls back to selector form for invalid queries', function (string $source, string $selector) {
-            $ast  = $this->parser->parse($source);
+            $ast  = $this->parser->parse($source)->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(AtRootNode::class)
@@ -405,7 +405,7 @@ describe('DirectiveParser', function () {
 
     describe('@if / @else', function () {
         it('parses simple @if', function () {
-            $ast  = $this->parser->parse('@if true { color: red; }');
+            $ast  = $this->parser->parse('@if true { color: red; }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(IfNode::class)
@@ -413,7 +413,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @if with @else branch', function () {
-            $ast  = $this->parser->parse('@if $x { color: red; } @else { color: blue; }');
+            $ast  = $this->parser->parse('@if $x { color: red; } @else { color: blue; }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(IfNode::class)
@@ -421,7 +421,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @if with @else if chain', function () {
-            $ast  = $this->parser->parse('@if $a { } @else if $b { } @else { }');
+            $ast  = $this->parser->parse('@if $a { } @else if $b { } @else { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(IfNode::class)
@@ -429,7 +429,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @if with complex condition', function () {
-            $ast  = $this->parser->parse('@if $x > 0 and $y < 10 { }');
+            $ast  = $this->parser->parse('@if $x > 0 and $y < 10 { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(IfNode::class)
@@ -439,7 +439,7 @@ describe('DirectiveParser', function () {
 
     describe('@for', function () {
         it('parses @for from...to (exclusive)', function () {
-            $ast  = $this->parser->parse('@for $i from 1 to 5 { }');
+            $ast  = $this->parser->parse('@for $i from 1 to 5 { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(ForNode::class)
@@ -448,7 +448,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @for from...through (inclusive)', function () {
-            $ast  = $this->parser->parse('@for $i from 1 through 5 { }');
+            $ast  = $this->parser->parse('@for $i from 1 through 5 { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(ForNode::class)
@@ -461,7 +461,7 @@ describe('DirectiveParser', function () {
             string $prelude,
             bool $hasBlock,
         ) {
-            $ast  = $this->parser->parse($source);
+            $ast  = $this->parser->parse($source)->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)
@@ -477,7 +477,7 @@ describe('DirectiveParser', function () {
 
     describe('@each', function () {
         it('parses @each over simple list', function () {
-            $ast  = $this->parser->parse('@each $color in red, green, blue { }');
+            $ast  = $this->parser->parse('@each $color in red, green, blue { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(EachNode::class)
@@ -485,7 +485,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @each with multiple variables (map destructuring)', function () {
-            $ast  = $this->parser->parse('@each $key, $value in $map { }');
+            $ast  = $this->parser->parse('@each $key, $value in $map { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(EachNode::class)
@@ -493,7 +493,7 @@ describe('DirectiveParser', function () {
         });
 
         it('falls back to a generic directive for invalid @each syntax', function (string $source, string $prelude) {
-            $ast  = $this->parser->parse($source);
+            $ast  = $this->parser->parse($source)->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)
@@ -509,7 +509,7 @@ describe('DirectiveParser', function () {
 
     describe('@while', function () {
         it('parses @while with condition', function () {
-            $ast  = $this->parser->parse('@while $i > 0 { }');
+            $ast  = $this->parser->parse('@while $i > 0 { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(WhileNode::class)
@@ -519,25 +519,25 @@ describe('DirectiveParser', function () {
 
     describe('@debug / @warn / @error', function () {
         it('parses @debug with string message', function () {
-            $ast = $this->parser->parse('@debug "hello";');
+            $ast = $this->parser->parse('@debug "hello";')->ast;
 
             expect($ast->children[0])->toBeInstanceOf(DebugNode::class);
         });
 
         it('parses @warn with string message', function () {
-            $ast = $this->parser->parse('@warn "deprecated";');
+            $ast = $this->parser->parse('@warn "deprecated";')->ast;
 
             expect($ast->children[0])->toBeInstanceOf(WarnNode::class);
         });
 
         it('parses @error with string message', function () {
-            $ast = $this->parser->parse('@error "invalid value";');
+            $ast = $this->parser->parse('@error "invalid value";')->ast;
 
             expect($ast->children[0])->toBeInstanceOf(ErrorNode::class);
         });
 
         it('parses @debug with expression', function () {
-            $ast = $this->parser->parse('@debug $variable;');
+            $ast = $this->parser->parse('@debug $variable;')->ast;
 
             expect($ast->children[0])->toBeInstanceOf(DebugNode::class);
         });
@@ -545,7 +545,7 @@ describe('DirectiveParser', function () {
 
     describe('@supports', function () {
         it('parses @supports with simple condition', function () {
-            $ast  = $this->parser->parse('@supports (display: grid) { .a { display: grid; } }');
+            $ast  = $this->parser->parse('@supports (display: grid) { .a { display: grid; } }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(SupportsNode::class)
@@ -553,7 +553,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @supports with not condition', function () {
-            $ast  = $this->parser->parse('@supports not (display: grid) { }');
+            $ast  = $this->parser->parse('@supports not (display: grid) { }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(SupportsNode::class)
@@ -561,7 +561,7 @@ describe('DirectiveParser', function () {
         });
 
         it('stops reading supports conditions after the loop guard threshold', function () {
-            $ast  = $this->parser->parse('@supports ' . str_repeat('(', 1002) . 'display:grid');
+            $ast  = $this->parser->parse('@supports ' . str_repeat('(', 1002) . 'display:grid')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(SupportsNode::class)
@@ -572,7 +572,7 @@ describe('DirectiveParser', function () {
 
     describe('generic / unknown directives', function () {
         it('parses unknown block directive as DirectiveNode', function () {
-            $ast  = $this->parser->parse('@unknown-rule custom-param { color: red; }');
+            $ast  = $this->parser->parse('@unknown-rule custom-param { color: red; }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)
@@ -580,7 +580,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @keyframes as DirectiveNode', function () {
-            $ast  = $this->parser->parse('@keyframes slide { from { opacity: 0; } to { opacity: 1; } }');
+            $ast  = $this->parser->parse('@keyframes slide { from { opacity: 0; } to { opacity: 1; } }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)
@@ -589,7 +589,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @media as DirectiveNode', function () {
-            $ast  = $this->parser->parse('@media (max-width: 768px) { .a { display: none; } }');
+            $ast  = $this->parser->parse('@media (max-width: 768px) { .a { display: none; } }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)
@@ -597,7 +597,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @layer as DirectiveNode', function () {
-            $ast  = $this->parser->parse('@layer utilities { .a { color: red; } }');
+            $ast  = $this->parser->parse('@layer utilities { .a { color: red; } }')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)
@@ -605,7 +605,7 @@ describe('DirectiveParser', function () {
         });
 
         it('parses generic directives without semicolon or block at eof', function () {
-            $ast  = $this->parser->parse('@media screen');
+            $ast  = $this->parser->parse('@media screen')->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)

@@ -23,7 +23,6 @@ use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\States\ExtendsState;
-use Bugo\SCSS\Syntax;
 use Closure;
 use Throwable;
 
@@ -330,7 +329,7 @@ final readonly class ExtendsGraphResolver
 
             $graph['seen'][$dependency] = true;
 
-            $syntax = Syntax::fromPath($dependency, $file->content);
+            $syntax = SyntaxDetector::detect($dependency, $file->content);
 
             $dependencyAst = $this->frontend->parse($file->content, $syntax)->ast;
 

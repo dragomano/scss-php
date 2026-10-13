@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Bugo\SCSS\Normalizers;
+namespace Bugo\SCSS\Parser\Normalizers;
 
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 
 interface SourceNormalizer
 {

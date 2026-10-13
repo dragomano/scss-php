@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Bugo\SCSS\Normalizers;
+namespace Bugo\SCSS\Parser\Normalizers;
 
-use Bugo\SCSS\Exceptions\InvalidSyntaxException;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
+use Bugo\SCSS\Parser\Syntax;
 
 use function array_pop;
 use function count;
@@ -165,17 +165,56 @@ final readonly class SassNormalizer implements SourceNormalizer
             $trimmed = $this->stripTrailingLineComment($trimmed);
             $trimmed = $this->stripLeadingEscape($trimmed);
 
-            [$trimmed, $index] = $this->mergeEscapedNewlineContinuation($trimmed, $index, $lines);
+            [$trimmed, $index] = $this->mergeEscapedNewlineContinuation(
+                $trimmed,
+                $index,
+                $lines,
+            );
+
             [$trimmed, $index] = $this->mergeCustomPropertyDeclaration(
                 $trimmed,
                 $index,
                 $lines,
             );
-            [$trimmed, $index] = $this->mergeParenthesizedDeclaration($trimmed, $index, $lines);
-            [$trimmed, $index] = $this->mergeBracketedDeclaration($trimmed, $level, $index, $lines, $indentSize);
-            [$trimmed, $index] = $this->mergeDirectiveHeader($trimmed, $level, $index, $lines, $indentSize);
-            [$trimmed, $index] = $this->mergeBareSingleLineDirective($trimmed, $level, $index, $lines, $indentSize);
-            [$trimmed, $index] = $this->mergeOperatorContinuation($trimmed, $level, $index, $lines, $indentSize);
+
+            [$trimmed, $index] = $this->mergeParenthesizedDeclaration(
+                $trimmed,
+                $index,
+                $lines,
+            );
+
+            [$trimmed, $index] = $this->mergeBracketedDeclaration(
+                $trimmed,
+                $level,
+                $index,
+                $lines,
+                $indentSize,
+            );
+
+            [$trimmed, $index] = $this->mergeDirectiveHeader(
+                $trimmed,
+                $level,
+                $index,
+                $lines,
+                $indentSize,
+            );
+
+            [$trimmed, $index] = $this->mergeBareSingleLineDirective(
+                $trimmed,
+                $level,
+                $index,
+                $lines, 
+                $indentSize,
+            );
+
+            [$trimmed, $index] = $this->mergeOperatorContinuation(
+                $trimmed,
+                $level,
+                $index,
+                $lines,
+                $indentSize,
+            );
+
             [$trimmed, $index] = $this->mergeSingleLineDirectiveParenthesizedCall(
                 $trimmed,
                 $index,
@@ -279,8 +318,12 @@ final readonly class SassNormalizer implements SourceNormalizer
      * @param array<int, string> $lines
      * @return array{0: list<string>, 1: int}
      */
-    private function collectLoudComment(int $index, array $lines, int $level, int $indentSize): array
-    {
+    private function collectLoudComment(
+        int $index,
+        array $lines,
+        int $level,
+        int $indentSize,
+    ): array {
         $first  = rtrim($lines[$index], "\r\n");
         $inBase = strlen($first) - strlen(ltrim($first));
         $head   = rtrim($first);
@@ -298,8 +341,7 @@ final readonly class SassNormalizer implements SourceNormalizer
         }
 
         $collected = [$prefix . ltrim($head)];
-
-        $closePos = strpos(ltrim($head), '*/');
+        $closePos  = strpos(ltrim($head), '*/');
 
         if ($closePos !== false) {
             $collected = [$prefix . $this->stripCommentAfterLoudCommentClose(ltrim($head), $closePos)];
@@ -329,7 +371,12 @@ final readonly class SassNormalizer implements SourceNormalizer
                 $line        = $previous . ' ' . ltrim($line);
                 $collected[] = $line;
             } else {
-                $collected[] = $this->reindentLoudCommentLine($line, $inBase, $prefix, $indentSize);
+                $collected[] = $this->reindentLoudCommentLine(
+                    $line,
+                    $inBase,
+                    $prefix,
+                    $indentSize,
+                );
             }
 
             if (str_contains($line, '*/')) {
@@ -357,8 +404,12 @@ final readonly class SassNormalizer implements SourceNormalizer
         return substr($head, 0, $closePos + 2);
     }
 
-    private function reindentLoudCommentLine(string $line, int $inBase, string $prefix, int $indentSize): string
-    {
+    private function reindentLoudCommentLine(
+        string $line,
+        int $inBase,
+        string $prefix,
+        int $indentSize,
+    ): string {
         $body = ltrim($line);
         $star = $inBase === 0 ? ' *' : '*';
 
@@ -379,8 +430,11 @@ final readonly class SassNormalizer implements SourceNormalizer
     /**
      * @param array<int, string> $lines
      */
-    private function hasDeeperLoudCommentLineAhead(array $lines, int $index, int $inBase): bool
-    {
+    private function hasDeeperLoudCommentLineAhead(
+        array $lines,
+        int $index,
+        int $inBase,
+    ): bool {
         $max = count($lines);
 
         for ($cursor = $index; $cursor < $max; $cursor++) {
@@ -504,7 +558,7 @@ final readonly class SassNormalizer implements SourceNormalizer
 
             if ($char === ')') {
                 if ($parenStack === []) {
-                    throw InvalidSyntaxException::unexpectedClosingParenthesis($line);
+                    throw SassSyntaxException::unexpectedClosingParenthesis($line);
                 }
 
                 array_pop($parenStack);
@@ -512,11 +566,11 @@ final readonly class SassNormalizer implements SourceNormalizer
         }
 
         if ($stringQuote !== null) {
-            throw InvalidSyntaxException::unterminatedString($stringStartLine);
+            throw SassSyntaxException::unterminatedString($stringStartLine);
         }
 
         if ($parenStack !== []) {
-            throw InvalidSyntaxException::expectedClosingParenthesis(end($parenStack));
+            throw SassSyntaxException::expectedClosingParenthesis(end($parenStack));
         }
     }
 
@@ -551,7 +605,7 @@ final readonly class SassNormalizer implements SourceNormalizer
                     $this->leadingSpaceCount($nextLine) > $lineLevel
                     && $this->looksLikeDirectiveHeaderContinuation($nextTrimmed)
                 ) {
-                    throw InvalidSyntaxException::separatedDirectiveHeaderContinuation($index + 1, rtrim($trimmed));
+                    throw SassSyntaxException::separatedDirectiveHeaderContinuation($index + 1, rtrim($trimmed));
                 }
 
                 break;
@@ -572,7 +626,12 @@ final readonly class SassNormalizer implements SourceNormalizer
 
         $next = $line[1] ?? '';
 
-        if ($next === '' || ctype_alnum($next) || $next === '_' || $next === ' ') {
+        if (
+            $next === ''
+            || ($next < "\x80" && ctype_alnum($next))
+            || $next === '_'
+            || $next === ' '
+        ) {
             return $line;
         }
 
@@ -631,7 +690,7 @@ final readonly class SassNormalizer implements SourceNormalizer
                 continue;
             }
 
-            $start = $index;
+            $start  = $index;
             $index += 2;
 
             while ($index < $length) {
@@ -707,7 +766,7 @@ final readonly class SassNormalizer implements SourceNormalizer
         while ($end > 0) {
             $char = $line[$end - 1];
 
-            if (! ctype_alnum($char) && $char !== '-' && $char !== '_') {
+            if (! ($char < "\x80" && ctype_alnum($char)) && $char !== '-' && $char !== '_') {
                 break;
             }
 
@@ -830,8 +889,11 @@ final readonly class SassNormalizer implements SourceNormalizer
      * @param array<int, string> $lines
      * @return array{0: string, 1: int}
      */
-    private function mergeEscapedNewlineContinuation(string $trimmed, int $index, array $lines): array
-    {
+    private function mergeEscapedNewlineContinuation(
+        string $trimmed,
+        int $index,
+        array $lines,
+    ): array {
         $candidate = $trimmed;
         $max       = count($lines);
 
@@ -1020,7 +1082,13 @@ final readonly class SassNormalizer implements SourceNormalizer
             return [$trimmed, $index];
         }
 
-        return $this->mergeBracketedContinuation($candidate, $level, $index, $lines, $indentSize);
+        return $this->mergeBracketedContinuation(
+            $candidate,
+            $level,
+            $index,
+            $lines,
+            $indentSize,
+        );
     }
 
     /**
@@ -1053,7 +1121,7 @@ final readonly class SassNormalizer implements SourceNormalizer
                     break;
                 }
 
-                throw InvalidSyntaxException::incompleteDirectiveHeader($index + 1, $header);
+                throw SassSyntaxException::incompleteDirectiveHeader($index + 1, $header);
             }
 
             $leadingSpaces = strlen($nextLine) - strlen($nextTrimmed);
@@ -1160,7 +1228,7 @@ final readonly class SassNormalizer implements SourceNormalizer
             $nextLine = rtrim($lines[$index + 1], "\r\n");
 
             if (trim($nextLine) === '') {
-                throw InvalidSyntaxException::expectedClosingParenthesis($line);
+                throw SassSyntaxException::expectedClosingParenthesis($line);
             }
 
             if ($preserveLineBreaks) {
@@ -1298,7 +1366,7 @@ final readonly class SassNormalizer implements SourceNormalizer
         }
 
         if ($depth > 0 || $this->isEmptyParenthesizedValue($merged)) {
-            throw InvalidSyntaxException::expectedClosingParenthesis($line);
+            throw SassSyntaxException::expectedClosingParenthesis($line);
         }
 
         return [$merged, $index];
@@ -1368,7 +1436,7 @@ final readonly class SassNormalizer implements SourceNormalizer
 
     private function looksLikeDirectiveHeaderContinuation(string $line): bool
     {
-        if (str_starts_with($line, '$') || ctype_digit($line[0]) || str_starts_with($line, ',')) {
+        if (str_starts_with($line, '$') || ($line[0] < "\x80" && ctype_digit($line[0])) || str_starts_with($line, ',')) {
             return true;
         }
 
@@ -1404,7 +1472,7 @@ final readonly class SassNormalizer implements SourceNormalizer
         $pos     = strrpos($trimmed, ' ');
         $last    = $pos === false ? $trimmed : substr($trimmed, $pos + 1);
 
-        if (! ctype_digit($last[0] ?? '')) {
+        if (! (($last[0] ?? '') < "\x80" && ctype_digit($last[0] ?? ''))) {
             return false;
         }
 
@@ -1635,7 +1703,7 @@ final readonly class SassNormalizer implements SourceNormalizer
         }
 
         return $char !== ''
-            && (ctype_alpha($char)
+            && (($char < "\x80" && ctype_alpha($char))
                 || $char === '_'
                 || $char === '-'
                 || $char === '\\'
@@ -1728,7 +1796,7 @@ final readonly class SassNormalizer implements SourceNormalizer
 
             $next = $rest[$length];
 
-            if (! ctype_alnum($next) && $next !== '_') {
+            if (! ($next < "\x80" && ctype_alnum($next)) && $next !== '_') {
                 return true;
             }
         }
@@ -1751,7 +1819,7 @@ final readonly class SassNormalizer implements SourceNormalizer
 
                 $next = $line[$nextIndex];
 
-                if (! ctype_alnum($next) && $next !== '_' && $next !== '-') {
+                if (! ($next < "\x80" && ctype_alnum($next)) && $next !== '_' && $next !== '-') {
                     return true;
                 }
 

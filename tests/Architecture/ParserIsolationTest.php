@@ -21,8 +21,11 @@ describe('Parser package isolation', function () {
         $process->mustRun();
 
         expect(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR))->toBe([
-            'types'            => 74,
+            'types'            => 81,
             'scss'             => true,
+            'sass'             => true,
+            'sassErrors'       => true,
+            'normalizedSource' => true,
             'plainCss'         => true,
             'expressions'      => true,
             'optionsIsolation' => true,
@@ -41,7 +44,7 @@ describe('Parser package isolation', function () {
             'sharedAst'            => true,
             'expressionContract'   => true,
             'plainCss'             => true,
-            'sassFrontend'         => true,
+            'sassContract'         => true,
             'syntaxBridge'         => true,
             'recovery'             => true,
             'concreteParserLoaded' => false,

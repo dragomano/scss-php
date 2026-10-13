@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Normalizers\NoOpNormalizer;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Normalizers\NoOpNormalizer;
+use Bugo\SCSS\Parser\Syntax;
 
 describe('NoOpNormalizer', function () {
     beforeEach(function () {

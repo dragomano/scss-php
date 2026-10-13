@@ -13,6 +13,7 @@ use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
@@ -39,7 +40,7 @@ describe('DeclarationValueEvaluator', function () {
 
     it('returns null when reparsing formatted declaration expressions fails or does not yield a declaration', function () {
         $badParser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
             {
                 throw new SassErrorException('bad parse');
             }
@@ -59,11 +60,11 @@ describe('DeclarationValueEvaluator', function () {
         );
 
         $nonDeclarationParser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
             {
-                return new RootNode([
+                return new ParsedStylesheet(new RootNode([
                     new RuleNode('.__tmp__', [new StringNode('not-a-declaration')]),
-                ]);
+                ]), $source);
             }
 
             public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
@@ -86,9 +87,9 @@ describe('DeclarationValueEvaluator', function () {
 
     it('returns null when reparsed formatted declarations do not start with a rule node', function () {
         $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
             {
-                return new RootNode([new StringNode('not-a-rule')]);
+                return new ParsedStylesheet(new RootNode([new StringNode('not-a-rule')]), $source);
             }
 
             public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
@@ -161,11 +162,11 @@ describe('DeclarationValueEvaluator', function () {
 
     it('returns null when reparsed formatted declarations do not yield a declaration node', function () {
         $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
             {
-                return new RootNode([
+                return new ParsedStylesheet(new RootNode([
                     new RuleNode('.__tmp__', [new StringNode('not-a-declaration')]),
-                ]);
+                ]), $source);
             }
 
             public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode

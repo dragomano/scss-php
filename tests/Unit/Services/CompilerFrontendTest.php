@@ -6,14 +6,17 @@ use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\SassThrowable;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\NumberNode;
+use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
+use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\Exceptions\UnexpectedTokenException;
+use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\CompilerFrontend;
 use Bugo\SCSS\StylesheetParserInterface;
-use Bugo\SCSS\Syntax;
 use Tests\Support\RuntimeFactory;
 
 describe('CompilerFrontend', function () {
@@ -89,5 +92,35 @@ describe('CompilerFrontend', function () {
         $frontend = new CompilerFrontend($parser);
 
         expect(fn() => $frontend->parse('source'))->toThrow(LogicException::class, 'Internal parser failure');
+    });
+});
+
+
+describe('CompilerFrontend stylesheet contract', function () {
+    it('passes raw Sass and returns the parser result unchanged', function () {
+        $source = "=example\n  width: 1px";
+        $result = new ParsedStylesheet(new RootNode(), '@mixin example { width: 1px; }');
+        $parser = Mockery::mock(StylesheetParserInterface::class, ExpressionParserInterface::class);
+        $parser->shouldReceive('parse')->once()->with(
+            $source,
+            Mockery::on(static fn(ParseOptions $options): bool => $options->syntax === Syntax::SASS && $options->trackSourceLocations),
+        )->andReturn($result);
+
+        expect((new CompilerFrontend($parser))->parse($source, Syntax::SASS))->toBe($result);
+    });
+
+    it('bridges normalization errors and remains usable after a failed Sass parse', function () {
+        $frontend = new CompilerFrontend(new Parser());
+
+        expect(fn() => $frontend->parse(".a\n  color: rgb(1, 2", Syntax::SASS))
+            ->toThrow(function (CompilationSyntaxException $error) {
+                expect($error->getMessage())->toBe("Expected closing ')' for '(' opened at line 2.")
+                    ->and($error->sourceLine)->toBe(2)
+                    ->and($error->sourceColumn)->toBe(1)
+                    ->and($error->getPrevious())->toBeInstanceOf(SassSyntaxException::class)
+                    ->and($error->getPrevious()?->getMessage())->toBe($error->getMessage());
+            });
+
+        expect($frontend->parse(".ok\n  width: 2px", Syntax::SASS)->ast->children[0]->selector)->toBe('.ok');
     });
 });

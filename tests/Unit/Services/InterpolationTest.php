@@ -13,6 +13,7 @@ use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Parser\Exceptions\SyntaxException;
+use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
@@ -254,9 +255,9 @@ describe('Interpolation with explicit ports', function () {
         $parser = new class ($syntax) implements ExpressionParserInterface, StylesheetParserInterface {
             public function __construct(private readonly SyntaxException $syntax) {}
 
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
             {
-                return new RootNode();
+                return new ParsedStylesheet(new RootNode(), $source);
             }
 
             public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
