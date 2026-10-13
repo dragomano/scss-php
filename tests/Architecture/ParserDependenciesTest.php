@@ -21,21 +21,15 @@ use const PHP_EOL;
 describe('Parser dependencies', function () {
     it('loads every syntax type and inspects all conditional branches without compiler services', function () {
         $code = <<<'PHP'
-        spl_autoload_register(static function (string $class): void {
-            if (
-                !str_starts_with($class, 'Bugo\\SCSS\\Nodes\\')
-                && !str_starts_with($class, 'Bugo\\SCSS\\Lexer\\')
-                && !str_starts_with($class, 'Bugo\\SCSS\\Parser\\')
-                && !in_array($class, [
-                    'Bugo\\SCSS\\Parser',
-                    'Bugo\\SCSS\\StylesheetParserInterface',
-                    'Bugo\\SCSS\\ExpressionParserInterface',
-                ], true)
-            ) {
-                throw new LogicException('Syntax must not load compiler types: ' . $class);
+        require 'tests/Support/ParserManifest.php';
+        $classMap = Tests\Support\ParserManifest::classMap();
+
+        spl_autoload_register(static function (string $class) use ($classMap): void {
+            if (!isset($classMap[$class])) {
+                throw new LogicException('Dependency outside parser manifest: ' . $class);
             }
 
-            require 'src/' . str_replace('\\', '/', substr($class, strlen('Bugo\\SCSS\\'))) . '.php';
+            require 'src/' . $classMap[$class];
         });
 
         foreach (glob('src/Nodes/*.php') as $file) {
@@ -97,21 +91,15 @@ describe('Parser dependencies', function () {
 
     it('parses syntax and reports errors without loading compiler implementations', function () {
         $code = <<<'PHP'
-        spl_autoload_register(static function (string $class): void {
-            if (
-                str_starts_with($class, 'Bugo\\SCSS\\Builtins\\')
-                || str_starts_with($class, 'Bugo\\SCSS\\Exceptions\\')
-                || str_starts_with($class, 'Bugo\\SCSS\\Utils\\')
-                || str_starts_with($class, 'Bugo\\SCSS\\Runtime\\')
-            ) {
-                throw new LogicException('Parser must not load compiler implementations: ' . $class);
+        require 'tests/Support/ParserManifest.php';
+        $classMap = Tests\Support\ParserManifest::classMap();
+
+        spl_autoload_register(static function (string $class) use ($classMap): void {
+            if (!isset($classMap[$class])) {
+                throw new LogicException('Dependency outside parser manifest: ' . $class);
             }
 
-            $prefix = 'Bugo\\SCSS\\';
-
-            if (str_starts_with($class, $prefix)) {
-                require 'src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
-            }
+            require 'src/' . $classMap[$class];
         });
 
         $ast = (new Bugo\SCSS\Parser())->parse('.test { color: ReD; alpha: transparent; custom: currentColor; }');

@@ -7,21 +7,15 @@ namespace Tests\Architecture;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use Tests\Support\ParserBoundaryInspector;
+use Tests\Support\ParserManifest;
 
 use function describe;
 use function dirname;
 use function expect;
 use function file_get_contents;
 use function in_array;
-use function is_array;
 use function it;
-use function ltrim;
-use function str_contains;
-use function token_get_all;
-
-use const T_DOC_COMMENT;
-use const T_NAME_FULLY_QUALIFIED;
-use const T_NAME_QUALIFIED;
 
 describe('Compiler service dependencies', function () {
     it('keeps execution services independent of the composition root and broad context', function () {
@@ -43,24 +37,34 @@ describe('Compiler service dependencies', function () {
                     continue;
                 }
 
-                foreach (token_get_all(file_get_contents($file->getPathname())) as $token) {
-                    if (! is_array($token)) {
-                        continue;
-                    }
-
-                    foreach ($forbidden as $dependency) {
-                        if (
-                            (in_array($token[0], [T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED], true)
-                                && ltrim($token[1], '\\') === $dependency)
-                            || ($token[0] === T_DOC_COMMENT && str_contains($token[1], $dependency))
-                        ) {
-                            $violations[] = $file->getPathname() . ':' . $token[2] . ' ' . $dependency;
-                        }
+                foreach (ParserBoundaryInspector::dependencies(file_get_contents($file->getPathname()), ParserManifest::classMap()) as $dependency) {
+                    if (in_array($dependency, $forbidden, true)) {
+                        $violations[] = $file->getPathname() . ': ' . $dependency;
                     }
                 }
             }
         }
 
         expect($violations)->toBe([]);
+    });
+
+    it('resolves composition roots behind namespace and docblock aliases', function () {
+        $source = <<<'PHP'
+        <?php
+        namespace Bugo\SCSS\Services;
+        use Bugo\SCSS as Compilation;
+        /** @return Compilation\CompilerRuntime */
+        class Fixture {
+            public function context(Compilation\CompilerContext $context): void {
+                Compilation\CompilerRuntimeFactory::unused();
+            }
+        }
+        PHP;
+
+        expect(ParserBoundaryInspector::dependencies($source, ParserManifest::classMap()))->toContain(
+            'Bugo\\SCSS\\CompilerRuntime',
+            'Bugo\\SCSS\\CompilerContext',
+            'Bugo\\SCSS\\CompilerRuntimeFactory',
+        );
     });
 });
