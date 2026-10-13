@@ -2,16 +2,15 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Text;
 use Tests\Support\RuntimeFactory;
 
@@ -19,67 +18,6 @@ describe('Text service', function () {
     beforeEach(function () {
         $this->text = RuntimeFactory::createRuntime()->text();
         $this->env  = new Environment();
-    });
-
-    describe('interpolateText()', function () {
-        it('replaces #{$var} with its value', function () {
-            $this->env->getCurrentScope()->setVariable('name', new StringNode('button'));
-
-            expect($this->text->interpolateText('.#{$name}', $this->env))->toBe('.button');
-        });
-
-        it('returns text unchanged when no interpolation present', function () {
-            expect($this->text->interpolateText('.plain', $this->env))->toBe('.plain');
-        });
-
-        it('handles multiple interpolations in one string', function () {
-            $this->env->getCurrentScope()->setVariable('a', new StringNode('x'));
-            $this->env->getCurrentScope()->setVariable('b', new StringNode('y'));
-
-            expect($this->text->interpolateText('#{$a}-#{$b}', $this->env))->toBe('x-y');
-        });
-
-        it('formats slash-separated lists in interpolations', function () {
-            $this->env->getCurrentScope()->setVariable(
-                'list',
-                new ListNode([new NumberNode(1), new NumberNode(2)], 'slash'),
-            );
-
-            expect($this->text->interpolateText('#{$list}', $this->env))->toBe('1 / 2');
-        });
-
-        it('formats bracketed space-separated lists in interpolations', function () {
-            $this->env->getCurrentScope()->setVariable(
-                'list',
-                new ListNode([new StringNode('alpha'), new StringNode('beta')], 'space', true),
-            );
-
-            expect($this->text->interpolateText('#{$list}', $this->env))->toBe('[alpha beta]');
-        });
-
-        it('keeps trailing text when interpolation is not closed', function () {
-            expect($this->text->replaceInterpolations('a#{b', $this->env))->toBe('a#{b');
-        });
-
-        it('skips quoted braces when finding the end of an interpolation', function () {
-            expect($this->text->replaceInterpolations('#{ "}" }', $this->env))->toBe('}');
-        });
-
-        it('skips loud comments with braces when finding the end of an interpolation', function () {
-            expect($this->text->replaceInterpolations('#{ a /* } */ b }', $this->env))->toBe('a b');
-        });
-
-        it('preserves spacing of nested interpolation resolving to a space list', function () {
-            expect($this->text->interpolateText('#{#{"["\'foo\'"]"}}', $this->env))->toBe('[ foo ]');
-        });
-
-        it('treats nested interpolation results as string literals inside expressions', function () {
-            expect($this->text->interpolateText('#{#{1}+#{2}}', $this->env))->toBe('12');
-        });
-
-        it('assembles quoted templates containing nested interpolations verbatim', function () {
-            expect($this->text->interpolateText('"[#{"["\'foo\'"]"}]"', $this->env))->toBe('"[[ foo ]]"');
-        });
     });
 
     describe('resolveSupportsCondition()', function () {
@@ -239,36 +177,6 @@ describe('Text service', function () {
         });
     });
 
-    describe('parseColonSeparatedPair()', function () {
-        it('parses simple name: value pair', function () {
-            $result = $this->text->parseColonSeparatedPair('color: red');
-
-            expect($result)->toBe(['name' => 'color', 'value' => 'red']);
-        });
-
-        it('trims surrounding whitespace', function () {
-            $result = $this->text->parseColonSeparatedPair('  display : flex  ');
-
-            expect($result['name'])->toBe('display')
-                ->and($result['value'])->toBe('flex');
-        });
-
-        it('returns null for string without colon', function () {
-            expect($this->text->parseColonSeparatedPair('no colon here'))->toBeNull();
-        });
-
-        it('returns null for empty string', function () {
-            expect($this->text->parseColonSeparatedPair(''))->toBeNull();
-        });
-
-        it('handles value with colon (takes first colon only)', function () {
-            $result = $this->text->parseColonSeparatedPair('background: url(x:y)');
-
-            expect($result['name'])->toBe('background')
-                ->and($result['value'])->toBe('url(x:y)');
-        });
-    });
-
     describe('internal helpers', function () {
         it('returns empty typed items when input is not an array', function () {
             expect($this->text->extractStringKeyedArrayItems('nope'))->toBe([]);
@@ -318,74 +226,7 @@ describe('Text service', function () {
             expect($result)->toBe('display + (color: red)');
         });
 
-        it('returns empty string for empty interpolation expressions', function () {
-            $result = $this->text->interpolateText('#{}', $this->env);
 
-            expect($result)->toBe('');
-        });
-
-        it('returns original interpolation expression when parser does not yield a declaration', function () {
-            $result = $this->text->interpolateText('#{@if true {a:b}}', $this->env);
-
-            expect($result)->toBe('@if true {a:b}');
-        });
-
-        it('returns original interpolation expression when parser does not yield a rule node', function () {
-            $text = new Text(
-                new class implements ExpressionParserInterface {
-                    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-                    {
-                        return new StringNode($expr);
-                    }
-                },
-                new class implements AstValueEvaluatorInterface {
-                    public function evaluate(AstNode $node, Environment $env): AstNode
-                    {
-                        return $node;
-                    }
-                },
-                new class implements AstValueFormatterInterface {
-                    public function format(AstNode $node, Environment $env): string
-                    {
-                        return '';
-                    }
-                },
-            );
-
-            expect($text->interpolateText('#{plain-token}', $this->env))->toBe('plain-token');
-        });
-
-        it('throws for interpolations with an empty variable name', function () {
-            expect(fn() => $this->text->interpolateText('#{$}', $this->env))
-                ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $');
-        });
-
-        it('throws for interpolations whose variable token contains invalid characters', function () {
-            expect(fn() => $this->text->interpolateText('#{$foo!}', $this->env))
-                ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $foo');
-        });
-
-        it('still evaluates arithmetic interpolations', function () {
-            $result = $this->text->interpolateText('#{1 + 2}', $this->env);
-
-            expect($result)->toBe('3');
-        });
-
-        it('falls back to raw template content when quoted interpolation is never closed', function () {
-            expect($this->text->interpolateText('#{ "#{ "a{" x }" }', $this->env))->toBe('a{ x');
-        });
-
-        it('keeps nested interpolation as literal when its closing brace is missing', function () {
-            expect($this->text->interpolateText('#{ #{ "a{" x }}', $this->env))->toBe('a{ x');
-        });
-
-        it('skips escaped hashes when tracking quote state before nested interpolation', function () {
-            expect($this->text->interpolateText('#{a\\\\#{b}}', $this->env))->toBe('a\\\\ b');
-        });
-
-        it('treats a quoted fragment with an inner quote before interpolation as a literal', function () {
-            expect($this->text->interpolateText('#{ "a"#{b}"" }', $this->env))->toBe('a b ');
-        });
     });
 
     describe('evaluateMediaFeatureOperands()', function () {
@@ -418,35 +259,10 @@ describe('Text service', function () {
                         return '';
                     }
                 },
+                mock(Interpolation::class),
             );
 
             expect($text->evaluateMediaFeatureOperands('(width: 1 + 2)', $this->env))->toBe('(width: 1 + 2)');
-        });
-    });
-
-    describe('stripAllComments()', function () {
-        it('stops at an unterminated comment and keeps preceding text', function () {
-            expect($this->text->stripAllComments('a /* unterminated'))->toBe('a');
-        });
-    });
-
-    describe('stripLeadingComments()', function () {
-        it('returns an empty string for an unterminated leading comment', function () {
-            expect($this->text->stripLeadingComments('/* no close'))->toBe('');
-        });
-    });
-
-    describe('stripCommentsExceptTrailing()', function () {
-        it('strips comments from the head while keeping the trailing comment', function () {
-            expect($this->text->stripCommentsExceptTrailing('/* a */ b /* c */'))->toBe(' b /* c */');
-        });
-
-        it('keeps the whole text when a head comment is unterminated', function () {
-            expect($this->text->stripCommentsExceptTrailing('/* a */ /*/'))->toBe('');
-        });
-
-        it('falls back to stripping all comments when no trailing comment open is found', function () {
-            expect($this->text->stripCommentsExceptTrailing('x/*/'))->toBe('x');
         });
     });
 

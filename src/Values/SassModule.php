@@ -16,9 +16,4 @@ final class SassModule extends AbstractSassValue
 
         return 'get-module("' . $this->name . '")';
     }
-
-    public function isTruthy(): bool
-    {
-        return true;
-    }
 }

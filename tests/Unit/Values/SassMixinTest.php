@@ -11,10 +11,6 @@ describe('SassMixin', function () {
         expect($mixin->toCss())->toBe('get-mixin("card")');
     });
 
-    it('isTruthy() always returns true', function () {
-        expect((new SassMixin('any'))->isTruthy())->toBeTrue();
-    });
-
     it('__toString() delegates to toCss()', function () {
         $mixin = new SassMixin('icon');
 

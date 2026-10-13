@@ -25,7 +25,6 @@ describe('ChildrenCompilationStep', function () {
 
         $step = new ChildrenCompilationStep(
             $runtime->dispatcher(),
-            $runtime->evaluation(),
             $runtime->render(),
             $runtime->deferredChunks(),
         );
@@ -52,7 +51,6 @@ describe('ChildrenCompilationStep', function () {
 
         $step = new ChildrenCompilationStep(
             $runtime->dispatcher(),
-            $runtime->evaluation(),
             $runtime->render(),
             $runtime->deferredChunks(),
         );

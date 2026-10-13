@@ -7,9 +7,53 @@ use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
+use Bugo\SCSS\Output\RawChunk;
+use Bugo\SCSS\Selector\NestedSelectorCombiner;
+use Bugo\SCSS\Selector\SelectorTokenizer;
+use Bugo\SCSS\Services\ImportedCssQualifier;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\ModuleExportMerger;
 use Bugo\SCSS\States\ModuleState;
 use Tests\Support\RuntimeFactory;
+
+it('qualifies used and forwarded CSS before emitting or deferring it', function (
+    UseNode|ForwardNode $node,
+    string $childSelector,
+    bool $isDeferred,
+) {
+    $runtime = RuntimeFactory::createRuntime([__DIR__ . '/../../fixtures']);
+
+    $ctx = RuntimeFactory::context();
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(
+        new StringNode('.host, .panel'),
+    );
+
+    $deferral = $runtime->render()->outputState()->deferral;
+    $deferral->atRootStack = $isDeferred ? [[]] : [];
+
+    $css = $runtime->dispatcher()->compileWithContext($node, $ctx);
+
+    if ($isDeferred) {
+        expect($css)->toBe('')
+            ->and($deferral->atRootStack[0])->toHaveCount(1);
+        $chunk = $deferral->atRootStack[0][0];
+        expect($chunk)->toBeInstanceOf(RawChunk::class);
+        /** @var RawChunk $chunk */
+        $css = $chunk->content();
+    }
+
+    expect($css)->toContain('.host ' . $childSelector . ', .panel ' . $childSelector)
+        ->and($runtime->dispatcher()->compileWithContext($node, $ctx))->toBe('');
+
+    if ($isDeferred) {
+        expect($deferral->atRootStack[0])->toHaveCount(1);
+    }
+})->with([
+    'use output'       => [new UseNode('_configurable_with_css.scss', 'cfg'), '.configurable-sample', false],
+    'use deferral'     => [new UseNode('_configurable_with_css.scss', 'cfg'), '.configurable-sample', true],
+    'forward output'   => [new ForwardNode('_forwarded.scss'), '.from-forwarded', false],
+    'forward deferral' => [new ForwardNode('_forwarded.scss'), '.from-forwarded', true],
+]);
 
 it('handles @import, @forward and @use css emission', function () {
     $runtime = RuntimeFactory::createRuntime([__DIR__ . '/../../fixtures']);
@@ -122,11 +166,14 @@ it('returns empty string when namespace is absent from loaded modules state', fu
     $module->shouldReceive('state')->andReturn($moduleState);
 
     $handler = new ModuleNodeHandler(
-        $runtime->evaluation(),
+        RuntimeFactory::createInterpolation($runtime),
         $module,
+        new ModuleExportMerger(),
         $runtime->render(),
         $runtime->selector(),
         $runtime->deferredChunks(),
+        new ImportedCssQualifier(new NestedSelectorCombiner(new SelectorTokenizer())),
+        $runtime->text(),
     );
 
     expect($handler->handleUse($use, $ctx))->toBe('');
@@ -137,20 +184,20 @@ it('skips sass imports that resolve to an empty path', function () {
     $ctx     = RuntimeFactory::context();
 
     $module = mock(Module::class);
-    $module->shouldReceive('resolveImport')->once()->with('"_missing.scss"')->andReturn([
-        'type' => 'sass',
-        'path' => '',
-    ]);
     $module->shouldNotReceive('loadAndEvaluateModule');
-    $module->shouldNotReceive('mergeScopeExports');
+    $exports = mock(ModuleExportMerger::class);
+    $exports->shouldNotReceive('merge');
 
     $handler = new ModuleNodeHandler(
-        $runtime->evaluation(),
+        RuntimeFactory::createInterpolation($runtime),
         $module,
+        $exports,
         $runtime->render(),
         $runtime->selector(),
         $runtime->deferredChunks(),
+        new ImportedCssQualifier(new NestedSelectorCombiner(new SelectorTokenizer())),
+        $runtime->text(),
     );
 
-    expect($handler->handleImport(new ImportNode(['"_missing.scss"']), $ctx))->toBe('');
+    expect($handler->handleImport(new ImportNode(['""']), $ctx))->toBe('');
 });

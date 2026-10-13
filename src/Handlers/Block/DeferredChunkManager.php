@@ -23,9 +23,17 @@ use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Selector\BubblingNodeNormalizer;
+use Bugo\SCSS\Selector\NestedSelectorCombiner;
+use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\Interpolation;
+use Bugo\SCSS\Services\MediaQueryMerger;
+use Bugo\SCSS\Services\NestedPropertyCompiler;
+use Bugo\SCSS\Services\NestedPropertyParser;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Style;
 
 use function array_slice;
@@ -46,6 +54,13 @@ final readonly class DeferredChunkManager
         private Evaluator $evaluation,
         private Render $render,
         private Selector $selector,
+        private Interpolation $interpolation,
+        private NestedSelectorCombiner $nestedSelectors,
+        private Text $text,
+        private MediaQueryMerger $mediaQueries,
+        private NestedPropertyCompiler $nestedProperties,
+        private BubblingNodeNormalizer $bubblingNodes,
+        private AtRootCompiler $atRoot,
     ) {}
 
     /**
@@ -142,7 +157,7 @@ final readonly class DeferredChunkManager
         bool $hasStandaloneNestedRuleChunks = false,
     ): void {
         /** @var StatementNode $child */
-        $bubblingNode = $this->evaluation->normalizeBubblingNodeForSelector($child, $selector);
+        $bubblingNode = $this->bubblingNodes->normalize($child, $selector);
         $saved        = $this->render->savePosition();
 
         if ($child instanceof DirectiveNode && strtolower($child->name) === 'media') {
@@ -342,7 +357,7 @@ final readonly class DeferredChunkManager
         $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
         $bubblingNode   = $parentSelector === null || $parentSelector === ''
             ? $child
-            : $this->evaluation->normalizeBubblingNodeForSelector($child, $parentSelector);
+            : $this->bubblingNodes->normalize($child, $parentSelector);
 
         if ($child instanceof DirectiveNode && strtolower($child->name) === 'media') {
             $atRuleStack        = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
@@ -499,7 +514,7 @@ final readonly class DeferredChunkManager
     public function resolveRuleSelector(RuleNode $node, TraversalContext $ctx): string
     {
         return str_contains($node->selector, '#{')
-            ? $this->evaluation->interpolateText($node->selector, $ctx->env)
+            ? $this->interpolation->interpolateText($node->selector, $ctx->env)
             : $node->selector;
     }
 
@@ -509,13 +524,13 @@ final readonly class DeferredChunkManager
         TraversalContext $ctx,
         int $indent,
     ): ?string {
-        $nestedProperty = $this->selector->parseNestedPropertyBlockSelector($selector);
+        $nestedProperty = NestedPropertyParser::parse($selector);
 
         if ($nestedProperty === null) {
             return null;
         }
 
-        return $this->selector->compileNestedPropertyBlockChildren(
+        return $this->nestedProperties->compile(
             $node->children,
             $ctx->env,
             $indent,
@@ -559,7 +574,7 @@ final readonly class DeferredChunkManager
 
         $resolvedNestedSelector = str_contains($childSelector, '&')
             ? $this->selector->resolveNestedSelector($childSelector, $selector)
-            : $this->selector->combineNestedSelectorWithParent($childSelector, $selector);
+            : $this->nestedSelectors->combine($childSelector, $selector);
 
         $nestedRuleNode = new RuleNode(
             $resolvedNestedSelector,
@@ -619,7 +634,7 @@ final readonly class DeferredChunkManager
         TraversalContext $ctx,
     ): ?DeferredChunk {
         /** @var StatementNode $child */
-        $bubblingNode = $this->evaluation->normalizeBubblingNodeForSelector($child, $selector);
+        $bubblingNode = $this->bubblingNodes->normalize($child, $selector);
         $saved        = $this->render->savePosition();
 
         if ($child instanceof DirectiveNode && strtolower($child->name) === 'media') {
@@ -698,7 +713,7 @@ final readonly class DeferredChunkManager
                 continue;
             }
 
-            if ($this->evaluation->isBubblingAtRuleNode($child)) {
+            if (BubblingNodeNormalizer::isBubbling($child)) {
                 $parentHasRendered = $ruleState->parentRuleHasRenderedChildren();
 
                 if ($this->shouldSplitParentRuleBlock($body, $childIndex, $output, $parentOpened, $ctx->env)) {
@@ -807,7 +822,7 @@ final readonly class DeferredChunkManager
             return null;
         }
 
-        return $this->selector->combineNestedSelectorWithParent($childSelector, $parentSelector);
+        return $this->nestedSelectors->combine($childSelector, $parentSelector);
     }
 
     /**
@@ -931,7 +946,7 @@ final readonly class DeferredChunkManager
     {
         $saved        = $this->render->savePosition();
         $ruleWasEmpty = ! $this->render->outputState()->deferral->currentRuleHasOutput;
-        $atRootResult = $this->selector->compileAtRootBody($child, $ctx->env);
+        $atRootResult = $this->atRoot->compile($child, $ctx->env);
         $chunk        = $atRootResult['chunk'];
 
         if ($chunk === '') {
@@ -996,9 +1011,9 @@ final readonly class DeferredChunkManager
         TraversalContext $ctx,
         array $saved,
     ): array {
-        $childPrelude  = $this->selector->resolveDirectivePrelude($child->prelude, $ctx->env);
-        $mergedPrelude = $this->selector->mergeMediaQueryPreludes($parentMediaPrelude, $childPrelude)
-            ?? $this->selector->combineMediaQueryPreludes($parentMediaPrelude, $childPrelude);
+        $childPrelude  = $this->text->resolveDirectivePrelude($child->prelude, $ctx->env);
+        $mergedPrelude = $this->mediaQueries->merge($parentMediaPrelude, $childPrelude)
+            ?? $this->mediaQueries->combine($parentMediaPrelude, $childPrelude);
 
         $mergedNode = new DirectiveNode('media', $mergedPrelude, $bubblingNode->body, true);
 

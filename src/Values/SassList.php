@@ -60,11 +60,6 @@ final class SassList extends AbstractSassValue
         return $value;
     }
 
-    public function isTruthy(): bool
-    {
-        return true;
-    }
-
     private function resolveSeparator(): string
     {
         return match ($this->separator) {

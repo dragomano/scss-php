@@ -19,9 +19,15 @@ use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Services\AtRootCompiler;
+use Bugo\SCSS\Services\CssCommentRemover;
+use Bugo\SCSS\Services\CssPreludeWhitespace;
 use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\Interpolation;
+use Bugo\SCSS\Services\MediaQueryMerger;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Utils\NameNormalizer;
 
 use function count;
@@ -44,13 +50,17 @@ final readonly class AtRuleNodeHandler
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
+        private Interpolation $interpolation,
+        private Text $text,
+        private MediaQueryMerger $mediaQueries,
+        private AtRootCompiler $atRoot,
     ) {}
 
     public function handleAtRoot(AtRootNode $node, TraversalContext $ctx): string
     {
         $saved         = $this->render->savePosition();
         $ruleWasEmpty  = ! $this->render->outputState()->deferral->currentRuleHasOutput;
-        $atRootResult  = $this->selector->compileAtRootBody($node, $ctx->env);
+        $atRootResult  = $this->atRoot->compile($node, $ctx->env);
         $chunk         = $atRootResult['chunk'];
         $deferredChunk = new GroupStartChunk(
             $this->render->createDeferredChunk($chunk, $saved),
@@ -102,7 +112,7 @@ final readonly class AtRuleNodeHandler
         $prefix = $this->render->indentPrefix($ctx->indent);
 
         $directiveName = str_contains($node->name, '#{')
-            ? $this->evaluation->interpolateText($node->name, $ctx->env)
+            ? $this->interpolation->interpolateText($node->name, $ctx->env)
             : $node->name;
 
         if ($node->name === 'content') {
@@ -123,34 +133,34 @@ final readonly class AtRuleNodeHandler
             if ($isKeyframes || str_contains($node->name, '#{')) {
                 // For @keyframes and interpolated names, only interpolate #{} but don't resolve $var references
                 $resolvedPrelude = str_contains($node->prelude, '#{')
-                    ? $this->evaluation->interpolateText($node->prelude, $ctx->env)
+                    ? $this->interpolation->interpolateText($node->prelude, $ctx->env)
                     : $node->prelude;
 
-                $resolvedPrelude = $this->selector->collapseWhitespaceInPrelude($resolvedPrelude);
+                $resolvedPrelude = CssPreludeWhitespace::normalize($resolvedPrelude);
             } else {
                 $lowerName = strtolower($node->name);
 
                 if ($lowerName === 'media') {
-                    $resolvedPrelude = $this->selector->normalizeMediaQueryPrelude(
-                        $this->selector->evaluateMediaFeatureOperands(
-                            $this->selector->resolveDirectivePrelude($node->prelude, $ctx->env),
+                    $resolvedPrelude = $this->text->normalizeMediaQueryPrelude(
+                        $this->text->evaluateMediaFeatureOperands(
+                            $this->text->resolveDirectivePrelude($node->prelude, $ctx->env),
                             $ctx->env,
                         ),
                     );
                 } elseif ($lowerName === '-moz-document') {
-                    $resolvedPrelude = $this->selector->stripAllComments(
+                    $resolvedPrelude = CssCommentRemover::stripAll(
                         $this->interpolatePreludeOnly($node->prelude, $ctx->env),
                     );
                 } else {
                     $resolvedPrelude = $this->interpolatePreludeOnly($node->prelude, $ctx->env);
 
                     if ($node->hasBlock) {
-                        $resolvedPrelude = $this->selector->stripCommentsExceptTrailing($resolvedPrelude);
+                        $resolvedPrelude = CssCommentRemover::stripExceptTrailing($resolvedPrelude);
                     } else {
-                        $resolvedPrelude = $this->selector->stripLeadingComments($resolvedPrelude);
+                        $resolvedPrelude = CssCommentRemover::stripLeading($resolvedPrelude);
                     }
 
-                    $resolvedPrelude = $this->selector->collapseWhitespaceInPrelude($resolvedPrelude);
+                    $resolvedPrelude = CssPreludeWhitespace::normalize($resolvedPrelude);
                 }
             }
 
@@ -213,7 +223,7 @@ final readonly class AtRuleNodeHandler
 
                 $ctx->env->exitScope();
 
-                $this->selector->drainDeferredAtRuleEscapes();
+                $this->atRoot->drainEscapes();
 
                 $result = '';
 
@@ -232,14 +242,14 @@ final readonly class AtRuleNodeHandler
                     && $child instanceof DirectiveNode
                     && strtolower($child->name) === 'media'
                 ) {
-                    $childPrelude = $this->selector->normalizeMediaQueryPrelude(
-                        $this->selector->evaluateMediaFeatureOperands(
-                            $this->selector->resolveDirectivePrelude($child->prelude, $ctx->env),
+                    $childPrelude = $this->text->normalizeMediaQueryPrelude(
+                        $this->text->evaluateMediaFeatureOperands(
+                            $this->text->resolveDirectivePrelude($child->prelude, $ctx->env),
                             $ctx->env,
                         ),
                     );
 
-                    $mergedPrelude = $this->selector->mergeMediaQueryPreludes(trim($resolvedPrelude), $childPrelude);
+                    $mergedPrelude = $this->mediaQueries->merge(trim($resolvedPrelude), $childPrelude);
 
                     if ($mergedPrelude === '') {
                         continue;
@@ -341,7 +351,7 @@ final readonly class AtRuleNodeHandler
             $ctx->env->exitScope();
         }
 
-        $outsideChunks = $this->selector->drainDeferredAtRuleEscapes();
+        $outsideChunks = $this->atRoot->drainEscapes();
 
         if ($hasParentContent) {
             if (! $this->render->collectSourceMappings()) {
@@ -435,7 +445,7 @@ final readonly class AtRuleNodeHandler
     private function interpolatePreludeOnly(string $prelude, Environment $env): string
     {
         return str_contains($prelude, '#{')
-            ? $this->evaluation->interpolateText($prelude, $env)
+            ? $this->interpolation->interpolateText($prelude, $env)
             : $prelude;
     }
 

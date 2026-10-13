@@ -8,6 +8,7 @@ use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\SourceMap\SourceMapEmitter;
 use Bugo\SCSS\Values\ValueFactory;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -23,6 +24,8 @@ final readonly class Compiler implements CompilerInterface
 
     private CompilerRuntime $runtime;
 
+    private SourceMapEmitter $sourceMaps;
+
     public function __construct(
         private CompilerOptions $options = new CompilerOptions(),
         private LoaderInterface $loader = new Loader(),
@@ -30,6 +33,12 @@ final readonly class Compiler implements CompilerInterface
         private LoggerInterface $logger = new NullLogger(),
     ) {
         $this->ctx = $this->createContext();
+
+        $this->sourceMaps = new SourceMapEmitter(
+            $this->ctx->sourceMapGenerator,
+            $this->options->includeSources,
+            $this->options->outputFile,
+        );
 
         $this->runtime = CompilerRuntimeFactory::create(
             $this->ctx,
@@ -125,7 +134,12 @@ final readonly class Compiler implements CompilerInterface
         $optimized = $this->runtime->render()->prependCharset($body);
 
         if ($this->options->sourceMapFile !== null) {
-            $sourceMap = $this->runtime->render()->buildSourceMap($optimized, $source);
+            $sourceMap = $this->sourceMaps->emit(
+                $optimized,
+                $source,
+                $this->ctx->sourceMapState()->mappings,
+                $this->ctx->currentSourceFile(),
+            );
 
             file_put_contents($this->options->sourceMapFile, $sourceMap);
 

@@ -47,11 +47,6 @@ final class SassNumber extends AbstractSassValue
         return $this->formatCompoundUnitAsCalc($number, $this->unit ?? '');
     }
 
-    public function isTruthy(): bool
-    {
-        return true;
-    }
-
     public function toCalcOperandCss(): string
     {
         return $this->isNonFinite() ? $this->formatNonFiniteExpression() : $this->toCss();

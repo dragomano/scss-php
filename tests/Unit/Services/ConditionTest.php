@@ -3,23 +3,14 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MapPair;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Parser\ParseOptions;
-use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\FunctionReference;
-use Bugo\SCSS\Runtime\MixinReference;
-use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\StylesheetParserInterface;
 use Tests\Support\RuntimeFactory;
 
@@ -31,10 +22,8 @@ describe('Condition', function () {
         $this->env       = new Environment();
     });
 
-    it('evaluates boolean expressions and compares values', function () {
-        expect($this->condition->evaluate('1 < 2 and 3 > 1', $this->env))->toBeTrue()
-            ->and($this->condition->compare(new NumberNode(2), '>=', new NumberNode(1), $this->env))->toBeTrue()
-            ->and($this->condition->isTruthy($this->ctx->valueFactory->createBooleanNode(false)))->toBeFalse();
+    it('evaluates boolean expressions', function () {
+        expect($this->condition->evaluate('1 < 2 and 3 > 1', $this->env))->toBeTrue();
     });
 
     it('caches top level operator splits', function () {
@@ -78,115 +67,6 @@ describe('Condition', function () {
         expect($this->condition->evaluate('', $this->env))->toBeFalse()
             ->and($this->condition->evaluate('() or ()', $this->env))->toBeFalse()
             ->and($this->condition->evaluate('() or 1', $this->env))->toBeTrue();
-    });
-
-    it('compares booleans colors lists maps and function identities for equality', function () {
-        $trueNode       = $this->ctx->valueFactory->createBooleanNode(true);
-        $falseNode      = $this->ctx->valueFactory->createBooleanNode(false);
-        $sharedFunction = new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]);
-
-        expect($this->condition->compare($trueNode, '==', $trueNode, $this->env))->toBeTrue()
-            ->and($this->condition->compare($trueNode, '==', $falseNode, $this->env))->toBeFalse()
-            ->and($this->condition->compare(new ColorNode('#ABC'), '==', new ColorNode('#abc'), $this->env))->toBeTrue()
-            ->and($this->condition->compare(
-                new ListNode([new StringNode('a'), new NumberNode(1)], 'space'),
-                '==',
-                new ListNode([new StringNode('a'), new NumberNode(1)], 'space'),
-                $this->env,
-            ))->toBeTrue()
-            ->and($this->condition->compare(
-                new ListNode([new StringNode('a')], 'space', true),
-                '==',
-                new ListNode([new StringNode('a')], 'space', false),
-                $this->env,
-            ))->toBeFalse()
-            ->and($this->condition->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
-                '==',
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
-                $this->env,
-            ))->toBeTrue()
-            ->and($this->condition->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
-                '==',
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(2))]),
-                $this->env,
-            ))->toBeFalse()
-            ->and($this->condition->compare($sharedFunction, '==', $sharedFunction, $this->env))->toBeTrue()
-            ->and($this->condition->compare(
-                new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]),
-                '==',
-                new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]),
-                $this->env,
-            ))->toBeTrue()
-            ->and($this->condition->compare(
-                new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]),
-                '==',
-                new FunctionNode('rgb', [new NumberNode(0), new NumberNode(0), new NumberNode(255)]),
-                $this->env,
-            ))->toBeFalse();
-    });
-
-    it('compares numbers with unit guards and conversions', function () {
-        expect($this->condition->compare(new NumberNode(1, 'px'), '==', new NumberNode(1), $this->env))->toBeFalse()
-            ->and($this->condition->compare(new NumberNode(1, 'px'), '==', new NumberNode(1, 'deg'), $this->env))->toBeFalse()
-            ->and($this->condition->compare(new NumberNode(2), '>', new NumberNode(1), $this->env))->toBeTrue()
-            ->and($this->condition->compare(new NumberNode(10, 'mm'), '==', new NumberNode(1, 'cm'), $this->env))->toBeTrue()
-            ->and(fn() => $this->condition->compare(new NumberNode(1, 'px'), '>', new NumberNode(1, 'deg'), $this->env))
-            ->toThrow(IncompatibleUnitsException::class);
-    });
-
-    it('compares scalar values and normalizes numeric precision', function () {
-        expect($this->condition->compare(new StringNode('b'), '>', new StringNode('a'), $this->env))->toBeTrue()
-            ->and($this->condition->compare(new StringNode('a'), '<', new StringNode('b'), $this->env))->toBeTrue()
-            ->and($this->condition->compare(new StringNode('same'), '==', new StringNode('same'), $this->env))->toBeTrue()
-            ->and($this->condition->compare(new StringNode('same'), '!=', new StringNode('same'), $this->env))->toBeFalse()
-            // Numbers within 1e-11 fuzzy-equal range (differ by 4e-12 < 5e-12): equal
-            ->and($this->condition->compare(new NumberNode(1.000000000004), '==', new NumberNode(1.0), $this->env))->toBeTrue()
-            // Numbers outside 1e-11 range (differ by 4e-11): not equal per spec
-            ->and($this->condition->compare(new NumberNode(1.12345678906), '==', new NumberNode(1.1234567891), $this->env))->toBeFalse();
-    });
-
-    it('returns false for list and map mismatches at each comparison guard', function () {
-        expect($this->condition->compare(
-            new ListNode([new StringNode('a')], 'space'),
-            '==',
-            new ListNode([new StringNode('a')], 'comma'),
-            $this->env,
-        ))->toBeFalse()
-            ->and($this->condition->compare(
-                new ListNode([new StringNode('a')], 'space'),
-                '==',
-                new ListNode([new StringNode('a'), new StringNode('b')], 'space'),
-                $this->env,
-            ))->toBeFalse()
-            ->and($this->condition->compare(
-                new ListNode([new StringNode('a')], 'space'),
-                '==',
-                new ListNode([new StringNode('b')], 'space'),
-                $this->env,
-            ))->toBeFalse()
-            ->and($this->condition->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
-                '==',
-                new MapNode([
-                    new MapPair(new StringNode('a'), new NumberNode(1)),
-                    new MapPair(new StringNode('b'), new NumberNode(2)),
-                ]),
-                $this->env,
-            ))->toBeFalse()
-            ->and($this->condition->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
-                '==',
-                new MapNode([new MapPair(new StringNode('b'), new NumberNode(1))]),
-                $this->env,
-            ))->toBeFalse();
-    });
-
-    it('handles numeric inequality branches for incompatible and compatible values', function () {
-        expect($this->condition->compare(new NumberNode(1, 'px'), '!=', new NumberNode(1, 'deg'), $this->env))->toBeTrue()
-            ->and($this->condition->compare(new NumberNode(2), '==', new NumberNode(2), $this->env))->toBeTrue()
-            ->and($this->condition->compare(new NumberNode(2), '!=', new NumberNode(2), $this->env))->toBeFalse();
     });
 
     it('resolves literal values and caches split comparisons', function () {
@@ -253,105 +133,5 @@ describe('Condition', function () {
         expect($condition->evaluate('func(test)', $env))->toBeTrue()
             ->and($ctx->session()->conditionCacheState->literalValue['func(test)'])->toBeInstanceOf(StringNode::class)
             ->and($ctx->session()->conditionCacheState->literalValue['func(test)']->value)->toBe('func(test)');
-    });
-
-    it('falls back to raw color comparison when colors cannot be parsed', function () {
-        expect($this->condition->compare(
-            new ColorNode('not-a-color'),
-            '==',
-            new ColorNode('not-a-color'),
-            $this->env,
-        ))->toBeTrue()
-            ->and($this->condition->compare(
-                new ColorNode('not-a-color'),
-                '==',
-                new ColorNode('different'),
-                $this->env,
-            ))->toBeFalse();
-    });
-
-    it('returns false when function nodes have different names', function () {
-        expect($this->condition->compare(
-            new FunctionNode('rgb', [new NumberNode(1)]),
-            '==',
-            new FunctionNode('hsl', [new NumberNode(1)]),
-            $this->env,
-        ))->toBeFalse();
-    });
-
-    it('detects direct none channel arguments on function nodes', function () {
-        expect($this->condition->compare(
-            new FunctionNode('rgb', [new NumberNode(1), new StringNode('none'), new NumberNode(3)]),
-            '==',
-            new FunctionNode('rgb', [new NumberNode(1), new NumberNode(0), new NumberNode(3)]),
-            $this->env,
-        ))->toBeFalse();
-    });
-
-    it('treats powerless missing channels as insignificant during cross type equality', function () {
-        $hueNone = new FunctionNode('hsl', [new ListNode([
-            new NumberNode(120),
-            new StringNode('none'),
-            new NumberNode(0),
-        ], 'space')]);
-
-        $lightnessNone = new FunctionNode('hsl', [new ListNode([
-            new NumberNode(120),
-            new NumberNode(0),
-            new StringNode('none'),
-        ], 'space')]);
-
-        $nonChannelNone = new FunctionNode('hsl', [new ListNode([
-            new NumberNode(120),
-            new NumberNode(0),
-            new NumberNode(0),
-            new StringNode('none'),
-        ], 'space')]);
-
-        expect($this->condition->compare($hueNone, '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->condition->compare($lightnessNone, '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->condition->compare($nonChannelNone, '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->condition->compare(new FunctionNode('hwb', [new ListNode([
-                new StringNode('none'),
-                new NumberNode(60),
-                new NumberNode(40),
-            ], 'space')]), '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->condition->compare(new FunctionNode('hwb', [new ListNode([
-                new StringNode('none'),
-                new NumberNode(60),
-                new NumberNode(40),
-                new StringNode('none'),
-            ], 'space')]), '==', new ColorNode('red'), $this->env))->toBeFalse();
-    });
-
-    it('handles null channel values during missing channel checks', function () {
-        $hueNone = new FunctionNode('hsl', [new ListNode([
-            new StringNode('none'),
-            new StringNode('sat'),
-            new NumberNode(50),
-        ], 'comma')]);
-
-        expect($this->condition->compare($hueNone, '==', new ColorNode('red'), $this->env))->toBeFalse();
-    });
-
-    it('returns false when function or mixin references differ by lock state', function () {
-        $definition = new CallableDefinition([], [], new Scope(), 1);
-
-        expect($this->condition->compare(
-            new FunctionReference('a', lockedDefinition: $definition),
-            '==',
-            new FunctionReference('a'),
-            $this->env,
-        ))->toBeFalse()
-            ->and($this->condition->compare(
-                new MixinReference('a', $definition),
-                '==',
-                new MixinReference('a'),
-                $this->env,
-            ))->toBeFalse();
-    });
-
-    it('compares non numeric values with inclusive operators', function () {
-        expect($this->condition->compare(new StringNode('a'), '<=', new StringNode('b'), $this->env))->toBeTrue();
     });
 });

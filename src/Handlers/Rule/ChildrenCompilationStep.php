@@ -19,7 +19,7 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Services\Render;
 
 use function count;
@@ -31,7 +31,6 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
 {
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
-        private Evaluator $evaluation,
         private Render $render,
         private DeferredChunkManager $chunks,
     ) {}
@@ -77,7 +76,7 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                 continue;
             }
 
-            if ($this->evaluation->isBubblingAtRuleNode($child) && ! $scope->ruleExecutionState()->isInsideKeyframes()) {
+            if (BubblingNodeNormalizer::isBubbling($child) && ! $scope->ruleExecutionState()->isInsideKeyframes()) {
                 if ($ruleCtx->hasRenderedChildren) {
                     $ruleCtx->output = $this->render->trimTrailingNewlines($ruleCtx->output);
 

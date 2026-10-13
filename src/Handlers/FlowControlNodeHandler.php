@@ -17,10 +17,11 @@ use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\LoopIterator;
+use Bugo\SCSS\Services\NestedPropertyParser;
 use Bugo\SCSS\Services\Render;
-use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\Utils\UnitConverter;
 
 use function is_numeric;
@@ -35,7 +36,6 @@ final readonly class FlowControlNodeHandler
         private Render $render,
         private LoopIterator $loopIterator,
         private DeferredChunkManager $chunks,
-        private Selector $selector,
     ) {}
 
     public function handleIf(IfNode $node, TraversalContext $ctx): string
@@ -188,7 +188,7 @@ final readonly class FlowControlNodeHandler
                     continue;
                 }
 
-                if ($this->evaluation->isBubblingAtRuleNode($child)) {
+                if (BubblingNodeNormalizer::isBubbling($child)) {
                     $this->chunks->appendIncludeBubblingChunk($output, $first, $child, $ctx);
 
                     continue;
@@ -203,7 +203,7 @@ final readonly class FlowControlNodeHandler
                         && ! $ruleState->atRootExcludesRule()
                     ) {
                         $childSelector   = $this->chunks->resolveRuleSelector($child, $ctx);
-                        $isPropertyBlock = $this->selector->parseNestedPropertyBlockSelector($childSelector) !== null;
+                        $isPropertyBlock = NestedPropertyParser::parse($childSelector) !== null;
 
                         if (! $isPropertyBlock) {
                             $dummyOutput = '';

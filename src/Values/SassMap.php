@@ -23,9 +23,4 @@ final class SassMap extends AbstractSassValue
 
         return '(' . implode(', ', $parts) . ')';
     }
-
-    public function isTruthy(): bool
-    {
-        return true;
-    }
 }

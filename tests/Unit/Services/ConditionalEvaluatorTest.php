@@ -16,6 +16,7 @@ use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\ComparisonListEvaluatorInterface;
 use Bugo\SCSS\Services\ConditionalEvaluator;
+use Bugo\SCSS\Services\ValueComparator;
 use Bugo\SCSS\Values\ValueFactory;
 use Tests\Support\RuntimeFactory;
 
@@ -57,9 +58,22 @@ describe('ConditionalEvaluator', function () {
             };
         };
 
+        $factory = new ValueFactory();
+        
+        $formatter = new class ($format) implements AstValueFormatterInterface {
+            public function __construct(private readonly Closure $format) {}
+
+            public function format(AstNode $node, Environment $env): string
+            {
+                return ($this->format)($node, $env);
+            }
+        };
+
         $this->evaluator = new ConditionalEvaluator(
             $runtime->condition(),
+            new ValueComparator($factory, $formatter),
             $runtime->text(),
+            RuntimeFactory::createInterpolation($runtime),
             new class ($this) implements AstValueEvaluatorInterface {
                 public function __construct(private readonly object $testCase) {}
 
@@ -68,14 +82,7 @@ describe('ConditionalEvaluator', function () {
                     return $this->testCase->evaluatedValues[spl_object_id($node)] ?? $node;
                 }
             },
-            new class ($format) implements AstValueFormatterInterface {
-                public function __construct(private readonly Closure $format) {}
-
-                public function format(AstNode $node, Environment $env): string
-                {
-                    return ($this->format)($node, $env);
-                }
-            },
+            $formatter,
             new class ($this, $format) implements ComparisonListEvaluatorInterface {
                 public function __construct(
                     private readonly object  $testCase,
@@ -89,7 +96,7 @@ describe('ConditionalEvaluator', function () {
                     ] ?? null;
                 }
             },
-            new ValueFactory(),
+            $factory,
         );
     });
 

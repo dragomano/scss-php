@@ -12,9 +12,4 @@ final class SassFunctionRef extends AbstractSassValue
     {
         return 'get-function("' . $this->name . '")';
     }
-
-    public function isTruthy(): bool
-    {
-        return true;
-    }
 }

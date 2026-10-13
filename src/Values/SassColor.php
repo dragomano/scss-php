@@ -33,11 +33,6 @@ final class SassColor extends AbstractSassValue
         return $this->colorSerializer->serialize($this->value, $this->compressed);
     }
 
-    public function isTruthy(): bool
-    {
-        return true;
-    }
-
     private function formatHex(string $hex): string
     {
         $hexLen = strlen($hex);

@@ -18,7 +18,7 @@ describe('SelectorResolutionStep', function () {
         $ctx->env->getCurrentScope()->setVariable('__at_rule_stack', new StringNode('oops'));
 
         $step = new SelectorResolutionStep(
-            $runtime->evaluation(),
+            RuntimeFactory::createInterpolation($runtime),
             $runtime->selector(),
             $runtime->render(),
             $runtime->diagnostics(),
@@ -49,7 +49,7 @@ describe('SelectorResolutionStep', function () {
         $scope->setVariableLocal('__at_root_context', new BooleanNode(! $atRoot));
 
         $step = new SelectorResolutionStep(
-            $runtime->evaluation(),
+            RuntimeFactory::createInterpolation($runtime),
             $runtime->selector(),
             $runtime->render(),
             $runtime->diagnostics(),

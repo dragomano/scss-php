@@ -20,9 +20,9 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\DeclarationValueEvaluator;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
-use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SlashList;
 
@@ -46,9 +46,9 @@ use function trim;
 final readonly class DeclarationNodeHandler
 {
     public function __construct(
-        private Evaluator $evaluation,
+        private DeclarationValueEvaluator $declarationValues,
         private Render $render,
-        private Text $text,
+        private Interpolation $interpolation,
         private ArithmeticListEvaluatorInterface $arithmeticLists,
         private NamedColorCompressor $colors,
     ) {}
@@ -61,7 +61,7 @@ final readonly class DeclarationNodeHandler
 
         $prefix   = $this->render->indentPrefix($ctx->indent);
         $property = str_contains($node->property, '#{')
-            ? $this->text->interpolateText($node->property, $ctx->env)
+            ? $this->interpolation->interpolateText($node->property, $ctx->env)
             : $node->property;
 
         $nestedPropertyName = $this->render->outputState()->nestedPropertyName;
@@ -75,7 +75,7 @@ final readonly class DeclarationNodeHandler
             && strtolower($property) === 'result'
         ) {
             if (str_contains($node->property, '#{')) {
-                $evaluatedValue = $this->evaluation->evaluateDeclarationValue(
+                $evaluatedValue = $this->declarationValues->evaluateDeclarationValue(
                     $node->value,
                     $property,
                     $ctx->env,
@@ -89,7 +89,7 @@ final readonly class DeclarationNodeHandler
             $value = $this->formatRawCssValue($node->value);
 
             if (str_contains($value, '#{')) {
-                $value = $this->text->interpolateText($value, $ctx->env);
+                $value = $this->interpolation->interpolateText($value, $ctx->env);
             }
 
             return $prefix . $property . ': ' . $value . ';';
@@ -104,7 +104,7 @@ final readonly class DeclarationNodeHandler
             $value = $this->reindentCustomPropertyValue($node->value->value, $node->column - 1, $prefix);
 
             if (str_contains($value, '#{')) {
-                $value = $this->text->interpolateText($value, $ctx->env);
+                $value = $this->interpolation->interpolateText($value, $ctx->env);
             }
 
             $important = $node->important ? ' !important' : '';
@@ -113,7 +113,7 @@ final readonly class DeclarationNodeHandler
             return $prefix . $property . ':' . $value . $important . $semicolon;
         }
 
-        $evaluatedValue = $this->evaluation->evaluateDeclarationValue($node->value, $property, $ctx->env);
+        $evaluatedValue = $this->declarationValues->evaluateDeclarationValue($node->value, $property, $ctx->env);
 
         $valueOrigin = null;
         if ($this->render->collectSourceMappings()
@@ -127,7 +127,7 @@ final readonly class DeclarationNodeHandler
         if (
             $evaluatedValue instanceof ListNode
             && ! (
-                $this->evaluation->shouldUseCompactSlashSpacing($property)
+                $this->declarationValues->shouldUseCompactSlashSpacing($property)
                 && SlashList::containsToken($evaluatedValue)
             )
         ) {
@@ -138,18 +138,18 @@ final readonly class DeclarationNodeHandler
             }
         }
 
-        if ($this->evaluation->isSassNullValue($evaluatedValue)) {
+        if ($evaluatedValue instanceof NullNode) {
             return '';
         }
 
-        if ($this->evaluation->shouldCompressNamedColorForProperty($property)) {
+        if ($this->declarationValues->shouldCompressNamedColorForProperty($property)) {
             $evaluatedValue = $this->colors->compress($evaluatedValue);
         }
 
         $formattedValue = null;
 
         $reparsedValue = ! $evaluatedValue instanceof StringNode
-            ? $this->evaluation->tryEvaluateFormattedDeclarationExpression(
+            ? $this->declarationValues->tryEvaluateFormattedDeclarationExpression(
                 $property,
                 $evaluatedValue,
                 $ctx->env,
@@ -164,10 +164,10 @@ final readonly class DeclarationNodeHandler
         $val = $reparsedValue === null && $formattedValue !== null
             ? $formattedValue
             : $this->render->format($evaluatedValue, $ctx->env);
-        $val = $this->evaluation->normalizeDeclarationSlashSpacing($property, $val);
+        $val = $this->declarationValues->normalizeDeclarationSlashSpacing($property, $val);
 
         if (str_contains($val, '#{')) {
-            $val = $this->text->interpolateText($val, $ctx->env);
+            $val = $this->interpolation->interpolateText($val, $ctx->env);
         }
 
         $important = $node->important ? ' !important' : '';

@@ -19,9 +19,4 @@ final class SassNull extends AbstractSassValue
     {
         return 'null';
     }
-
-    public function isTruthy(): bool
-    {
-        return false;
-    }
 }

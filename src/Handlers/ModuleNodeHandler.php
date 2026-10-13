@@ -11,10 +11,14 @@ use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\ModuleExportMerger;
+use Bugo\SCSS\Services\ModuleUrl;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\Text;
 
 use function count;
 use function str_contains;
@@ -24,11 +28,14 @@ use function strlen;
 final readonly class ModuleNodeHandler
 {
     public function __construct(
-        private Evaluator $evaluation,
+        private Interpolation $interpolation,
         private Module $module,
+        private ModuleExportMerger $exports,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
+        private ImportedCssQualifier $importedCss,
+        private Text $text,
     ) {}
 
     public function handleForward(ForwardNode $node, TraversalContext $ctx): string
@@ -45,7 +52,7 @@ final readonly class ModuleNodeHandler
         $css = $moduleState->forwardedModules[$forwardKey]['css'];
 
         if ($css !== '') {
-            $namespace = $this->module->deriveNamespaceFromUsePath($node->path);
+            $namespace = ModuleUrl::deriveNamespace($node->path);
             $loaded    = $moduleState->getByNamespace($namespace);
 
             if ($loaded !== null) {
@@ -67,14 +74,14 @@ final readonly class ModuleNodeHandler
         $outputState     = $this->render->outputState();
 
         foreach ($node->imports as $import) {
-            $resolvedImport = $this->module->resolveImport($import);
+            $resolvedImport = ModuleUrl::classifyImport($import);
 
             if ($resolvedImport['type'] === 'css') {
                 /** @var array{type: 'css', raw: string} $resolvedImport */
-                $rawImport = $this->selector->normalizeCssImportQuery($resolvedImport['raw'], $ctx->env);
+                $rawImport = $this->text->normalizeCssImportQuery($resolvedImport['raw'], $ctx->env);
 
                 if (str_contains($rawImport, '#{')) {
-                    $rawImport = $this->evaluation->interpolateText($rawImport, $ctx->env);
+                    $rawImport = $this->interpolation->interpolateText($rawImport, $ctx->env);
                 }
 
                 $line = '@import ' . $rawImport . ';';
@@ -142,7 +149,7 @@ final readonly class ModuleNodeHandler
             );
 
             if (! ($data['cached'] ?? false)) {
-                $this->module->mergeScopeExports(
+                $this->exports->merge(
                     $data['scope'],
                     $ctx->env->getCurrentScope(),
                     trackImportedVariables: true,
@@ -186,7 +193,7 @@ final readonly class ModuleNodeHandler
             return '';
         }
 
-        $namespace = $node->namespace ?? $this->module->deriveNamespaceFromUsePath($node->path);
+        $namespace = $node->namespace ?? ModuleUrl::deriveNamespace($node->path);
 
         if ($namespace === '*') {
             return $css;
@@ -231,7 +238,7 @@ final readonly class ModuleNodeHandler
             return $css;
         }
 
-        $qualifiedCss = $this->module->qualifyImportedCssWithParentSelector($css, $parentSelector);
+        $qualifiedCss = $this->importedCss->qualify($css, $parentSelector);
         $stackIndex   = count($this->render->outputState()->deferral->atRootStack) - 1;
 
         if ($stackIndex < 0) {

@@ -11,10 +11,6 @@ describe('SassFunctionRef', function () {
         expect($ref->toCss())->toBe('get-function("darken")');
     });
 
-    it('isTruthy() always returns true', function () {
-        expect((new SassFunctionRef('any'))->isTruthy())->toBeTrue();
-    });
-
     it('__toString() delegates to toCss()', function () {
         $ref = new SassFunctionRef('lighten');
 

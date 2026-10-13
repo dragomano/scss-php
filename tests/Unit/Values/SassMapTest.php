@@ -29,16 +29,6 @@ describe('SassMap', function () {
         expect($map->toCss())->toBe('(a: 1, b: 2)');
     });
 
-    it('isTruthy() always returns true', function () {
-        $emptyMap    = new SassMap([]);
-        $nonEmptyMap = new SassMap([
-            ['key' => new SassString('x'), 'value' => new SassString('y')],
-        ]);
-
-        expect($emptyMap->isTruthy())->toBeTrue()
-            ->and($nonEmptyMap->isTruthy())->toBeTrue();
-    });
-
     it('__toString() delegates to toCss()', function () {
         $map = new SassMap([
             ['key' => new SassString('k'), 'value' => new SassString('v')],

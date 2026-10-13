@@ -32,8 +32,8 @@ use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\ExtendsResolver;
 use Bugo\SCSS\Services\FunctionConditionEvaluatorInterface;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\LoopIterator;
-use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
 use Tests\Support\RuntimeFactory;
 
@@ -111,7 +111,7 @@ describe('ExtendsResolver', function () {
         };
 
         $this->createResolver = function (SelectorTokenizer $tokenizer) use ($parser, $evaluateValue, $format): ExtendsResolver {
-            $text = new Text(
+            $interpolation = new Interpolation(
                 $parser,
                 new class ($evaluateValue) implements AstValueEvaluatorInterface {
                     public function __construct(private readonly Closure $evaluateValue) {}
@@ -133,7 +133,7 @@ describe('ExtendsResolver', function () {
 
             return new ExtendsResolver(
                 $this->ctx->extendsState(...),
-                $text,
+                $interpolation,
                 $tokenizer,
                 new class ($evaluateValue) implements AstValueEvaluatorInterface {
                     public function __construct(private readonly Closure $evaluateValue) {}
@@ -364,7 +364,7 @@ describe('ExtendsResolver', function () {
 
         $resolver = new ExtendsResolver(
             $this->ctx->extendsState(...),
-            new Text(
+            new Interpolation(
                 new class implements ExpressionParserInterface {
                     public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
@@ -618,7 +618,7 @@ describe('ExtendsResolver', function () {
 
         $resolver = new ExtendsResolver(
             $this->ctx->extendsState(...),
-            new Text(
+            new Interpolation(
                 new class implements ExpressionParserInterface {
                     public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {

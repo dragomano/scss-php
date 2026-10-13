@@ -92,11 +92,6 @@ final class SassCalculation extends AbstractSassValue
         return $this->name . '(' . $joined . ')';
     }
 
-    public function isTruthy(): bool
-    {
-        return true;
-    }
-
     /**
      * @param array<int, string> $parts
      */

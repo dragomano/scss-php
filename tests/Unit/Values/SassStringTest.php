@@ -23,12 +23,6 @@ describe('SassString', function () {
         expect((string) $string)->toBe('world');
     });
 
-    it('isTruthy() always returns true', function () {
-        expect((new SassString(''))->isTruthy())->toBeTrue()
-            ->and((new SassString('any value'))->isTruthy())->toBeTrue()
-            ->and((new SassString('', quoted: true))->isTruthy())->toBeTrue();
-    });
-
     it('empty unquoted string returns empty string', function () {
         $string = new SassString('');
 

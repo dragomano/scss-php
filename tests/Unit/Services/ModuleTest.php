@@ -8,7 +8,6 @@ use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\LoaderInterface;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
@@ -17,7 +16,6 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\LoadedModule;
 use Bugo\SCSS\StylesheetParserInterface;
-use Tests\Support\MemoryLoader;
 use Tests\Support\RuntimeFactory;
 
 describe('Module service', function () {
@@ -144,43 +142,6 @@ describe('Module service', function () {
             ->toThrow(ModuleResolutionException::class);
     });
 
-    it('resolveImport() returns css import for empty input', function () {
-        expect($this->module->resolveImport(''))->toBe(['type' => 'css', 'raw' => '']);
-    });
-
-    it('resolveImport() keeps unterminated quoted imports as raw css', function () {
-        expect($this->module->resolveImport('"theme'))->toBe(['type' => 'css', 'raw' => '"theme']);
-    });
-
-    it('resolveImport() treats empty quoted import paths as sass imports with an empty path', function () {
-        expect($this->module->resolveImport('""'))->toBe(['type' => 'sass', 'path' => '']);
-    });
-
-    it('resolveImport() keeps unquoted imports with media queries as css', function () {
-        expect($this->module->resolveImport('theme screen and (color)'))
-            ->toBe(['type' => 'css', 'raw' => 'theme screen and (color)']);
-    });
-
-    it('resolveImport() quotes unquoted css paths', function () {
-        expect($this->module->resolveImport('theme.css'))
-            ->toBe(['type' => 'css', 'raw' => '"theme.css"']);
-    });
-
-    it('resolveImport() resolves plain unquoted sass imports as sass', function () {
-        expect($this->module->resolveImport('theme'))
-            ->toBe(['type' => 'sass', 'path' => 'theme']);
-    });
-
-    it('resolveImport() resolves unquoted sass imports with trailing whitespace as sass', function () {
-        expect($this->module->resolveImport('theme '))
-            ->toBe(['type' => 'sass', 'path' => 'theme']);
-    });
-
-    it('resolveImport() keeps https imports as raw css', function () {
-        expect($this->module->resolveImport('https://cdn.example.com/theme'))
-            ->toBe(['type' => 'css', 'raw' => 'https://cdn.example.com/theme']);
-    });
-
     it('loadAndEvaluateModule() throws for circular dependencies during import evaluation', function () {
         $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
         $this->state->loadingFiles['/tmp/_theme.scss'] = true;
@@ -189,92 +150,10 @@ describe('Module service', function () {
             ->toThrow(ModuleResolutionException::class);
     });
 
-    it('resolveImportForwardConfiguration() returns configuration unchanged when prefix is empty', function () {
-        $env    = new Environment();
-        $config = ['color' => new StringNode('red')];
-
-        $resolved = $this->module->resolveImportForwardConfiguration(
-            new ForwardNode('theme'),
-            $env,
-            $config,
-        );
-
-        expect($resolved)->toBe($config);
-    });
-
-    it('resolveImportForwardConfiguration() pulls matching prefixed variables from the environment', function () {
-        $env = new Environment();
-        $env->getCurrentScope()->setVariable('theme-color', new StringNode('red'));
-        $env->getCurrentScope()->setVariable('theme-gap', new StringNode('1rem'));
-        $env->getCurrentScope()->setVariable('other-value', new StringNode('ignored'));
-
-        $resolved = $this->module->resolveImportForwardConfiguration(
-            new ForwardNode('theme', 'theme-'),
-            $env,
-            ['gap' => new StringNode('preset')],
-        );
-
-        expect($resolved)->toHaveKey('color')
-            ->and($resolved['color'])->toBeInstanceOf(StringNode::class)
-            ->and($resolved['color']->value)->toBe('red')
-            ->and($resolved['gap'])->toBeInstanceOf(StringNode::class)
-            ->and($resolved['gap']->value)->toBe('preset')
-            ->and($resolved)->not->toHaveKey('value');
-    });
-
-    it('mergeScopeExports() skips functions that are not included by show visibility', function () {
-        $from = new Scope();
-        $to   = new Scope();
-
-        $from->defineFunction('keep-me', [], []);
-        $from->defineFunction('skip-me', [], []);
-
-        $this->module->mergeScopeExports($from, $to, visibility: 'show', members: ['keep-me']);
-
-        expect($to->hasFunction('keep-me'))->toBeTrue()
-            ->and($to->hasFunction('skip-me'))->toBeFalse();
-    });
-
-    it('mergeScopeExports() skips already imported variables and mixins', function () {
-        $from = new Scope();
-        $to   = new Scope();
-
-        $from->setVariableLocal('imported-var', new StringNode('red'));
-        $from->markImportedMember('imported-var');
-
-        $from->defineMixin('imported-mixin', [], []);
-        $from->markImportedMember('imported-mixin');
-
-        $from->defineMixin('own-mixin', [], []);
-
-        $this->module->mergeScopeExports($from, $to);
-
-        expect($to->hasVariable('imported-var'))->toBeFalse()
-            ->and($to->hasMixin('imported-mixin'))->toBeFalse()
-            ->and($to->hasMixin('own-mixin'))->toBeTrue();
-    });
-
-    it('resolveModulePath() returns null for missing modules', function () {
-        $runtime = RuntimeFactory::createRuntime(loader: new MemoryLoader([]));
-
-        expect($runtime->module()->resolveModulePath('missing'))->toBeNull();
-    });
-
     it('moduleCssInBranch() returns empty css for already compiling modules', function () {
         $this->state->branchCompileFiles['/session']['/tmp/_theme.scss'] = true;
 
         expect($this->module->moduleCssInBranch('/tmp/_theme.scss', '/session'))->toBe('');
-    });
-
-    it('mergeScopeExports() ignores empty forward members while exporting listed names', function () {
-        $from = new Scope();
-        $to   = new Scope();
-
-        $from->defineFunction('keep-me', [], []);
-
-        $this->module->mergeScopeExports($from, $to, visibility: 'show', members: ['', 'keep-me']);
-
-        expect($to->hasFunction('keep-me'))->toBeTrue();
     });
 
     it('loadAndEvaluateModule() returns empty css when compilation is disabled', function () {
@@ -285,10 +164,4 @@ describe('Module service', function () {
         expect($result['css'])->toBe('');
     });
 
-    it('qualifyImportedCssWithParentSelector() preserves bare brace lines', function () {
-        $css = "{\n  color: red;\n}\n";
-
-        expect($this->module->qualifyImportedCssWithParentSelector($css, '.parent'))
-            ->toBe($css);
-    });
 });

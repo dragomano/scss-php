@@ -9,8 +9,6 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
-use Bugo\SCSS\Exceptions\SassErrorException;
-use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
@@ -24,20 +22,17 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\ReturnNode;
-use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Parser;
-use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Style;
-use Bugo\SCSS\StylesheetParserInterface;
 use Tests\Support\RuntimeFactory;
 
 it('evaluates variable references and resolves spread arguments', function () {
@@ -514,88 +509,6 @@ it('returns the original function node when css fallback reparsing does not appl
     expect($runtime->evaluation()->evaluateValue($node, $env))->toBe($node);
 });
 
-it('reparses formatted declaration expressions conservatively', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-
-    $unchanged = $runtime->evaluation()->tryEvaluateFormattedDeclarationExpression(
-        'width',
-        new NumberNode(3, 'px'),
-        $env,
-    );
-
-    expect($unchanged)->toBeNull();
-});
-
-it('returns null when reparsing formatted declaration expressions fails or does not yield a declaration', function () {
-    $badParser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
-        {
-            throw new SassErrorException('bad parse');
-        }
-
-        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-        {
-            throw new SassErrorException('bad parse');
-        }
-    };
-
-    $runtimeWithBadParser = RuntimeFactory::createRuntime(parser: $badParser);
-
-    $nullFromException = $runtimeWithBadParser->evaluation()->tryEvaluateFormattedDeclarationExpression(
-        'width',
-        new StringNode('calc(1px / )'),
-        new Environment(),
-    );
-
-    $nonDeclarationParser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
-        {
-            return new RootNode([
-                new RuleNode('.__tmp__', [new StringNode('not-a-declaration')]),
-            ]);
-        }
-
-        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-        {
-            return new StringNode($expr);
-        }
-    };
-
-    $runtimeWithoutDeclaration = RuntimeFactory::createRuntime(parser: $nonDeclarationParser);
-
-    $nullFromMissingDeclaration = $runtimeWithoutDeclaration->evaluation()->tryEvaluateFormattedDeclarationExpression(
-        'width',
-        new StringNode('calc(1px / 2px)'),
-        new Environment(),
-    );
-
-    expect($nullFromException)->toBeNull()
-        ->and($nullFromMissingDeclaration)->toBeNull();
-});
-
-it('returns null when reparsed formatted declarations do not start with a rule node', function () {
-    $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
-        {
-            return new RootNode([new StringNode('not-a-rule')]);
-        }
-
-        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-        {
-            return new StringNode($expr);
-        }
-    };
-
-    $runtime = RuntimeFactory::createRuntime(parser: $parser);
-
-    expect($runtime->evaluation()->tryEvaluateFormattedDeclarationExpression(
-        'width',
-        new StringNode('(10px / 2)'),
-        new Environment(),
-    ))->toBeNull();
-});
-
 it('throws when resolving malformed or missing namespaced variables', function () {
     $runtime  = RuntimeFactory::createRuntime();
     $env      = new Environment();
@@ -607,38 +520,6 @@ it('throws when resolving malformed or missing namespaced variables', function (
             LogicException::class,
             'Qualified variable reference must include a member name.',
         );
-});
-
-it('rebuilds compact slash declaration values when an item changes', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-    $env->getCurrentScope()->setVariable('ratio', new NumberNode(16, 'px'));
-
-    $value = new ListNode([
-        new VariableReferenceNode('ratio'),
-        new StringNode('/'),
-        new NumberNode(9, 'px'),
-    ], 'space');
-
-    $result = $runtime->evaluation()->evaluateDeclarationValue($value, 'font', $env);
-
-    expect($result)->toBeInstanceOf(ListNode::class)
-        ->and($result)->not->toBe($value);
-
-    if (! $result instanceof ListNode) {
-        throw new RuntimeException('Expected result to be ListNode.');
-    }
-
-    expect($result->items[0])->toBeInstanceOf(NumberNode::class)
-        ->and($result->items[1])->toBeInstanceOf(StringNode::class);
-
-    /** @var NumberNode $firstItem */
-    $firstItem = $result->items[0];
-    /** @var StringNode $secondItem */
-    $secondItem = $result->items[1];
-
-    expect($firstItem->value)->toBe(16)
-        ->and($secondItem->value)->toBe('/');
 });
 
 it('applies global and module variable declarations', function () {
@@ -676,90 +557,6 @@ it('wraps scalar each() iterables in a one-item list', function () {
     $value   = new StringNode('single');
 
     expect($runtime->evaluation()->eachIterableItems($value))->toBe([$value]);
-});
-
-it('re-evaluates formatted slash expressions into strict arithmetic results', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-
-    $result = $runtime->evaluation()->tryEvaluateFormattedDeclarationExpression(
-        'width',
-        new StringNode('(10px / 2)'),
-        $env,
-    );
-
-    expect($result)->toBeInstanceOf(NumberNode::class);
-
-    if (! $result instanceof NumberNode) {
-        throw new RuntimeException('Expected result to be NumberNode.');
-    }
-
-    expect($result->value)->toBe(5.0)
-        ->and($result->unit)->toBe('px');
-});
-
-it('returns null when reparsed formatted declarations do not yield a declaration node', function () {
-    $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-        public function parse(string $source, ParseOptions $options = new ParseOptions()): RootNode
-        {
-            return new RootNode([
-                new RuleNode('.__tmp__', [new StringNode('not-a-declaration')]),
-            ]);
-        }
-
-        public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-        {
-            return new StringNode($expr);
-        }
-    };
-
-    $runtime = RuntimeFactory::createRuntime(parser: $parser);
-
-    expect($runtime->evaluation()->tryEvaluateFormattedDeclarationExpression(
-        'width',
-        new StringNode('(10px / 2)'),
-        new Environment(),
-    ))->toBeNull();
-});
-
-it('evaluates slash triples as division for non-compact declaration properties', function () {
-    $runtime    = RuntimeFactory::createRuntime();
-    $env        = new Environment();
-    $slashValue = new ListNode(
-        [new NumberNode(6, 'px'), new StringNode('/'), new NumberNode(2, 'px')],
-        '/',
-    );
-
-    $result = $runtime->evaluation()->evaluateDeclarationValue($slashValue, 'padding', $env);
-
-    expect($result)->toBeInstanceOf(NumberNode::class)
-        ->and($result->value)->toBe(3.0);
-});
-
-it('leaves multi slash chains with non numeric operands un-divided', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-
-    $env->getCurrentScope()->setVariable('x', new StringNode('red'));
-
-    $chain = new ListNode(
-        [
-            new VariableReferenceNode('x'),
-            new StringNode('/'),
-            new NumberNode(1),
-            new StringNode('/'),
-            new NumberNode(3),
-            new StringNode('/'),
-            new NumberNode(5),
-        ],
-        'space',
-    );
-
-    $result = $runtime->evaluation()->evaluateDeclarationValue($chain, 'flex', $env);
-
-    expect($result)->toBeInstanceOf(ListNode::class)
-        ->and($result->items[0])->toBeInstanceOf(StringNode::class)
-        ->and($result->items[0]->value)->toContain('red');
 });
 
 it('preserves hwb calls with non list arguments in formatting', function () {

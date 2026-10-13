@@ -35,8 +35,7 @@ describe('ValueFactory', function () {
         $value = $this->factory->fromAst(new class extends AstNode {});
 
         expect($value)->toBeInstanceOf(SassBoolean::class)
-            ->and($value->toCss())->toBe('true')
-            ->and($value->isTruthy())->toBeTrue();
+            ->and($value->toCss())->toBe('true');
     });
 
     it('keeps callable names without namespace separator and trims qualified names', function () {

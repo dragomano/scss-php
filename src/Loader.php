@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS;
 
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
+use Bugo\SCSS\Services\ModuleUrl;
 use Closure;
 use Symfony\Component\Filesystem\Path;
 
@@ -23,7 +24,6 @@ use function str_ends_with;
 use function str_starts_with;
 use function strlen;
 use function strrpos;
-use function strtolower;
 use function substr;
 
 final class Loader implements LoaderInterface
@@ -105,7 +105,7 @@ final class Loader implements LoaderInterface
 
     private function tryLoadFile(string $path, bool $fromImport): ?LoadedFile
     {
-        if (! $fromImport && $this->isImportOnlyPath($path)) {
+        if (! $fromImport && ModuleUrl::isImportOnly($path)) {
             return null;
         }
 
@@ -228,12 +228,5 @@ final class Loader implements LoaderInterface
         }
 
         return [$resolvedCwd, ...$this->includePaths];
-    }
-
-    private function isImportOnlyPath(string $path): bool
-    {
-        $normalized = strtolower($path);
-
-        return str_ends_with($normalized, '.import.scss') || str_ends_with($normalized, '.import.sass');
     }
 }

@@ -41,7 +41,7 @@ it('renders indentation and trims trailing newlines', function () {
         ->and($render->indentLines("a\n\nb", '  '))->toBe("  a\n\n  b");
 });
 
-it('collects source mappings and builds a source map', function () {
+it('collects source mappings before a trailing newline', function () {
     $compilerContext = new CompilerContext();
 
     $runtime = RuntimeFactory::createRuntime(
@@ -56,16 +56,16 @@ it('collects source mappings and builds a source map', function () {
 
     $render->appendChunk($output, '.a', new CommentNode('x', false, 2, 3));
 
-    $map = $render->buildSourceMap($output, '.a {}');
+    $mapping = $compilerContext->session()->sourceMapState->mappings[0];
 
     $render->appendChunk($output, "\n");
 
-    $mapWithTrailingNewline = $render->buildSourceMap($output, '.a {}');
-
     expect($output)->toBe(".a\n")
-        ->and($map)->toContain('"version":3')
-        ->and($map)->toContain('"sourcesContent"')
-        ->and($mapWithTrailingNewline)->toContain('"version":3');
+        ->and($compilerContext->session()->sourceMapState->mappings)->toBe([$mapping])
+        ->and($mapping->original->line)->toBe(2)
+        ->and($mapping->original->column)->toBe(2)
+        ->and($compilerContext->session()->sourceMapState->generatedLine)->toBe(2)
+        ->and($compilerContext->session()->sourceMapState->generatedColumn)->toBe(0);
 });
 
 it('prepends a charset and shifts mappings only for non-ascii output', function () {

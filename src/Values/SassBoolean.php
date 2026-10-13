@@ -27,9 +27,4 @@ final class SassBoolean extends AbstractSassValue
     {
         return $this->value ? 'true' : 'false';
     }
-
-    public function isTruthy(): bool
-    {
-        return $this->value;
-    }
 }

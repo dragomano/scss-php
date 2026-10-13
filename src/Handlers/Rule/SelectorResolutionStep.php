@@ -6,7 +6,7 @@ namespace Bugo\SCSS\Handlers\Rule;
 
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Services\DiagnosticService;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
 
@@ -23,7 +23,7 @@ use function trim;
 final readonly class SelectorResolutionStep implements CompilationStepInterface
 {
     public function __construct(
-        private Evaluator $evaluation,
+        private Interpolation $interpolation,
         private Selector $selector,
         private Render $render,
         private DiagnosticService $diagnostics,
@@ -38,7 +38,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
         $protectedNthIndices = $this->selector->findFullyInterpolatedNthIndices($node->selector);
 
         $selector = str_contains($node->selector, '#{')
-            ? $this->evaluation->interpolateText($node->selector, $env)
+            ? $this->interpolation->interpolateText($node->selector, $env)
             : $node->selector;
         $selector = $this->selector->normalizeNthArguments($selector, $protectedNthIndices);
         $selector = $this->selector->normalizeSelectorAttributes($selector);

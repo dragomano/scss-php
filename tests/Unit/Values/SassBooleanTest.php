@@ -5,18 +5,16 @@ declare(strict_types=1);
 use Bugo\SCSS\Values\SassBoolean;
 
 describe('SassBoolean', function () {
-    it('fromBool(true) returns truthy instance', function () {
+    it('fromBool(true) returns the true representation', function () {
         $bool = SassBoolean::fromBool(true);
 
-        expect($bool->isTruthy())->toBeTrue()
-            ->and($bool->toCss())->toBe('true');
+        expect($bool->toCss())->toBe('true');
     });
 
-    it('fromBool(false) returns falsy instance', function () {
+    it('fromBool(false) returns the false representation', function () {
         $bool = SassBoolean::fromBool(false);
 
-        expect($bool->isTruthy())->toBeFalse()
-            ->and($bool->toCss())->toBe('false');
+        expect($bool->toCss())->toBe('false');
     });
 
     it('true instances are the same singleton', function () {

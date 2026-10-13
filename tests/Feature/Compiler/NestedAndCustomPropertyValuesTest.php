@@ -67,6 +67,74 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
+        it('preserves nested property prefixes through compilation workflows', function (string $source, string $expected) {
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        })->with([
+            'base value and recursive property' => [
+                '.rule { font: 16px { family: serif; size: { adjust: .5; } } color: red; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font: 16px;
+                  font-family: serif;
+                  font-size-adjust: 0.5;
+                  color: red;
+                }
+                CSS,
+            ],
+            'interpolated name and flow control' => [
+                '$property: border; .rule { #{$property}: { width: 1px; @if true { left: { style: solid; } } } padding: 2px; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  border-width: 1px;
+                  border-left-style: solid;
+                  padding: 2px;
+                }
+                CSS,
+            ],
+            'include content and following declaration' => [
+                '@mixin nested { font: { @content; } } .rule { @include nested { size: 12px; } line-height: 1.5; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font-size: 12px;
+                  line-height: 1.5;
+                }
+                CSS,
+            ],
+            'each inside property block' => [
+                '.rule { font: { @each $name, $value in (size: 12px, family: serif) { #{$name}: $value; } } }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font-size: 12px;
+                  font-family: serif;
+                }
+                CSS,
+            ],
+            'property block and deferred sibling rule' => [
+                '.rule { @if true { font: { size: 12px; } &:hover { color: red; } } color: blue; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font-size: 12px;
+                }
+                .rule:hover {
+                  color: red;
+                }
+                .rule {
+                  color: blue;
+                }
+                CSS,
+            ],
+            'mixin base value and following property' => [
+                '@mixin nested { margin: auto { left: 2px; } } .rule { @include nested; margin-right: 3px; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  margin: auto;
+                  margin-left: 2px;
+                  margin-right: 3px;
+                }
+                CSS,
+            ],
+        ]);
+
         it('omits declarations when inline if() resolves to null', function () {
             $source = <<<'SCSS'
             $rounded-corners: false;

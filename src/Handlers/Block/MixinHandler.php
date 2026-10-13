@@ -20,7 +20,10 @@ use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\ImportedCssQualifier;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\ModulePathResolver;
+use Bugo\SCSS\Services\ModuleUrl;
 use Bugo\SCSS\Services\Selector;
 
 use function array_slice;
@@ -33,8 +36,10 @@ final readonly class MixinHandler
         private Evaluator $evaluation,
         private FunctionRegistry $registry,
         private Module $module,
+        private ModulePathResolver $paths,
         private Selector $selector,
         private DeferredChunkManager $chunks,
+        private ImportedCssQualifier $importedCss,
     ) {}
 
     public function handleInclude(IncludeNode $node, TraversalContext $ctx): string
@@ -159,7 +164,7 @@ final readonly class MixinHandler
         $path = $urlNode->value;
 
         if (! str_starts_with($path, 'sass:')) {
-            $resolvedPath = $this->module->resolveModulePath($path);
+            $resolvedPath = $this->paths->resolve($path);
 
             if ($resolvedPath !== null) {
                 $path = $resolvedPath;
@@ -185,7 +190,7 @@ final readonly class MixinHandler
 
         if ($configuration !== []) {
             $state     = $this->module->state();
-            $namespace = $this->module->deriveNamespaceFromUsePath($urlNode->value);
+            $namespace = ModuleUrl::deriveNamespace($urlNode->value);
 
             if (! $state->hasNamespace($namespace)) {
                 $state->registerModule($namespace, $path, $result['scope'], $css);
@@ -212,7 +217,7 @@ final readonly class MixinHandler
         }
 
         $loaded = $this->module->state()->getByNamespace(
-            $this->module->deriveNamespaceFromUsePath($moduleArg->value),
+            ModuleUrl::deriveNamespace($moduleArg->value),
         );
 
         return $this->emitModuleCss($loaded !== null ? $loaded->css : '', $ctx);
@@ -227,7 +232,7 @@ final readonly class MixinHandler
         $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
 
         if ($parentSelector !== null && $parentSelector !== '') {
-            $qualifiedCss = $this->module->qualifyImportedCssWithParentSelector($css, $parentSelector);
+            $qualifiedCss = $this->importedCss->qualify($css, $parentSelector);
 
             if ($this->chunks->appendDeferredBubblingChunk(new RawChunk($qualifiedCss))) {
                 return '';

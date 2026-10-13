@@ -19,6 +19,7 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\BoolConditionResult;
 use Bugo\SCSS\Services\Evaluation\CssConditionResult;
 use Bugo\SCSS\Utils\NameNormalizer;
+use Bugo\SCSS\Values\Truthiness;
 use Bugo\SCSS\Values\ValueFactory;
 use Throwable;
 
@@ -39,7 +40,9 @@ final readonly class ConditionalEvaluator
 {
     public function __construct(
         private Condition $condition,
+        private ValueComparator $comparator,
         private Text $text,
+        private Interpolation $interpolation,
         private AstValueEvaluatorInterface $valueEvaluator,
         private AstValueFormatterInterface $valueFormatter,
         private ComparisonListEvaluatorInterface $comparisonListEvaluator,
@@ -70,7 +73,7 @@ final readonly class ConditionalEvaluator
         $argument = $arguments[0];
 
         if ($argument instanceof StringNode) {
-            $value = $this->text->replaceInterpolations($argument->value, $env, $argument->quoted);
+            $value = $this->interpolation->replaceInterpolations($argument->value, $env, $argument->quoted);
 
             if (! $argument->quoted) {
                 $value = $this->text->replaceVariableReferencesInText($value, $env);
@@ -84,7 +87,7 @@ final readonly class ConditionalEvaluator
         }
 
         $value = $this->valueFormatter->format($argument, $env);
-        $value = $this->text->replaceInterpolations($value, $env);
+        $value = $this->interpolation->replaceInterpolations($value, $env);
         $value = $this->text->replaceVariableReferencesInText($value, $env);
         $value = $this->collapseUrlStringConcatenation($value);
 
@@ -326,7 +329,7 @@ final readonly class ConditionalEvaluator
 
         if ($resolved instanceof StringNode) {
             if ($forceBoolean || $resolved->quoted) {
-                return new BoolConditionResult($this->condition->isTruthy($resolved));
+                return new BoolConditionResult(Truthiness::isTruthy($resolved));
             }
 
             $expression = trim($resolved->value);
@@ -344,7 +347,7 @@ final readonly class ConditionalEvaluator
             );
         }
 
-        return new BoolConditionResult($this->condition->isTruthy($resolved));
+        return new BoolConditionResult(Truthiness::isTruthy($resolved));
     }
 
     private function wrapParensIfNeeded(bool $isParenthesized, string $expression): string
@@ -413,7 +416,7 @@ final readonly class ConditionalEvaluator
 
         if ($node instanceof StringNode && str_contains($node->value, '#{')) {
             try {
-                $value = $this->text->replaceInterpolations($node->value, $env, $node->quoted);
+                $value = $this->interpolation->replaceInterpolations($node->value, $env, $node->quoted);
             } catch (Throwable) {
                 $value = $node->value;
             }
@@ -740,7 +743,7 @@ final readonly class ConditionalEvaluator
         $left  = $this->valueEvaluator->evaluate($items[0], $env);
         $right = $this->valueEvaluator->evaluate($items[2], $env);
 
-        return $this->condition->compare($left, $operator, $right, $env);
+        return $this->comparator->compare($left, $operator, $right, $env);
     }
 
     /**
@@ -761,7 +764,7 @@ final readonly class ConditionalEvaluator
                     return null;
                 }
 
-                if ($this->condition->isTruthy($result)) {
+                if (Truthiness::isTruthy($result)) {
                     return $result;
                 }
 
@@ -783,7 +786,7 @@ final readonly class ConditionalEvaluator
                     return null;
                 }
 
-                if (! $this->condition->isTruthy($result)) {
+                if (! Truthiness::isTruthy($result)) {
                     return $result;
                 }
 
@@ -804,7 +807,7 @@ final readonly class ConditionalEvaluator
 
             $operand = $this->evaluateSingleLogicalOperand($rest[0], $env, count($rest) === 1);
 
-            $inverted = $this->valueFactory->createBooleanNode(! $this->condition->isTruthy($operand));
+            $inverted = $this->valueFactory->createBooleanNode(! Truthiness::isTruthy($operand));
 
             if (count($rest) === 1) {
                 return $inverted;

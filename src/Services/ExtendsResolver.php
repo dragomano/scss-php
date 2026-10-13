@@ -81,7 +81,7 @@ final readonly class ExtendsResolver
      */
     public function __construct(
         private Closure $extendsState,
-        private Text $text,
+        private Interpolation $interpolation,
         private SelectorTokenizer $tokenizer,
         private AstValueEvaluatorInterface $valueEvaluator,
         private FunctionConditionEvaluatorInterface $conditionEvaluator,
@@ -1969,7 +1969,7 @@ final readonly class ExtendsResolver
 
     private function collectRuleExtends(RuleNode $node, Environment $env): void
     {
-        $rawSelector = $this->text->interpolateText($node->selector, $env);
+        $rawSelector = $this->interpolation->interpolateText($node->selector, $env);
         $selector    = $rawSelector;
 
         $parentSelectorNode = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
@@ -2369,7 +2369,7 @@ final readonly class ExtendsResolver
     ): void {
         foreach ($children as $child) {
             if ($child instanceof ExtendNode && $selector !== null) {
-                $extendTargetSelector = $this->text->interpolateText($child->selector, $env);
+                $extendTargetSelector = $this->interpolation->interpolateText($child->selector, $env);
 
                 $state = ($this->extendsState)();
                 $state->extendSequence++;

@@ -24,7 +24,6 @@ use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\Render;
-use Bugo\SCSS\Services\Selector;
 use Tests\Support\RuntimeFactory;
 
 it('handles if branches', function () {
@@ -161,7 +160,6 @@ it('restores the inherited declaration guard and scope when a flow-control body 
     $evaluation = mock(Evaluator::class);
     $evaluation->shouldReceive('evaluateFunctionCondition')->once()->andReturn(true);
     $evaluation->shouldReceive('applyVariableDeclaration')->once()->andReturn(false);
-    $evaluation->shouldReceive('isBubblingAtRuleNode')->once()->andReturn(false);
 
     $dispatcher = mock(NodeDispatcherInterface::class);
     $dispatcher->shouldReceive('compileWithContext')->once()->andReturnUsing(
@@ -179,7 +177,6 @@ it('restores the inherited declaration guard and scope when a flow-control body 
         mock(Render::class),
         new LoopIterator(),
         mock(DeferredChunkManager::class),
-        mock(Selector::class),
     );
 
     expect(fn() => $handler->handleIf(new IfNode('true', [new DeclarationNode('color', new StringNode('red'))]), $ctx))

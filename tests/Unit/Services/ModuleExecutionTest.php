@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
+use Bugo\SCSS\Exceptions\ModuleResolutionException;
+use Bugo\SCSS\LoadedFile;
+use Bugo\SCSS\Nodes\BooleanNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
@@ -11,14 +15,19 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\CompilerFrontend;
+use Bugo\SCSS\Services\ConfigurableVariableCollector;
+use Bugo\SCSS\Services\ForwardCacheKeyBuilder;
+use Bugo\SCSS\Services\ForwardConfigurationResolver;
 use Bugo\SCSS\Services\Module;
-use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\ModuleExportMerger;
+use Bugo\SCSS\Services\ModulePathResolver;
 use Bugo\SCSS\Syntax;
 use Tests\Support\MemoryLoader;
 
 describe('Module body execution', function () {
     beforeEach(function () {
         $this->context = new CompilerContext();
+
         $this->loader = new MemoryLoader([
             '/theme.scss'          => '.theme { size: 1px; }',
             '/theme.sass'          => ".theme\n  size: 1px",
@@ -27,17 +36,88 @@ describe('Module body execution', function () {
             '/_inner.scss'         => '$size: 2px;',
             '/_legacy.import.scss' => '$size: 3px;',
         ]);
+
+        $this->paths = new ModulePathResolver(
+            $this->loader,
+            fn(string $path): ?LoadedFile => $this->context->moduleState()->prefetchedFile($path),
+        );
+
+        $this->slashDivision = mock(AstValueEvaluatorInterface::class);
+
         $this->makeModule = fn(Closure $compileBody): Module => new Module(
             $this->context->functionRegistry,
             $this->context->moduleState(...),
             $this->context->extendsState(...),
             $this->loader,
+            $this->paths,
             new CompilerFrontend(new Parser()),
-            mock(Selector::class),
             $compileBody,
-            mock(AstValueFormatterInterface::class),
-            mock(AstValueEvaluatorInterface::class),
+            new ForwardCacheKeyBuilder(mock(AstValueFormatterInterface::class)),
+            $this->slashDivision,
+            new ForwardConfigurationResolver($this->slashDivision),
+            new ModuleExportMerger(),
+            new ConfigurableVariableCollector($this->loader, new CompilerFrontend(new Parser())),
         );
+    });
+
+    it('prepares global slots before use or load execution, including disabled css compilation', function (string $operation) {
+        $this->loader = new MemoryLoader([
+            '/_slots.scss' => <<<'SCSS'
+            @mixin unused { $from_mixin: unresolved($missing) !global; }
+            @if $missing { $body_slot: 1px !global; }
+            @else if $other { $branch_slot: 2px !global; }
+            @else { $else_slot: 3px !global; }
+            $ordinary: 1px;
+            SCSS,
+        ]);
+
+        $this->paths = new ModulePathResolver($this->loader, static fn(string $path): ?LoadedFile => null);
+
+        $executed = false;
+
+        $verify = static function (Environment $env): void {
+            foreach (['from-mixin', 'body-slot', 'else-slot', 'branch-slot'] as $name) {
+                expect($env->getCurrentScope()->getAstVariable($name))->toBeInstanceOf(NullNode::class);
+            }
+
+            expect($env->getCurrentScope()->hasVariable('ordinary'))->toBeFalse();
+        };
+
+        $module = ($this->makeModule)(static function (RootNode $ast, Environment $env) use ($verify, &$executed): string {
+            $executed = true;
+            $verify($env);
+
+            return 'executed';
+        });
+
+        if ($operation === 'use') {
+            $module->handleUse(new UseNode('slots'), new Environment());
+        } else {
+            $result = $module->loadAndEvaluateModule('slots', compileCss: $operation !== 'prepare');
+
+            foreach (['from-mixin', 'body-slot', 'else-slot', 'branch-slot'] as $name) {
+                expect($result['scope']->getAstVariable($name))->toBeInstanceOf(NullNode::class);
+            }
+        }
+
+        expect($executed)->toBe($operation !== 'prepare');
+    })->with(['use', 'load', 'prepare']);
+
+    it('preserves initial variables while preparing global slots without executing the module', function () {
+        $this->loader = new MemoryLoader(['/_slots.scss' => '@mixin unused { $preset: 2px !global; $fresh: 3px !global; }']);
+
+        $this->paths = new ModulePathResolver($this->loader, static fn(string $path): ?LoadedFile => null);
+
+        $module = ($this->makeModule)(static function (): string {
+            throw new LogicException('The module body must not execute.');
+        });
+
+        $preset = new BooleanNode(false);
+
+        $result = $module->loadAndEvaluateModule('slots', compileCss: false, initialVariables: ['preset' => $preset]);
+
+        expect($result['scope']->getAstVariable('preset'))->toBe($preset)
+            ->and($result['scope']->getAstVariable('fresh'))->toBeInstanceOf(NullNode::class);
     });
 
     it('passes the parsed body, module environment and syntax to execution', function (string $path, Syntax $syntax) {
@@ -63,6 +143,20 @@ describe('Module body execution', function () {
         ['theme.css', Syntax::CSS],
     ]);
 
+    it('rejects non-default configuration before evaluating it or executing the body', function () {
+        $this->slashDivision->shouldNotReceive('evaluate');
+
+        $module = ($this->makeModule)(static function (): string {
+            throw new LogicException('The module body must not execute.');
+        });
+
+        expect(fn() => $module->handleUse(
+            new UseNode('outer', configuration: ['size' => new StringNode('$undefined')]),
+            new Environment(),
+        ))->toThrow(ModuleResolutionException::class);
+        expect($this->context->moduleState()->loadingFiles)->toBeEmpty();
+    });
+
     it('does not execute the body when only preparing a module scope', function () {
         $module = ($this->makeModule)(static function (): string {
             throw new LogicException('The module body must not execute.');
@@ -75,7 +169,7 @@ describe('Module body execution', function () {
     });
 
     it('restores use and extends context when body execution fails', function () {
-        $state = $this->context->session()->moduleState;
+        $state   = $this->context->session()->moduleState;
         $extends = $this->context->session()->outputState->extends;
 
         $state->currentModuleId = 'caller';
@@ -161,7 +255,8 @@ describe('Module body execution', function () {
 
             if ($source === 'outer.scss') {
                 $previous = $context->enterCompilation('inner.scss');
-                $inner = $context->session();
+                $inner    = $context->session();
+
                 $prepare();
 
                 try {
@@ -247,7 +342,7 @@ describe('Module body execution', function () {
         $context->leaveCompilation($idle);
         $context->enterCompilation('next.scss');
 
-        expect($module->resolveModulePath('prefetched'))->toBeNull()
+        expect($this->paths->resolve('prefetched'))->toBeNull()
             ->and($module->state()->prefetchedAsts)->toBeEmpty()
             ->and($module->state()->getById('/_prefetched.scss'))->toBeNull()
             ->and($context->functionRegistry->resolveModuleAlias('tools'))->toBeNull();
@@ -255,7 +350,7 @@ describe('Module body execution', function () {
 
     it('isolates import-only caches across nested and successive sessions', function () {
         $context = $this->context;
-        $events = [];
+        $events  = [];
 
         $module = ($this->makeModule)(static function () use ($context, &$events): string {
             $events[] = $context->currentSourceFile();
@@ -300,6 +395,7 @@ describe('Module body execution', function () {
 
             if ($state->currentModuleId === '/_outer.scss') {
                 $inner = $module->loadModuleReference('inner');
+                
                 $env->getCurrentScope()->setVariableLocal('inner', $inner);
                 expect($state->currentModuleId)->toBe('/_outer.scss')
                     ->and($state->currentImportRoot)->toBe('/_outer.scss');

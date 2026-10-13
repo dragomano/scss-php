@@ -3,14 +3,15 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\Condition;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Services\ValueComparator;
 use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\Values\ValueFactory;
 
@@ -42,9 +43,9 @@ describe('Condition cache isolation', function () {
             $factory,
             fn(): ConditionCacheState => $this->cache,
             $parser,
-            new Text($parser, $values, $formatter),
+            new Text($parser, $values, $formatter, new Interpolation($parser, $values, $formatter)),
             $values,
-            $formatter,
+            new ValueComparator($factory, $formatter),
         );
 
         $this->env = new Environment();
@@ -52,8 +53,7 @@ describe('Condition cache isolation', function () {
 
     it('evaluates conditions with explicit collaborators and no compiler context', function () {
         expect($this->condition->evaluate('true and 1 < 2', $this->env))->toBeTrue()
-            ->and($this->condition->isTruthy(new BooleanNode(false)))->toBeFalse()
-            ->and($this->condition->compare(new NumberNode(3), '>', new NumberNode(2), $this->env))->toBeTrue();
+            ->and($this->condition->evaluate('3 > 2', $this->env))->toBeTrue();
     });
 
     it('uses the active parsed and literal caches and restores the previous ones', function () {

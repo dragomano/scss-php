@@ -26,11 +26,6 @@ final class SassString extends AbstractSassValue
         return $quote . StringEscapeDecoder::encodeQuotedContent($this->value, $quote) . $quote;
     }
 
-    public function isTruthy(): bool
-    {
-        return true;
-    }
-
     private function preferredQuote(): string
     {
         if (str_contains($this->value, '"') && ! str_contains($this->value, "'")) {

@@ -18,6 +18,10 @@ use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Selector\NestedSelectorCombiner;
+use Bugo\SCSS\Selector\SelectorTokenizer;
+use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\ModulePathResolver;
 use Tests\Support\RuntimeFactory;
 
 beforeEach(function () {
@@ -281,8 +285,10 @@ it('copies a defined at-root flag from the caller and inherits the definition fl
         $this->runtime->evaluation(),
         $this->compilerContext->functionRegistry,
         $this->runtime->module(),
+        mock(ModulePathResolver::class),
         $this->runtime->selector(),
         $chunks,
+        new ImportedCssQualifier(new NestedSelectorCombiner(new SelectorTokenizer())),
     );
 
     expect($handler->handleInclude(new IncludeNode(null, 'probe'), $this->ctx))->toBe('')

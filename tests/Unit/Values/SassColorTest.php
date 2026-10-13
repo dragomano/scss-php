@@ -24,12 +24,6 @@ describe('SassColor', function () {
         expect($color->toCss())->toBe('red');
     });
 
-    it('isTruthy() always returns true', function () {
-        $color = new SassColor('#000');
-
-        expect($color->isTruthy())->toBeTrue();
-    });
-
     it('__toString() delegates to toCss()', function () {
         $color = new SassColor('blue');
 

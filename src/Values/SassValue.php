@@ -9,6 +9,4 @@ interface SassValue
     public function __toString(): string;
 
     public function toCss(): string;
-
-    public function isTruthy(): bool;
 }

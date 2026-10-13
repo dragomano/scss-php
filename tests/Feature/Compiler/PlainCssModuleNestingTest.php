@@ -213,6 +213,46 @@ describe('plain CSS nesting', function () {
     });
 
     describe('via nested meta.load-css', function () {
+        it('combines parent lists without splitting nested or quoted commas', function () {
+            $css = compilePlainCss(
+                '@use "sass:meta"; .host, .panel { @include meta.load-css("plain"); }',
+                ['plain' => ':is(.a, .b), [data-value="a,b"] { color: red; .inner { width: 2px; } }'],
+                $this->tmpDir,
+            );
+
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .host :is(.a, .b), .host [data-value="a,b"], .panel :is(.a, .b), .panel [data-value="a,b"] {
+              color: red;
+              .inner {
+                width: 2px;
+              }
+            }
+            CSS);
+        });
+
+        it('closes a parent token wrapper before qualifying the following rule', function () {
+            $css = compilePlainCss(
+                '@use "sass:meta"; .host { @include meta.load-css("plain"); }',
+                ['plain' => '&.active { color: red; .inner { width: 2px; } } .next { color: blue; }'],
+                $this->tmpDir,
+            );
+
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .host {
+              &.active {
+                color: red;
+                .inner {
+                  width: 2px;
+                }
+              }
+            }
+
+            .host .next {
+              color: blue;
+            }
+            CSS);
+        });
+
         it('qualifies one level with the parent selector', function () {
             $css = compilePlainCss('@use "sass:meta"; a {@include meta.load-css("plain")}', ['plain' => 'b {c: d}'], $this->tmpDir);
 

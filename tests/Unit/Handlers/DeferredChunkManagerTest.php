@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\NodeDispatcherInterface;
@@ -17,13 +18,19 @@ use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Selector\BubblingNodeNormalizer;
+use Bugo\SCSS\Selector\NestedSelectorCombiner;
+use Bugo\SCSS\Selector\SelectorTokenizer;
+use Bugo\SCSS\Services\MediaQueryMerger;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Style;
 use Tests\Support\RuntimeFactory;
 
 describe('DeferredChunkManager', function () {
     beforeEach(function () {
-        $this->runtime = RuntimeFactory::createRuntime();
+        $this->compilerContext = new CompilerContext();
+        
+        $this->runtime = RuntimeFactory::createRuntime(context: $this->compilerContext);
         $this->ctx     = RuntimeFactory::context();
 
         $this->manager = new DeferredChunkManager(
@@ -32,6 +39,13 @@ describe('DeferredChunkManager', function () {
             $this->runtime->evaluation(),
             $this->runtime->render(),
             $this->runtime->selector(),
+            RuntimeFactory::createInterpolation($this->runtime),
+            new NestedSelectorCombiner(new SelectorTokenizer()),
+            $this->runtime->text(),
+            new MediaQueryMerger(new SelectorTokenizer()),
+            RuntimeFactory::createNestedPropertyCompiler($this->runtime, $this->compilerContext->functionRegistry),
+            new BubblingNodeNormalizer(new NestedSelectorCombiner(new SelectorTokenizer())),
+            RuntimeFactory::createAtRootCompiler($this->runtime),
         );
     });
 
@@ -58,6 +72,13 @@ describe('DeferredChunkManager', function () {
             $this->runtime->evaluation(),
             $this->runtime->render(),
             $this->runtime->selector(),
+            RuntimeFactory::createInterpolation($this->runtime),
+            new NestedSelectorCombiner(new SelectorTokenizer()),
+            $this->runtime->text(),
+            new MediaQueryMerger(new SelectorTokenizer()),
+            RuntimeFactory::createNestedPropertyCompiler($this->runtime, $this->compilerContext->functionRegistry),
+            new BubblingNodeNormalizer(new NestedSelectorCombiner(new SelectorTokenizer())),
+            RuntimeFactory::createAtRootCompiler($this->runtime),
         );
 
         expect(fn() => $manager->compileInterleavedBubblingChunk(

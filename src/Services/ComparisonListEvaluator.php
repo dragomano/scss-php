@@ -19,7 +19,7 @@ use function trim;
 final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorInterface
 {
     public function __construct(
-        private Condition $condition,
+        private ValueComparator $comparator,
         private ValueFactory $valueFactory,
         private AstValueEvaluatorInterface $evaluation,
         private AstValueEvaluatorInterface $slashDivision,
@@ -83,7 +83,7 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
             $env,
         );
 
-        $result = $this->valueFactory->createBooleanNode($this->condition->compare($left, $operator, $right, $env));
+        $result = $this->valueFactory->createBooleanNode($this->comparator->compare($left, $operator, $right, $env));
 
         $leading   = [];
         $remaining = [];

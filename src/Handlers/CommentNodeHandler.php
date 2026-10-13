@@ -6,7 +6,7 @@ namespace Bugo\SCSS\Handlers;
 
 use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Style;
 
@@ -27,7 +27,7 @@ final readonly class CommentNodeHandler
 {
     public function __construct(
         private Style $style,
-        private Evaluator $evaluation,
+        private Interpolation $interpolation,
         private Render $render,
     ) {}
 
@@ -35,7 +35,7 @@ final readonly class CommentNodeHandler
     {
         $prefix  = $this->render->indentPrefix($ctx->indent);
         $comment = str_contains($node->value, '#{')
-            ? $this->evaluation->interpolateText($node->value, $ctx->env)
+            ? $this->interpolation->interpolateText($node->value, $ctx->env)
             : $node->value;
         $output  = '';
 

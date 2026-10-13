@@ -90,7 +90,7 @@ final readonly class ExtendsGraphResolver
         private LoaderInterface $loader,
         private CompilerFrontend $frontend,
         private ExtendsResolver $extends,
-        private Module $module,
+        private ModulePathResolver $paths,
     ) {}
 
     public function finalize(RootNode $rootAst): void
@@ -401,7 +401,7 @@ final readonly class ExtendsGraphResolver
 
             if ($child instanceof ImportNode) {
                 foreach ($child->imports as $import) {
-                    $resolved = $this->module->resolveImport($import);
+                    $resolved = ModuleUrl::classifyImport($import);
 
                     if ($resolved['type'] !== 'sass') {
                         continue;
@@ -495,7 +495,7 @@ final readonly class ExtendsGraphResolver
         /** @var StringNode $first */
         $first = $node->arguments[0];
 
-        return $this->module->resolveModulePath($first->value);
+        return $this->paths->resolve($first->value);
     }
 
     /**

@@ -12,9 +12,4 @@ final class SassMixin extends AbstractSassValue
     {
         return 'get-mixin("' . $this->name . '")';
     }
-
-    public function isTruthy(): bool
-    {
-        return true;
-    }
 }

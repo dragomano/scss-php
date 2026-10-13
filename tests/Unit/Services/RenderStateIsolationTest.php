@@ -11,6 +11,7 @@ use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\Render;
+use Bugo\SCSS\SourceMap\SourceMapEmitter;
 use Bugo\SCSS\SourceMap\SourceMapGenerator;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
@@ -30,16 +31,17 @@ describe('Render state isolation', function () {
                 return (new ValueFactory())->fromAst($node)->toCss();
             }
         };
+
         $this->render = new Render(
             new CompilerOptions(style: Style::COMPRESSED, outputFile: 'render.css', includeSources: true),
             $formatter,
             $this->renderer,
             new OutputOptimizer(),
-            new SourceMapGenerator(),
             fn(): OutputState => $this->output,
             fn(): SourceMapState => $this->mappings,
-            fn(): string => $this->sourceFile,
         );
+        
+        $this->sourceMaps = new SourceMapEmitter(new SourceMapGenerator(), true, 'render.css');
     });
 
     it('renders through explicit collaborators without a compiler context', function () {
@@ -97,7 +99,7 @@ describe('Render state isolation', function () {
 
         $this->render->appendChunk($output, 'inner', new CommentNode('inner', line: 2, column: 3));
 
-        $innerMap = json_decode($this->render->buildSourceMap($output, 'inner source'), true, flags: JSON_THROW_ON_ERROR);
+        $innerMap = json_decode($this->sourceMaps->emit($output, 'inner source', $inner->mappings, $this->sourceFile), true, flags: JSON_THROW_ON_ERROR);
 
         expect($innerMap['sources'])->toBe(['inner.scss'])
             ->and($innerMap['sourcesContent'])->toBe(['inner source'])
@@ -124,7 +126,7 @@ describe('Render state isolation', function () {
         $this->render->appendChunk($output, "prefix\n");
         $this->render->appendDeferredChunk($output, $deferred);
 
-        $map = json_decode($this->render->buildSourceMap($output, 'outer source'), true, flags: JSON_THROW_ON_ERROR);
+        $map = json_decode($this->sourceMaps->emit($output, 'outer source', $outer->mappings, $this->sourceFile), true, flags: JSON_THROW_ON_ERROR);
 
         expect($map['sources'])->toBe(['outer.scss'])
             ->and($map['sourcesContent'])->toBe(['outer source'])

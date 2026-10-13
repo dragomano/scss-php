@@ -24,9 +24,14 @@ use Bugo\SCSS\Runtime\ContentBlock;
 use Bugo\SCSS\Runtime\RuleExecutionState;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Selector\SelectorTokenizer;
+use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\Interpolation;
+use Bugo\SCSS\Services\MediaQueryMerger;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\States\OutputState;
 use Tests\Support\RuntimeFactory;
 
@@ -63,6 +68,10 @@ it('restores the temporary directive stack and scope when merged media dispatch 
         $runtime->render(),
         $runtime->selector(),
         $runtime->deferredChunks(),
+        RuntimeFactory::createInterpolation($runtime),
+        $runtime->text(),
+        new MediaQueryMerger(new SelectorTokenizer()),
+        RuntimeFactory::createAtRootCompiler($runtime),
     );
 
     expect(fn() => $handler->handleDirective(new DirectiveNode('media', 'screen', [
@@ -154,7 +163,8 @@ it('defers non-escaped @at-root chunks into the deferred root stack when a paren
     $chunks     = mock(DeferredChunkManager::class);
 
     $render->shouldReceive('savePosition')->once()->andReturn($savedPosition);
-    $selector->shouldReceive('compileAtRootBody')->once()->andReturn([
+    $atRoot = mock(AtRootCompiler::class);
+    $atRoot->shouldReceive('compile')->once()->andReturn([
         'chunk'        => '.outside { color: red; }',
         'escapeLevels' => 0,
     ]);
@@ -174,7 +184,7 @@ it('defers non-escaped @at-root chunks into the deferred root stack when a paren
         },
     );
 
-    $handler = new AtRuleNodeHandler($dispatcher, $evaluation, $render, $selector, $chunks);
+    $handler = new AtRuleNodeHandler($dispatcher, $evaluation, $render, $selector, $chunks, mock(Interpolation::class), mock(Text::class), new MediaQueryMerger(new SelectorTokenizer()), $atRoot);
 
     expect($handler->handleAtRoot(new AtRootNode(), $ctx))->toBe('');
 

@@ -7,18 +7,11 @@ namespace Bugo\SCSS\Services;
 use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
-use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\LoaderInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ForwardNode;
-use Bugo\SCSS\Nodes\IfNode;
-use Bugo\SCSS\Nodes\ImportNode;
-use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\RootNode;
-use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\UseNode;
-use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
@@ -30,28 +23,12 @@ use Bugo\SCSS\Utils\NameNormalizer;
 use Closure;
 use Throwable;
 
-use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function array_unique;
-use function count;
 use function dirname;
-use function explode;
-use function implode;
-use function in_array;
-use function ksort;
-use function ltrim;
-use function serialize;
-use function str_contains;
-use function str_ends_with;
-use function str_repeat;
 use function str_starts_with;
-use function strlen;
-use function strtolower;
 use function substr;
-use function substr_count;
-use function trim;
 
 final readonly class Module implements ModuleReferenceLoaderInterface
 {
@@ -65,11 +42,14 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         private Closure $moduleState,
         private Closure $extendsState,
         private LoaderInterface $loader,
+        private ModulePathResolver $paths,
         private CompilerFrontend $frontend,
-        private Selector $selector,
         private Closure $compileModuleBody,
-        private AstValueFormatterInterface $valueFormatter,
+        private ForwardCacheKeyBuilder $forwardKeys,
         private AstValueEvaluatorInterface $slashDivision,
+        private ForwardConfigurationResolver $forwardConfiguration,
+        private ModuleExportMerger $exports,
+        private ConfigurableVariableCollector $configurableVariables,
     ) {}
 
     public function state(): ModuleState
@@ -128,7 +108,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             return '';
         }
 
-        $namespace = $node->namespace ?? $this->deriveNamespaceFromUsePath($node->path);
+        $namespace = $node->namespace ?? ModuleUrl::deriveNamespace($node->path);
         $loaded    = $state->getByNamespace($namespace);
 
         if ($node->configuration === [] && $loaded !== null) {
@@ -142,7 +122,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             throw ModuleResolutionException::duplicateNamespace($namespace);
         }
 
-        $file = $this->loadModuleFile($node->path);
+        $file = $this->paths->load($node->path);
 
         $this->loader->addPath(dirname($file->path));
 
@@ -164,7 +144,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         }
 
         if ($node->configuration === []) {
-            $forwardKey = $this->forwardCacheKey($node->path, [], $env);
+            $forwardKey = $this->forwardKeys->build($node->path, [], $env);
 
             if (isset($state->forwardedModules[$forwardKey])) {
                 $moduleData = $state->forwardedModules[$forwardKey];
@@ -188,7 +168,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $moduleAst = $this->parseModuleAst($file->path, $file->content, $syntax);
 
         if ($node->configuration !== []) {
-            $defaultVars = $this->collectDefaultVariableNames($moduleAst);
+            $defaultVars = $this->configurableVariables->collect($moduleAst);
 
             foreach (array_keys($node->configuration) as $configName) {
                 if (! isset($defaultVars[NameNormalizer::normalize($configName)])) {
@@ -209,7 +189,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $moduleEnv->getCurrentScope()->setIncomingConfiguration($incomingConfig);
         }
 
-        $this->prescanGlobalNullSlots($moduleAst->children, $moduleEnv->getCurrentScope());
+        GlobalVariableSlotInitializer::initialize($moduleAst->children, $moduleEnv->getCurrentScope());
 
         $state->loadingFiles[$moduleId] = true;
 
@@ -300,36 +280,26 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $state = $this->state();
 
         if (! str_starts_with($path, 'sass:')) {
-            $resolvedPath = $this->resolveModulePath($path);
+            $resolvedPath = $this->paths->resolve($path);
 
             if ($resolvedPath !== null) {
                 $path = $resolvedPath;
             }
         }
 
-        $resolvedConfiguration = $this->resolveForwardConfiguration($node, $env);
-
-        $incomingConfig = $this->collectIncomingConfiguration($env);
-
-        if ($incomingConfig !== []) {
-            $prefixedIncoming = $this->stripPrefixFromConfiguration($incomingConfig, $node->prefix);
-
-            foreach ($prefixedIncoming as $name => $value) {
-                $resolvedConfiguration[$name] ??= $value;
-            }
-        }
+        $resolvedConfiguration = $this->forwardConfiguration->resolve($node, $env);
 
         if (str_starts_with($path, 'sass:')) {
             $env->getCurrentScope()->addForwardedBuiltin(substr($path, 5), $node->prefix);
         }
 
         if ($this->importEvaluationDepth() > 0) {
-            $resolvedConfiguration = $this->resolveImportForwardConfiguration($node, $env, $resolvedConfiguration);
+            $resolvedConfiguration = $this->forwardConfiguration->applyImportVariables($node, $env, $resolvedConfiguration);
 
             $prefix = $node->prefix ?? '';
 
             if ($prefix === '' && $resolvedConfiguration === [] && ! $env->getCurrentScope()->isModuleRootScope()) {
-                $defaultKey = $this->forwardCacheKey($path, [], $env);
+                $defaultKey = $this->forwardKeys->build($path, [], $env);
 
                 if (! isset($state->forwardedModules[$defaultKey])) {
                     $resolvedConfiguration = $env->getCurrentScope()->getVariables();
@@ -337,7 +307,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             }
         }
 
-        $forwardKey = $this->forwardCacheKey($path, $resolvedConfiguration, $env);
+        $forwardKey = $this->forwardKeys->build($path, $resolvedConfiguration, $env);
 
         if ($resolvedConfiguration === [] && ! isset($state->forwardedModules[$forwardKey])) {
             foreach (array_keys($state->forwardedModules) as $cachedKey) {
@@ -370,7 +340,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
             $state->forwardedModules[$forwardKey] = $moduleData;
 
-            $namespace = $this->deriveNamespaceFromUsePath($path);
+            $namespace = ModuleUrl::deriveNamespace($path);
             $moduleId  = $this->loader->load($path)->path;
 
             if ($node->configuration !== [] || ! $state->hasNamespace($namespace)) {
@@ -381,7 +351,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $moduleData = $state->forwardedModules[$forwardKey];
 
         if (! ($this->importEvaluationDepth() === 0 && $state->currentModuleId === '')) {
-            $this->mergeScopeExports(
+            $this->exports->merge(
                 $moduleData['scope'],
                 $env->getCurrentScope(),
                 $node->prefix,
@@ -394,81 +364,12 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         return $forwardKey;
     }
 
-    public function deriveNamespaceFromUsePath(string $path): string
-    {
-        $segments = explode('/', $path);
-        $basename = $segments[count($segments) - 1];
-        $segments = explode('\\', $basename);
-        $basename = $segments[count($segments) - 1];
-        $stem     = explode('.', $basename)[0];
-
-        return ltrim($stem, '_');
-    }
-
-    /**
-     * @return array{type: 'css', raw: string}|array{type: 'sass', path: string}
-     */
-    public function resolveImport(string $import): array
-    {
-        $raw = trim($import);
-
-        if ($raw === '') {
-            return ['type' => 'css', 'raw' => $raw];
-        }
-
-        if ($this->isCssImportRaw($raw)) {
-            return ['type' => 'css', 'raw' => $raw];
-        }
-
-        if ($raw[0] === '"' || $raw[0] === "'") {
-            $quote        = $raw[0];
-            $length       = strlen($raw);
-            $closingIndex = 1;
-
-            while ($closingIndex < $length && $raw[$closingIndex] !== $quote) {
-                $closingIndex++;
-            }
-
-            if ($closingIndex >= $length) {
-                return ['type' => 'css', 'raw' => $raw];
-            }
-
-            $path  = substr($raw, 1, $closingIndex - 1);
-            $media = trim(substr($raw, $closingIndex + 1));
-
-            if ($media !== '' || $this->isCssImportPath($path)) {
-                return ['type' => 'css', 'raw' => '"' . $path . '"' . ($media !== '' ? ' ' . $media : '')];
-            }
-
-            return ['type' => 'sass', 'path' => $path];
-        }
-
-        if (str_contains($raw, ' ')) {
-            return ['type' => 'css', 'raw' => $raw];
-        }
-
-        if ($this->isCssImportPath($raw)) {
-            return ['type' => 'css', 'raw' => '"' . $raw . '"'];
-        }
-
-        return ['type' => 'sass', 'path' => $raw];
-    }
-
-    public function resolveModulePath(string $path): ?string
-    {
-        try {
-            return $this->loadModuleFile($path)->path;
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
     /**
      * @param array<string, AstNode> $configuration
      */
     public function loadModuleReference(string $path, array $configuration = []): ModuleReference
     {
-        $resolvedPath = $this->resolveModulePath($path) ?? $path;
+        $resolvedPath = $this->paths->resolve($path) ?? $path;
         $loaded       = $this->state()->getById($resolvedPath);
 
         if ($loaded !== null) {
@@ -486,7 +387,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $state->currentImportRoot = $previousImportRoot;
         }
 
-        $namespace = $this->deriveNamespaceFromUsePath($path);
+        $namespace = ModuleUrl::deriveNamespace($path);
 
         $state->registerModule($namespace, $resolvedPath, $result['scope'], $result['css']);
 
@@ -505,13 +406,13 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         bool $compileCss = true,
         array $initialVariables = [],
     ): array {
-        $file = $fromImport ? $this->loader->load($path, true) : $this->loadModuleFile($path);
+        $file = $fromImport ? $this->loader->load($path, true) : $this->paths->load($path);
 
         $this->loader->addPath(dirname($file->path));
 
         $state = $this->state();
 
-        if ($fromImport && $this->isImportOnlyFile($file->path)) {
+        if ($fromImport && ModuleUrl::isImportOnly($file->path)) {
             $cached = $state->importedModules[$file->path] ?? null;
 
             if ($cached !== null) {
@@ -578,7 +479,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $state->currentModuleId = $file->path;
         }
 
-        $this->prescanGlobalNullSlots($moduleAst->children, $moduleEnv->getCurrentScope());
+        GlobalVariableSlotInitializer::initialize($moduleAst->children, $moduleEnv->getCurrentScope());
 
         try {
             $css = $compileCss ? ($this->compileModuleBody)($moduleAst, $moduleEnv, $syntax) : '';
@@ -599,7 +500,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             }
         }
 
-        if ($fromImport && $this->isImportOnlyFile($file->path)) {
+        if ($fromImport && ModuleUrl::isImportOnly($file->path)) {
             $state->importedModules[$file->path] = new LoadedModule(
                 $file->path,
                 $moduleEnv->getCurrentScope(),
@@ -635,7 +536,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $state->branchSessionDepth++;
 
-        $file   = $this->loadModuleFile($moduleId);
+        $file   = $this->paths->load($moduleId);
         $syntax = Syntax::fromPath($file->path, $file->content);
         $ast    = $this->parseModuleAst($file->path, $file->content, $syntax);
 
@@ -700,359 +601,9 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         }
     }
 
-    public function qualifyImportedCssWithParentSelector(string $css, string $parentSelector): string
-    {
-        $lines     = explode("\n", $css);
-        $result    = [];
-        $depth     = 0;
-        $wrapDepth = 0;
-
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-
-            if ($depth === 0 && $wrapDepth === 0) {
-                if (
-                    $trimmed !== ''
-                    && str_ends_with($trimmed, '{')
-                    && ! str_starts_with($trimmed, '@')
-                ) {
-                    $selector = trim(substr($trimmed, 0, -1));
-
-                    if ($selector !== '') {
-                        $leadingSpaces = strlen($line) - strlen(ltrim($line, ' '));
-                        $indent        = str_repeat(' ', $leadingSpaces);
-
-                        if (str_contains($selector, '&')) {
-                            $result[]  = $indent . $parentSelector . ' {';
-                            $result[]  = '  ' . $line;
-                            $wrapDepth = 1;
-                        } else {
-                            $combined = $this->selector->combineNestedSelectorWithParent($selector, $parentSelector);
-                            $result[] = $indent . $combined . ' {';
-                        }
-                    } else {
-                        $result[] = $line;
-                    }
-                } else {
-                    $result[] = $line;
-                }
-            } elseif ($wrapDepth > 0) {
-                $result[] = $trimmed === '' ? $line : '  ' . $line;
-            } else {
-                $result[] = $line;
-            }
-
-            $depth += substr_count($line, '{') - substr_count($line, '}');
-
-            if ($wrapDepth > 0 && $depth === 0) {
-                $result[]  = '}';
-                $wrapDepth = 0;
-            }
-        }
-
-        return implode("\n", $result);
-    }
-
-    /**
-     * @return array<string, AstNode>
-     */
-    public function resolveForwardConfiguration(ForwardNode $node, Environment $env): array
-    {
-        if ($node->configuration === []) {
-            return [];
-        }
-
-        $resolved = [];
-
-        foreach ($node->configuration as $name => $entry) {
-            $valueNode    = $entry['value'];
-            $isDefault    = $entry['default'];
-            $currentValue = $isDefault
-                ? ($env->getCurrentScope()->getAstVariable($name)
-                    ?? $env->getCurrentScope()->getConfiguredVariable($name))
-                : null;
-
-            if ($currentValue !== null && ! $currentValue instanceof NullNode) {
-                $resolved[$name] = $currentValue;
-
-                continue;
-            }
-
-            $resolved[$name] = $this->slashDivision->evaluate($valueNode, $env);
-        }
-
-        return $resolved;
-    }
-
-    /**
-     * @param array<string, AstNode> $resolvedConfiguration
-     * @return array<string, AstNode>
-     */
-    public function resolveImportForwardConfiguration(
-        ForwardNode $node,
-        Environment $env,
-        array $resolvedConfiguration,
-    ): array {
-        $prefix = $node->prefix ?? '';
-
-        if ($prefix === '') {
-            return $resolvedConfiguration;
-        }
-
-        foreach (array_keys($env->getCurrentScope()->getVariables()) as $name) {
-            if (! str_starts_with($name, $prefix)) {
-                continue;
-            }
-
-            $forwardedName = substr($name, strlen($prefix));
-
-            if ($forwardedName === '' || array_key_exists($forwardedName, $resolvedConfiguration)) {
-                continue;
-            }
-
-            $value = $env->getCurrentScope()->getAstVariable($name);
-
-            if ($value !== null) {
-                $resolvedConfiguration[$forwardedName] = $value;
-            }
-        }
-
-        return $resolvedConfiguration;
-    }
-
-    /**
-     * @param array<string, AstNode> $configuration
-     */
-    public function forwardCacheKey(string $path, array $configuration, Environment $env): string
-    {
-        if ($configuration === []) {
-            return $path;
-        }
-
-        $normalized = array_map(
-            fn(AstNode $value): string => $this->valueFormatter->format($value, $env),
-            $configuration,
-        );
-
-        ksort($normalized);
-
-        return $path . "\0" . serialize($normalized);
-    }
-
     public function importEvaluationDepth(): int
     {
         return $this->state()->importEvaluationDepth;
-    }
-
-    /**
-     * @param array<int, string> $members
-     */
-    public function mergeScopeExports(
-        Scope $from,
-        Scope $to,
-        ?string $prefix = null,
-        ?string $visibility = null,
-        array $members = [],
-        bool $trackImportedVariables = false,
-        bool $rebaseClosures = false,
-    ): void {
-        $normalizedMembers = $this->normalizeForwardMembers($members);
-
-        foreach (array_keys($from->getVariables()) as $name) {
-            if (! $this->shouldForwardMember($name, true, $visibility, $normalizedMembers, $prefix)) {
-                continue;
-            }
-
-            if ($from->isImportedMember($name)) {
-                continue;
-            }
-
-            $exportedName = $this->prefixExportName($name, $prefix);
-
-            $to->setVariableLocal($exportedName, $from->getVariable($name));
-            $to->trackForwardedVariable($exportedName, $from, $name);
-
-            if ($trackImportedVariables) {
-                $to->trackImportedVariable($exportedName, $from, $name);
-            }
-        }
-
-        foreach ($from->getMixins() as $name => $mixin) {
-            if (! $this->shouldForwardMember($name, false, $visibility, $normalizedMembers, $prefix)) {
-                continue;
-            }
-
-            if ($from->isImportedMember($name)) {
-                continue;
-            }
-
-            $to->setMixin(
-                $this->prefixExportName($name, $prefix),
-                $rebaseClosures
-                    ? new CallableDefinition($mixin->arguments, $mixin->body, $to, $mixin->line)
-                    : $mixin,
-            );
-        }
-
-        foreach ($from->getFunctions() as $name => $function) {
-            if (! $this->shouldForwardMember($name, false, $visibility, $normalizedMembers, $prefix)) {
-                continue;
-            }
-
-            if ($from->isImportedMember($name)) {
-                continue;
-            }
-
-            $to->setFunction(
-                $this->prefixExportName($name, $prefix),
-                $rebaseClosures
-                    ? new CallableDefinition($function->arguments, $function->body, $to, $function->line)
-                    : $function,
-            );
-        }
-    }
-
-    private function prefixExportName(string $name, ?string $prefix): string
-    {
-        if ($prefix === null || $prefix === '') {
-            return $name;
-        }
-
-        return $prefix . $name;
-    }
-
-    /**
-     * @param array<int, string> $members
-     * @return array{variables: array<int, string>, others: array<int, string>}
-     */
-    private function normalizeForwardMembers(array $members): array
-    {
-        $variables = [];
-        $others    = [];
-
-        foreach ($members as $member) {
-            if ($member === '') {
-                continue;
-            }
-
-            if ($member[0] === '$') {
-                $variables[] = NameNormalizer::normalize(substr($member, 1));
-
-                continue;
-            }
-
-            $others[] = NameNormalizer::normalize($member);
-        }
-
-        return [
-            'variables' => array_unique($variables),
-            'others'    => array_unique($others),
-        ];
-    }
-
-    /**
-     * @param array{variables: array<int, string>, others: array<int, string>} $members
-     */
-    private function shouldForwardMember(
-        string $name,
-        bool $isVariable,
-        ?string $visibility,
-        array $members,
-        ?string $prefix = null,
-    ): bool {
-        if ($visibility !== 'show' && $visibility !== 'hide') {
-            return true;
-        }
-
-        $effectiveName  = $this->prefixExportName($name, $prefix);
-        $normalizedName = NameNormalizer::normalize($effectiveName);
-        $set            = $isVariable ? $members['variables'] : $members['others'];
-        $contains       = in_array($normalizedName, $set, true);
-
-        return $visibility === 'show' ? $contains : ! $contains;
-    }
-
-    /** @return array<string, AstNode> */
-    private function collectIncomingConfiguration(Environment $env): array
-    {
-        $scope = $env->getCurrentScope();
-
-        while ($scope !== null) {
-            $config = $scope->getIncomingConfiguration();
-
-            if ($config !== []) {
-                return $config;
-            }
-
-            $scope = $scope->getParent();
-        }
-
-        return [];
-    }
-
-    /**
-     * @param array<string, AstNode> $configuration
-     * @return array<string, AstNode>
-     */
-    private function stripPrefixFromConfiguration(array $configuration, ?string $prefix): array
-    {
-        if ($prefix === null || $prefix === '') {
-            return $configuration;
-        }
-
-        $stripped = [];
-
-        foreach ($configuration as $name => $value) {
-            if (str_starts_with($name, $prefix)) {
-                $stripped[substr($name, strlen($prefix))] = $value;
-            } else {
-                $stripped[$name] = $value;
-            }
-        }
-
-        return $stripped;
-    }
-
-    private function isCssImportRaw(string $raw): bool
-    {
-        $lower = strtolower($raw);
-
-        if (str_starts_with($lower, 'url(')) {
-            return true;
-        }
-
-        if (str_starts_with($lower, 'http:' . '//') || str_starts_with($lower, 'https://')) {
-            return true;
-        }
-
-        return false;
-    }
-
-    private function isCssImportPath(string $path): bool
-    {
-        $lower = strtolower(trim($path));
-
-        if ($lower === '') {
-            return false;
-        }
-
-        if (str_starts_with($lower, 'http:' . '//') || str_starts_with($lower, 'https://')) {
-            return true;
-        }
-
-        return str_ends_with($lower, '.css');
-    }
-
-    private function isImportOnlyFile(string $path): bool
-    {
-        $normalized = strtolower($path);
-
-        return str_ends_with($normalized, '.import.scss') || str_ends_with($normalized, '.import.sass');
-    }
-
-    private function loadModuleFile(string $path): LoadedFile
-    {
-        return $this->state()->prefetchedFile($path) ?? $this->loader->load($path);
     }
 
     private function findLoadedByPath(string $path): ?LoadedModule
@@ -1077,120 +628,4 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         return $this->frontend->parse($source, $syntax)->ast;
     }
 
-    /**
-     * @param array<int, AstNode> $statements
-     */
-    private function prescanGlobalNullSlots(array $statements, Scope $scope): void
-    {
-        foreach ($statements as $statement) {
-            if ($statement instanceof VariableDeclarationNode) {
-                if ($statement->global && ! $scope->hasVariable($statement->name)) {
-                    $scope->setVariable($statement->name, new NullNode());
-                }
-
-                continue;
-            }
-
-            if ($statement instanceof StatementNode) {
-                $this->prescanGlobalNullSlots($statement->getChildren(), $scope);
-            }
-
-            if ($statement instanceof IfNode) {
-                foreach ($statement->elseIfBranches as $branch) {
-                    $this->prescanGlobalNullSlots($branch->body, $scope);
-                }
-            }
-        }
-    }
-
-    /** @return array<string, true> */
-    private function collectDefaultVariableNames(RootNode $ast, int $depth = 0): array
-    {
-        if ($depth > 10) {
-            return [];
-        }
-
-        $defaults = [];
-
-        foreach ($ast->children as $node) {
-            if ($node instanceof VariableDeclarationNode && $node->default) {
-                $defaults[NameNormalizer::normalize($node->name)] = true;
-            }
-
-            if ($node instanceof ForwardNode) {
-                foreach ($node->configuration as $name => $entry) {
-                    if ($entry['default']) {
-                        $defaults[NameNormalizer::normalize($name)] = true;
-                    }
-                }
-
-                $forwardedDefaults = $this->collectDefaultVariableNamesFromForward($node, $depth + 1);
-
-                if ($node->prefix !== null && $node->prefix !== '') {
-                    $prefixed = [];
-
-                    foreach ($forwardedDefaults as $name => $value) {
-                        $prefixed[NameNormalizer::normalize($node->prefix . $name)] = $value;
-                    }
-
-                    $forwardedDefaults = $prefixed;
-                }
-
-                $defaults = array_merge($defaults, $forwardedDefaults);
-            }
-
-            if ($node instanceof ImportNode) {
-                foreach ($node->imports as $import) {
-                    $resolved = $this->resolveImport($import);
-
-                    if ($resolved['type'] !== 'sass') {
-                        continue;
-                    }
-
-                    /** @var array{type: 'sass', path: string} $resolved */
-                    $importedDefaults = $this->collectDefaultVariableNamesFromImport(
-                        $resolved['path'],
-                        $depth + 1,
-                    );
-                    $defaults = array_merge($defaults, $importedDefaults);
-                }
-            }
-        }
-
-        return $defaults;
-    }
-
-    /** @return array<string, true> */
-    private function collectDefaultVariableNamesFromForward(ForwardNode $node, int $depth): array
-    {
-        try {
-            $file = $this->loader->load($node->path);
-
-            $this->loader->addPath(dirname($file->path));
-
-            $syntax    = Syntax::fromPath($file->path, $file->content);
-            $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
-
-            return $this->collectDefaultVariableNames($moduleAst, $depth);
-        } catch (Throwable) {
-            return [];
-        }
-    }
-
-    /** @return array<string, true> */
-    private function collectDefaultVariableNamesFromImport(string $path, int $depth): array
-    {
-        try {
-            $file = $this->loader->load($path, true);
-
-            $this->loader->addPath(dirname($file->path));
-
-            $syntax    = Syntax::fromPath($file->path, $file->content);
-            $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
-
-            return $this->collectDefaultVariableNames($moduleAst, $depth);
-        } catch (Throwable) {
-            return [];
-        }
-    }
 }

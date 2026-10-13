@@ -7,14 +7,11 @@ use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\ComparisonListEvaluator;
-use Bugo\SCSS\Services\Condition;
-use Bugo\SCSS\Services\Text;
-use Bugo\SCSS\States\ConditionCacheState;
+use Bugo\SCSS\Services\ValueComparator;
 use Bugo\SCSS\Values\ValueFactory;
 
 describe('ComparisonListEvaluator', function () {
@@ -37,19 +34,14 @@ describe('ComparisonListEvaluator', function () {
             }
         };
 
-        $parser = new Parser();
-        $cache  = new ConditionCacheState();
+        $comparator = new ValueComparator($factory, $formatter);
 
-        $condition = new Condition(
+        $this->comparisons = new ComparisonListEvaluator(
+            $comparator,
             $factory,
-            static fn(): ConditionCacheState => $cache,
-            $parser,
-            new Text($parser, $values, $formatter),
             $values,
-            $formatter,
+            $values,
         );
-
-        $this->comparisons = new ComparisonListEvaluator($condition, $factory, $values, $values);
 
         $this->env = new Environment();
     });

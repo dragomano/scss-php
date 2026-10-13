@@ -17,11 +17,6 @@ describe('SassModule', function () {
         expect($module->toCss())->toBe('get-module()');
     });
 
-    it('isTruthy() always returns true', function () {
-        expect((new SassModule('math'))->isTruthy())->toBeTrue()
-            ->and((new SassModule())->isTruthy())->toBeTrue();
-    });
-
     it('__toString() delegates to toCss()', function () {
         expect((string) new SassModule('color'))->toBe('get-module("color")')
             ->and((string) new SassModule())->toBe('get-module()');

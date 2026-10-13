@@ -16,10 +16,6 @@ describe('SassNull', function () {
         expect(SassNull::instance()->toCss())->toBe('null');
     });
 
-    it('isTruthy() returns false', function () {
-        expect(SassNull::instance()->isTruthy())->toBeFalse();
-    });
-
     it('__toString() returns "null"', function () {
         expect((string) SassNull::instance())->toBe('null');
     });

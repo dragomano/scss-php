@@ -12,6 +12,7 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
+use Bugo\SCSS\Services\Interpolation;
 use Closure;
 
 use function str_contains;
@@ -23,12 +24,11 @@ final readonly class StringNodeStrategy implements EvaluationStrategyInterface
     /**
      * @param Closure(Environment): ?StringNode $getCurrentParentSelector
      * @param Closure(): AstNode $createNullNode
-     * @param Closure(string, Environment, bool): string $replaceInterpolations
      */
     public function __construct(
         private Closure $getCurrentParentSelector,
         private Closure $createNullNode,
-        private Closure $replaceInterpolations,
+        private Interpolation $interpolation,
     ) {}
 
     public function supports(AstNode $node): bool
@@ -69,14 +69,14 @@ final readonly class StringNodeStrategy implements EvaluationStrategyInterface
 
         if (! $node->quoted && $this->isPureInterpolation($node->value)) {
             return new StringNode(
-                ($this->replaceInterpolations)($node->value, $env, false),
+                $this->interpolation->replaceInterpolations($node->value, $env, false),
                 false,
                 isSpecialString: true,
             );
         }
 
         return new StringNode(
-            ($this->replaceInterpolations)($node->value, $env, $node->quoted),
+            $this->interpolation->replaceInterpolations($node->value, $env, $node->quoted),
             $node->quoted,
         );
     }

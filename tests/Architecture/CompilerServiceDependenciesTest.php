@@ -32,7 +32,7 @@ describe('Compiler service dependencies', function () {
         ];
         $violations = [];
 
-        foreach (['Services', 'Handlers', 'Builtins'] as $directory) {
+        foreach (['Services', 'Handlers', 'Builtins', 'Selector', 'SourceMap'] as $directory) {
             $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
                 dirname(__DIR__, 2) . '/src/' . $directory,
                 FilesystemIterator::SKIP_DOTS,

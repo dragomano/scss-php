@@ -13,8 +13,6 @@ use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
-use Bugo\SCSS\SourceMap\SourceMapGenerator;
-use Bugo\SCSS\SourceMap\SourceMapOptions;
 use Bugo\SCSS\SourceMap\SourceMapPosition;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
@@ -28,7 +26,6 @@ use function get_object_vars;
 use function implode;
 use function is_int;
 use function rtrim;
-use function str_ends_with;
 use function str_repeat;
 use function strlen;
 use function strrpos;
@@ -41,17 +38,14 @@ final readonly class Render
     /**
      * @param Closure(): OutputState $outputState
      * @param Closure(): SourceMapState $sourceMapState
-     * @param Closure(): string $sourceFile
      */
     public function __construct(
         private CompilerOptions $options,
         private AstValueFormatterInterface $valueFormatter,
         private OutputRenderer $renderer,
         private OutputOptimizer $optimizer,
-        private SourceMapGenerator $sourceMapGenerator,
         private Closure $outputState,
         private Closure $sourceMapState,
-        private Closure $sourceFile,
         private SourceMapBuilder $sourceMapping = new SourceMapBuilder(),
     ) {}
 
@@ -359,26 +353,4 @@ final readonly class Render
         $this->appendChunk($output, $chunk->content());
     }
 
-    public function buildSourceMap(string $compiled, string $source): string
-    {
-        $mappings    = ($this->sourceMapState)()->mappings;
-        $outputLines = substr_count($compiled, "\n") + 1;
-
-        if ($compiled !== '' && str_ends_with($compiled, "\n")) {
-            $outputLines--;
-        }
-
-        $options = new SourceMapOptions(
-            outputLines: $outputLines,
-            sourceContent: $this->options->includeSources ? $source : '',
-            includeSources: $this->options->includeSources,
-        );
-
-        return $this->sourceMapGenerator->generate(
-            $mappings,
-            ($this->sourceFile)(),
-            $this->options->outputFile,
-            $options,
-        );
-    }
 }

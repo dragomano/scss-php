@@ -71,12 +71,6 @@ describe('SassCalculation', function () {
         });
     });
 
-    describe('isTruthy()', function () {
-        it('always returns true', function () {
-            expect((new SassCalculation('calc'))->isTruthy())->toBeTrue();
-        });
-    });
-
     it('__toString() delegates to toCss()', function () {
         $calc = new SassCalculation('calc', ['1px']);
 

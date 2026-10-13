@@ -21,12 +21,17 @@ use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\ModulePathResolver;
 use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Style;
 
 use function implode;
@@ -49,24 +54,31 @@ final readonly class BlockNodeHandler
         private Evaluator $evaluation,
         FunctionRegistry $registry,
         private Module $module,
+        ModulePathResolver $modulePaths,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
         DiagnosticService $diagnostics,
+        Interpolation $interpolation,
+        ImportedCssQualifier $importedCss,
+        private Text $text,
+        private AtRootCompiler $atRoot,
     ) {
         $this->mixin = new MixinHandler(
             $this->evaluation,
             $registry,
             $this->module,
+            $modulePaths,
             $this->selector,
             $this->chunks,
+            $importedCss,
         );
 
         $this->compilationSteps = [
-            new SelectorResolutionStep($this->evaluation, $this->selector, $this->render, $diagnostics),
+            new SelectorResolutionStep($interpolation, $this->selector, $this->render, $diagnostics),
             new NestedPropertyCheckStep($this->chunks, $this->render),
-            new ChildrenCompilationStep($this->dispatcher, $this->evaluation, $this->render, $this->chunks),
+            new ChildrenCompilationStep($this->dispatcher, $this->render, $this->chunks),
         ];
 
         $this->outputFormattingStep = new OutputFormattingStep($this->render, $this->selector, $this->chunks);
@@ -117,7 +129,7 @@ final readonly class BlockNodeHandler
     {
         $output         = '';
         $prefix         = $this->render->indentPrefix($ctx->indent);
-        $condition      = $this->selector->resolveSupportsCondition($node->condition, $ctx->env);
+        $condition      = $this->text->resolveSupportsCondition($node->condition, $ctx->env);
         $headerPosition = $this->render->savePosition();
 
         $this->render->appendChunk($output, $prefix . '@supports ' . $condition . ' {');
@@ -184,7 +196,7 @@ final readonly class BlockNodeHandler
             $ctx->env->exitScope();
         }
 
-        $outsideChunks = $this->selector->drainDeferredAtRuleEscapes();
+        $outsideChunks = $this->atRoot->drainEscapes();
 
         if ($hasContent) {
             if (! $collectMappings) {
