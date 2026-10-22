@@ -10,9 +10,12 @@ use Bugo\Iris\Spaces\HwbColor;
 use Bugo\Iris\Spaces\OklchColor;
 use Bugo\Iris\Spaces\RgbColor;
 use Bugo\Iris\Spaces\XyzColor;
+use Bugo\SCSS\Builtins\Color\ColorAstParser;
 use Bugo\SCSS\Builtins\Color\Conversion\ColorNodeConverter;
+use Bugo\SCSS\Builtins\Color\Conversion\CssColorFunctionConverter;
+use Bugo\SCSS\Builtins\Color\Support\ColorArgumentParser;
+use Bugo\SCSS\Builtins\Color\Support\ColorFunctionArgumentList;
 use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
-use Bugo\SCSS\Builtins\Color\Support\ColorRuntime;
 use Bugo\SCSS\Builtins\Color\Support\LchChannelData;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
@@ -23,22 +26,106 @@ use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\ValueFactory;
 
 describe('ColorNodeConverter', function () {
     beforeEach(function () {
-        $runtime = new ColorRuntime(
-            context: new ColorModuleContext(
-                errorCtx: static fn(string $name): string => $name,
-                isGlobalBuiltinCall: static fn(): bool => false,
-                warn: static function (): void {},
-            ),
-            spaceConverter: new SpaceConverter(),
-            modelConverter: new ModelConverter(),
-            literalParser: new LiteralParser(),
-            literalSerializer: new LiteralSerializer(),
+        $context = new ColorModuleContext(
+            errorCtx: static fn(string $name): string => $name,
+            isGlobalBuiltinCall: static fn(): bool => false,
+            warn: static function (): void {},
         );
 
-        $this->converter = new ColorNodeConverter($runtime);
+        $spaceConverter = new SpaceConverter();
+        $arguments      = new ColorFunctionArgumentList();
+        $argumentParser = new ColorArgumentParser($spaceConverter, $context);
+        $converter      = new ColorNodeConverter(
+            argumentParser: $argumentParser,
+            arguments: $arguments,
+            colorAstParser: new ColorAstParser(),
+            context: $context,
+            cssColorFunctionConverter: new CssColorFunctionConverter($spaceConverter, arguments: $arguments),
+            literalParser: new LiteralParser(),
+            literalSerializer: new LiteralSerializer(),
+            modelConverter: new ModelConverter(),
+            spaceConverter: $spaceConverter,
+        );
+
+        $this->converter = $converter;
+    });
+
+    it('emits missing generic components without normalizing native numbers', function () {
+        $channels = [null, 1.234567890123, null];
+        $result   = $this->converter->buildGenericColorFunctionNode('xyz', $channels, 0.7);
+
+        expect($result->name)->toBe('color');
+        $nodes = $result->arguments[0]->items;
+        expect($nodes[0]->value)->toBe('xyz')
+            ->and($nodes[1])->toBeInstanceOf(StringNode::class)
+            ->and($nodes[1]->value)->toBe('none')
+            ->and($nodes[2])->toBeInstanceOf(NumberNode::class)
+            ->and($nodes[2]->value)->toBe(1.234567890123)
+            ->and($nodes[3])->toBeInstanceOf(StringNode::class)
+            ->and($nodes[3]->value)->toBe('none')
+            ->and($nodes[5]->value)->toBe(0.7)
+            ->and($channels)->toBe([null, 1.234567890123, null]);
+    });
+
+    it('distinguishes missing numeric alpha from an omitted alpha argument', function () {
+        expect($this->converter->parseAlphaPublic(null, 'to-space'))->toBe(1.0)
+            ->and($this->converter->parseAlphaPublic(new StringNode('none'), 'to-space'))->toBe(0.0)
+            ->and($this->converter->parseAlphaPublic(new NumberNode(0.7), 'to-space'))->toBe(0.7);
+    });
+
+    it('keeps native fields when legacy builders omit alpha from the output arguments', function () {
+        $rgb      = $this->converter->buildRgbFunctionNode(1.1234567890123, 2.0, 3.0, 0.9999995);
+        $hsl      = $this->converter->buildHslFunctionNode(-30.0, 0.0, 50.0, 0.9999995);
+        $factory  = new ValueFactory();
+        $rgbValue = $factory->fromAst($rgb);
+        $hslValue = $factory->fromAst($hsl);
+
+        expect($rgb)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($hsl)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($rgbValue)->toBeInstanceOf(SassColor::class)
+            ->and($hslValue)->toBeInstanceOf(SassColor::class);
+
+        /** @var SassColor $rgbValue */
+        /** @var SassColor $hslValue */
+        expect($rgb->arguments)->toHaveCount(3)
+            ->and($hsl->arguments)->toHaveCount(3)
+            ->and($rgbValue->channels)->toBe([1.1234567890123, 2.0, 3.0])
+            ->and($hslValue->channels)->toBe([330.0, 0.0, 50.0])
+            ->and($rgbValue->alpha)->toBe(0.9999995)
+            ->and($hslValue->alpha)->toBe(0.9999995)
+            ->and($this->converter->toAlpha($rgb))->toBe(0.9999995)
+            ->and($this->converter->toAlpha($hsl))->toBe(0.9999995);
+    });
+
+    it('preserves rgb result data independently of its output form', function (RgbColor $rgb) {
+        $result = $this->converter->serializeRgbResult($rgb);
+        $value  = (new ValueFactory())->fromAst($result);
+
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($value)->toBeInstanceOf(SassColor::class);
+
+        /** @var SassColor $value */
+        expect($value->space)->toBe('rgb')
+            ->and($value->channels)->toBe([$rgb->rValue(), $rgb->gValue(), $rgb->bValue()])
+            ->and($value->alpha)->toBe($rgb->a);
+    })->with([
+        [new RgbColor(1.0, 2.0, 3.0, 0.9999999)],
+        [new RgbColor(1.1234567890123, 2.0, 3.0, 0.9999995)],
+        [new RgbColor(1.1234567890123, 2.0, 3.0, 0.1234567890123)],
+        [new RgbColor(1.0, 2.0, 3.0, 0.1234567890123)],
+        [new RgbColor(300.5, -10.0, 128.0, 0.9999995)],
+    ]);
+
+    it('reads missing computed alpha without decoding output arguments', function () {
+        $value = new ColorFunctionValue(new FunctionNode('calc', [new StringNode('display-only')]), 'rgb', [null, 2.0, 3.0], null);
+
+        expect($this->converter->toAlpha($value))->toBe(0.0);
     });
 
     it('defers function-like raw color strings and throws for unsupported plain strings', function () {
@@ -62,6 +149,15 @@ describe('ColorNodeConverter', function () {
     it('throws for missing color arguments when node is not a color literal or string', function () {
         expect(fn() => $this->converter->toRgb(new NumberNode(1)))
             ->toThrow(MissingFunctionArgumentsException::class, 'color() expects color arguments.');
+    });
+
+    it('rejects unsupported functions in both XYZ white points', function () {
+        $input = new FunctionNode('unknown', []);
+
+        expect(fn() => $this->converter->toXyzD65($input))
+            ->toThrow(UnsupportedColorValueException::class, "Unsupported color value 'unknown'.")
+            ->and(fn() => $this->converter->toXyzD50($input))
+            ->toThrow(UnsupportedColorValueException::class, "Unsupported color value 'unknown'.");
     });
 
     it('uses direct xyz and alpha extraction for function colors', function () {
@@ -109,6 +205,20 @@ describe('ColorNodeConverter', function () {
             ->and($this->converter->detectGenericColorSpace($displayP3))->toBe('display-p3');
     });
 
+    it('classifies computed colors by their native space rather than their output name', function (string $space, string $expected, bool $legacy) {
+        $value = new ColorFunctionValue(new FunctionNode('rgb', []), $space, [0.1, 0.2, 0.3], 1.0);
+
+        expect($this->converter->detectNativeColorSpace($value))->toBe($expected)
+            ->and($this->converter->isLegacyColor($value))->toBe($legacy);
+    })->with([
+        ['RGB', 'rgb', true],
+        ['hsl', 'hsl', true],
+        ['hwb', 'hwb', true],
+        ['display-p3', 'display-p3', false],
+        ['XYZ-D65', 'xyz', false],
+        ['oklch', 'oklch', false],
+    ]);
+
     it('detects native color spaces for hwb and color functions', function () {
         $hwb = new FunctionNode('HWBA', [
             new NumberNode(120.0),
@@ -142,11 +252,14 @@ describe('ColorNodeConverter', function () {
             ->and($fractional->name)->toBe('rgb');
     });
 
-    it('returns a color node from serializeByteRgb when rgb has no fractional values', function () {
+    it('keeps native fields and a literal hint for integral byte rgb results', function () {
         $rgb    = new RgbColor(255.0, 0.0, 0.0, 1.0);
         $result = $this->converter->serializeByteRgb($rgb);
 
-        expect($result)->toBeInstanceOf(ColorNode::class);
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originChannels)->toBe([255.0, 0.0, 0.0])
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and($result->literalRepresentation)->toBe('red');
     });
 
     it('builds an rgba function node when alpha differs from 1', function () {

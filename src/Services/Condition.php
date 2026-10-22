@@ -6,8 +6,10 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
@@ -15,8 +17,6 @@ use Bugo\SCSS\Parser\Support\CssNamedColors;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\States\ConditionCacheState;
-use Bugo\SCSS\Values\Truthiness;
-use Bugo\SCSS\Values\ValueFactory;
 use Closure;
 
 use function array_key_exists;
@@ -39,7 +39,6 @@ final readonly class Condition
 {
     /** @param Closure(): ConditionCacheState $cache */
     public function __construct(
-        private ValueFactory $valueFactory,
         private Closure $cache,
         private ExpressionParserInterface $parser,
         private Text $text,
@@ -289,7 +288,7 @@ final readonly class Condition
 
         $value = $this->resolveValue($rawValue, $env, $line);
 
-        return Truthiness::isTruthy($value);
+        return AstValueTruthiness::isTruthy($value);
     }
 
     private function resolveLiteralValue(string $value): AstNode
@@ -304,7 +303,7 @@ final readonly class Condition
         }
 
         if ($value === 'true' || $value === 'false') {
-            $literal = $this->valueFactory->createBooleanNode($value === 'true');
+            $literal = new BooleanNode($value === 'true');
 
             $cache->literalValue[$value] = $literal;
 
@@ -312,7 +311,7 @@ final readonly class Condition
         }
 
         if ($value === 'null') {
-            $literal = $this->valueFactory->createNullNode();
+            $literal = new NullNode();
 
             $cache->literalValue[$value] = $literal;
 

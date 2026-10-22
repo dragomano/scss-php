@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
+use Bugo\SCSS\Builtins\Color\Support\LegacyColorArguments;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\BuiltinFunctionBinding;
 use Bugo\SCSS\States\BuiltinModuleBindings;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Closure;
@@ -30,6 +32,9 @@ final class FunctionRegistry
     /** @var array<string, array{0: string, 1: string}> */
     private array $globalAliases = [];
 
+    /** @var array<string, array<'module'|'global', array<string, BuiltinFunctionBinding>>> */
+    private array $functionBindings = [];
+
     private bool $allDefaultModulesLoaded = false;
 
     private const DEFAULT_MODULE_CLASSES = [
@@ -45,8 +50,10 @@ final class FunctionRegistry
     /**
      * @param iterable<ModuleInterface> $modules
      */
-    public function __construct(iterable $modules = [], private BuiltinModuleBindings $moduleBindings = new BuiltinModuleBindings())
-    {
+    public function __construct(
+        iterable $modules = [],
+        private BuiltinModuleBindings $moduleBindings = new BuiltinModuleBindings(),
+    ) {
         foreach (self::DEFAULT_MODULE_CLASSES as $moduleName => $class) {
             $this->moduleFactories[$moduleName] = $class;
         }
@@ -60,9 +67,14 @@ final class FunctionRegistry
     {
         $moduleName = $module->getName();
 
+        if (($this->modules[$moduleName] ?? null) !== $module) {
+            unset($this->functionBindings[$moduleName]);
+        }
+
         $this->modules[$moduleName] = $module;
 
-        $this->allDefaultModulesLoaded = $this->allDefaultModulesLoaded || $this->areAllDefaultModulesLoaded();
+        $this->allDefaultModulesLoaded = $this->allDefaultModulesLoaded
+            || $this->areAllDefaultModulesLoaded();
 
         foreach ($module->getGlobalAliases() as $global => $function) {
             $this->globalAliases[$this->normalizeName($global)] = [$moduleName, $function];
@@ -102,9 +114,18 @@ final class FunctionRegistry
     /**
      * @param array<int, AstNode|NamedArgumentNode> $arguments
      */
-    public function tryCall(string $name, array $arguments, ?BuiltinCallContext $context = null): ?AstNode
-    {
-        $name = strtolower($name);
+    public function tryCall(
+        string $name,
+        array $arguments,
+        ?BuiltinCallContext $context = null,
+    ): ?AstNode {
+        $lowerName = strtolower($name);
+
+        if ($name !== $lowerName && LegacyColorArguments::supportsFunction($lowerName)) {
+            return null;
+        }
+
+        $name = $lowerName;
 
         [$positional, $named] = $this->splitArguments($arguments);
 
@@ -138,7 +159,16 @@ final class FunctionRegistry
             }
         }
 
-        $target = $this->resolveGlobalAlias($name) ?? $this->resolveStarModuleFunction($name);
+        $target = $this->resolveStarModuleFunction($name);
+
+        if ($target !== null) {
+            $callContext = $this->withBuiltinDisplayName(
+                $context,
+                $target[0] . '.' . $target[1],
+            );
+        } else {
+            $target = $this->resolveGlobalAlias($name);
+        }
 
         if ($target === null) {
             return null;
@@ -170,16 +200,7 @@ final class FunctionRegistry
             return null;
         }
 
-        $normalizedFunction = $this->normalizeName($function);
-        $matchedFunction    = null;
-
-        foreach ($module->getFunctions() as $candidate) {
-            if ($this->normalizeName($candidate) === $normalizedFunction) {
-                $matchedFunction = $candidate;
-
-                break;
-            }
-        }
+        $matchedFunction = $this->findModuleFunction($module, $function);
 
         if ($matchedFunction === null) {
             return null;
@@ -203,22 +224,50 @@ final class FunctionRegistry
                 return false;
             }
 
-            $normalizedName = $this->normalizeName($functionName);
-
-            foreach ($module->getFunctions() as $function) {
-                if ($this->normalizeName($function) === $normalizedName) {
-                    return true;
-                }
-            }
-
-            return false;
+            return $this->findModuleFunction($module, $functionName) !== null;
         }
 
         if (isset($this->globalAliases[$this->normalizeName($functionName)])) {
             return true;
         }
 
-        return $this->resolveGlobalAlias($functionName) !== null;
+        return $this->resolveGlobalAlias($functionName) !== null
+            || $this->resolveStarModuleFunction($functionName) !== null;
+    }
+
+    public function resolveBuiltinFunctionBinding(
+        string $functionName,
+        ?string $moduleAlias = null,
+    ): ?BuiltinFunctionBinding {
+        if ($moduleAlias !== null) {
+            $module = $this->resolveModuleByAlias($moduleAlias);
+
+            if ($module === null) {
+                return null;
+            }
+
+            $function = $this->findModuleFunction($module, $functionName);
+
+            return $function === null
+                ? null
+                : $this->functionBinding($module->getName(), $function);
+        }
+
+        $star = $this->resolveStarModuleFunction($functionName);
+
+        if ($star !== null) {
+            return $this->functionBinding($star[0], $star[1]);
+        }
+
+        $global = $this->resolveGlobalAlias($functionName);
+
+        return $global === null
+            ? null
+            : $this->functionBinding(
+                $global[0],
+                $global[1],
+                $this->normalizeName($functionName),
+            );
     }
 
     /**
@@ -305,8 +354,7 @@ final class FunctionRegistry
         }
 
         $factory = $this->moduleFactories[$moduleName];
-
-        $module = is_string($factory) ? new $factory() : $factory();
+        $module  = is_string($factory) ? new $factory() : $factory();
 
         $this->registerModule($module);
 
@@ -323,19 +371,41 @@ final class FunctionRegistry
      */
     private function resolveStarModuleFunction(string $functionName): ?array
     {
-        $normalizedName = $this->normalizeName($functionName);
-
         foreach ($this->moduleBindings->starModules as $moduleName) {
-            $module = $this->loadModule($moduleName);
+            $module   = $this->loadModule($moduleName);
+            $function = $this->findModuleFunction($module, $functionName);
 
-            foreach ($module->getFunctions() as $function) {
-                if ($this->normalizeName($function) === $normalizedName) {
-                    return [$moduleName, $function];
-                }
+            if ($function !== null) {
+                return [$moduleName, $function];
             }
         }
 
         return null;
+    }
+
+    private function findModuleFunction(ModuleInterface $module, string $functionName): ?string
+    {
+        $normalizedName = $this->normalizeName($functionName);
+
+        foreach ($module->getFunctions() as $function) {
+            if ($this->normalizeName($function) === $normalizedName) {
+                return $function;
+            }
+        }
+
+        return null;
+    }
+
+    private function functionBinding(
+        string $moduleName,
+        string $function,
+        ?string $globalName = null,
+    ): BuiltinFunctionBinding {
+        $kind = $globalName === null ? 'module' : 'global';
+        $key  = $globalName ?? $function;
+
+        return $this->functionBindings[$moduleName][$kind][$key]
+            ??= new BuiltinFunctionBinding($moduleName, $function, $globalName);
     }
 
     /**
@@ -358,8 +428,10 @@ final class FunctionRegistry
         return $this->globalAliases[$functionName] ?? null;
     }
 
-    private function withBuiltinDisplayName(?BuiltinCallContext $context, string $name): BuiltinCallContext
-    {
+    private function withBuiltinDisplayName(
+        ?BuiltinCallContext $context,
+        string $name,
+    ): BuiltinCallContext {
         if ($context !== null) {
             return $context->withBuiltinDisplayName($name);
         }

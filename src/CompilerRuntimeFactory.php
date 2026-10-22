@@ -17,8 +17,10 @@ use Bugo\SCSS\Handlers\ModuleNodeHandler;
 use Bugo\SCSS\Handlers\RootNodeHandler;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
@@ -27,6 +29,7 @@ use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\ArithmeticListEvaluator;
 use Bugo\SCSS\Services\AstValueFormatter;
+use Bugo\SCSS\Services\AstValueTruthiness;
 use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\CalculationArgumentNormalizer;
 use Bugo\SCSS\Services\CalculationEvaluator;
@@ -84,7 +87,6 @@ use Bugo\SCSS\Services\VariableDeclarationApplier;
 use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\Values\NamedColorCompressor;
-use Bugo\SCSS\Values\Truthiness;
 use Psr\Log\LoggerInterface;
 
 final class CompilerRuntimeFactory
@@ -211,17 +213,22 @@ final class CompilerRuntimeFactory
         $this->variables                     = new VariableResolver();
         $this->calculationArgumentNormalizer = new CalculationArgumentNormalizer();
 
+        $valueSerializer = new ValueSerializer($this->ctx->colorSerializer);
+
         $this->valueFormatter = new AstValueFormatter(
             $this->ctx->valueFactory,
             $this->ctx->colorSerializer,
             $this->options->style,
             $this->recursiveEvaluation,
             $this->variables,
+            $valueSerializer,
         );
 
         $this->comparator = new ValueComparator(
             $this->ctx->valueFactory,
             $this->valueFormatter,
+            $valueSerializer,
+            $this->options->style,
         );
 
         $this->interpolation = new Interpolation(
@@ -358,7 +365,7 @@ final class CompilerRuntimeFactory
         $concatenation = new StringConcatenationEvaluator(
             $this->valueFormatter,
             $this->arithmetic,
-            Truthiness::isTruthy(...),
+            AstValueTruthiness::isTruthy(...),
         );
 
         $variableDeclarationApplier = new VariableDeclarationApplier(
@@ -367,7 +374,6 @@ final class CompilerRuntimeFactory
         );
 
         $eachLoopBinder = new EachLoopBinder(
-            $this->ctx->valueFactory,
             $this->slashDivision,
         );
 
@@ -386,7 +392,6 @@ final class CompilerRuntimeFactory
 
         $comparison = new ComparisonListEvaluator(
             $this->comparator,
-            $this->ctx->valueFactory,
             $this->recursiveEvaluation,
             $this->slashDivision,
         );
@@ -399,7 +404,6 @@ final class CompilerRuntimeFactory
             $this->slashDivision,
             $this->valueFormatter,
             $comparison,
-            $this->ctx->valueFactory,
         );
 
         $cssArgument = new CssArgumentEvaluator(
@@ -447,12 +451,13 @@ final class CompilerRuntimeFactory
             ),
             new StringNodeStrategy(
                 static fn(Environment $env): ?StringNode => $env->getCurrentScope()->ruleExecutionState()->parentSelector(),
-                $this->ctx->valueFactory->createNullNode(...),
+                static fn(): NullNode => new NullNode(),
                 $this->interpolation,
             ),
             new ListNodeStrategy(
                 $this->recursiveEvaluation,
                 static fn(ListNode $list, Environment $env): ?AstNode => $conditional->evaluateLogicalList($list, $env),
+                $comparison,
                 static fn(ListNode $list, bool $strict, Environment $env): ?AstNode => $arithmeticLists->evaluate($list, $strict, $env),
                 static fn(ListNode $list, ?Environment $env, EvaluationOptions $options): ?AstNode => $concatenation->evaluate($list, $env, $options),
             ),
@@ -479,7 +484,6 @@ final class CompilerRuntimeFactory
         $ctx = $this->ctx;
 
         return new Condition(
-            $ctx->valueFactory,
             static fn(): ConditionCacheState => $ctx->session()->conditionCacheState,
             $this->frontend,
             $this->text(),
@@ -501,7 +505,6 @@ final class CompilerRuntimeFactory
                 $this->slashDivision,
             ),
             new EachLoopBinder(
-                $this->ctx->valueFactory,
                 $this->slashDivision,
             ),
             $this->valueFormatter,

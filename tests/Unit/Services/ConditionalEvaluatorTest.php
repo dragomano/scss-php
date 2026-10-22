@@ -6,6 +6,7 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
+use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
@@ -28,6 +29,7 @@ describe('ConditionalEvaluator', function () {
 
         $this->formattedValues       = [];
         $this->evaluatedValues       = [];
+        $this->evaluationCalls       = [];
         $this->comparisonListResults = [];
 
         $format = null;
@@ -59,7 +61,7 @@ describe('ConditionalEvaluator', function () {
         };
 
         $factory = new ValueFactory();
-        
+
         $formatter = new class ($format) implements AstValueFormatterInterface {
             public function __construct(private readonly Closure $format) {}
 
@@ -79,6 +81,8 @@ describe('ConditionalEvaluator', function () {
 
                 public function evaluate(AstNode $node, Environment $env): AstNode
                 {
+                    $this->testCase->evaluationCalls[] = $node;
+
                     return $this->testCase->evaluatedValues[spl_object_id($node)] ?? $node;
                 }
             },
@@ -96,9 +100,66 @@ describe('ConditionalEvaluator', function () {
                     ] ?? null;
                 }
             },
-            $factory,
         );
     });
+
+    it('leaves non-logical lists for their own evaluation workflow', function (ListNode $list) {
+        expect($this->evaluator->evaluateLogicalList($list, $this->env))->toBeNull()
+            ->and($this->evaluationCalls)->toBe([]);
+    })->with([
+        'empty'           => [new ListNode()],
+        'comma'           => [new ListNode([new BooleanNode(false), new StringNode('and'), new FunctionNode('skipped')], 'comma')],
+        'quoted operator' => [new ListNode([new StringNode('left'), new StringNode('or', true), new StringNode('right')])],
+        'comparison'      => [new ListNode([new NumberNode(1), new StringNode('<'), new NumberNode(2)])],
+        'plain function'  => [new ListNode([new FunctionNode('foo'), new StringNode('bar')])],
+    ]);
+
+    it('returns the evaluated left operand without visiting the skipped right operand', function (AstNode $value, string $operator) {
+        $left  = new FunctionNode('left');
+        $right = new FunctionNode('skipped');
+
+        $this->evaluatedValues[spl_object_id($left)] = $value;
+
+        $result = $this->evaluator->evaluateLogicalList(new ListNode([
+            $left,
+            new StringNode($operator),
+            $right,
+        ]), $this->env);
+
+        expect($result)->toBe($value)
+            ->and($this->evaluationCalls)->toBe([$left]);
+    })->with([
+        'false and'      => [new BooleanNode(false), 'and'],
+        'null and'       => [new NullNode(), 'and'],
+        'true or'        => [new BooleanNode(true), 'or'],
+        'zero or'        => [new NumberNode(0), 'or'],
+        'empty text or'  => [new StringNode('', true), 'or'],
+        'empty list or'  => [new ListNode(), 'or'],
+        'calculation or' => [new FunctionNode('calc', [new NumberNode(0)]), 'or'],
+    ]);
+
+    it('visits the selected right operand once and keeps its identity', function (AstNode $value, string $operator) {
+        $left     = new FunctionNode('left');
+        $right    = new FunctionNode('right');
+        $selected = new ListNode([new NullNode(), new BooleanNode(false)], 'comma', true);
+
+        $this->evaluatedValues[spl_object_id($left)]  = $value;
+        $this->evaluatedValues[spl_object_id($right)] = $selected;
+
+        $result = $this->evaluator->evaluateLogicalList(new ListNode([
+            $left,
+            new StringNode($operator),
+            $right,
+        ]), $this->env);
+
+        expect($result)->toBe($selected)
+            ->and($this->evaluationCalls)->toBe([$left, $right]);
+    })->with([
+        'false or' => [new BooleanNode(false), 'or'],
+        'null or'  => [new NullNode(), 'or'],
+        'true and' => [new BooleanNode(true), 'and'],
+        'zero and' => [new NumberNode(0), 'and'],
+    ]);
 
     it('evaluates special url() arguments using formatted concatenated values', function () {
         $quotedArgument = new NumberNode(1);
@@ -165,8 +226,8 @@ describe('ConditionalEvaluator', function () {
         $functionCondition = new StringNode('function-condition');
         $formattedFunction = new FunctionNode('calc', [new StringNode('1px')]);
 
-        $this->evaluatedValues[spl_object_id($plainCondition)] = new StringNode('screen and (color)');
-        $this->evaluatedValues[spl_object_id($booleanCondition)] = new StringNode('1 >= 0');
+        $this->evaluatedValues[spl_object_id($plainCondition)]    = new StringNode('screen and (color)');
+        $this->evaluatedValues[spl_object_id($booleanCondition)]  = new StringNode('1 >= 0');
         $this->evaluatedValues[spl_object_id($functionCondition)] = $formattedFunction;
 
         $plainResult = $this->evaluator->evaluateInlineIfFunction('if', [
@@ -284,11 +345,11 @@ describe('ConditionalEvaluator', function () {
         $plainFormattedArg = new NumberNode(13);
         $emptyCombinedArg  = new NumberNode(14);
 
-        $this->formattedValues[spl_object_id($concatArg)] = '"foo" + "bar"';
-        $this->formattedValues[spl_object_id($escapedQuoteArg)] = '"a\\"b" + "c"';
-        $this->formattedValues[spl_object_id($escapedSlashArg)] = '"a\\\\b" + "c"';
+        $this->formattedValues[spl_object_id($concatArg)]         = '"foo" + "bar"';
+        $this->formattedValues[spl_object_id($escapedQuoteArg)]   = '"a\\"b" + "c"';
+        $this->formattedValues[spl_object_id($escapedSlashArg)]   = '"a\\\\b" + "c"';
         $this->formattedValues[spl_object_id($plainFormattedArg)] = ' plain-value ';
-        $this->formattedValues[spl_object_id($emptyCombinedArg)] = ' + ';
+        $this->formattedValues[spl_object_id($emptyCombinedArg)]  = ' + ';
 
         $concat         = $this->evaluator->evaluateSpecialUrlFunction('url', [$concatArg], $this->env);
         $escapedQuote   = $this->evaluator->evaluateSpecialUrlFunction('url', [$escapedQuoteArg], $this->env);
@@ -463,7 +524,7 @@ describe('ConditionalEvaluator', function () {
             ->and($supported->value)->toBe('yes');
     });
 
-    it('returns null from logical item evaluation when comparison resolution fails', function () {
+    it('evaluates plain space-separated operands through the regular value workflow', function () {
         $this->comparisonListResults['alpha beta'] = null;
 
         $orResult = $this->evaluator->evaluateLogicalList(new ListNode([
@@ -480,11 +541,11 @@ describe('ConditionalEvaluator', function () {
             new StringNode('beta'),
         ], 'space'), $this->env);
 
-        expect($orResult)->toBeNull()
-            ->and($andResult)->toBeNull();
+        expect($orResult)->toEqual(new ListNode([new StringNode('alpha'), new StringNode('beta')]))
+            ->and($andResult)->toEqual($orResult);
     });
 
-    it('handles logical not evaluation for empty and unresolved operands', function () {
+    it('handles a lone not marker and preserves surrounding list items', function () {
         $this->comparisonListResults['alpha beta'] = null;
 
         $emptyResult = $this->evaluator->evaluateLogicalList(new ListNode([
@@ -499,7 +560,23 @@ describe('ConditionalEvaluator', function () {
 
         expect($emptyResult)->toBeInstanceOf(BooleanNode::class)
             ->and($emptyResult->value)->toBeFalse()
-            ->and($nullResult)->toBeNull();
+            ->and($nullResult)->toEqual(new ListNode([new BooleanNode(false), new StringNode('beta')]));
+    });
+
+    it('leaves unsupported operator positions unresolved without repeating their evaluation', function () {
+        $operand = [new StringNode('alpha'), new StringNode('not'), new StringNode('beta')];
+
+        $orResult = $this->evaluator->evaluateLogicalList(new ListNode([
+            new BooleanNode(false), new StringNode('or'), ...$operand,
+        ]), $this->env);
+
+        $andResult = $this->evaluator->evaluateLogicalList(new ListNode([
+            new BooleanNode(true), new StringNode('and'), ...$operand,
+        ]), $this->env);
+
+        expect($orResult)->toBeNull()
+            ->and($andResult)->toBeNull()
+            ->and($this->evaluationCalls)->toHaveCount(2);
     });
 
     it('expands named arguments inside spread lists', function () {
@@ -570,6 +647,22 @@ describe('ConditionalEvaluator', function () {
 
         expect($logicAndResult)->toBeInstanceOf(BooleanNode::class)
             ->and($logicAndResult->value)->toBeTrue()
-            ->and($negatedResult)->toBeNull();
+            ->and($negatedResult)->toEqual(new ListNode([new BooleanNode(false), new StringNode('step')]));
+    });
+
+    it('evaluates Sass condition data without treating the syntax wrapper as a CSS call', function () {
+        $value     = new MapNode(isEmptyList: true);
+        $condition = new FunctionNode('sass', [$value]);
+        $selected  = new NumberNode(1);
+        $skipped   = new NumberNode(2);
+
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [$condition, $selected, $skipped],
+            $this->env,
+        );
+
+        expect($result)->toBe($selected)
+            ->and($this->evaluationCalls)->toBe([$value, $selected]);
     });
 });

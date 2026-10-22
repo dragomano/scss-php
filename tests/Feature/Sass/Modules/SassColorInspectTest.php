@@ -268,7 +268,7 @@ describe('Sass Color Module Feature', function () {
         it('returns true for grey hue', function () {
             $scss = <<<'SCSS'
             @use "sass:color";
-            .color-is-powerless { value: color.is-powerless(#808080, hue); }
+            .color-is-powerless { value: color.is-powerless(#808080, hue, $space: hsl); }
             SCSS;
 
             $css = $this->compiler->compileString($scss);

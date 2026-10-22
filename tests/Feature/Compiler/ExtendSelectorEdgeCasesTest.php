@@ -176,7 +176,7 @@ describe('Compiler extended selectors edge cases', function () {
         it('normalizes color function arguments into css serialization output', function () {
             $css = $this->compiler->compileString(<<<'SCSS'
             a {
-              color: rgb(none, 50%, 25%);
+              color: rgb(none 50% 25%);
               border-color: rgb(var(--x), 1, 2);
               outline-color: hsl(0, 100%, 50%);
             }
@@ -184,7 +184,7 @@ describe('Compiler extended selectors edge cases', function () {
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
             a {
-              color: rgb(none, 50%, 25%);
+              color: rgb(none 127.5 63.75);
               border-color: rgb(var(--x), 1, 2);
               outline-color: hsl(0, 100%, 50%);
             }

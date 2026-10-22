@@ -17,6 +17,7 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\StringConcatenation;
 use Closure;
 
 use function array_slice;
@@ -280,29 +281,15 @@ final readonly class StringConcatenationEvaluator
 
     private function concatPair(AstNode $left, string $operator, AstNode $right, Environment $env): StringNode
     {
-        $leftIsString  = $left instanceof StringNode;
-        $rightIsString = $right instanceof StringNode;
+        [$value, $quoted] = StringConcatenation::combine(
+            $this->formatOperand($left, $left instanceof StringNode, $operator, $env),
+            $operator,
+            $this->formatOperand($right, $right instanceof StringNode, $operator, $env),
+            $left instanceof StringNode ? $left->quoted : null,
+            $right instanceof StringNode ? $right->quoted : null,
+        );
 
-        $quoted = false;
-        if ($operator === '+') {
-            if ($leftIsString) {
-                /** @var StringNode $left */
-                $quoted = $left->quoted;
-            } elseif ($rightIsString) {
-                /** @var StringNode $right */
-                $quoted = $right->quoted;
-            }
-        }
-
-        $result = $this->formatOperand($left, $leftIsString, $operator, $env);
-
-        if ($operator !== '+') {
-            $result .= $operator;
-        }
-
-        $result .= $this->formatOperand($right, $rightIsString, $operator, $env);
-
-        return new StringNode($result, $quoted);
+        return new StringNode($value, $quoted);
     }
 
     private function formatOperand(AstNode $node, bool $isString, string $operator, Environment $env): string

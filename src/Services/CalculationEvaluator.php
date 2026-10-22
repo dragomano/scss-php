@@ -11,6 +11,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Utils\UnitConverter;
+use Bugo\SCSS\Values\NumberArithmetic;
 use Bugo\SCSS\Values\SassCalculation;
 
 use function ceil;
@@ -18,7 +19,6 @@ use function count;
 use function exp;
 use function fdiv;
 use function floor;
-use function fmod;
 use function in_array;
 use function is_finite;
 use function is_infinite;
@@ -263,11 +263,11 @@ final readonly class CalculationEvaluator
             return match ($strategy) {
                 'up'    => $numberValue > 0
                     ? new NumberNode(fdiv(1.0, 0.0), $number->unit)
-                    : new NumberNode(self::signedZero($numberValue < 0), $number->unit),
+                    : new NumberNode(NumberArithmetic::signedZero($numberValue < 0), $number->unit),
                 'down'  => $numberValue < 0
                     ? new NumberNode(fdiv(-1.0, 0.0), $number->unit)
                     : new NumberNode(0.0, $number->unit),
-                default => new NumberNode(self::signedZero($numberValue < 0), $number->unit ?? $step->unit),
+                default => new NumberNode(NumberArithmetic::signedZero($numberValue < 0), $number->unit ?? $step->unit),
             };
         }
 
@@ -298,15 +298,6 @@ final readonly class CalculationEvaluator
         };
 
         return new NumberNode($rounded * $convertedStep, $number->unit ?? $step->unit);
-    }
-
-    /**
-     * IEEE-754 signed zero, derived at runtime: OPcache folds `$x ? -0.0 : 0.0`
-     * into a lone -0.0 because the two zeros compare equal as floats.
-     */
-    private static function signedZero(bool $negative): float
-    {
-        return 0.0 * ($negative ? -1.0 : 1.0);
     }
 
     /**
@@ -383,8 +374,8 @@ final readonly class CalculationEvaluator
             is_nan($value)          => fdiv(0.0, 0.0),
             $value > 0.0            => 1.0,
             $value < 0.0            => -1.0,
-            fdiv(1.0, $value) < 0.0 => self::signedZero(true),
-            default                 => self::signedZero(false),
+            fdiv(1.0, $value) < 0.0 => NumberArithmetic::signedZero(true),
+            default                 => NumberArithmetic::signedZero(false),
         }, $number->unit);
     }
 
@@ -422,13 +413,9 @@ final readonly class CalculationEvaluator
         $xValue = (float) $x->value;
         $yValue = UnitConverter::convert((float) $y->value, $yUnit, $xUnit);
 
-        if ($yValue === 0.0) {
-            return new NumberNode(fdiv(0.0, 0.0), $xUnit);
-        }
-
         $result = $name === 'mod'
-            ? $xValue - $yValue * floor($xValue / $yValue)
-            : fmod($xValue, $yValue);
+            ? NumberArithmetic::calculationModulo($xValue, $yValue)
+            : NumberArithmetic::calculationRemainder($xValue, $yValue);
 
         return new NumberNode($result, $xUnit);
     }

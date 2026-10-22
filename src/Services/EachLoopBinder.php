@@ -8,15 +8,14 @@ use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Values\ValueFactory;
 
 use function count;
 
 final readonly class EachLoopBinder implements EachLoopBinderInterface
 {
     public function __construct(
-        private ValueFactory $valueFactory,
         private AstValueEvaluatorInterface $slashDivisionValueEvaluator,
     ) {}
 
@@ -58,7 +57,7 @@ final readonly class EachLoopBinder implements EachLoopBinderInterface
         foreach ($variables as $index => $name) {
             $env->getCurrentScope()->setVariable(
                 $name,
-                $values[$index] ?? $this->valueFactory->createNullNode(),
+                $values[$index] ?? new NullNode(),
             );
         }
     }

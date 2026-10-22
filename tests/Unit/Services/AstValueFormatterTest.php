@@ -10,6 +10,7 @@ use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\MixinReference;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
@@ -31,6 +32,7 @@ function createAstValueFormatter(?AstValueEvaluatorInterface $evaluation = null,
             }
         },
         new VariableResolver(),
+        new ValueSerializer(),
     );
 }
 

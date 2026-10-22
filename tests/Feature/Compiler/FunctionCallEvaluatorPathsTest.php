@@ -194,7 +194,7 @@ describe('Compiler', function () {
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
             .a {
-              color: rgba(none, 0, 0);
+              color: RGBA(none, 0, 0);
             }
             CSS);
         });
@@ -204,7 +204,7 @@ describe('Compiler', function () {
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
             .a {
-              color: rgba(foo, 0, 0);
+              color: RGBA(foo, 0, 0);
             }
             CSS);
         });
@@ -214,7 +214,7 @@ describe('Compiler', function () {
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
             .a {
-              color: rgba(var(--r), 0, 0);
+              color: RGBA(var(--r), 0, 0);
             }
             CSS);
         });

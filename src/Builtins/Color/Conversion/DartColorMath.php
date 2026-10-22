@@ -11,6 +11,7 @@ use function atan2;
 use function cos;
 use function fmod;
 use function in_array;
+use function is_finite;
 use function max;
 use function min;
 use function round;
@@ -20,9 +21,9 @@ use function sqrt;
 use const M_PI;
 
 /**
- * @phpstan-import-type ChannelVector from ColorSpaceConverter
+ * @phpstan-type ChannelVector array<int, float|null>
  *
- * @psalm-import-type ChannelVector from ColorSpaceConverter
+ * @psalm-type  ChannelVector = array<int, float|null>
  */
 final readonly class DartColorMath
 {
@@ -715,6 +716,10 @@ final readonly class DartColorMath
 
         $a = ($chroma ?? 0.0) * cos($hueRadians);
         $b = ($chroma ?? 0.0) * sin($hueRadians);
+
+        if ($to === 'lab' && (! is_finite($lightness ?? 0.0) || ! is_finite($chroma ?? 0.0))) {
+            return [$lightness, $a, $b];
+        }
 
         return $this->labToNonLab($to, $lightness, $a, $b);
     }

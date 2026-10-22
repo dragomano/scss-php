@@ -13,6 +13,10 @@ use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
+use Bugo\SCSS\Runtime\FunctionReference;
+use Bugo\SCSS\Runtime\MixinReference;
+use Bugo\SCSS\Runtime\ModuleReference;
 
 use function count;
 
@@ -32,11 +36,26 @@ final class AstValueComparator
         }
 
         if ($left instanceof NumberNode && $right instanceof NumberNode) {
-            return (float) $left->value === (float) $right->value && $left->unit === $right->unit;
+            return NumberComparison::equals(new SassNumber($left->value, $left->unit), new SassNumber($right->value, $right->unit), EqualityProfile::MapKey);
         }
 
         if ($left instanceof StringNode && $right instanceof StringNode) {
-            return $left->value === $right->value;
+            return ValueEquality::equals(new SassString($left->value, $left->quoted), new SassString($right->value, $right->quoted), EqualityProfile::MapKey);
+        }
+
+        if (($left instanceof FunctionReference && $right instanceof FunctionReference)
+            || ($left instanceof MixinReference && $right instanceof MixinReference)
+            || ($left instanceof ModuleReference && $right instanceof ModuleReference)
+        ) {
+            $factory = new ValueFactory();
+
+            return ValueEquality::equals($factory->fromAst($left), $factory->fromAst($right), EqualityProfile::MapKey);
+        }
+
+        $colorEquals = AstColorComparator::equals($left, $right);
+
+        if ($colorEquals !== null) {
+            return $colorEquals;
         }
 
         if ($left instanceof StringNode && $right instanceof FunctionNode) {
@@ -120,6 +139,6 @@ final class AstValueComparator
 
     private static function functionToCss(FunctionNode $node): string
     {
-        return (new ValueFactory())->fromAst($node)->toCss();
+        return (new ValueSerializer())->serialize((new ValueFactory())->fromAst($node));
     }
 }

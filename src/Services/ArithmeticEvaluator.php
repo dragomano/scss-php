@@ -8,19 +8,14 @@ use Bugo\SCSS\Exceptions\DivisionByZeroException;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\Exceptions\UndefinedOperationException;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Utils\UnitConverter;
-use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\NumberArithmetic;
 use Closure;
 
 use function count;
-use function fdiv;
-use function floor;
 use function in_array;
-use function is_infinite;
 use function strtolower;
 use function trim;
 
@@ -38,8 +33,12 @@ final readonly class ArithmeticEvaluator
     /**
      * @param Closure(array<int, AstNode>): ?string|null $onUnsupportedOperation
      */
-    public function evaluate(ListNode $node, bool $strict, ?Closure $onUnsupportedOperation = null, bool $insideCalc = false): ?AstNode
-    {
+    public function evaluate(
+        ListNode $node,
+        bool $strict,
+        ?Closure $onUnsupportedOperation = null,
+        bool $insideCalc = false,
+    ): ?AstNode {
         if ($node->separator !== 'space') {
             return null;
         }
@@ -60,7 +59,13 @@ final readonly class ArithmeticEvaluator
 
             if (count($items) % 2 !== 0) {
                 try {
-                    $strictResult = $this->evaluateStrictList($items, $node->bracketed, $insideCalc, $strict, $parenthesized);
+                    $strictResult = $this->evaluateStrictList(
+                        $items,
+                        $node->bracketed,
+                        $insideCalc,
+                        $strict,
+                        $parenthesized,
+                    );
                 } catch (IncompatibleUnitsException $exception) {
                     if (! $insideCalc) {
                         throw $exception;
@@ -104,89 +109,22 @@ final readonly class ArithmeticEvaluator
         }
     }
 
-    public function applyDivision(NumberNode $left, NumberNode $right, bool $insideCalc = false): NumberNode
-    {
-        if ((float) $right->value === 0.0) {
-            if (! $insideCalc) {
-                throw new DivisionByZeroException();
-            }
+    public function applyOperator(
+        NumberNode $left,
+        string $operator,
+        NumberNode $right,
+        bool $insideCalc = false,
+    ): NumberNode {
+        [$value, $unit] = NumberArithmetic::calculate(
+            $left->value,
+            $left->unit,
+            $operator,
+            $right->value,
+            $right->unit,
+            $insideCalc,
+        );
 
-            return $this->applyDegenerateDivision($left, '/', $right);
-        }
-
-        [$unit, $conversionFactor] = UnitConverter::divideWithConversion($left->unit, $right->unit);
-
-        return new NumberNode((float) $left->value / (float) $right->value * $conversionFactor, $unit, false);
-    }
-
-    public function applyOperator(NumberNode $left, string $operator, NumberNode $right, bool $insideCalc = false): AstNode
-    {
-        if ($operator === '+' || $operator === '-') {
-            if (! UnitConverter::compatible($left->unit, $right->unit)) {
-                throw new IncompatibleUnitsException(
-                    (string) new SassNumber($left->value, $left->unit),
-                    (string) new SassNumber($right->value, $right->unit),
-                );
-            }
-
-            $rightValue = UnitConverter::convert((float) $right->value, $right->unit, $left->unit);
-            $value      = $operator === '+'
-                ? (float) $left->value + $rightValue
-                : (float) $left->value - $rightValue;
-
-            return new NumberNode($value, $left->unit ?? $right->unit, false);
-        }
-
-        if ($operator === '*') {
-            [$unit, $conversionFactor] = UnitConverter::multiplyWithConversion($left->unit, $right->unit);
-
-            return new NumberNode((float) $left->value * (float) $right->value * $conversionFactor, $unit, false);
-        }
-
-        if ($operator === '%' && (float) $right->value === 0.0) {
-            if (! $insideCalc) {
-                throw new DivisionByZeroException();
-            }
-
-            return $this->applyDegenerateDivision($left, $operator, $right);
-        }
-
-        if ($operator === '%') {
-            if (! UnitConverter::compatible($left->unit, $right->unit)) {
-                throw new IncompatibleUnitsException(
-                    (string) new SassNumber($left->value, $left->unit),
-                    (string) new SassNumber($right->value, $right->unit),
-                );
-            }
-
-            $rightValue = UnitConverter::convert((float) $right->value, $right->unit, $left->unit);
-
-            if (is_infinite($rightValue)) {
-                $sameSign = ($left->value >= 0) === ($rightValue >= 0);
-
-                if ($sameSign) {
-                    return new NumberNode((float) $left->value, $left->unit ?? $right->unit, false);
-                }
-
-                return new FunctionNode('calc', [
-                    new ListNode([
-                        new StringNode('NaN'),
-                        new StringNode('*'),
-                        new NumberNode(1.0, $left->unit ?? $right->unit, false),
-                    ], 'space'),
-                ]);
-            }
-
-            $leftValue = (float) $left->value;
-
-            return new NumberNode(
-                $leftValue - $rightValue * floor($leftValue / $rightValue),
-                $left->unit ?? $right->unit,
-                false,
-            );
-        }
-
-        return $this->applyDivision($left, $right, $insideCalc);
+        return new NumberNode($value, $unit, false);
     }
 
     /**
@@ -225,21 +163,6 @@ final readonly class ArithmeticEvaluator
         }
 
         return $merged;
-    }
-
-    private function applyDegenerateDivision(NumberNode $left, string $operator, NumberNode $right): NumberNode
-    {
-        if ($operator === '%') {
-            return new NumberNode(fdiv(0.0, 0.0), $left->unit ?? $right->unit, false);
-        }
-
-        [$unit, $conversionFactor] = UnitConverter::divideWithConversion($left->unit, $right->unit);
-
-        return new NumberNode(
-            fdiv((float) $left->value * $conversionFactor, (float) $right->value),
-            $unit,
-            false,
-        );
     }
 
     /**
@@ -301,8 +224,13 @@ final readonly class ArithmeticEvaluator
     /**
      * @param array<int, AstNode> $items
      */
-    private function evaluateStrictList(array $items, bool $bracketed, bool $insideCalc = false, bool $strict = true, bool $parenthesized = false): ?AstNode
-    {
+    private function evaluateStrictList(
+        array $items,
+        bool $bracketed,
+        bool $insideCalc = false,
+        bool $strict = true,
+        bool $parenthesized = false,
+    ): ?AstNode {
         $first = $items[0] ?? null;
         $mid   = $items[1] ?? null;
         $last  = $items[2] ?? null;
@@ -321,7 +249,12 @@ final readonly class ArithmeticEvaluator
             return null;
         }
 
-        if (! $bracketed && ! $insideCalc && ! $parenthesized && $this->isSimpleSlashChain($items)) {
+        if (
+            ! $bracketed
+            && ! $insideCalc
+            && ! $parenthesized
+            && $this->isSimpleSlashChain($items)
+        ) {
             return null;
         }
 
@@ -332,7 +265,10 @@ final readonly class ArithmeticEvaluator
 
             if (
                 $index % 2 === 1
-                && (! ($token instanceof StringNode) || ! isset(self::ARITHMETIC_OPERATORS[$token->value]))
+                && (
+                    ! ($token instanceof StringNode)
+                    || ! isset(self::ARITHMETIC_OPERATORS[$token->value])
+                )
             ) {
                 return null;
             }
@@ -340,6 +276,7 @@ final readonly class ArithmeticEvaluator
 
         $collapsed = [];
 
+        /** @var NumberNode $current */
         $current   = $items[0];
         $itemCount = count($items);
 
@@ -354,18 +291,22 @@ final readonly class ArithmeticEvaluator
                 ($operator->value === '*'
                     || $operator->value === '/'
                     || $operator->value === '%')
-                && $current instanceof NumberNode
             ) {
                 $leftOperand = $current;
 
                 try {
-                    $current = $this->applyOperator($current, $operator->value, $next, $insideCalc);
+                    $current = $this->applyOperator(
+                        $current,
+                        $operator->value,
+                        $next,
+                        $insideCalc,
+                    );
                 } catch (DivisionByZeroException $divisionByZero) {
                     if ($strict) {
                         throw $divisionByZero;
                     }
 
-                    return $this->applyDegenerateDivision($leftOperand, $operator->value, $next);
+                    return $this->applyOperator($leftOperand, $operator->value, $next, true);
                 }
 
                 continue;
@@ -379,7 +320,7 @@ final readonly class ArithmeticEvaluator
 
         $collapsed[] = $current;
 
-        /** @var AstNode $result */
+        /** @var NumberNode $result */
         $result         = $collapsed[0];
         $collapsedCount = count($collapsed);
 
@@ -389,10 +330,6 @@ final readonly class ArithmeticEvaluator
 
             /** @var NumberNode $next */
             $next = $collapsed[$i + 1];
-
-            if (! $result instanceof NumberNode) {
-                return $result;
-            }
 
             $result = $this->applyOperator($result, $operator->value, $next, $insideCalc);
         }
@@ -404,8 +341,11 @@ final readonly class ArithmeticEvaluator
      * @param array<int, AstNode> $items
      * @return array<int, AstNode>|null
      */
-    private function evaluateSegments(array $items, bool $bracketed, bool $insideCalc = false): ?array
-    {
+    private function evaluateSegments(
+        array $items,
+        bool $bracketed,
+        bool $insideCalc = false,
+    ): ?array {
         $count = count($items);
 
         if (! $bracketed
@@ -458,8 +398,11 @@ final readonly class ArithmeticEvaluator
      * @param array<int, AstNode> $items
      * @return array<int, AstNode>
      */
-    private function foldMultiplicativeSegments(array $items, bool &$changed, bool $insideCalc): array
-    {
+    private function foldMultiplicativeSegments(
+        array $items,
+        bool &$changed,
+        bool $insideCalc,
+    ): array {
         $result = [];
         $count  = count($items);
 
@@ -490,7 +433,6 @@ final readonly class ArithmeticEvaluator
                     || ! ($op instanceof StringNode)
                     || ! in_array($op->value, ['*', '/', '%'], true)
                     || ! ($nextItem instanceof NumberNode)
-                    || ! ($value instanceof NumberNode)
                     || (
                         ! $insideCalc
                         && $op->value === '/'
@@ -555,7 +497,6 @@ final readonly class ArithmeticEvaluator
                 && ($op = $items[$j + 1] ?? null) instanceof StringNode
                 && in_array($op->value, ['+', '-'], true)
                 && ($nextItem = $items[$j + 2]) instanceof NumberNode
-                && $value instanceof NumberNode
             ) {
                 try {
                     $value   = $this->applyOperator($value, $op->value, $nextItem);
@@ -568,8 +509,8 @@ final readonly class ArithmeticEvaluator
             }
 
             $result[] = $value;
+            $chainOp  = $items[$j + 1] ?? null;
 
-            $chainOp        = $items[$j + 1] ?? null;
             $chainContinues = $j + 1 < $count
                 && $chainOp instanceof StringNode
                 && in_array($chainOp->value, ['+', '-'], true);

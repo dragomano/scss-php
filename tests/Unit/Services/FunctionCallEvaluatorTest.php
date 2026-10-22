@@ -3,20 +3,24 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Builtins\Color\Conversion\HexColorConverter;
+use Bugo\SCSS\Builtins\ModuleInterface;
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
+use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\MapPair;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\FunctionInvocation;
 use Bugo\SCSS\Runtime\FunctionReference;
 use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\ResolvedCallArguments;
+use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
@@ -48,14 +52,18 @@ describe('FunctionCallEvaluator', function () {
 
         $values = mock(AstValueEvaluatorInterface::class);
 
+        $this->values      = $values;
+        $this->calculation = mock(CalculationEvaluator::class);
+        $this->normalizer  = mock(CalculationArgumentNormalizerInterface::class);
+
         $this->functions = new FunctionCallEvaluator(
             $context->functionRegistry,
             $context->moduleState(...),
             Style::EXPANDED,
             $this->userFunctions,
             $this->arguments,
-            mock(CalculationEvaluator::class),
-            mock(CalculationArgumentNormalizerInterface::class),
+            $this->calculation,
+            $this->normalizer,
             mock(ConditionalEvaluator::class),
             new HexColorConverter(),
             mock(DiagnosticDirectiveHandlerInterface::class),
@@ -66,6 +74,53 @@ describe('FunctionCallEvaluator', function () {
             $this->modules,
         );
     });
+
+    it('evaluates an ordinary space-separated hsl result returned by a module', function () {
+        $syntax = new FunctionNode('hsl', [new ListNode([new NumberNode(210), new NumberNode(50, '%'), new NumberNode(40, '%')], 'space')]);
+        $result = new ColorFunctionValue($syntax, 'hsl', [210.0, 50.0, 40.0], 1.0);
+        $module = mock(ModuleInterface::class);
+        $module->shouldReceive('getName')->andReturn('custom');
+        $module->shouldReceive('getFunctions')->andReturn(['result']);
+        $module->shouldReceive('getGlobalAliases')->andReturn([]);
+        $module->shouldReceive('call')->once()->andReturn($syntax);
+
+        $this->context->functionRegistry->registerModule($module);
+        $this->context->functionRegistry->registerUse('sass:custom', 'custom');
+        $this->arguments->shouldReceive('expandCallArguments')->once()->with([], $this->env, false)->andReturn([]);
+        $this->normalizer->shouldReceive('normalize')->once()->with('custom.result', [])->andReturn([]);
+        $this->calculation->shouldReceive('simplifyFunction')->once()->with('custom.result', [], $this->env)->andReturnNull();
+        $this->values->shouldReceive('evaluate')->once()->with($syntax, $this->env)->andReturn($result);
+
+        expect($this->functions->evaluate(new FunctionNode('custom.result'), $this->env))->toBe($result);
+    });
+
+    it('preserves ordinary missing-channel RGB module results and evaluates unresolved syntax', function (AstNode $first, bool $isFinal) {
+        $syntax = new FunctionNode('rgb', [$first, new NumberNode(0), new NumberNode(0)]);
+        $result = $isFinal ? $syntax : new ResolvedCssFunction('rgb', $syntax->arguments);
+        $module = mock(ModuleInterface::class);
+        $module->shouldReceive('getName')->andReturn('custom');
+        $module->shouldReceive('getFunctions')->andReturn(['result']);
+        $module->shouldReceive('getGlobalAliases')->andReturn([]);
+        $module->shouldReceive('call')->once()->andReturn($syntax);
+
+        $this->context->functionRegistry->registerModule($module);
+        $this->context->functionRegistry->registerUse('sass:custom', 'custom');
+        $this->arguments->shouldReceive('expandCallArguments')->once()->with([], $this->env, false)->andReturn([]);
+        $this->normalizer->shouldReceive('normalize')->once()->with('custom.result', [])->andReturn([]);
+        $this->calculation->shouldReceive('simplifyFunction')->once()->with('custom.result', [], $this->env)->andReturnNull();
+
+        if ($isFinal) {
+            $this->values->shouldNotReceive('evaluate');
+        } else {
+            $this->values->shouldReceive('evaluate')->once()->with($syntax, $this->env)->andReturn($result);
+        }
+
+        expect($this->functions->evaluate(new FunctionNode('custom.result'), $this->env))->toBe($result);
+    })->with([
+        [new StringNode('none'), true],
+        [new StringNode('var(--red)'), false],
+        [new FunctionNode('var', [new StringNode('--red')]), false],
+    ]);
 
     it('loads a configured module through the narrow contract with a custom meta alias', function () {
         $node          = new FunctionNode('tools.load', [new StringNode('theme')]);
@@ -133,13 +188,14 @@ describe('FunctionCallEvaluator', function () {
 
         $this->userFunctions->shouldReceive('executeDefinition')->times(3)
             ->andReturnUsing(static function () use ($context, $invoke, $innerFails, &$events): NumberNode {
-                $state = $context->moduleState();
-                $source = $context->currentSourceFile();
+                $state    = $context->moduleState();
+                $source   = $context->currentSourceFile();
                 $events[] = [$source, $state->callDepth];
 
                 if ($source === 'outer.scss') {
-                    $previous = $context->enterCompilation('inner.scss');
+                    $previous   = $context->enterCompilation('inner.scss');
                     $innerState = $context->moduleState();
+
                     $innerEnv = new Environment();
                     $innerEnv->getCurrentScope()->defineFunction('work', [], []);
 

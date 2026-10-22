@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
-use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
-use Bugo\SCSS\Exceptions\UnknownListSeparatorException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
@@ -18,9 +16,13 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Utils\UnitConverter;
 use Bugo\SCSS\Values\AstValueComparator;
 use Bugo\SCSS\Values\AstValueSuggestionDescriber;
+use Bugo\SCSS\Values\EqualityProfile;
+use Bugo\SCSS\Values\ListIndex;
+use Bugo\SCSS\Values\NumberComparison;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
 
 use function abs;
 use function array_map;
@@ -29,7 +31,6 @@ use function array_slice;
 use function count;
 use function get_debug_type;
 use function implode;
-use function in_array;
 use function is_int;
 use function round;
 
@@ -143,7 +144,7 @@ final class SassListModule extends AbstractModule
 
         $list         = $this->asList($positional[0]);
         $separatorArg = $named['separator'] ?? ($positional[2] ?? new StringNode('auto'));
-        $separator    = $this->resolveSeparator($separatorArg, count($list->items) === 0 ? 'space' : $list->separator);
+        $separator    = $this->resolveSeparator($separatorArg, $list->separator);
 
         $items   = $list->items;
         $items[] = $positional[1];
@@ -169,12 +170,12 @@ final class SassListModule extends AbstractModule
         $needle = $positional[1];
 
         foreach ($list->items as $index => $item) {
-            if ($item instanceof NumberNode
-                && $needle instanceof NumberNode
-                && $item->unit !== $needle->unit
-                && $this->convertedNumbersEqual($item, $needle)
-            ) {
-                return new NumberNode($index + 1);
+            if ($item instanceof NumberNode && $needle instanceof NumberNode) {
+                if (NumberComparison::equals(new SassNumber($item->value, $item->unit), new SassNumber($needle->value, $needle->unit), EqualityProfile::ListIndex)) {
+                    return new NumberNode($index + 1);
+                }
+
+                continue;
             }
 
             if (AstValueComparator::equals($item, $needle)) {
@@ -183,19 +184,6 @@ final class SassListModule extends AbstractModule
         }
 
         return $this->nullNode();
-    }
-
-    private function convertedNumbersEqual(NumberNode $left, NumberNode $right): bool
-    {
-        if ($left->unit === null || $right->unit === null) {
-            return false;
-        }
-
-        if (! UnitConverter::compatible($left->unit, $right->unit)) {
-            return false;
-        }
-
-        return abs((float) $left->value - UnitConverter::convert((float) $right->value, $right->unit, $left->unit)) < 0.00000000001;
     }
 
     /**
@@ -235,7 +223,7 @@ final class SassListModule extends AbstractModule
         $second = $this->asList($positional[1]);
 
         $separatorArg = $named['separator'] ?? ($positional[2] ?? new StringNode('auto'));
-        $separator    = $this->resolveSeparator($separatorArg, $this->autoJoinSeparator($first, $second));
+        $separator    = $this->resolveSeparator($separatorArg, SassList::joinSeparator($first->separator, count($first->items), $second->separator));
         $bracketedArg = $named['bracketed'] ?? ($positional[3] ?? new StringNode('auto'));
         $bracketed    = $this->resolveBracketed($bracketedArg, $first->bracketed);
 
@@ -281,7 +269,7 @@ final class SassListModule extends AbstractModule
 
         $list   = $this->asList($positional[0]);
         $index  = $this->requireInteger($positional[1], $this->builtinCallReference('list.nth') . ' index');
-        $offset = $this->resolveIndex($index, count($list->items), $this->builtinCallReference('list.nth'));
+        $offset = ListIndex::resolve($index, count($list->items), $this->builtinCallReference('list.nth'));
 
         return $list->items[$offset];
     }
@@ -321,7 +309,7 @@ final class SassListModule extends AbstractModule
 
         $list   = $this->asList($positional[0]);
         $index  = $this->requireInteger($positional[1], $this->builtinCallReference('list.set-nth') . ' index');
-        $offset = $this->resolveIndex($index, count($list->items), $this->builtinCallReference('list.set-nth'));
+        $offset = ListIndex::resolve($index, count($list->items), $this->builtinCallReference('list.set-nth'));
         $items  = $list->items;
 
         $items[$offset] = $positional[2];
@@ -515,25 +503,6 @@ final class SassListModule extends AbstractModule
         throw new InvalidArgumentTypeException($context, 'an integer number', get_debug_type($value));
     }
 
-    private function resolveIndex(int $index, int $count, string $context): int
-    {
-        if ($count < 1) {
-            throw BuiltinArgumentException::cannotOperateOnEmpty($context, 'list');
-        }
-
-        if ($index === 0) {
-            throw BuiltinArgumentException::mustNotBeZero($context, 'index');
-        }
-
-        $offset = $index > 0 ? $index - 1 : $count + $index;
-
-        if ($offset < 0 || $offset >= $count) {
-            throw BuiltinArgumentException::outOfRange($context, 'index', $index);
-        }
-
-        return $offset;
-    }
-
     private function resolveSeparator(AstNode $separator, string $default): string
     {
         if (! ($separator instanceof StringNode)) {
@@ -544,15 +513,7 @@ final class SassListModule extends AbstractModule
             );
         }
 
-        if ($separator->value === 'auto') {
-            return $default;
-        }
-
-        if (! in_array($separator->value, ['comma', 'space', 'slash'], true)) {
-            throw new UnknownListSeparatorException($separator->value);
-        }
-
-        return $separator->value;
+        return SassList::resolveSeparator($separator->value, $default);
     }
 
     private function resolveBracketed(AstNode $bracketed, bool $default): bool
@@ -570,14 +531,5 @@ final class SassListModule extends AbstractModule
         }
 
         return true;
-    }
-
-    private function autoJoinSeparator(ListNode $first, ListNode $second): string
-    {
-        if (count($first->items) <= 1 && $first->separator === 'space') {
-            return $second->separator;
-        }
-
-        return $first->separator;
     }
 }

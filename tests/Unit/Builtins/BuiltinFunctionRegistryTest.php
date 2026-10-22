@@ -17,6 +17,8 @@ use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\BuiltinFunctionBinding;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\States\BuiltinModuleBindings;
 
 describe('BuiltinFunctionRegistry', function () {
@@ -246,9 +248,11 @@ describe('BuiltinFunctionRegistry', function () {
 
         $result = $registry->tryCall('lighten', [new ColorNode('#000000'), new NumberNode(20, '%')]);
 
-        /** @var ColorNode $result */
-        expect($result)->toBeInstanceOf(ColorNode::class)
-            ->and($result->value)->toBe('#333333');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class);
+        /** @var ColorFunctionValue $result */
+        expect($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels)->toBe([51.0, 51.0, 51.0])
+            ->and($result->literalRepresentation)->toBe('#333333');
     });
 
     it('uses global display name with color module suffix in argument errors', function () {
@@ -269,12 +273,12 @@ describe('BuiltinFunctionRegistry', function () {
     it('uses global display name with color module suffix in unsupported color space errors', function () {
         $registry = new FunctionRegistry();
 
-        expect(fn() => $registry->tryCall('color', [
+        expect(fn() => $registry->tryCall('color', [new ListNode([
             new StringNode('foo'),
             new NumberNode(0),
             new NumberNode(0),
             new NumberNode(0),
-        ]))->toThrow(UnsupportedColorSpaceException::class, "Unsupported color space 'foo' in color() (color module).");
+        ], 'space')]))->toThrow(UnsupportedColorSpaceException::class, "Unsupported color space 'foo' in color() (color module).");
     });
 
     it('handles non-finite alpha by emitting a css function', function () {
@@ -399,5 +403,125 @@ describe('BuiltinFunctionRegistry', function () {
         /** @var NumberNode $result */
         expect($result)->toBeInstanceOf(NumberNode::class)
             ->and($result->value)->toBe(5.0);
+    });
+
+    it('shares canonical function bindings across aliases and normalized names', function () {
+        $registry = new FunctionRegistry();
+        $registry->registerUse('sass:math', 'one');
+        $registry->registerUse('sass:math', 'two');
+
+        $binding = $registry->resolveBuiltinFunctionBinding('is_unitless', 'one');
+
+        expect($binding)->toBeInstanceOf(BuiltinFunctionBinding::class);
+
+        /** @var BuiltinFunctionBinding $binding */
+        expect($binding)->toBe($registry->resolveBuiltinFunctionBinding('is-unitless', 'two'))
+            ->and($binding)->toBe($registry->resolveBuiltinFunctionBinding('is-unitless', 'math'))
+            ->and($binding->module)->toBe('math')
+            ->and($binding->name)->toBe('is-unitless')
+            ->and($binding->globalName)->toBeNull();
+    });
+
+    it('separates global callable names from module functions and other global aliases', function () {
+        $registry = new FunctionRegistry();
+        $global   = $registry->resolveBuiltinFunctionBinding('round');
+        $module   = $registry->resolveBuiltinFunctionBinding('round', 'math');
+        $fade     = $registry->resolveBuiltinFunctionBinding('fade_in');
+
+        expect($global)->toBeInstanceOf(BuiltinFunctionBinding::class)
+            ->and($module)->toBeInstanceOf(BuiltinFunctionBinding::class)
+            ->and($fade)->toBeInstanceOf(BuiltinFunctionBinding::class);
+
+        /** @var BuiltinFunctionBinding $global */
+        /** @var BuiltinFunctionBinding $module */
+        /** @var BuiltinFunctionBinding $fade */
+        expect($global)->not->toBe($module)
+            ->and($global->globalName)->toBe('round')
+            ->and($module->globalName)->toBeNull()
+            ->and($global->name)->toBe($module->name)
+            ->and($fade)->toBe($registry->resolveBuiltinFunctionBinding('fade-in'))
+            ->and($fade)->not->toBe($registry->resolveBuiltinFunctionBinding('opacify'))
+            ->and($fade->globalName)->toBe('fade-in');
+    });
+
+    it('keeps canonical bindings when compilation aliases change', function () {
+        $outer = new BuiltinModuleBindings();
+        $outer->aliases['tools'] = 'string';
+
+        $registry = new FunctionRegistry(moduleBindings: $outer);
+        $original = $registry->resolveBuiltinFunctionBinding('index', 'tools');
+
+        $inner = new BuiltinModuleBindings();
+        $inner->aliases['tools'] = 'list';
+
+        $registry->bindModules($inner);
+
+        $replacement = $registry->resolveBuiltinFunctionBinding('index', 'tools');
+
+        expect($original)->toBeInstanceOf(BuiltinFunctionBinding::class)
+            ->and($replacement)->toBeInstanceOf(BuiltinFunctionBinding::class)
+            ->and($original)->not->toBe($replacement)
+            ->and($original)->toBe($registry->resolveBuiltinFunctionBinding('index', 'string'));
+
+        $registry->bindModules($outer);
+
+        expect($registry->resolveBuiltinFunctionBinding('index', 'tools'))->toBe($original);
+    });
+
+    it('retires only bindings of a replaced module and preserves the same module instance', function () {
+        $registry = new FunctionRegistry([$this->testModule]);
+        $original = $registry->resolveBuiltinFunctionBinding('echo', 'test');
+        $other    = $registry->resolveBuiltinFunctionBinding('round', 'math');
+
+        $registry->registerModule($this->testModule);
+
+        expect($registry->resolveBuiltinFunctionBinding('echo', 'test'))->toBe($original);
+
+        $registry->registerModule(clone $this->testModule);
+
+        expect($registry->resolveBuiltinFunctionBinding('echo', 'test'))->not->toBe($original)
+            ->and($registry->resolveBuiltinFunctionBinding('round', 'math'))->toBe($other);
+    });
+
+    it('resolves star bindings and rejects missing functions or modules', function () {
+        $registry = new FunctionRegistry();
+        $registry->registerUse('sass:math', '*');
+
+        $star = $registry->resolveBuiltinFunctionBinding('div');
+
+        expect($star)->toBeInstanceOf(BuiltinFunctionBinding::class)
+            ->and($star)->toBe($registry->resolveBuiltinFunctionBinding('div', 'math'))
+            ->and($registry->hasFunction('div'))->toBeTrue()
+            ->and($registry->resolveBuiltinFunctionBinding('unknown', 'math'))->toBeNull()
+            ->and($registry->resolveBuiltinFunctionBinding('round', 'unknown'))->toBeNull()
+            ->and($registry->resolveBuiltinFunctionBinding('unknown'))->toBeNull()
+            ->and($registry->hasFunction('unknown'))->toBeFalse();
+    });
+
+    it('selects the imported callable without global deprecation and restores its global binding', function () {
+        $registry = new FunctionRegistry();
+        $global   = $registry->resolveBuiltinFunctionBinding('round');
+
+        $registry->registerUse('sass:math', '*');
+
+        $warnings = [];
+
+        $context = new BuiltinCallContext(
+            registry: $registry,
+            logWarning: function (string $message) use (&$warnings): void {
+                $warnings[] = $message;
+            },
+        );
+
+        $value = $registry->tryCall('round', [new NumberNode(1.2)], $context);
+
+        expect($value)->toEqual(new NumberNode(1.0))
+            ->and($warnings)->toBe([])
+            ->and($registry->resolveBuiltinFunctionBinding('round'))->toBe($registry->resolveBuiltinFunctionBinding('round', 'math'))
+            ->and($registry->resolveBuiltinFunctionBinding('round'))->not->toBe($global);
+
+        $registry->bindModules(new BuiltinModuleBindings());
+
+        expect($registry->resolveBuiltinFunctionBinding('round'))->toBe($global);
     });
 });

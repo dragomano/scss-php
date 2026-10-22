@@ -2,27 +2,33 @@
 
 declare(strict_types=1);
 
-use Bugo\Iris\Converters\ModelConverter;
-use Bugo\Iris\Converters\SpaceConverter;
-use Bugo\Iris\LiteralParser;
-use Bugo\Iris\Serializers\LiteralSerializer;
-use Bugo\SCSS\Builtins\Color\Conversion\ColorNodeConverter;
-use Bugo\SCSS\Builtins\Color\Conversion\ColorSpaceConverter;
-use Bugo\SCSS\Builtins\Color\Operations\ColorChannelInspector;
+use Bugo\SCSS\Builtins\Color\ColorModuleFactory;
 use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
-use Bugo\SCSS\Builtins\Color\Support\ColorRuntime;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\UnknownColorChannelException;
-use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
 use Bugo\SCSS\Exceptions\UnsupportedColorValueException;
 use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
+use Bugo\SCSS\Runtime\FunctionInvocation;
+use Bugo\SCSS\Runtime\FunctionReference;
 
 describe('ColorChannelInspector', function () {
+    it('queries computed native data without traversing deferred presentation arguments', function () {
+        $deferred = new FunctionInvocation(new FunctionReference('unavailable'), []);
+        $input    = new ColorFunctionValue(new FunctionNode('color-mix', [$deferred]), 'hsl', [210.0, 0.0, 40.0], null);
+
+        expect($this->reader->channel([$input, new StringNode('hue')], [])->value)->toBe(210.0)
+            ->and($this->reader->isPowerless([$input, new StringNode('hue')], [])->value)->toBeTrue()
+            ->and($this->reader->isMissing([$input, new StringNode('alpha')])->value)->toBeTrue()
+            ->and($this->reader->space([$input])->value)->toBe('hsl')
+            ->and($input->arguments)->toBe([$deferred]);
+    });
+
     beforeEach(function () {
         $state = new class {
             public bool $isGlobal = false;
@@ -30,25 +36,17 @@ describe('ColorChannelInspector', function () {
             /** @var list<string> */
             public array $warnings = [];
         };
-        $runtime = new ColorRuntime(
-            context: new ColorModuleContext(
-                errorCtx: static fn(string $name): string => $name,
-                isGlobalBuiltinCall: fn(): bool => $state->isGlobal,
-                warn: function ($context, string $message) use ($state): void {
-                    $state->warnings[] = $message;
-                },
-            ),
-            spaceConverter: new SpaceConverter(),
-            modelConverter: new ModelConverter(),
-            literalParser: new LiteralParser(),
-            literalSerializer: new LiteralSerializer(),
+
+        $context = new ColorModuleContext(
+            errorCtx: static fn(string $name): string => $name,
+            isGlobalBuiltinCall: fn(): bool => $state->isGlobal,
+            warn: function ($context, string $message) use ($state): void {
+                $state->warnings[] = $message;
+            },
         );
 
-        $converter      = new ColorNodeConverter($runtime);
-        $spaceConverter = new ColorSpaceConverter($runtime, $converter);
-
         $this->state  = $state;
-        $this->reader = new ColorChannelInspector($runtime, $converter, $spaceConverter);
+        $this->reader = (new ColorModuleFactory())->create($context)->channelInspector;
     });
 
     it('reads channels using positional spaces and rgb-like alpha branches', function () {
@@ -157,14 +155,14 @@ describe('ColorChannelInspector', function () {
             ->toThrow(DeferToCssFunctionException::class);
     });
 
-    it('parses string colors in is-missing and returns false for unknown or absent channel slots', function () {
+    it('rejects unresolved color strings at the explicit color boundary', function () {
+        expect(fn() => $this->reader->isMissing([new StringNode('currentColor'), new StringNode('red')]))
+            ->toThrow(UnsupportedColorValueException::class);
+    });
+
+    it('parses string colors in is-missing and distinguishes default alpha from malformed colors', function () {
         $parsedString = $this->reader->isMissing([
             new StringNode('hsl(none 50% 50%)'),
-            new StringNode('hue'),
-        ]);
-
-        $unknownChannel = $this->reader->isMissing([
-            new FunctionNode('color', [new StringNode('srgb')]),
             new StringNode('hue'),
         ]);
 
@@ -175,8 +173,12 @@ describe('ColorChannelInspector', function () {
 
         expect($parsedString)->toBeInstanceOf(BooleanNode::class)
             ->and($parsedString->value)->toBeTrue()
-            ->and($unknownChannel->value)->toBeFalse()
             ->and($missingSlot->value)->toBeFalse();
+
+        expect(fn() => $this->reader->isMissing([
+            new FunctionNode('color', [new StringNode('srgb')]),
+            new StringNode('hue'),
+        ]))->toThrow(UnsupportedColorValueException::class);
     });
 
     it('detects powerless channels in hsl hwb lch and oklch spaces', function () {
@@ -256,7 +258,11 @@ describe('ColorChannelInspector', function () {
                 ->and(fn() => $this->reader->channelAlpha([new StringNode('1a=2')], 'alpha', null))
                 ->toThrow(UnsupportedColorValueException::class, "Unsupported color value '1a=2'.")
                 ->and(fn() => $this->reader->channelAlpha([new StringNode('a.b=1')], 'alpha', null))
-                ->toThrow(UnsupportedColorValueException::class, "Unsupported color value 'a.b=1'.");
+                ->toThrow(UnsupportedColorValueException::class, "Unsupported color value 'a.b=1'.")
+                ->and(fn() => $this->reader->channelAlpha([new StringNode('éa=1')], 'alpha', null))
+                ->toThrow(UnsupportedColorValueException::class)
+                ->and(fn() => $this->reader->channelAlpha([new StringNode('aé=1')], 'alpha', null))
+                ->toThrow(UnsupportedColorValueException::class);
         });
 
         it('requires a color argument when the alpha call has no positional arguments', function () {
@@ -266,7 +272,7 @@ describe('ColorChannelInspector', function () {
     });
 
     describe('powerless channels across space forms', function () {
-        it('treats oklab a and b channels as powerless for non-extreme lightness', function () {
+        it('keeps oklab a and b channels effective even when zero', function () {
             $result = $this->reader->isPowerless([
                 new FunctionNode('oklab', [
                     new NumberNode(50, '%'),
@@ -278,7 +284,7 @@ describe('ColorChannelInspector', function () {
             ], []);
 
             expect($result)->toBeInstanceOf(BooleanNode::class)
-                ->and($result->value)->toBeTrue();
+                ->and($result->value)->toBeFalse();
         });
 
         it('treats oklch hue as powerless for colors outside the oklch function form', function () {
@@ -310,13 +316,13 @@ describe('ColorChannelInspector', function () {
                 ->and($result->value)->toBe(1.0);
         });
 
-        it('throws for unsupported channels and spaces in arbitrary color spaces', function () {
-            expect(fn() => $this->reader->channel([
+        it('reads generic alpha and missing channels without requiring an rgb round trip', function () {
+            expect($this->reader->channel([
                 new ColorNode('#336699'),
                 new StringNode('alpha'),
                 new StringNode('display-p3'),
-            ], []))->toThrow(UnsupportedColorSpaceException::class, "Unsupported color space 'display-p3' in channel().")
-                ->and(fn() => $this->reader->channel([
+            ], [])->value)->toBe(1.0)
+                ->and($this->reader->channel([
                     new FunctionNode('color', [
                         new StringNode('display-p3'),
                         new StringNode('none'),
@@ -325,7 +331,14 @@ describe('ColorChannelInspector', function () {
                     ]),
                     new StringNode('red'),
                     new StringNode('display-p3'),
-                ], []))->toThrow(UnsupportedColorSpaceException::class, "Unsupported color space 'display-p3' in channel().");
+                ], [])->value)->toBe(0.0);
         });
+    });
+    it('checks gamut using computed native channels rather than displayed hsl channels', function () {
+        $inside  = new ColorFunctionValue(new FunctionNode('hsl', [new NumberNode(0), new NumberNode(100), new NumberNode(200)]), 'rgb', [51.0, 102.0, 153.0], 1.0);
+        $outside = new ColorFunctionValue(new FunctionNode('hsl', [new NumberNode(0), new NumberNode(0), new NumberNode(50)]), 'hwb', [210.0, -20.0, 10.0], 1.0);
+
+        expect($this->reader->isInGamut([$inside])->value)->toBeTrue()
+            ->and($this->reader->isInGamut([$outside])->value)->toBeFalse();
     });
 });

@@ -7,6 +7,7 @@ use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\MapPair;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\FunctionReference;
 use Bugo\SCSS\Runtime\MixinReference;
 use Bugo\SCSS\Runtime\ModuleReference;
@@ -28,14 +29,14 @@ describe('ValueFactory', function () {
         $value = $this->factory->fromAst($node, static fn(AstNode $node): string => $node::class);
 
         expect($value)->toBeInstanceOf(SassString::class)
-            ->and($value->toCss())->toContain('AstNode@anonymous');
+            ->and((new ValueSerializer())->serialize($value))->toContain('AstNode@anonymous');
     });
 
     it('returns true for unsupported ast nodes without formatter', function () {
         $value = $this->factory->fromAst(new class extends AstNode {});
 
         expect($value)->toBeInstanceOf(SassBoolean::class)
-            ->and($value->toCss())->toBe('true');
+            ->and((new ValueSerializer())->serialize($value))->toBe('true');
     });
 
     it('keeps callable names without namespace separator and trims qualified names', function () {
@@ -44,8 +45,8 @@ describe('ValueFactory', function () {
         $function = $this->factory->fromAst(new FunctionReference('lighten', capturedScope: $scope));
         $mixin    = $this->factory->fromAst(new MixinReference('theme.button'));
 
-        expect($function->toCss())->toBe('get-function("lighten")')
-            ->and($mixin->toCss())->toBe('get-mixin("button")');
+        expect((new ValueSerializer())->serialize($function))->toBe('get-function("lighten")')
+            ->and((new ValueSerializer())->serialize($mixin))->toBe('get-mixin("button")');
     });
 
     it('converts map ast nodes to sass maps with recursive pair values', function () {
@@ -60,20 +61,20 @@ describe('ValueFactory', function () {
         $value = $this->factory->fromAst($node);
 
         expect($value)->toBeInstanceOf(SassMap::class)
-            ->and($value->toCss())->toBe('(width: 10px, nested: (color: red))');
+            ->and((new ValueSerializer())->serialize($value))->toBe('(width: 10px, nested: (color: red))');
     });
 
     it('converts a builtin module reference into a named module value', function () {
         $value = $this->factory->fromAst(new ModuleReference(builtinName: 'meta'));
 
         expect($value)->toBeInstanceOf(SassModule::class)
-            ->and($value->toCss())->toBe('get-module("meta")');
+            ->and((new ValueSerializer())->serialize($value))->toBe('get-module("meta")');
     });
 
     it('converts a user module reference into an unnamed module value', function () {
         $value = $this->factory->fromAst(new ModuleReference(scope: new Scope()));
 
         expect($value)->toBeInstanceOf(SassModule::class)
-            ->and($value->toCss())->toBe('get-module()');
+            ->and((new ValueSerializer())->serialize($value))->toBe('get-module()');
     });
 });

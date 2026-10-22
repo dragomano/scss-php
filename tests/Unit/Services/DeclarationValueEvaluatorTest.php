@@ -16,6 +16,7 @@ use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
@@ -389,5 +390,15 @@ describe('DeclarationValueEvaluator with explicit ports', function () {
         expect($this->declarations->shouldCompressNamedColorForProperty('color'))->toBeFalse()
             ->and($compressed->shouldCompressNamedColorForProperty('color'))->toBeTrue()
             ->and($compressed->shouldCompressNamedColorForProperty('--color'))->toBeFalse();
+    });
+
+    it('keeps resolved CSS calls outside formatted expression reparsing', function () {
+        $runtime   = RuntimeFactory::createRuntime();
+        $value     = new ResolvedCssFunction('custom', [new StringNode('null')]);
+        $formatted = null;
+        $snapshot  = serialize($value);
+
+        expect(RuntimeFactory::createDeclarationValues($runtime)->tryEvaluateFormattedDeclarationExpression('value', $value, new Environment(), $formatted))
+            ->toBeNull()->and($formatted)->toBeNull()->and(serialize($value))->toBe($snapshot);
     });
 });

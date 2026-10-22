@@ -16,6 +16,72 @@ describe('Compiler', function () {
 
     describe('compileString()', function () {
 
+        it('keeps modulo and remainder as numeric values at infinite operands', function () {
+            $source = <<<'SCSS'
+            @use "sass:meta";
+            .test {
+              positive-modulo: calc(infinity) % calc(infinity);
+              negative-modulo: calc(-infinity) % calc(-infinity);
+              opposite-modulo: -5 % calc(infinity);
+              numeric-type: meta.type-of(-5 % calc(infinity));
+              positive-mod: mod(5, calc(infinity));
+              negative-mod: mod(-5, calc(-infinity));
+              infinite-rem: rem(calc(infinity), calc(-infinity));
+              negative-infinite-rem: rem(calc(-infinity), calc(infinity));
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              positive-modulo: calc(NaN);
+              negative-modulo: calc(NaN);
+              opposite-modulo: calc(NaN);
+              numeric-type: number;
+              positive-mod: 5;
+              negative-mod: -5;
+              infinite-rem: calc(infinity);
+              negative-infinite-rem: calc(-infinity);
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('preserves remainder zero signs and compares infinities numerically', function () {
+            $source = <<<'SCSS'
+            @use "sass:math";
+            .test {
+              positive-zero-negative: math.div(1, rem(0, -3));
+              negative-zero-positive: math.div(1, rem(-0.0, 3));
+              negative-zero-negative: math.div(1, rem(-0.0, -3));
+              exact-positive-negative: math.div(1, rem(6, -3));
+              exact-negative-positive: math.div(1, rem(-6, 3));
+              exact-negative-negative: math.div(1, rem(-6, -3));
+              infinity-equal: calc(infinity) == calc(infinity);
+              negative-infinity-equal: calc(-infinity) == calc(-infinity);
+              converted-infinity-equal: calc(infinity * 1in) == calc(infinity * 1px);
+              nan-equal: calc(NaN) == calc(NaN);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              positive-zero-negative: calc(-infinity);
+              negative-zero-positive: calc(-infinity);
+              negative-zero-negative: calc(infinity);
+              exact-positive-negative: calc(-infinity);
+              exact-negative-positive: calc(-infinity);
+              exact-negative-negative: calc(infinity);
+              infinity-equal: true;
+              negative-infinity-equal: true;
+              converted-infinity-equal: true;
+              nan-equal: false;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
         it('formats scientific notation numbers in declarations', function () {
             $scss = <<<'SASS'
             .test {

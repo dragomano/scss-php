@@ -13,17 +13,11 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\EachLoopBinder;
-use Bugo\SCSS\Values\ValueFactory;
 
 describe('EachLoopBinder', function () {
     beforeEach(function () {
-        $valueFactory = new ValueFactory();
-
         $this->binder = new EachLoopBinder(
-            $valueFactory,
-            new class ($valueFactory) implements AstValueEvaluatorInterface {
-                public function __construct(private readonly ValueFactory $valueFactory) {}
-
+            new class implements AstValueEvaluatorInterface {
                 public function evaluate(AstNode $node, Environment $env): AstNode
                 {
                     return $node;

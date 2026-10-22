@@ -14,6 +14,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SlashList;
 
@@ -97,6 +98,10 @@ final readonly class DeclarationValueEvaluator
         Environment $env,
         ?string &$formattedValue = null,
     ): ?AstNode {
+        if ($value instanceof ResolvedCssFunction) {
+            return null;
+        }
+
         if ($value instanceof FunctionNode && strtolower($value->name) === 'calc') {
             return null;
         }
@@ -228,7 +233,7 @@ final readonly class DeclarationValueEvaluator
         $result = $operands[0];
 
         for ($i = 1, $count = count($operands); $i < $count; $i++) {
-            $result = $this->arithmetic->applyDivision($result, $operands[$i]);
+            $result = $this->arithmetic->applyOperator($result, '/', $operands[$i]);
         }
 
         return $result;

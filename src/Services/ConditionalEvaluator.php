@@ -19,8 +19,6 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\BoolConditionResult;
 use Bugo\SCSS\Services\Evaluation\CssConditionResult;
 use Bugo\SCSS\Utils\NameNormalizer;
-use Bugo\SCSS\Values\Truthiness;
-use Bugo\SCSS\Values\ValueFactory;
 use Throwable;
 
 use function array_map;
@@ -46,7 +44,6 @@ final readonly class ConditionalEvaluator
         private AstValueEvaluatorInterface $valueEvaluator,
         private AstValueFormatterInterface $valueFormatter,
         private ComparisonListEvaluatorInterface $comparisonListEvaluator,
-        private ValueFactory $valueFactory,
     ) {}
 
     /**
@@ -100,7 +97,7 @@ final readonly class ConditionalEvaluator
 
     public function evaluateLogicalList(ListNode $list, Environment $env): ?AstNode
     {
-        if ($list->separator !== 'space') {
+        if ($list->separator !== 'space' || ! $this->hasLogicalOperator($list->items)) {
             return null;
         }
 
@@ -156,7 +153,7 @@ final readonly class ConditionalEvaluator
 
         return $else !== null
             ? $this->valueEvaluator->evaluate($else, $env)
-            : $this->valueFactory->createNullNode();
+            : new NullNode();
     }
 
     /**
@@ -273,7 +270,7 @@ final readonly class ConditionalEvaluator
                 continue;
             }
 
-            $clauses[] = [$argument, $arguments[$index + 1] ?? $this->valueFactory->createNullNode()];
+            $clauses[] = [$argument, $arguments[$index + 1] ?? new NullNode()];
             $index     += 2;
         }
 
@@ -305,7 +302,9 @@ final readonly class ConditionalEvaluator
             return $result;
         }
 
-        $resolved = $this->valueEvaluator->evaluate($condition, $env);
+        $resolved = $condition instanceof FunctionNode && strtolower($condition->name) === 'sass'
+            ? $condition
+            : $this->valueEvaluator->evaluate($condition, $env);
 
         if (
             $resolved instanceof FunctionNode
@@ -319,17 +318,13 @@ final readonly class ConditionalEvaluator
             return $this->evaluateInlineIfListCondition($resolved->items, $env);
         }
 
-        if ($resolved instanceof BooleanNode) {
-            return new BoolConditionResult($resolved->value);
-        }
-
-        if ($resolved instanceof NullNode) {
-            return new BoolConditionResult(false);
+        if ($resolved instanceof BooleanNode || $resolved instanceof NullNode) {
+            return new BoolConditionResult(AstValueTruthiness::isTruthy($resolved));
         }
 
         if ($resolved instanceof StringNode) {
             if ($forceBoolean || $resolved->quoted) {
-                return new BoolConditionResult(Truthiness::isTruthy($resolved));
+                return new BoolConditionResult(AstValueTruthiness::isTruthy($resolved));
             }
 
             $expression = trim($resolved->value);
@@ -347,7 +342,7 @@ final readonly class ConditionalEvaluator
             );
         }
 
-        return new BoolConditionResult(Truthiness::isTruthy($resolved));
+        return new BoolConditionResult(AstValueTruthiness::isTruthy($resolved));
     }
 
     private function wrapParensIfNeeded(bool $isParenthesized, string $expression): string
@@ -468,6 +463,7 @@ final readonly class ConditionalEvaluator
         foreach ($items as $item) {
             if (
                 $item instanceof StringNode
+                && ! $item->quoted
                 && in_array(strtolower(trim($item->value)), ['and', 'or', 'not'], true)
             ) {
                 return true;
@@ -654,7 +650,7 @@ final readonly class ConditionalEvaluator
 
         $first = $items[0] ?? null;
 
-        if ($first instanceof StringNode && strtolower(trim($first->value)) === 'not') {
+        if ($first instanceof StringNode && ! $first->quoted && strtolower(trim($first->value)) === 'not') {
             $rest = array_slice($items, 1);
 
             if ($rest === []) {
@@ -705,7 +701,7 @@ final readonly class ConditionalEvaluator
         $current = [];
 
         foreach ($items as $item) {
-            if ($item instanceof StringNode && strtolower(trim($item->value)) === $operator) {
+            if ($item instanceof StringNode && ! $item->quoted && strtolower(trim($item->value)) === $operator) {
                 if ($current !== []) {
                     $parts[] = $current;
                 }
@@ -764,7 +760,7 @@ final readonly class ConditionalEvaluator
                     return null;
                 }
 
-                if (Truthiness::isTruthy($result)) {
+                if (AstValueTruthiness::isTruthy($result)) {
                     return $result;
                 }
 
@@ -786,7 +782,7 @@ final readonly class ConditionalEvaluator
                     return null;
                 }
 
-                if (! Truthiness::isTruthy($result)) {
+                if (! AstValueTruthiness::isTruthy($result)) {
                     return $result;
                 }
 
@@ -798,16 +794,16 @@ final readonly class ConditionalEvaluator
 
         $first = $items[0] ?? null;
 
-        if ($first instanceof StringNode && strtolower(trim($first->value)) === 'not') {
+        if ($first instanceof StringNode && ! $first->quoted && strtolower(trim($first->value)) === 'not') {
             $rest = array_slice($items, 1);
 
             if ($rest === []) {
-                return $this->valueFactory->createBooleanNode(false);
+                return new BooleanNode(false);
             }
 
             $operand = $this->evaluateSingleLogicalOperand($rest[0], $env, count($rest) === 1);
 
-            $inverted = $this->valueFactory->createBooleanNode(! Truthiness::isTruthy($operand));
+            $inverted = new BooleanNode(! AstValueTruthiness::isTruthy($operand));
 
             if (count($rest) === 1) {
                 return $inverted;
@@ -836,7 +832,14 @@ final readonly class ConditionalEvaluator
             return $evaluated;
         }
 
-        return $this->comparisonListEvaluator->evaluate(new ListNode(array_values($items), 'space'), $env);
+        $operand = new ListNode(array_values($items), 'space');
+        $comparison = $this->comparisonListEvaluator->evaluate($operand, $env);
+
+        if ($comparison !== null || $this->hasLogicalOperator($items)) {
+            return $comparison;
+        }
+
+        return $this->valueEvaluator->evaluate($operand, $env);
     }
 
     private function evaluateSingleLogicalOperand(AstNode $item, Environment $env, bool $evaluateFully): AstNode

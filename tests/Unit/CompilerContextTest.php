@@ -8,12 +8,14 @@ use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\SourceMap\SourceMapGenerator;
 use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
+use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\ValueFactory;
 
 describe('CompilerContext', function () {
@@ -118,11 +120,11 @@ describe('CompilerContext', function () {
     });
 
     it('stores explicitly provided value factory as is', function () {
-        $valueFactory = new ValueFactory(compressed: true);
+        $valueFactory = new ValueFactory();
         $ctx          = new CompilerContext(valueFactory: $valueFactory);
 
         expect($ctx->valueFactory)->toBe($valueFactory)
-            ->and($ctx->valueFactory->fromAst(new ColorNode('rgb(255, 0, 0)'))->toCss())
+            ->and((new ValueSerializer())->serialize($ctx->valueFactory->fromAst(new ColorNode('rgb(255, 0, 0)')), Style::COMPRESSED))
             ->toBe('#f00');
     });
 

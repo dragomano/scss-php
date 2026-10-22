@@ -13,7 +13,9 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\Values\AstValueInspector;
+use Bugo\SCSS\Values\ColorConversion;
 
 use function abs;
 use function count;
@@ -33,6 +35,12 @@ final readonly class CssColorFunctionConverter
 
     public function tryConvertToRgba(FunctionNode $function): ?RgbColor
     {
+        if ($function instanceof ColorFunctionValue) {
+            $channels = $this->readComputedNumericChannels($function, 'srgb');
+
+            return new RgbColor($channels[0], $channels[1], $channels[2], $function->originAlpha ?? 0.0);
+        }
+
         $name = strtolower($function->name);
 
         return match ($name) {
@@ -51,6 +59,10 @@ final readonly class CssColorFunctionConverter
      */
     public function tryConvertToXyzD65(FunctionNode $function): ?array
     {
+        if ($function instanceof ColorFunctionValue) {
+            return $this->convertComputedToXyz($function, 'xyz');
+        }
+
         $name = strtolower($function->name);
 
         if ($name === 'color') {
@@ -87,6 +99,10 @@ final readonly class CssColorFunctionConverter
      */
     public function tryConvertToXyzD50(FunctionNode $function): ?array
     {
+        if ($function instanceof ColorFunctionValue) {
+            return $this->convertComputedToXyz($function, 'xyz-d50');
+        }
+
         $name = strtolower($function->name);
 
         if ($name === 'lab' || $name === 'lch') {
@@ -102,6 +118,30 @@ final readonly class CssColorFunctionConverter
         [$x, $y, $z] = $this->colorSpaceConverter->d65ToD50((float) $xyz[0]->x, (float) $xyz[0]->y, (float) $xyz[0]->z);
 
         return [new XyzColor($x, $y, $z), $xyz[1]];
+    }
+
+    /** @return array{XyzColor, float} */
+    private function convertComputedToXyz(ColorFunctionValue $function, string $space): array
+    {
+        $channels = $this->readComputedNumericChannels($function, $space);
+
+        return [
+            new XyzColor($channels[0], $channels[1], $channels[2]),
+            $function->originAlpha ?? 0.0,
+        ];
+    }
+
+    /** @return array{float, float, float} */
+    private function readComputedNumericChannels(ColorFunctionValue $function, string $space): array
+    {
+        $native = AstColorReader::readComputed($function);
+
+        return ColorConversion::numericChannels(
+            $native->space,
+            $native->channels,
+            $space,
+            $native->originSrgbChannels,
+        );
     }
 
     private function parseCssRgbFunction(FunctionNode $function): ?RgbColor
@@ -237,8 +277,11 @@ final readonly class CssColorFunctionConverter
     /**
      * @param callable(float, float, float, float): RgbColor $converter
      */
-    private function parseCssLabLike(FunctionNode $function, callable $converter, float $channelPercentMax): ?RgbColor
-    {
+    private function parseCssLabLike(
+        FunctionNode $function,
+        callable $converter,
+        float $channelPercentMax,
+    ): ?RgbColor {
         $parsed = $this->parseFunctionThreeChannels(
             $function,
             $this->parseLabLightness(...),

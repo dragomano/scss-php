@@ -62,6 +62,16 @@ describe('AstValueComparator', function () {
             expect(AstValueComparator::equals(new ColorNode('#f00'), new ColorNode('#00f')))->toBeFalse();
         });
 
+        it('keeps opaque color text and css function comparisons outside native color equality', function () {
+            $function = new FunctionNode('custom', [new NumberNode(1, 'px')]);
+
+            expect(AstValueComparator::equals(new ColorNode('not-a-color'), new ColorNode('not-a-color')))->toBeTrue()
+                ->and(AstValueComparator::equals($function, new FunctionNode('custom', [new NumberNode(1, 'px')])))->toBeTrue()
+                ->and(AstValueComparator::equals($function, new FunctionNode('custom', [new NumberNode(2, 'px')])))->toBeFalse()
+                ->and(AstValueComparator::equals(new StringNode('custom(1px)'), $function))->toBeTrue()
+                ->and(AstValueComparator::equals($function, new StringNode('custom(1px)')))->toBeTrue();
+        });
+
         it('compares equal function nodes', function () {
             $a = new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]);
             $b = new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]);
@@ -90,10 +100,10 @@ describe('AstValueComparator', function () {
             expect(AstValueComparator::equals($a, $b))->toBeFalse();
         });
 
-        it('compares a string with an equivalent function node', function () {
+        it('keeps color functions distinct from their string representation', function () {
             $fn = new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]);
 
-            expect(AstValueComparator::equals(new StringNode('rgb(255, 0, 0)'), $fn))->toBeTrue()
+            expect(AstValueComparator::equals(new StringNode('rgb(255, 0, 0)'), $fn))->toBeFalse()
                 ->and(AstValueComparator::equals(new StringNode('rgb(0, 0, 0)'), $fn))->toBeFalse();
         });
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Builtins\Color\Conversion\HexColorConverter;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelList;
 use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
@@ -27,12 +28,14 @@ use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Bugo\SCSS\Values\AstValueInspector;
+use Bugo\SCSS\Values\CssValueValidator;
 use Bugo\SCSS\Values\SassCalculation;
 use Closure;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
 
+use function array_map;
 use function count;
 use function implode;
 use function min;
@@ -416,6 +419,8 @@ final readonly class FunctionCallEvaluator
             SassCalculation::isCalculationFunctionName($node->name),
         );
 
+        CssValueValidator::validateArguments($arguments);
+
         $cssName = $this->namespaceMember($node->name);
 
         if (str_contains($node->name, ':')) {
@@ -466,18 +471,29 @@ final readonly class FunctionCallEvaluator
 
         $isModernIf = $lowerName === 'if' && $node->modernSyntax;
 
+        $preserveColorAlpha = ColorChannelList::preservesCallAlpha(
+            $lowerName,
+            count($node->arguments),
+        );
+
         if ($isModernIf) {
             $arguments = $node->arguments;
         } else {
             try {
                 $arguments = $this->callArguments->expandCallArguments(
-                    $node->arguments,
+                    $preserveColorAlpha
+                        ? array_map(ColorChannelList::preserveAlpha(...), $node->arguments)
+                        : $node->arguments,
                     $env,
                     SassCalculation::isCalculationFunctionName($node->name),
                 );
             } catch (Throwable $expandFailure) {
                 if ($lowerName === 'if' && ! $node->modernSyntax) {
-                    $inlineFallback = $this->conditional->evaluateInlineIfFunction($node->name, $node->arguments, $env);
+                    $inlineFallback = $this->conditional->evaluateInlineIfFunction(
+                        $node->name,
+                        $node->arguments,
+                        $env,
+                    );
 
                     if ($inlineFallback !== null) {
                         return $inlineFallback;
@@ -487,7 +503,10 @@ final readonly class FunctionCallEvaluator
                 throw $expandFailure;
             }
 
-            $arguments = $this->calculationArgumentNormalizer->normalize($node->name, $arguments);
+            $arguments = $this->calculationArgumentNormalizer->normalize(
+                $node->name,
+                $arguments,
+            );
 
             $this->restoreCalcParenthesized($arguments, $node->arguments);
 
@@ -527,7 +546,11 @@ final readonly class FunctionCallEvaluator
         }
 
         if ($lowerName === 'if') {
-            $inlineIf = $this->conditional->evaluateInlineIfFunction($node->name, $node->arguments, $env);
+            $inlineIf = $this->conditional->evaluateInlineIfFunction(
+                $node->name,
+                $node->arguments,
+                $env,
+            );
 
             if ($inlineIf !== null) {
                 return $inlineIf;
@@ -535,14 +558,22 @@ final readonly class FunctionCallEvaluator
         }
 
         if ($lowerName === 'url') {
-            $urlFunction = $this->conditional->evaluateSpecialUrlFunction($node->name, $arguments, $env);
+            $urlFunction = $this->conditional->evaluateSpecialUrlFunction(
+                $node->name,
+                $arguments,
+                $env,
+            );
 
             if ($urlFunction !== null) {
                 return $urlFunction;
             }
         }
 
-        $simplifiedFunction = $this->calculation->simplifyFunction($node->name, $arguments, $env);
+        $simplifiedFunction = $this->calculation->simplifyFunction(
+            $node->name,
+            $arguments,
+            $env,
+        );
 
         $context = new BuiltinCallContext(
             $env,
@@ -572,6 +603,10 @@ final readonly class FunctionCallEvaluator
                 return $this->valueEvaluator->evaluate($resolved, $env);
             }
 
+            if ($resolved instanceof ResolvedCssFunction) {
+                return $resolved;
+            }
+
             if ($this->isSlashTriple($resolved)) {
                 return $this->slashDivisionValueEvaluator->evaluate($resolved, $env);
             }
@@ -599,6 +634,7 @@ final readonly class FunctionCallEvaluator
 
         $fallbackArguments = ! $isModernIf
             && $cssName === $node->name
+            && ! $preserveColorAlpha
             && $this->callArguments->canReuseCallArgumentsForCss($node->arguments)
             ? $arguments
             : $this->callArguments->expandCssCallArguments(
@@ -606,6 +642,8 @@ final readonly class FunctionCallEvaluator
                 $env,
                 SassCalculation::isCalculationFunctionName($node->name),
             );
+
+        CssValueValidator::validateArguments($fallbackArguments);
 
         $fallback = new ResolvedCssFunction(
             name: $cssName,
@@ -643,7 +681,11 @@ final readonly class FunctionCallEvaluator
 
     private function isSlashTriple(AstNode $node): bool
     {
-        if (! $node instanceof ListNode || $node->separator !== 'space' || count($node->items) !== 3) {
+        if (
+            ! $node instanceof ListNode
+            || $node->separator !== 'space'
+            || count($node->items) !== 3
+        ) {
             return false;
         }
 
@@ -670,7 +712,10 @@ final readonly class FunctionCallEvaluator
         for ($i = 0; $i < $count; $i++) {
             $original = $originalArguments[$i];
 
-            if (! ($original instanceof FunctionNode || $original instanceof ListNode || $original instanceof NumberNode)) {
+            if (! ($original instanceof FunctionNode
+                || $original instanceof ListNode
+                || $original instanceof NumberNode)
+            ) {
                 continue;
             }
 
@@ -680,7 +725,11 @@ final readonly class FunctionCallEvaluator
 
             $arg = $arguments[$i];
 
-            if ($arg instanceof FunctionNode || $arg instanceof ListNode || $arg instanceof NumberNode) {
+            if (
+                $arg instanceof FunctionNode
+                || $arg instanceof ListNode
+                || $arg instanceof NumberNode
+            ) {
                 $arg->parenthesized = $original->parenthesized;
             }
         }

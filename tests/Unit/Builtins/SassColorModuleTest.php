@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Builtins\SassColorModule;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
-use Bugo\SCSS\Exceptions\UnsupportedColorValueException;
+use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\ValueFactory;
 
 describe('SassColorModule', function () {
     beforeEach(function () {
@@ -63,7 +67,13 @@ describe('SassColorModule', function () {
     it('evaluates adjust-hue', function () {
         $result = $this->module->call('adjust-hue', [new ColorNode('#ff0000'), new NumberNode(120, 'deg')], []);
 
-        expect($result->value)->toBe('lime');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(0.0)
+            ->and($result->originChannels[1])->toBeCloseTo(255.0)
+            ->and($result->originChannels[2])->toBeCloseTo(0.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('lime');
     });
 
     it('evicts cached results once the cache cap is reached', function () {
@@ -79,13 +89,25 @@ describe('SassColorModule', function () {
     it('evaluates adjust-color', function () {
         $result = $this->module->call('adjust-color', [new ColorNode('#112233')], ['blue' => new NumberNode(10)]);
 
-        expect($result->value)->toBe('#11223d');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(17.0)
+            ->and($result->originChannels[1])->toBeCloseTo(34.0)
+            ->and($result->originChannels[2])->toBeCloseTo(61.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('#11223d');
     });
 
     it('evaluates adjust', function () {
         $result = $this->module->call('adjust', [new ColorNode('#112233')], ['blue' => new NumberNode(10)]);
 
-        expect($result->value)->toBe('#11223d');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(17.0)
+            ->and($result->originChannels[1])->toBeCloseTo(34.0)
+            ->and($result->originChannels[2])->toBeCloseTo(61.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('#11223d');
     });
 
     it('evaluates alpha', function () {
@@ -115,13 +137,25 @@ describe('SassColorModule', function () {
     it('evaluates change-color', function () {
         $result = $this->module->call('change-color', [new ColorNode('#112233')], ['red' => new NumberNode(255)]);
 
-        expect($result->value)->toBe('#ff2233');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(255.0)
+            ->and($result->originChannels[1])->toBeCloseTo(34.0)
+            ->and($result->originChannels[2])->toBeCloseTo(51.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('#ff2233');
     });
 
     it('evaluates change', function () {
         $result = $this->module->call('change', [new ColorNode('#112233')], ['red' => new NumberNode(255)]);
 
-        expect($result->value)->toBe('#ff2233');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(255.0)
+            ->and($result->originChannels[1])->toBeCloseTo(34.0)
+            ->and($result->originChannels[2])->toBeCloseTo(51.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('#ff2233');
     });
 
     it('evaluates channel', function () {
@@ -143,13 +177,25 @@ describe('SassColorModule', function () {
     it('evaluates complement', function () {
         $result = $this->module->call('complement', [new ColorNode('#ff0000')], []);
 
-        expect($result->value)->toBe('aqua');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(0.0)
+            ->and($result->originChannels[1])->toBeCloseTo(255.0)
+            ->and($result->originChannels[2])->toBeCloseTo(255.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('aqua');
     });
 
     it('evaluates darken', function () {
         $result = $this->module->call('darken', [new ColorNode('#ffffff'), new NumberNode(20, '%')], []);
 
-        expect($result->value)->toBe('#cccccc');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(204.0)
+            ->and($result->originChannels[1])->toBeCloseTo(204.0)
+            ->and($result->originChannels[2])->toBeCloseTo(204.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('#cccccc');
     });
 
     it('evaluates desaturate', function () {
@@ -191,7 +237,7 @@ describe('SassColorModule', function () {
     });
 
     it('evaluates hsl with missing lightness and normalized hue', function () {
-        $result = $this->module->call('hsl', [new NumberNode(480), new NumberNode(50, '%'), new StringNode('none')], []);
+        $result = $this->module->call('hsl', [new ListNode([new NumberNode(480), new NumberNode(50, '%'), new StringNode('none')], 'space')], []);
 
         expect($result)->toBeInstanceOf(FunctionNode::class)
             ->and($result->name)->toBe('hsl')
@@ -249,8 +295,16 @@ describe('SassColorModule', function () {
 
     it('evaluates invert', function () {
         $result = $this->module->call('invert', [new ColorNode('#123456')], []);
+        $value = (new ValueFactory())->fromAst($result);
 
-        expect($result->value)->toBe('#edcba9');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($value)->toBeInstanceOf(SassColor::class);
+
+        /** @var SassColor $value */
+        expect($value->channels[0])->toBeCloseTo(237.0, 1e-10)
+            ->and($value->channels[1])->toBeCloseTo(203.0, 1e-10)
+            ->and($value->channels[2])->toBeCloseTo(169.0, 1e-10)
+            ->and((new ValueSerializer())->serialize($value))->toBe('#edcba9');
     });
 
     it('evaluates invert in display-p3 space', function () {
@@ -303,7 +357,7 @@ describe('SassColorModule', function () {
     });
 
     it('evaluates is-powerless', function () {
-        $result = $this->module->call('is-powerless', [new ColorNode('#808080'), new StringNode('hue')], []);
+        $result = $this->module->call('is-powerless', [new ColorNode('#808080'), new StringNode('hue')], ['space' => new StringNode('hsl')]);
 
         expect($result)->toBeInstanceOf(BooleanNode::class)->and($result->value)->toBeTrue();
     });
@@ -311,7 +365,13 @@ describe('SassColorModule', function () {
     it('evaluates lighten', function () {
         $result = $this->module->call('lighten', [new ColorNode('#000000'), new NumberNode(20, '%')], []);
 
-        expect($result->value)->toBe('#333333');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($result->originColorSpace)->toBe('rgb')
+            ->and($result->originChannels[0])->toBeCloseTo(51.0)
+            ->and($result->originChannels[1])->toBeCloseTo(51.0)
+            ->and($result->originChannels[2])->toBeCloseTo(51.0)
+            ->and($result->originAlpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($result)))->toBe('#333333');
     });
 
     it('evaluates lightness', function () {
@@ -495,16 +555,23 @@ describe('SassColorModule', function () {
         expect($result)->toBeInstanceOf(FunctionNode::class)->and($result->name)->toBe('rgb');
     });
 
-    it('evaluates rgb with a color and full alpha as a color node', function () {
+    it('evaluates rgb with a color and full alpha while preserving data and its literal output', function () {
         $result = $this->module->call('rgb', [new ColorNode('#112233'), new NumberNode(1)], []);
+        $value = (new ValueFactory())->fromAst($result);
 
-        expect($result)->toBeInstanceOf(ColorNode::class)
-            ->and($result->value)->toBe('#112233');
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class)
+            ->and($value)->toBeInstanceOf(SassColor::class);
+
+        /** @var SassColor $value */
+        expect($value->space)->toBe('rgb')
+            ->and($value->channels)->toBe([17.0, 34.0, 51.0])
+            ->and($value->alpha)->toBe(1.0)
+            ->and((new ValueSerializer())->serialize($value))->toBe('#112233');
     });
 
-    it('falls back to rgb signature validation when the first rgb argument is not a color', function () {
+    it('rejects a non-color before attempting rgb conversion', function () {
         expect(fn() => $this->module->call('rgb', [new StringNode('definitely-not-a-color'), new NumberNode(0.5)], []))
-            ->toThrow(UnsupportedColorValueException::class);
+            ->toThrow(MissingFunctionArgumentsException::class);
     });
 
     it('evaluates rgba', function () {
@@ -536,8 +603,8 @@ describe('SassColorModule', function () {
             ->and($result->arguments[3]->value)->toBe(0.5);
     });
 
-    it('evaluates legacy rgba with four channel arguments and full alpha as an rgb function node', function () {
-        $result = $this->module->call('legacy-rgba', [
+    it('evaluates rgba with four channel arguments and full alpha as an rgb function node', function () {
+        $result = $this->module->call('rgba', [
             new NumberNode(17),
             new NumberNode(34),
             new NumberNode(51),
@@ -551,16 +618,9 @@ describe('SassColorModule', function () {
             ->and($result->arguments[2]->value)->toBe(51.0);
     });
 
-    it('returns the original legacy rgba call when the first argument is not a color', function () {
-        $first = new StringNode('definitely-not-a-color');
-        $alpha = new NumberNode(0.5);
-
-        $result = $this->module->call('legacy-rgba', [$first, $alpha], []);
-
-        expect($result)->toBeInstanceOf(FunctionNode::class)
-            ->and($result->name)->toBe('rgba')
-            ->and($result->arguments[0])->toBe($first)
-            ->and($result->arguments[1])->toBe($alpha);
+    it('rejects a non-color in the color and alpha overload', function () {
+        expect(fn() => $this->module->call('rgba', [new StringNode('definitely-not-a-color'), new NumberNode(0.5)], []))
+            ->toThrow(MissingFunctionArgumentsException::class);
     });
 
     it('evaluates rgba with three channel arguments as an rgb function node', function () {
@@ -800,27 +860,61 @@ describe('SassColorModule', function () {
         expect($result)->toBeInstanceOf(FunctionNode::class)->and($result->name)->toBe('lch');
     });
 
-    it('preserves negative chroma in lch and oklch constructors', function () {
-        $lch = $this->module->call('lch', [
+    it('keeps complete modern constructor fields independently of output arguments', function (string $name, array $arguments, string $space, array $channels, ?float $alpha) {
+        $result = $this->module->call($name, [new ListNode($arguments, 'space')], []);
+
+        expect($result)->toBeInstanceOf(ColorFunctionValue::class);
+
+        /** @var ColorFunctionValue $result */
+        $copied = $result->withArguments([])->withLine(42);
+        $value  = (new ValueFactory())->fromAst($copied);
+
+        expect($value)->toBeInstanceOf(SassColor::class);
+
+        /** @var SassColor $value */
+        expect($result->originColorSpace)->toBe($space)
+            ->and($result->originChannels)->toBe($channels)
+            ->and($result->originAlpha)->toBe($alpha)
+            ->and($value->channels)->toBe($channels)
+            ->and($value->alpha)->toBe($alpha)
+            ->and($copied->line)->toBe(42)
+            ->and($result->arguments)->not->toBeEmpty();
+    })->with([
+        ['lab', [new NumberNode(120, '%'), new StringNode('none'), new NumberNode(20), new StringNode('/'), new NumberNode(0.9999995)], 'lab', [100.0, null, 20.0], 0.9999995],
+        ['lch', [new StringNode('none'), new NumberNode(-10), new NumberNode(-0.5, 'turn'), new StringNode('/'), new StringNode('none')], 'lch', [null, 0.0, 180.0], null],
+        ['oklab', [new NumberNode(0.5), new NumberNode(10, '%'), new NumberNode(-20, '%')], 'oklab', [0.5, 0.04, -0.08], 1.0],
+        ['oklch', [new NumberNode(120, '%'), new NumberNode(10, '%'), new NumberNode(500, 'grad'), new StringNode('/'), new NumberNode(70, '%')], 'oklch', [1.0, 0.04, 90.0], 0.7],
+        ['oklch', [new StringNode('none'), new StringNode('none'), new StringNode('none'), new StringNode('/'), new StringNode('none')], 'oklch', [null, null, null], null],
+        ['color', [new StringNode('display-p3'), new NumberNode(120, '%'), new NumberNode(-10, '%'), new StringNode('none'), new StringNode('/'), new NumberNode(0.9999995)], 'display-p3', [1.2, -0.1, null], 0.9999995],
+        ['color', [new StringNode('XYZ-D65'), new NumberNode(0.1), new StringNode('none'), new NumberNode(0.3), new StringNode('/'), new StringNode('none')], 'xyz', [0.1, null, 0.3], null],
+    ]);
+
+    it('keeps unresolved modern constructor arguments at the css boundary', function (string $name) {
+        expect(fn() => $this->module->call($name, [new FunctionNode('var', [new StringNode('--channels')])], []))
+            ->toThrow(DeferToCssFunctionException::class);
+    })->with(['lab', 'lch', 'oklab', 'oklch', 'color']);
+
+    it('clamps negative chroma in lch and oklch constructors', function () {
+        $lch = $this->module->call('lch', [new ListNode([
             new NumberNode(50, '%'),
             new NumberNode(-10),
             new NumberNode(30, 'deg'),
-        ], []);
+        ], 'space')], []);
 
-        $oklch = $this->module->call('oklch', [
+        $oklch = $this->module->call('oklch', [new ListNode([
             new NumberNode(50, '%'),
             new NumberNode(-0.2),
             new NumberNode(30, 'deg'),
-        ], []);
+        ], 'space')], []);
 
         expect($lch)->toBeInstanceOf(FunctionNode::class)
             ->and($lch->name)->toBe('lch')
             ->and($lch->arguments[0])->toBeInstanceOf(ListNode::class)
-            ->and($lch->arguments[0]->items[1]->value)->toBe(-10.0)
+            ->and($lch->arguments[0]->items[1]->value)->toBe(0.0)
             ->and($oklch)->toBeInstanceOf(FunctionNode::class)
             ->and($oklch->name)->toBe('oklch')
             ->and($oklch->arguments[0])->toBeInstanceOf(ListNode::class)
-            ->and($oklch->arguments[0]->items[1]->value)->toBe(-0.2);
+            ->and($oklch->arguments[0]->items[1]->value)->toBe(0.0);
     });
 
     it('returns same generic color space unchanged to preserve missing channels', function () {

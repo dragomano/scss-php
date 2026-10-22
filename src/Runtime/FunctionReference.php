@@ -14,5 +14,6 @@ final class FunctionReference extends AstNode
         public readonly ?Scope $capturedScope = null,
         public readonly ?CallableDefinition $lockedDefinition = null,
         public readonly bool $css = false,
+        public readonly ?BuiltinFunctionBinding $builtinBinding = null,
     ) {}
 }

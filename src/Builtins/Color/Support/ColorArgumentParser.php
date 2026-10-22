@@ -16,36 +16,54 @@ use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Parser\Support\StringHelper;
-use Bugo\SCSS\Values\AstValueInspector;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
+use Bugo\SCSS\Runtime\ResolvedCssFunction;
+use Bugo\SCSS\Values\CssValueValidator;
 
 use function array_map;
-use function array_merge;
 use function array_slice;
 use function array_values;
 use function count;
 use function implode;
 use function in_array;
 use function is_finite;
-use function is_nan;
 use function str_contains;
-use function str_ends_with;
-use function str_starts_with;
 use function strpos;
 use function strtolower;
 use function substr;
 use function substr_count;
 use function trim;
 
-use const M_PI;
-
 final readonly class ColorArgumentParser
 {
-    private const SPECIAL_NUMBER_FUNCTIONS = ['var', 'env', 'attr', 'calc', 'clamp', 'min', 'max'];
-
     public function __construct(
         private SpaceConverter $colorSpaceConverter,
         private ColorModuleContext $context,
     ) {}
+
+    /** @param array<int, AstNode> $positional */
+    public static function requireColorValue(array $positional, string $context): ColorNode|FunctionNode
+    {
+        if (count($positional) > 1) {
+            throw InvalidColorChannelsException::positionalArguments();
+        }
+
+        $color = $positional[0] ?? null;
+
+        if ($color === null) {
+            throw MissingFunctionArgumentsException::required($context, 'color');
+        }
+
+        if ($color instanceof ColorFunctionValue || $color instanceof ColorNode) {
+            return $color;
+        }
+
+        if ($color instanceof FunctionNode && ! $color instanceof ResolvedCssFunction && ColorChannelSchema::spaceForFunction($color->name) !== null) {
+            return $color;
+        }
+
+        throw new MissingFunctionArgumentsException($context, 'color arguments');
+    }
 
     /**
      * @param array<int, AstNode> $positional
@@ -54,6 +72,10 @@ final readonly class ColorArgumentParser
     {
         if (! isset($positional[$index])) {
             throw MissingFunctionArgumentsException::required($this->context->errorCtx($context), 'color');
+        }
+
+        if ($positional[$index] instanceof ColorFunctionValue) {
+            return $positional[$index];
         }
 
         $value = $this->unwrapOutOfGamutColorMix($positional[$index]);
@@ -99,68 +121,6 @@ final readonly class ColorArgumentParser
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @return array<int, AstNode>
-     */
-    public function parseFunctionalColorArguments(
-        array $positional,
-        string $context,
-        int $minArguments,
-        bool $allowMissingChannels = false,
-    ): array {
-        $arguments = $this->expandSingleSpaceListArgument(
-            $this->expandSingleSlashListArgument($positional),
-        );
-
-        if (
-            $this->isRelativeColorSyntax($arguments)
-            || $this->hasUnresolvableArguments($arguments, $allowMissingChannels)
-        ) {
-            throw new DeferToCssFunctionException(
-                $this->callRef($context) . ' should be emitted as a CSS function.',
-            );
-        }
-
-        $arguments = $this->extractSlashAlpha($arguments);
-
-        if (count($arguments) < $minArguments) {
-            throw MissingFunctionArgumentsException::count($this->context->errorCtx($context), $minArguments);
-        }
-
-        return $arguments;
-    }
-
-    /**
-     * @param array<int, AstNode> $arguments
-     * @return array<int, AstNode>
-     */
-    public function extractSlashAlpha(array $arguments): array
-    {
-        foreach ($arguments as $i => $argument) {
-            if ($argument instanceof StringNode && $argument->value === '/') {
-                return array_merge(
-                    array_slice($arguments, 0, $i),
-                    array_slice($arguments, $i + 1),
-                );
-            }
-
-            if ($argument instanceof ListNode && ! $argument->bracketed && count($argument->items) === 3) {
-                $triple = $argument->items;
-
-                if ($triple[1] instanceof StringNode && $triple[1]->value === '/') {
-                    return array_merge(
-                        array_slice($arguments, 0, $i),
-                        [$triple[0], $triple[2]],
-                        array_slice($arguments, $i + 1),
-                    );
-                }
-            }
-        }
-
-        return $arguments;
-    }
-
-    /**
      * @param list<string> $channelNames
      * @throws DeferToCssFunctionException when the input must be emitted verbatim
      * @throws InvalidColorChannelsException when the input is structurally invalid
@@ -171,14 +131,17 @@ final readonly class ColorArgumentParser
         string $space,
         array $channelNames,
         AstNode $input,
+        bool $hasSeparateArguments = false,
     ): ParsedColorChannels {
-        if ($this->isVarNode($input) || $this->isModernCssIfFunction($input)) {
+        if (ColorChannelList::isVarNode($input) || ColorChannelList::isCssIfFunction($input)) {
+            CssValueValidator::validateArguments([$input]);
+
             throw new DeferToCssFunctionException(
                 $this->callRef($function) . ' should be emitted as a CSS function.',
             );
         }
 
-        $slashSplit = $this->parseChannelList($input);
+        $slashSplit = $this->parseChannelList(ColorChannelList::preserveAlpha($input));
 
         if ($slashSplit === null) {
             throw new DeferToCssFunctionException(
@@ -186,8 +149,11 @@ final readonly class ColorArgumentParser
             );
         }
 
-        $components = $slashSplit['components'];
-        $alphaNode  = $slashSplit['alpha'];
+        $components    = ColorChannelList::collapseDivision($slashSplit['components']);
+        $originalAlpha = $slashSplit['alpha'];
+
+        $alphaNode = $originalAlpha !== null && ! $hasSeparateArguments
+            ? ColorChannelList::unwrapCssSingleton($originalAlpha) : $originalAlpha;
 
         if ($components instanceof MapNode && $components->isEmptyList) {
             throw InvalidColorChannelsException::emptyList($argument);
@@ -199,11 +165,17 @@ final readonly class ColorArgumentParser
             }
 
             if ($components->bracketed) {
-                throw InvalidColorChannelsException::bracketed($argument, $this->renderForError($components));
+                throw InvalidColorChannelsException::bracketed(
+                    $argument,
+                    $this->renderForError($components),
+                );
             }
 
             if ($components->separator === 'comma') {
-                throw InvalidColorChannelsException::wrongSeparator($argument, $this->renderForError($components));
+                throw InvalidColorChannelsException::wrongSeparator(
+                    $argument,
+                    $this->renderForError($components),
+                );
             }
 
             $items = array_values($components->items);
@@ -211,62 +183,126 @@ final readonly class ColorArgumentParser
             $items = [$components];
         }
 
+        $slashChannel = $items[count($items) - 1];
+
+        if (! $hasSeparateArguments) {
+            $items = ColorChannelList::unwrapSlashChannel($items, $originalAlpha);
+        }
+
         $first = $items[0];
 
-        if ($first instanceof StringNode && ! $first->quoted && strtolower(trim($first->value)) === 'from') {
+        if (
+            $first instanceof StringNode
+            && ! $first->quoted
+            && strtolower(trim($first->value)) === 'from'
+        ) {
             throw new DeferToCssFunctionException(
                 $this->callRef($function) . ' should be emitted as a CSS function.',
             );
         }
 
-        if (count($items) === 1 && $this->isVarNode($first)) {
-            $channels = [$first];
-        } else {
-            $channels = $items;
+        if (ColorChannelList::isVarNode($components)
+            || (count($items) === 1
+                && (ColorChannelList::canExpandChannels($first) || ColorChannelList::isCssIfFunction($first)))
+        ) {
+            CssValueValidator::validateArguments(
+                $alphaNode === null
+                    ? [$components]
+                    : [$components, $alphaNode],
+            );
+
+            throw new DeferToCssFunctionException(
+                $this->callRef($function) . ' should be emitted as a CSS function.',
+            );
         }
+
+        $channels     = $items;
+        $symbolicUnit = $hasSeparateArguments
+            ? null
+            : ColorChannelList::symbolicDivisionUnit($slashChannel, $originalAlpha);
+
+        if ($alphaNode !== null && $symbolicUnit !== null && str_contains($symbolicUnit, '/')) {
+            CssValueValidator::validateArguments([...$channels, $alphaNode]);
+
+            throw new DeferToCssFunctionException(
+                $this->callRef($function) . ' should be emitted as a CSS function.',
+            );
+        }
+
+        $hasSpecialChannel = false;
+        $lastIndex         = count($channels) - 1;
 
         foreach ($channels as $index => $channel) {
             if (
-                ! $channel instanceof NumberNode
-                && ! AstValueInspector::isNoneKeyword($channel)
-                && ! $this->isSpecialNumberNode($channel)
+                $channel instanceof NumberNode
+                || ColorChannelList::isMissingChannelNode($channel)
             ) {
+                continue;
+            }
+
+            $isSpecial = $alphaNode !== null && ! $hasSeparateArguments && $index === $lastIndex
+                ? ColorChannelList::isSpecialNumberNode($channel)
+                : ColorChannelList::isSpecialChannelNode($channel);
+
+            if (! $isSpecial) {
                 throw InvalidColorChannelsException::channelType(
                     $argument,
                     $channelNames[$index] ?? 'channel ' . ($index + 1),
                     $this->renderForError($channel),
                 );
             }
+
+            $hasSpecialChannel = true;
         }
 
-        if ($alphaNode !== null && $this->isSpecialNumberNode($alphaNode)) {
+        $hasSpecialAlpha = $alphaNode !== null && ($hasSeparateArguments
+            ? ColorChannelList::isSpecialChannelNode($alphaNode)
+            : ColorChannelList::isSpecialNumberNode($alphaNode));
+
+        if (
+            $alphaNode !== null
+            && (
+                $hasSpecialAlpha
+                || (
+                    $symbolicUnit !== null
+                    && (
+                        $alphaNode instanceof NumberNode
+                        || ColorChannelList::isMissingChannelNode($alphaNode)
+                    )
+                )
+            )
+        ) {
             if (count($channels) !== 3) {
                 throw new DeferToCssFunctionException(
                     $this->callRef($function) . ' should be emitted as a CSS function.',
                 );
             }
 
-            return new ParsedColorChannels(commaArguments: [...$channels, $alphaNode]);
+            $arguments = [...$channels, $alphaNode];
+
+            CssValueValidator::validateArguments($arguments);
+
+            return new ParsedColorChannels(commaArguments: $arguments);
         }
 
         $alphaValue = $this->resolveChannelAlpha($argument, $alphaNode);
 
-        foreach ($channels as $channel) {
-            if ($this->isSpecialNumberNode($channel)) {
-                if (count($channels) !== 3) {
-                    throw new DeferToCssFunctionException(
-                        $this->callRef($function) . ' should be emitted as a CSS function.',
-                    );
-                }
-
-                $arguments = $channels;
-
-                if ($alphaNode !== null) {
-                    $arguments[] = $alphaNode;
-                }
-
-                return new ParsedColorChannels(commaArguments: $arguments);
+        if ($hasSpecialChannel) {
+            if (count($channels) !== 3) {
+                throw new DeferToCssFunctionException(
+                    $this->callRef($function) . ' should be emitted as a CSS function.',
+                );
             }
+
+            $arguments = $channels;
+
+            if ($alphaNode !== null) {
+                $arguments[] = $alphaNode;
+            }
+
+            CssValueValidator::validateArguments($arguments);
+
+            return new ParsedColorChannels(commaArguments: $arguments);
         }
 
         if (count($channels) !== 3) {
@@ -278,7 +314,11 @@ final readonly class ColorArgumentParser
             );
         }
 
-        return new ParsedColorChannels(channels: $channels, alphaNode: $alphaNode, alphaValue: $alphaValue);
+        return new ParsedColorChannels(
+            channels: $channels,
+            alphaNode: $alphaNode,
+            alphaValue: $alphaValue,
+        );
     }
 
     /**
@@ -296,7 +336,11 @@ final readonly class ColorArgumentParser
 
         if ($input instanceof ListNode && $input->separator === 'space') {
             foreach ($input->items as $index => $item) {
-                if ($item instanceof StringNode && ! $item->quoted && trim($item->value) === '/') {
+                if (
+                    $item instanceof StringNode
+                    && ! $item->quoted
+                    && trim($item->value) === '/'
+                ) {
                     $before = array_slice($input->items, 0, $index);
                     $after  = array_slice($input->items, $index + 1);
                     $alpha  = $after[0] ?? null;
@@ -337,47 +381,21 @@ final readonly class ColorArgumentParser
                     }
 
                     $items   = array_slice($input->items, 0, -1);
-                    $items[] = $this->parseNumberOrString(substr($last->value, 0, $slashPosition));
+                    $items[] = $this->parseNumberOrString(
+                        substr($last->value, 0, $slashPosition),
+                    );
 
                     return [
                         'components' => new ListNode($items, 'space'),
-                        'alpha'      => $this->parseNumberOrString(substr($last->value, $slashPosition + 1)),
+                        'alpha'      => $this->parseNumberOrString(
+                            substr($last->value, $slashPosition + 1),
+                        ),
                     ];
                 }
             }
         }
 
         return ['components' => $input, 'alpha' => null];
-    }
-
-    public function isSpecialNumberNode(AstNode $node): bool
-    {
-        if ($node instanceof FunctionNode) {
-            return in_array(strtolower($node->name), self::SPECIAL_NUMBER_FUNCTIONS, true);
-        }
-
-        if ($node instanceof StringNode && ! $node->quoted) {
-            $value = strtolower(trim($node->value));
-
-            foreach (self::SPECIAL_NUMBER_FUNCTIONS as $function) {
-                if (str_starts_with($value, $function . '(')) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    public function isVarNode(AstNode $node): bool
-    {
-        if ($node instanceof FunctionNode) {
-            return strtolower($node->name) === 'var';
-        }
-
-        return $node instanceof StringNode
-            && ! $node->quoted
-            && str_starts_with(strtolower(trim($node->value)), 'var(--');
     }
 
     public function asLenientPercentage(?AstNode $value, string $context): float
@@ -391,7 +409,7 @@ final readonly class ColorArgumentParser
             );
         }
 
-        return $this->normalizeChannelValue((float) $value->value);
+        return ColorChannelDecoder::normalizeChannelValue((float) $value->value);
     }
 
     public function renderForError(AstNode $node): string
@@ -434,27 +452,6 @@ final readonly class ColorArgumentParser
     }
 
     /**
-     * @param array<int, AstNode> $arguments
-     */
-    public function parseAlphaOrDefault(array $arguments, int $index, string $context): float
-    {
-        if (! isset($arguments[$index])) {
-            return 1.0;
-        }
-
-        return $this->parseAlphaNode($arguments[$index], $context);
-    }
-
-    public function parseAlphaNode(AstNode $arg, string $context): float
-    {
-        if ($arg instanceof NumberNode && $arg->unit === '%') {
-            return $this->clamp((float) $arg->value / 100.0, 1.0);
-        }
-
-        return $this->clamp($this->asNumber($arg, $context), 1.0);
-    }
-
-    /**
      * @param array<int, AstNode> $positional
      * @return array<int, AstNode>
      */
@@ -480,7 +477,7 @@ final readonly class ColorArgumentParser
             );
         }
 
-        return $this->normalizeChannelValue((float) $value->value);
+        return ColorChannelDecoder::normalizeChannelValue((float) $value->value);
     }
 
     public function asHueAngle(?AstNode $value, string $context): float
@@ -494,18 +491,13 @@ final readonly class ColorArgumentParser
 
         $v = (float) $value->value;
 
-        $result = match ($value->unit) {
-            'turn'  => $v * 360.0,
-            'rad'   => $v * (180.0 / M_PI),
-            'grad'  => $v * 0.9,
-            default => $v,
-        };
+        $result = ColorChannelDecoder::decode($v, $value->unit, 'hue');
 
         if (! is_finite($result)) {
             return 0.0;
         }
 
-        return $this->normalizeChannelValue($result);
+        return ColorChannelDecoder::normalizeChannelValue($result);
     }
 
     public function asAbsoluteChannel(?AstNode $value, string $context, float $range): float
@@ -519,33 +511,7 @@ final readonly class ColorArgumentParser
 
         $v = (float) $value->value;
 
-        return $this->normalizeChannelValue($value->unit === '%' ? ($v / 100.0) * $range : $v);
-    }
-
-    public function asColorChannel(?AstNode $value): float
-    {
-        if (! ($value instanceof NumberNode)) {
-            throw new MissingFunctionArgumentsException(
-                $this->context->errorCtx('color'),
-                'number arguments',
-            );
-        }
-
-        if ($value->unit === '%') {
-            $result = (float) $value->value / 100.0;
-        } else {
-            $result = (float) $value->value;
-        }
-
-        if (is_nan($result)) {
-            return 0.0;
-        }
-
-        if (! is_finite($result)) {
-            throw new DeferToCssFunctionException($this->context->errorCtx('color'));
-        }
-
-        return $this->normalizeChannelValue($result);
+        return ColorChannelDecoder::normalizeChannelValue($value->unit === '%' ? ($v / 100.0) * $range : $v);
     }
 
     public function asString(?AstNode $value, string $context): string
@@ -578,7 +544,7 @@ final readonly class ColorArgumentParser
             );
         }
 
-        return $this->normalizeChannelValue((float) $value->value);
+        return ColorChannelDecoder::normalizeChannelValue((float) $value->value);
     }
 
     public function unwrapCalcNumber(?AstNode $value): ?NumberNode
@@ -608,32 +574,9 @@ final readonly class ColorArgumentParser
         return null;
     }
 
-    public function asByte(AstNode $value, string $context): float
-    {
-        if ($value instanceof NumberNode && $value->unit === '%') {
-            return $this->clamp((float) $value->value * 2.55, 255.0);
-        }
-
-        return $this->clamp($this->asNumber($value, $context), 255.0);
-    }
-
-    public function clamp(float $value, float $maxValue): float
-    {
-        if (is_nan($value)) {
-            return 0.0;
-        }
-
-        return $this->colorSpaceConverter->clamp($value, $maxValue);
-    }
-
     public function normalizeHue(float $hue): float
     {
-        return $this->normalizeChannelValue($this->colorSpaceConverter->normalizeHue($hue));
-    }
-
-    public function isMissingChannelNode(AstNode $node): bool
-    {
-        return AstValueInspector::isNoneKeyword($node);
+        return ColorChannelDecoder::normalizeChannelValue($this->colorSpaceConverter->normalizeHue($hue));
     }
 
     /**
@@ -643,29 +586,8 @@ final readonly class ColorArgumentParser
     {
         return isset($arguments[0])
             && $arguments[0] instanceof StringNode
+            && ! $arguments[0]->quoted
             && strtolower($arguments[0]->value) === 'from';
-    }
-
-    /**
-     * @param array<int, AstNode> $arguments
-     */
-    public function hasUnresolvableArguments(array $arguments, bool $allowMissingChannels = false): bool
-    {
-        foreach ($arguments as $argument) {
-            if ($argument instanceof FunctionNode) {
-                return true;
-            }
-
-            if ($argument instanceof StringNode && ! $argument->quoted && str_contains($argument->value, '(')) {
-                return true;
-            }
-
-            if (! $allowMissingChannels && AstValueInspector::isNoneKeyword($argument)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public function callRef(string $context): string
@@ -673,36 +595,6 @@ final readonly class ColorArgumentParser
         $ctx = $this->context->errorCtx($context);
 
         return str_contains($ctx, '()') ? $ctx : $ctx . '()';
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @return array<int, AstNode>
-     */
-    private function expandSingleSlashListArgument(array $positional): array
-    {
-        if (count($positional) !== 1) {
-            return $positional;
-        }
-
-        $list = $positional[0];
-
-        if (
-            ! ($list instanceof ListNode)
-            || $list->separator !== 'slash'
-            || $list->bracketed
-            || count($list->items) !== 2
-        ) {
-            return $positional;
-        }
-
-        $channels = $list->items[0];
-
-        if (! ($channels instanceof ListNode) || $channels->separator !== 'space' || $channels->bracketed) {
-            return $positional;
-        }
-
-        return [...$channels->items, new StringNode('/'), $list->items[1]];
     }
 
     private function isColorFunction(string $name): bool
@@ -713,30 +605,13 @@ final readonly class ColorArgumentParser
         ], true);
     }
 
-    private function isModernCssIfFunction(AstNode $node): bool
-    {
-        if ($node instanceof FunctionNode) {
-            return strtolower($node->name) === 'if' && $node->modernSyntax;
-        }
-
-        if (! ($node instanceof StringNode) || $node->quoted) {
-            return false;
-        }
-
-        $value = strtolower($node->value);
-
-        return str_starts_with($value, 'if(')
-            && str_ends_with($value, ')')
-            && (str_contains($value, ':') || str_contains($value, ';'));
-    }
-
     private function resolveChannelAlpha(string $argument, ?AstNode $alphaNode): ?float
     {
         if ($alphaNode === null) {
             return 1.0;
         }
 
-        if (AstValueInspector::isNoneKeyword($alphaNode)) {
+        if (ColorChannelList::isMissingChannelNode($alphaNode)) {
             return null;
         }
 
@@ -744,13 +619,7 @@ final readonly class ColorArgumentParser
             throw InvalidColorChannelsException::alphaType($argument, $this->renderForError($alphaNode));
         }
 
-        $value = (float) $alphaNode->value;
-
-        if ($alphaNode->unit === '%') {
-            $value /= 100.0;
-        }
-
-        return $this->clamp($value, 1.0);
+        return LegacyColorArguments::alpha($alphaNode, $argument);
     }
 
     private function parseNumberOrString(string $text): AstNode
@@ -790,6 +659,7 @@ final readonly class ColorArgumentParser
         $spaceNode = ($arguments[0] ?? null) instanceof ListNode
             ? ($arguments[0]->items[0] ?? null)
             : null;
+
         $percentageNode = ($arguments[1] ?? null) instanceof ListNode
             ? ($arguments[1]->items[1] ?? null)
             : null;
@@ -811,14 +681,5 @@ final readonly class ColorArgumentParser
         }
 
         return $arguments[1]->items[0];
-    }
-
-    private function normalizeChannelValue(float $value): float
-    {
-        if (is_nan($value)) {
-            return 0.0;
-        }
-
-        return $value === 0.0 ? 0.0 : $value;
     }
 }

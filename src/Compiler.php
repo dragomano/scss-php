@@ -11,7 +11,6 @@ use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\SyntaxDetector;
 use Bugo\SCSS\SourceMap\SourceMapEmitter;
-use Bugo\SCSS\Values\ValueFactory;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -34,7 +33,7 @@ final readonly class Compiler implements CompilerInterface
         StylesheetParserInterface&ExpressionParserInterface $parser = new Parser(),
         private LoggerInterface $logger = new NullLogger(),
     ) {
-        $this->ctx = $this->createContext();
+        $this->ctx = new CompilerContext();
 
         $this->sourceMaps = new SourceMapEmitter(
             $this->ctx->sourceMapGenerator,
@@ -87,15 +86,6 @@ final readonly class Compiler implements CompilerInterface
             $loaded->content,
             SyntaxDetector::detect($path, $loaded->content),
             $sourceFile,
-        );
-    }
-
-    private function createContext(): CompilerContext
-    {
-        return new CompilerContext(
-            valueFactory: new ValueFactory(
-                compressed: $this->options->style === Style::COMPRESSED,
-            ),
         );
     }
 

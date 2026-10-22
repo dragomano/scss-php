@@ -8,6 +8,7 @@ use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\Render;
@@ -28,7 +29,7 @@ describe('Render state isolation', function () {
         $formatter = new class implements AstValueFormatterInterface {
             public function format(AstNode $node, Environment $env): string
             {
-                return (new ValueFactory())->fromAst($node)->toCss();
+                return (new ValueSerializer())->serialize((new ValueFactory())->fromAst($node));
             }
         };
 
@@ -40,7 +41,7 @@ describe('Render state isolation', function () {
             fn(): OutputState => $this->output,
             fn(): SourceMapState => $this->mappings,
         );
-        
+
         $this->sourceMaps = new SourceMapEmitter(new SourceMapGenerator(), true, 'render.css');
     });
 

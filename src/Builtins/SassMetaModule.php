@@ -26,6 +26,7 @@ use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\WhileNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\FunctionInvocation;
@@ -397,18 +398,32 @@ final class SassMetaModule extends AbstractModule
         $module = $this->resolveModuleNode($named['module'] ?? null, $scope);
 
         if ($module !== null) {
-            $moduleName  = $module->name;
-            $hasBuiltin  = $moduleName !== null && $context?->registry?->hasFunction($name, $moduleName) === true;
+            $moduleName = $module->name;
+
+            $builtinBinding = $moduleName !== null
+                ? $context?->registry?->resolveBuiltinFunctionBinding($name, $moduleName)
+                : null;
+
+            $hasBuiltin  = $builtinBinding !== null;
             $moduleScope = $module->scope;
 
             if ($moduleScope !== null && $moduleScope->hasFunction($name)) {
                 if (! $hasBuiltin) {
                     $lockedDefinition = $moduleScope->findFunction($name)?->definition;
 
-                    return new FunctionReference($name, $moduleName, $moduleScope, $lockedDefinition);
+                    return new FunctionReference(
+                        $name,
+                        $moduleName,
+                        $moduleScope,
+                        $lockedDefinition,
+                    );
                 }
 
-                return new FunctionReference($name, $moduleName);
+                return new FunctionReference(
+                    $name,
+                    $moduleName,
+                    builtinBinding: $builtinBinding,
+                );
             }
 
             if (! $hasBuiltin) {
@@ -419,11 +434,16 @@ final class SassMetaModule extends AbstractModule
                 );
             }
 
-            return new FunctionReference($name, module: $moduleName);
+            return new FunctionReference(
+                $name,
+                module: $moduleName,
+                builtinBinding: $builtinBinding,
+            );
         }
 
-        $hasBuiltin = $context?->registry?->hasFunction($name) === true;
-        $hasUser    = $scope->hasFunction($name);
+        $builtinBinding = $context?->registry?->resolveBuiltinFunctionBinding($name);
+        $hasBuiltin     = $builtinBinding !== null;
+        $hasUser        = $scope->hasFunction($name);
 
         if (! $hasBuiltin && ! $hasUser) {
             throw ModuleResolutionException::callableNotFound(
@@ -435,18 +455,25 @@ final class SassMetaModule extends AbstractModule
         if ($hasUser && ! $hasBuiltin) {
             $lockedDefinition = $scope->findFunction($name)?->definition;
 
-            return new FunctionReference($name, capturedScope: $scope, lockedDefinition: $lockedDefinition);
+            return new FunctionReference(
+                $name,
+                capturedScope: $scope,
+                lockedDefinition: $lockedDefinition,
+            );
         }
 
-        return new FunctionReference($name);
+        return new FunctionReference($name, builtinBinding: $builtinBinding);
     }
 
     /**
      * @param array<int, AstNode> $positional
      * @param array<string, AstNode> $named
      */
-    private function getMixin(array $positional, array $named, ?BuiltinCallContext $context): AstNode
-    {
+    private function getMixin(
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context,
+    ): AstNode {
         $name   = $this->requiredString($positional, 'meta.get-mixin');
         $scope  = $this->scopeFromContext($context);
         $module = $this->resolveModule($positional, $named, $scope);
@@ -511,9 +538,16 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, AstNode> $positional
      * @param array<string, AstNode> $named
      */
-    private function globalVariableExists(array $positional, array $named, ?BuiltinCallContext $context): AstNode
-    {
-        $this->warnAboutDeprecatedMetaFunction($context, 'global-variable-exists', $positional);
+    private function globalVariableExists(
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context,
+    ): AstNode {
+        $this->warnAboutDeprecatedMetaFunction(
+            $context,
+            'global-variable-exists',
+            $positional,
+        );
 
         $name   = $this->requiredString($positional, 'meta.global-variable-exists');
         $scope  = $this->scopeFromContext($context);
@@ -525,7 +559,9 @@ final class SassMetaModule extends AbstractModule
             return $this->boolNode($moduleScope->hasVariable($name));
         }
 
-        return $this->boolNode($this->globalVariableIsVisibleAtCallSite($scope, $name, $context));
+        return $this->boolNode(
+            $this->globalVariableIsVisibleAtCallSite($scope, $name, $context),
+        );
     }
 
     /**
@@ -579,8 +615,11 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, AstNode> $positional
      * @param array<string, AstNode> $named
      */
-    private function mixinExists(array $positional, array $named, ?BuiltinCallContext $context): AstNode
-    {
+    private function mixinExists(
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context,
+    ): AstNode {
         $this->warnAboutDeprecatedMetaFunction($context, 'mixin-exists', $positional);
 
         $name   = $this->requiredString($positional, 'meta.mixin-exists');
@@ -614,7 +653,11 @@ final class SassMetaModule extends AbstractModule
                 foreach ($builtinFunctions as $function) {
                     $pairs[] = new MapPair(
                         new StringNode($function, true),
-                        new FunctionReference($function, $moduleName),
+                        new FunctionReference(
+                            $function,
+                            $moduleName,
+                            builtinBinding: $registry->resolveBuiltinFunctionBinding($function, $moduleName),
+                        ),
                     );
                 }
 
@@ -629,7 +672,12 @@ final class SassMetaModule extends AbstractModule
         foreach ($moduleScope->getFunctions() as $name => $_function) {
             $pairs[] = new MapPair(
                 new StringNode($name, true),
-                new FunctionReference($name, $moduleName, $moduleScope, $moduleScope->findFunction($name)?->definition),
+                new FunctionReference(
+                    $name,
+                    $moduleName,
+                    $moduleScope,
+                    $moduleScope->findFunction($name)?->definition,
+                ),
             );
         }
 
@@ -643,8 +691,11 @@ final class SassMetaModule extends AbstractModule
     {
         $module     = $this->requireModule($positional, $context, 'meta.module-mixins');
         $moduleName = $module->name;
-        $isMeta     = $moduleName !== null && $context?->registry?->resolveModuleAlias($moduleName) === 'meta';
-        $scope      = $module->scope;
+
+        $isMeta = $moduleName !== null
+            && $context?->registry?->resolveModuleAlias($moduleName) === 'meta';
+
+        $scope = $module->scope;
 
         if ($scope === null && ! $isMeta) {
             throw ModuleResolutionException::unknownNamespace($moduleName ?? '');
@@ -714,8 +765,11 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, AstNode> $positional
      * @param array<string, AstNode> $named
      */
-    private function variableExists(array $positional, ?BuiltinCallContext $context, array $named = []): AstNode
-    {
+    private function variableExists(
+        array $positional,
+        ?BuiltinCallContext $context,
+        array $named = [],
+    ): AstNode {
         $this->warnAboutDeprecatedMetaFunction($context, 'variable-exists', $positional);
 
         $name   = $this->requiredString($positional, 'meta.variable-exists');
@@ -810,7 +864,8 @@ final class SassMetaModule extends AbstractModule
         }
 
         if ($node instanceof IfNode) {
-            if ($this->mixinBodyAcceptsContent($node->body) || $this->mixinBodyAcceptsContent($node->elseBody)) {
+            if (
+                $this->mixinBodyAcceptsContent($node->body) || $this->mixinBodyAcceptsContent($node->elseBody)) {
                 return true;
             }
 
@@ -998,7 +1053,13 @@ final class SassMetaModule extends AbstractModule
 
     private function formatValue(AstNode $node): string
     {
-        return $this->valueFactory()->fromAst($node)->toCss();
+        static $serializer = null;
+
+        if (! $serializer instanceof ValueSerializer) {
+            $serializer = new ValueSerializer();
+        }
+
+        return $serializer->serialize($this->valueFactory()->fromAst($node));
     }
 
     private function formatForInspect(AstNode $node): string

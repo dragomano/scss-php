@@ -14,16 +14,14 @@ describe('ColorFunctionArgumentList', function () {
     });
 
     it('expands a single space-separated list into positional arguments', function () {
-        $items = [new NumberNode(1), new NumberNode(2)];
-
+        $items    = [new NumberNode(1), new NumberNode(2)];
         $function = new FunctionNode('rgb', [new ListNode($items, 'space')]);
 
         expect($this->arguments->expandArguments($function))->toBe($items);
     });
 
     it('keeps comma-separated arguments untouched', function () {
-        $items = [new NumberNode(1), new NumberNode(2)];
-
+        $items    = [new NumberNode(1), new NumberNode(2)];
         $function = new FunctionNode('rgb', $items);
 
         expect($this->arguments->expandArguments($function))->toBe($items);
@@ -49,6 +47,18 @@ describe('ColorFunctionArgumentList', function () {
 
         expect($channels)->toHaveCount(1)
             ->and($alpha)->toBe($extra);
+    });
+
+    it('reads alpha stored in the final slash triple', function () {
+        $alphaNode   = new NumberNode(0.7);
+        $channelNode = new NumberNode(20);
+        $triple      = new ListNode([$channelNode, new StringNode('/'), $alphaNode], 'space');
+
+        [$channels, $alpha] = $this->arguments->splitChannelsAndAlpha([new NumberNode(10), new StringNode('none'), $triple]);
+
+        expect($channels)->toHaveCount(3)
+            ->and($channels[2])->toBe($channelNode)
+            ->and($alpha)->toBe($alphaNode);
     });
 
     it('keeps a three-item group without slash as a single channel', function () {

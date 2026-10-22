@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Values\ValueFactory;
 
 use function array_slice;
 use function count;
@@ -20,7 +20,6 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
 {
     public function __construct(
         private ValueComparator $comparator,
-        private ValueFactory $valueFactory,
         private AstValueEvaluatorInterface $evaluation,
         private AstValueEvaluatorInterface $slashDivision,
     ) {}
@@ -83,7 +82,7 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
             $env,
         );
 
-        $result = $this->valueFactory->createBooleanNode($this->comparator->compare($left, $operator, $right, $env));
+        $result = new BooleanNode($this->comparator->compare($left, $operator, $right, $env));
 
         $leading   = [];
         $remaining = [];

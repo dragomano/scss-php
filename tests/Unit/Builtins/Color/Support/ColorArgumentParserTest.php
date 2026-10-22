@@ -8,12 +8,18 @@ use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\InvalidColorChannelsException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\SassArgumentException;
+use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
+use Bugo\SCSS\Runtime\ResolvedCssFunction;
+use Bugo\SCSS\Values\CssValueValidator;
 
 describe('ColorArgumentParser', function () {
     beforeEach(function () {
@@ -26,6 +32,119 @@ describe('ColorArgumentParser', function () {
             ),
         );
     });
+
+    it('preserves calculation identities while deferring a legacy channel list', function () {
+        $calculation = new FunctionNode('round', [new StringNode('var(--r)')]);
+        $channels    = [$calculation, new NumberNode(20), new NumberNode(30)];
+        $alpha       = new NumberNode(0.5);
+        $input       = new ListNode([new ListNode($channels, 'space'), $alpha], 'slash');
+        $snapshot    = serialize($input);
+        $result      = $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $input);
+
+        expect($result->commaArguments)->toBe([...$channels, $alpha])
+            ->and(serialize($input))->toBe($snapshot);
+    });
+
+    it('validates the final calculation operand and alpha before channel deferral', function () {
+        $calculation = new FunctionNode('round', [new StringNode('var(--x)')]);
+        $numeric     = new NumberNode(10);
+        $before      = new ListNode([$calculation, $numeric, $numeric], 'space');
+        $last        = new ListNode([$numeric, $numeric, $calculation], 'space');
+
+        foreach ([
+            new ListNode([$last, new NumberNode(0.5)], 'slash'),
+            new ListNode([$before, new NumberNode(1, 'px')], 'slash'),
+            new ListNode([$before, $calculation], 'slash'),
+        ] as $input) {
+            expect(fn() => $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $input))
+                ->toThrow(SassArgumentException::class);
+        }
+    });
+
+    it('retains separate arguments instead of treating their alpha pair as division', function () {
+        $calculation = new FunctionNode('round', [new StringNode('var(--b)')]);
+        $channels    = [new NumberNode(210), new NumberNode(20, '%'), $calculation];
+        $alpha       = new NumberNode(0.5);
+        $input       = new ListNode([new ListNode($channels, 'space'), $alpha], 'slash');
+        $snapshot    = serialize($input);
+        $result      = $this->parser->parseChannels('hwb', 'channels', 'hwb', ['hue', 'whiteness', 'blackness'], $input, hasSeparateArguments: true);
+
+        expect($result->commaArguments)->toBe([...$channels, $alpha])
+            ->and(serialize($input))->toBe($snapshot);
+    });
+
+    it('validates compound numeric alpha units for separate hwb arguments', function () {
+        $channels = new ListNode([new NumberNode(210), new NumberNode(20, '%'), new FunctionNode('var', [new StringNode('--b')])], 'space');
+        $input    = new ListNode([$channels, new NumberNode(1, 'px/s')], 'slash');
+
+        expect(fn() => $this->parser->parseChannels('hwb', 'channels', 'hwb', ['hue', 'whiteness', 'blackness'], $input, hasSeparateArguments: true))
+            ->toThrow(InvalidColorChannelsException::class, '$alpha: Expected');
+    });
+
+    it('validates nested division operands before CSS channel emission', function () {
+        $variable = new FunctionNode('var', [new StringNode('--a')]);
+        $invalid  = new ListNode([$variable, new StringNode('/'), new MapNode(isEmptyList: true)], 'space');
+        $snapshot = serialize($invalid);
+        $input    = new ListNode([new NumberNode(1), new NumberNode(2), $variable, new StringNode('/'), $invalid], 'space');
+
+        expect(fn() => CssValueValidator::validateArguments([$invalid]))
+            ->toThrow(SassArgumentException::class)
+            ->and(fn() => $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $input))
+            ->toThrow(SassArgumentException::class)
+            ->and(fn() => $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $invalid))
+            ->toThrow(SassArgumentException::class)
+            ->and(serialize($invalid))->toBe($snapshot);
+    });
+
+    it('preserves product operands when a channel list becomes a comma CSS call', function () {
+        $channels = [new NumberNode(10), new NumberNode(20), new StringNode('none')];
+        $alpha    = new NumberNode(1, 'px*px', false);
+        $input    = new ListNode([new ListNode($channels, 'space'), $alpha], 'slash');
+        $snapshot = serialize($input);
+        $result   = $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $input);
+
+        expect($result->commaArguments)->toBe([...$channels, $alpha])
+            ->and(serialize($input))->toBe($snapshot);
+    });
+
+    it('validates opaque compound CSS operands before deferring', function () {
+        $alpha = new NumberNode(1, 'px/s', false);
+        $input = new ListNode([new ListNode([new NumberNode(10), new NumberNode(20), new MapNode(isEmptyList: true)], 'space'), $alpha], 'slash');
+
+        expect(fn() => $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $input))
+            ->toThrow(SassArgumentException::class, "() isn't a valid CSS value.");
+    });
+
+    it('accepts native colors and ordinary color syntax without copying them', function (AstNode $node) {
+        expect(ColorArgumentParser::requireColorValue([$node], 'color.adjust'))->toBe($node);
+    })->with([
+        [new ColorNode('#369')],
+        [new FunctionNode('lab', [new NumberNode(50), new NumberNode(10), new NumberNode(20)])],
+        [new ColorFunctionValue(new FunctionNode('calc', []), 'lab', [50.0, 10.0, 20.0], 0.7)],
+    ]);
+
+    it('rejects missing and extra positional color arguments', function () {
+        expect(fn() => ColorArgumentParser::requireColorValue([], 'color.adjust'))
+            ->toThrow(MissingFunctionArgumentsException::class, "color.adjust() expects required argument 'color'.")
+            ->and(fn() => ColorArgumentParser::requireColorValue([new ColorNode('#369'), new NumberNode(1)], 'color.adjust'))
+            ->toThrow(InvalidColorChannelsException::class, 'Only one positional argument is allowed.');
+    });
+
+    it('rejects strings other values and resolved css calls as colors', function (AstNode $node) {
+        expect(fn() => ColorArgumentParser::requireColorValue([$node], 'color.adjust'))
+            ->toThrow(MissingFunctionArgumentsException::class, 'color.adjust() expects color arguments.');
+    })->with([
+        [new StringNode('red')], [new StringNode('red', true)], [new NumberNode(1)], [new NullNode()],
+        [new FunctionNode('var', [new StringNode('--color')])],
+        [new ResolvedCssFunction('rgb', [new NumberNode(1), new NumberNode(2), new NumberNode(3)])],
+    ]);
+
+    it('accepts computed colors without interpreting their presentation', function (string $name) {
+        $color = new ColorFunctionValue(new FunctionNode($name, []), 'hwb', [210.0, 20.0, 40.0], null);
+
+        expect($this->parser->requireColor([$color], 0, 'to-space'))->toBe($color)
+            ->and($this->parser->requireColorOrDefer([$color], 'change'))->toBe($color);
+    })->with(['calc', 'color-mix', 'hsl']);
 
     it('defers css functions when color arguments are missing', function () {
         expect(fn() => $this->parser->requireColorOrDefer([new NumberNode(1)], 'adjust-hue'))
@@ -55,14 +174,10 @@ describe('ColorArgumentParser', function () {
             ->and($this->parser->asHueAngle(new NumberNode(100, 'grad'), 'spin'))->toBe(90.0);
     });
 
-    it('validates absolute and generic color channels', function () {
+    it('validates absolute color channels', function () {
         expect(fn() => $this->parser->asAbsoluteChannel(new StringNode('10'), 'lab', 125.0))
             ->toThrow(MissingFunctionArgumentsException::class, 'lab() expects number arguments.')
-            ->and($this->parser->asAbsoluteChannel(new NumberNode(INF), 'lab', 125.0))->toBe(INF)
-            ->and(fn() => $this->parser->asColorChannel(new StringNode('10')))
-            ->toThrow(MissingFunctionArgumentsException::class, 'color() expects number arguments.')
-            ->and(fn() => $this->parser->asColorChannel(new NumberNode(INF)))
-            ->toThrow(DeferToCssFunctionException::class);
+            ->and($this->parser->asAbsoluteChannel(new NumberNode(INF), 'lab', 125.0))->toBe(INF);
     });
 
     it('validates string and percentage arguments', function () {
@@ -98,21 +213,26 @@ describe('ColorArgumentParser', function () {
         expect($isNegativeZero($this->parser->asNumber(new NumberNode(-0.0), 'scale')))->toBeFalse()
             ->and($isNegativeZero($this->parser->asHueAngle(new NumberNode(-0.0, 'rad'), 'spin')))->toBeFalse()
             ->and($isNegativeZero($this->parser->asAbsoluteChannel(new NumberNode(-0.0, '%'), 'lab', 125.0)))->toBeFalse()
-            ->and($isNegativeZero($this->parser->asColorChannel(new NumberNode(-0.0, '%'))))->toBeFalse()
             ->and($isNegativeZero($this->parser->asPercentage(new NumberNode(-0.0, '%'), 'mix')))->toBeFalse()
             ->and($isNegativeZero($this->parser->asLenientPercentage(new NumberNode(-0.0, '%'), 'hsl')))->toBeFalse()
             ->and($isNegativeZero($this->parser->normalizeHue(-360.0)))->toBeFalse();
     });
 
     describe('edge branches', function () {
+        it('splits an explicit slash marker before validating channel counts', function () {
+            $hue    = new NumberNode(210);
+            $alpha  = new NumberNode(0.5);
+            $extra  = new NumberNode(40, '%');
+            $input  = new ListNode([$hue, new StringNode('/'), $alpha, $extra], 'space');
+            $result = $this->parser->parseChannelList($input);
+
+            expect($result['components'] ?? null)->toEqual(new ListNode([$hue, $extra], 'space'))
+                ->and($result['alpha'] ?? null)->toBe($alpha);
+        });
+
         it('rethrows missing color arguments without deferring', function () {
             expect(fn() => $this->parser->requireColorOrDefer([], 'saturate'))
                 ->toThrow(MissingFunctionArgumentsException::class, "saturate() expects required argument 'color'.");
-        });
-
-        it('throws when functional color arguments are below the minimum', function () {
-            expect(fn() => $this->parser->parseFunctionalColorArguments([], 'color', 2))
-                ->toThrow(MissingFunctionArgumentsException::class, 'color() expects 2 arguments.');
         });
 
         it('returns null for ambiguous multi-slash channel strings', function () {
@@ -179,16 +299,6 @@ describe('ColorArgumentParser', function () {
                 ->toThrow(MissingFunctionArgumentsException::class, 'hsl() expects number arguments.');
         });
 
-        it('maps NaN channel values to zero when clamping', function () {
-            expect($this->parser->clamp(NAN, 255.0))->toBe(0.0);
-        });
-
-        it('keeps slash lists whose channels are not space lists', function () {
-            $list = new ListNode([new NumberNode(1), new NumberNode(2)], 'slash');
-
-            expect($this->parser->parseFunctionalColorArguments([$list], 'rgb', 1))->toBe([$list]);
-        });
-
         it('keeps malformed color-mix arguments for argument validation', function () {
             expect(fn() => $this->parser->requireColor([new FunctionNode('color-mix', [new StringNode('red')])], 0, 'mix'))
                 ->toThrow(MissingFunctionArgumentsException::class, 'mix() expects color arguments.');
@@ -201,5 +311,32 @@ describe('ColorArgumentParser', function () {
                 ->and($this->parser->renderForError(new FunctionNode('var', [new StringNode('--x')])))->toBe('var(--x)')
                 ->and($this->parser->renderForError(new MapNode()))->toBe('');
         });
+    });
+    it('projects a final slash channel without relaxing separate argument binding', function () {
+        $number   = new NumberNode(30);
+        $last     = new ListNode([$number, new MapNode(isEmptyList: true)]);
+        $channels = new ListNode([new NumberNode(10), new NumberNode(20), $last]);
+        $alpha    = new NumberNode(0.5);
+        $input    = new ListNode([$channels, $alpha], 'slash');
+        $snapshot = serialize($input);
+        $result   = $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $input);
+
+        expect($result->channels[2])->toBe($number)
+            ->and($result->alphaNode)->toBe($alpha)
+            ->and($result->alphaValue)->toBe(0.5)
+            ->and(fn() => $this->parser->parseChannels('hwb', 'channels', 'hwb', ['hue', 'whiteness', 'blackness'], $input, true))
+            ->toThrow(InvalidColorChannelsException::class)
+            ->and(serialize($input))->toBe($snapshot);
+    });
+
+    it('defers a whole attr or CSS if substitution before interpreting null as scalar alpha', function () {
+        foreach ([new FunctionNode('attr', [new StringNode('data-color')]), new FunctionNode('if', [], modernSyntax: true)] as $operand) {
+            $input    = new ListNode([new ListNode([$operand]), new NullNode()], 'slash');
+            $snapshot = serialize($input);
+
+            expect(fn() => $this->parser->parseChannels('rgb', 'channels', 'rgb', ['red', 'green', 'blue'], $input))
+                ->toThrow(DeferToCssFunctionException::class)
+                ->and(serialize($input))->toBe($snapshot);
+        }
     });
 });

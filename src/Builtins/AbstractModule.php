@@ -59,12 +59,12 @@ abstract class AbstractModule implements ModuleInterface
 
     protected function boolNode(bool $value): BooleanNode
     {
-        return $this->valueFactory()->createBooleanNode($value);
+        return new BooleanNode($value);
     }
 
     protected function nullNode(): NullNode
     {
-        return $this->valueFactory()->createNullNode();
+        return new NullNode();
     }
 
     /**

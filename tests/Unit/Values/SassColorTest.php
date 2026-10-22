@@ -2,103 +2,105 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Nodes\ColorNode;
+use Bugo\SCSS\Output\ValueSerializer;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\ValueFactory;
 
 describe('SassColor', function () {
     it('six-digit hex color preserves original format', function () {
-        $color = new SassColor('#FF0000');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#FF0000'));
 
-        expect($color->toCss())->toBe('#FF0000');
+        expect((new ValueSerializer())->serialize($color))->toBe('#FF0000');
     });
 
     it('three-digit hex is returned as-is', function () {
-        $color = new SassColor('#F00');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#F00'));
 
-        expect($color->toCss())->toBe('#F00');
+        expect((new ValueSerializer())->serialize($color))->toBe('#F00');
     });
 
     it('named color passes through unchanged (no hash prefix)', function () {
-        // normalize() returns null for non-hash values, so raw value is used
-        $color = new SassColor('red');
+        $color = (new ValueFactory())->fromAst(new ColorNode('red'));
 
-        expect($color->toCss())->toBe('red');
+        expect((new ValueSerializer())->serialize($color))->toBe('red');
     });
 
-    it('__toString() delegates to toCss()', function () {
-        $color = new SassColor('blue');
+    it('serializes its data through the output serializer', function () {
+        $color = (new ValueFactory())->fromAst(new ColorNode('blue'));
 
-        expect((string) $color)->toBe('blue');
+        expect((new ValueSerializer())->serialize($color))->toBe('blue');
     });
 
     it('lowercase six-digit hex is returned as-is', function () {
-        $color = new SassColor('#aabbcc');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#aabbcc'));
 
-        expect($color->toCss())->toBe('#aabbcc');
+        expect((new ValueSerializer())->serialize($color))->toBe('#aabbcc');
     });
 
     it('uppercase six-digit hex is returned as-is', function () {
-        $color = new SassColor('#AABBCC');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#AABBCC'));
 
-        expect($color->toCss())->toBe('#AABBCC');
+        expect((new ValueSerializer())->serialize($color))->toBe('#AABBCC');
     });
 
     it('preserves rgb colors when hex output is disabled', function () {
-        $color = new SassColor('rgb(255, 0, 0)');
+        $color = (new ValueFactory())->fromAst(new ColorNode('rgb(255, 0, 0)'));
 
-        expect($color->toCss())->toBe('rgb(255, 0, 0)');
+        expect((new ValueSerializer())->serialize($color))->toBe('rgb(255, 0, 0)');
     });
 
     it('converts rgb colors to hex when compressed', function () {
-        $color = new SassColor('rgb(102, 175.8, 255)', compressed: true);
+        $color = (new ValueFactory())->fromAst(new ColorNode('rgb(102, 175.8, 255)'));
 
-        expect($color->toCss())->toBe('#66b0ff');
+        expect((new ValueSerializer())->serialize($color, Style::COMPRESSED))->toBe('#66b0ff');
     });
 
     it('expands four-digit hex with digits to rgba', function () {
-        $color = new SassColor('#0123');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#0123'));
 
-        expect($color->toCss())->toBe('rgba(0, 17, 34, 0.2)');
+        expect((new ValueSerializer())->serialize($color))->toBe('rgba(0, 17, 34, 0.2)');
     });
 
     it('expands four-digit hex with letters to rgba', function () {
-        $color = new SassColor('#AbCd');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#AbCd'));
 
-        expect($color->toCss())->toBe('rgba(170, 187, 204, 0.8666666667)');
+        expect((new ValueSerializer())->serialize($color))->toBe('rgba(170, 187, 204, 0.8666666667)');
     });
 
     it('expands eight-digit hex to rgba', function () {
-        $color = new SassColor('#98765432');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#98765432'));
 
-        expect($color->toCss())->toBe('rgba(152, 118, 84, 0.1960784314)');
+        expect((new ValueSerializer())->serialize($color))->toBe('rgba(152, 118, 84, 0.1960784314)');
     });
 
     it('expands eight-digit hex with mixed case to rgba', function () {
-        $color = new SassColor('#aBcDeF12');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#aBcDeF12'));
 
-        expect($color->toCss())->toBe('rgba(171, 205, 239, 0.0705882353)');
+        expect((new ValueSerializer())->serialize($color))->toBe('rgba(171, 205, 239, 0.0705882353)');
     });
 
     it('removes leading zero from alpha when compressed', function () {
-        $color = new SassColor('#0123', compressed: true);
+        $color = (new ValueFactory())->fromAst(new ColorNode('#0123'));
 
-        expect($color->toCss())->toBe('rgba(0, 17, 34, .2)');
+        expect((new ValueSerializer())->serialize($color, Style::COMPRESSED))->toBe('rgba(0, 17, 34, .2)');
     });
 
     it('preserves four-digit hex with full alpha as rgba', function () {
-        $color = new SassColor('#ff0000ff');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#ff0000ff'));
 
-        expect($color->toCss())->toBe('rgba(255, 0, 0, 1)');
+        expect((new ValueSerializer())->serialize($color))->toBe('rgba(255, 0, 0, 1)');
     });
 
     it('returns five-digit hex with invalid characters as-is', function () {
-        $color = new SassColor('#zzzz');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#zzzz'));
 
-        expect($color->toCss())->toBe('#zzzz');
+        expect((new ValueSerializer())->serialize($color))->toBe('#zzzz');
     });
 
     it('returns nine-digit hex with invalid characters as-is', function () {
-        $color = new SassColor('#zzzzzzzz');
+        $color = (new ValueFactory())->fromAst(new ColorNode('#zzzzzzzz'));
 
-        expect($color->toCss())->toBe('#zzzzzzzz');
+        expect((new ValueSerializer())->serialize($color))->toBe('#zzzzzzzz');
     });
 });

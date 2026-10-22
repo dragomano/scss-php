@@ -317,12 +317,12 @@ describe('Sass Color Module Feature', function () {
                 expect($css)->toEqualCss($expected);
             });
 
-            it('passes none channel through as CSS', function () {
+            it('constructs a color with a missing lightness channel', function () {
                 $css = $this->compiler->compileString('.a { color: oklch(none 0.1 180); }');
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
-                  color: oklch(none 0.1 180);
+                  color: oklch(none 0.1 180deg);
                 }
                 CSS;
 

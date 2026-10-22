@@ -2,46 +2,61 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MapPair;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Runtime\FunctionReference;
-use Bugo\SCSS\Runtime\MixinReference;
-use Bugo\SCSS\Runtime\ModuleReference;
+use Bugo\SCSS\Values\CalculationOperator;
+use Bugo\SCSS\Values\SassArgumentList;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassCalculationGroup;
+use Bugo\SCSS\Values\SassCalculationOperation;
+use Bugo\SCSS\Values\SassCalculationSequence;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassFunctionRef;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassMixin;
+use Bugo\SCSS\Values\SassModule;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\Truthiness;
 
 describe('Sass truthiness', function () {
-    it('treats only false and null as false', function (AstNode $value, bool $expected) {
+    it('treats only false and null as false', function (SassValue $value, bool $expected) {
         expect(Truthiness::isTruthy($value))->toBe($expected);
     })->with([
-        'false'                 => [new BooleanNode(false), false],
-        'null'                  => [new NullNode(), false],
-        'true'                  => [new BooleanNode(true), true],
-        'zero'                  => [new NumberNode(0), true],
-        'negative number'       => [new NumberNode(-1), true],
-        'empty unquoted string' => [new StringNode(''), true],
-        'empty quoted string'   => [new StringNode('', true), true],
-        'string false'          => [new StringNode('false'), true],
-        'string null'           => [new StringNode('null', true), true],
-        'color'                 => [new ColorNode('#000000'), true],
-        'empty list'            => [new ListNode(), true],
-        'list of false values'  => [new ListNode([new BooleanNode(false), new NullNode()]), true],
-        'empty argument list'   => [new ArgumentListNode(), true],
-        'empty map'             => [new MapNode(), true],
-        'map containing false'  => [new MapNode([new MapPair(new StringNode('key'), new BooleanNode(false))]), true],
-        'calculation'           => [new FunctionNode('calc', [new NumberNode(0)]), true],
-        'function reference'    => [new FunctionReference('sample'), true],
-        'mixin reference'       => [new MixinReference('sample'), true],
-        'module reference'      => [new ModuleReference(), true],
-        'unresolved syntax'     => [new VariableReferenceNode('name'), true],
+        'false'                 => [fn() => SassBoolean::fromBool(false), false],
+        'null'                  => [fn() => SassNull::instance(), false],
+        'true'                  => [fn() => SassBoolean::fromBool(true), true],
+        'zero'                  => [new SassNumber(0), true],
+        'negative zero'         => [new SassNumber(fdiv(0.0, -1.0)), true],
+        'negative number'       => [new SassNumber(-1), true],
+        'infinity'              => [new SassNumber(INF), true],
+        'nan'                   => [new SassNumber(NAN), true],
+        'empty unquoted string' => [new SassString(''), true],
+        'empty quoted string'   => [new SassString('', true), true],
+        'string false'          => [new SassString('false'), true],
+        'string null'           => [new SassString('null', true), true],
+        'color'                 => [new SassColor('rgb', [0.0, 0.0, 0.0], 0.0), true],
+        'missing color'         => [new SassColor('oklch', [null, null, null], null), true],
+        'empty list'            => [new SassList(), true],
+        'list of false values'  => [fn() => new SassList([SassBoolean::fromBool(false), SassNull::instance()]), true],
+        'empty argument list'   => [new SassArgumentList(), true],
+        'keyword arguments'     => [fn() => new SassArgumentList(keywords: ['key' => SassNull::instance()]), true],
+        'empty map'             => [new SassMap([]), true],
+        'map containing false'  => [fn() => new SassMap([['key' => new SassString('key'), 'value' => SassBoolean::fromBool(false)]]), true],
+        'calculation'           => [new SassCalculation('calc', [new SassNumber(0)]), true],
+        'calculation group'     => [fn() => new SassCalculationGroup(SassNull::instance()), true],
+        'calculation operation' => [new SassCalculationOperation(CalculationOperator::Add, new SassNumber(0), new SassNumber(0)), true],
+        'calculation sequence'  => [new SassCalculationSequence(), true],
+        'calculation operator'  => [CalculationOperator::Add, true],
+        'ready css call'        => [fn() => new SassCssFunction('calc', [SassBoolean::fromBool(false)]), true],
+        'slash marker'          => [new SassSlashOperator(), true],
+        'function reference'    => [new SassFunctionRef('sample'), true],
+        'css reference'         => [new SassFunctionRef('sample', css: true), true],
+        'mixin reference'       => [new SassMixin('sample'), true],
+        'module reference'      => [new SassModule(), true],
     ]);
 });

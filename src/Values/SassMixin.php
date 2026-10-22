@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
-final class SassMixin extends AbstractSassValue
-{
-    public function __construct(private readonly string $name) {}
+use Bugo\SCSS\Runtime\CallableDefinition;
 
-    public function toCss(): string
-    {
-        return 'get-mixin("' . $this->name . '")';
-    }
+final readonly class SassMixin implements SassValue
+{
+    public function __construct(
+        public string $name,
+        public ?CallableDefinition $lockedDefinition = null,
+    ) {}
 }

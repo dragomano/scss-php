@@ -67,9 +67,16 @@ describe('CssArgumentEvaluator', function () {
             )),
         ], $env);
 
-        expect($result)->toHaveCount(2)
-            ->and($result[0])->toBeInstanceOf(ListNode::class)
-            ->and($result[1])->toBeInstanceOf(NamedArgumentNode::class);
+        expect($result)->toHaveCount(1)
+            ->and($result[0])->toBeInstanceOf(ListNode::class);
+
+        /** @var ListNode $group */
+        $group = $result[0];
+        expect($group->separator)->toBe('comma')
+            ->and($group->items)->toHaveCount(2)
+            ->and($group->items[0])->toBeInstanceOf(ListNode::class)
+            ->and($group->items[1])->toBeInstanceOf(NamedArgumentNode::class);
+        $result = $group->items;
 
         /** @var ListNode $spreadList */
         $spreadList = $result[0];

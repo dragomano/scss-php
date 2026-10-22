@@ -4,56 +4,40 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins\Color\Operations;
 
-use Bugo\Iris\Spaces\LabColor;
-use Bugo\Iris\Spaces\LchColor;
-use Bugo\Iris\Spaces\OklabColor;
-use Bugo\Iris\Spaces\OklchColor;
 use Bugo\Iris\Spaces\RgbColor;
 use Bugo\SCSS\Builtins\Color\Conversion\ColorNodeConverter;
 use Bugo\SCSS\Builtins\Color\Conversion\DartColorMath;
 use Bugo\SCSS\Builtins\Color\Support\ColorArgumentParser;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelList;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
+use Bugo\SCSS\Builtins\Color\Support\LegacyColorArguments;
+use Bugo\SCSS\Builtins\Color\Support\ModernColorArguments;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
+use Bugo\SCSS\Exceptions\InvalidColorChannelsException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
-use Bugo\SCSS\Exceptions\UnsupportedColorValueException;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
+use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\ColorFunctionValue;
+use Bugo\SCSS\Values\CssValueValidator;
+use Bugo\SCSS\Values\SlashList;
 
 use function abs;
-use function array_filter;
 use function array_slice;
+use function array_values;
 use function count;
-use function in_array;
 use function is_finite;
-use function is_nan;
-use function max;
 use function round;
 use function sprintf;
-use function str_contains;
-use function strtolower;
-use function trim;
 
 final readonly class ColorConstructorEvaluator
 {
-    private const SUPPORTED_COLOR_SPACES = [
-        'srgb',
-        'srgb-linear',
-        'display-p3',
-        'display-p3-linear',
-        'a98-rgb',
-        'prophoto-rgb',
-        'rec2020',
-        'xyz',
-        'xyz-d50',
-        'xyz-d65',
-    ];
-
     private const RGB_CHANNEL_NAMES = ['red', 'green', 'blue'];
 
     private const HSL_CHANNEL_NAMES = ['hue', 'saturation', 'lightness'];
@@ -71,36 +55,9 @@ final readonly class ColorConstructorEvaluator
      */
     public function hslFunction(array $positional, array $named = []): AstNode
     {
-        $positional = $this->mergeNamedChannelArguments(
-            $positional,
-            $named,
-            [...self::HSL_CHANNEL_NAMES, 'alpha'],
-        );
+        $positional = LegacyColorArguments::bind('hsl', $positional, $named, $this->parser->callRef('hsl'));
 
-        $input = $this->singleChannelsInput($positional, $named);
-
-        if ($input !== null) {
-            return $this->colorFromChannels('hsl', $input);
-        }
-
-        $arguments    = $this->parser->parseFunctionalColorArguments($positional, 'hsl', 3, true);
-        $hueMissing   = $this->parser->isMissingChannelNode($arguments[0]);
-        $satMissing   = $this->parser->isMissingChannelNode($arguments[1]);
-        $lightMissing = $this->parser->isMissingChannelNode($arguments[2]);
-
-        if ($hueMissing || $satMissing || $lightMissing) {
-            return $this->converter->buildModernHslFunctionNode([
-                $hueMissing ? null : $this->parser->normalizeHue($this->parser->asNumber($arguments[0], 'hsl')),
-                $satMissing ? null : $this->clampSaturation($this->parser->asPercentage($arguments[1], 'hsl')),
-                $lightMissing ? null : $this->parser->asPercentage($arguments[2], 'hsl'),
-            ], 1.0);
-        }
-
-        return $this->buildHslColorFromNodes(
-            [$arguments[0], $arguments[1], $arguments[2]],
-            $this->parser->parseAlphaOrDefault($arguments, 3, 'hsl'),
-            'hsl',
-        );
+        return $this->hslColorFunction('hsl', $positional);
     }
 
     /**
@@ -109,25 +66,9 @@ final readonly class ColorConstructorEvaluator
      */
     public function hslaFunction(array $positional, array $named = []): AstNode
     {
-        $positional = $this->mergeNamedChannelArguments(
-            $positional,
-            $named,
-            [...self::HSL_CHANNEL_NAMES, 'alpha'],
-        );
+        $positional = LegacyColorArguments::bind('hsla', $positional, $named, $this->parser->callRef('hsla'));
 
-        $input = $this->singleChannelsInput($positional, $named);
-
-        if ($input !== null) {
-            return $this->colorFromChannels('hsla', $input);
-        }
-
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'hsla', 3);
-
-        return $this->buildHslColorFromNodes(
-            [$arguments[0], $arguments[1], $arguments[2]],
-            $this->parser->parseAlphaOrDefault($arguments, 3, 'hsla'),
-            'hsla',
-        );
+        return $this->hslColorFunction('hsla', $positional);
     }
 
     /**
@@ -136,92 +77,12 @@ final readonly class ColorConstructorEvaluator
      */
     public function rgbaFunction(array $positional, array $named = []): AstNode
     {
-        if ($this->parser->isRelativeColorSyntax($positional)) {
-            throw new DeferToCssFunctionException(
-                $this->parser->callRef('rgba') . ' should be emitted as a CSS function.',
-            );
-        }
-
-        $positional = $this->mergeNamedChannelArguments(
+        return $this->rgbColorFunction('rgba', LegacyColorArguments::bind(
+            'rgba',
             $positional,
             $named,
-            [...self::RGB_CHANNEL_NAMES, 'alpha'],
-        );
-
-        if (isset($named['red'], $named['green'], $named['blue'])) {
-            return $this->converter->buildRgbFunctionNode(
-                $this->parser->asByte($named['red'], 'rgba'),
-                $this->parser->asByte($named['green'], 'rgba'),
-                $this->parser->asByte($named['blue'], 'rgba'),
-                isset($named['alpha']) ? $this->parser->parseAlphaNode($named['alpha'], 'rgba') : 1.0,
-            );
-        }
-
-        $input = $this->singleChannelsInput($positional, $named);
-
-        if ($input !== null) {
-            return $this->colorFromChannels('rgba', $input);
-        }
-
-        $alphaNode = $positional[1] ?? $named['alpha'] ?? null;
-
-        if (isset($positional[0]) && count($positional) <= 2 && $alphaNode instanceof NumberNode) {
-            try {
-                return $this->colorWithAlpha(
-                    $this->parser->requireColor($positional, 0, 'rgba'),
-                    $this->parser->parseAlphaNode($alphaNode, 'rgba'),
-                );
-            } catch (MissingFunctionArgumentsException|UnsupportedColorValueException $e) {
-                if (! $this->isUnresolvableCssValue($positional[0])) {
-                    throw $e;
-                }
-
-                return new FunctionNode('rgba', [$positional[0], $alphaNode]);
-            }
-        }
-
-        if (count($positional) === 2) {
-            try {
-                $rgb = $this->converter->toRgb($this->parser->requireColor($positional, 0, 'rgba'));
-            } catch (MissingFunctionArgumentsException|UnsupportedColorValueException) {
-                $rgb = null;
-            }
-
-            if ($rgb !== null) {
-                return new FunctionNode('rgba', [
-                    new NumberNode($rgb->rValue()),
-                    new NumberNode($rgb->gValue()),
-                    new NumberNode($rgb->bValue()),
-                    $positional[1],
-                ]);
-            }
-        }
-
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'rgba', 3);
-
-        return $this->converter->buildRgbFunctionNode(
-            $this->parser->asByte($arguments[0], 'rgba'),
-            $this->parser->asByte($arguments[1], 'rgba'),
-            $this->parser->asByte($arguments[2], 'rgba'),
-            $this->parser->parseAlphaOrDefault($arguments, 3, 'rgba'),
-        );
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
-     */
-    public function legacyRgbaFunction(array $positional, array $named = []): AstNode
-    {
-        if ($this->parser->isRelativeColorSyntax($positional)) {
-            return new FunctionNode('rgba', $positional);
-        }
-
-        try {
-            return $this->rgbaFunction($positional, $named);
-        } catch (MissingFunctionArgumentsException|UnsupportedColorValueException|DeferToCssFunctionException) {
-            return new FunctionNode('rgba', $positional);
-        }
+            $this->parser->callRef('rgba'),
+        ));
     }
 
     /**
@@ -230,71 +91,13 @@ final readonly class ColorConstructorEvaluator
      */
     public function rgbFunction(array $positional, array $named = []): AstNode
     {
-        $positional = $this->mergeNamedChannelArguments(
+        return $this->rgbColorFunction('rgb', LegacyColorArguments::bind(
+            'rgb',
             $positional,
             $named,
-            [...self::RGB_CHANNEL_NAMES, 'alpha'],
-        );
-
-        if (isset($named['red'], $named['green'], $named['blue'])) {
-            return $this->converter->buildRgbFunctionNode(
-                $this->parser->asByte($named['red'], 'rgb'),
-                $this->parser->asByte($named['green'], 'rgb'),
-                $this->parser->asByte($named['blue'], 'rgb'),
-                isset($named['alpha']) ? $this->parser->parseAlphaNode($named['alpha'], 'rgb') : 1.0,
-            );
-        }
-
-        $input = $this->singleChannelsInput($positional, $named);
-
-        if ($input !== null) {
-            return $this->colorFromChannels('rgb', $input);
-        }
-
-        $alphaNode = $positional[1] ?? $named['alpha'] ?? null;
-
-        if (isset($positional[0]) && count($positional) <= 2 && $alphaNode instanceof NumberNode) {
-            try {
-                return $this->colorWithAlpha(
-                    $this->parser->requireColor($positional, 0, 'rgb'),
-                    $this->parser->parseAlphaNode($alphaNode, 'rgb'),
-                );
-            } catch (MissingFunctionArgumentsException|UnsupportedColorValueException $e) {
-                if (! $this->isUnresolvableCssValue($positional[0])) {
-                    throw $e;
-                }
-
-                return new FunctionNode('rgb', [$positional[0], $alphaNode]);
-            }
-        }
-
-        if (count($positional) === 2) {
-            try {
-                $rgb = $this->converter->toRgb($this->parser->requireColor($positional, 0, 'rgb'));
-            } catch (MissingFunctionArgumentsException|UnsupportedColorValueException) {
-                $rgb = null;
-            }
-
-            if ($rgb !== null) {
-                return new FunctionNode('rgb', [
-                    new NumberNode($rgb->rValue()),
-                    new NumberNode($rgb->gValue()),
-                    new NumberNode($rgb->bValue()),
-                    $positional[1],
-                ]);
-            }
-        }
-
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'rgb', 3);
-
-        return $this->converter->buildRgbFunctionNode(
-            $this->parser->asByte($arguments[0], 'rgb'),
-            $this->parser->asByte($arguments[1], 'rgb'),
-            $this->parser->asByte($arguments[2], 'rgb'),
-            $this->parser->parseAlphaOrDefault($arguments, 3, 'rgb'),
-        );
+            $this->parser->callRef('rgb'),
+        ));
     }
-
 
     /**
      * @param array<int, AstNode> $positional
@@ -302,108 +105,92 @@ final readonly class ColorConstructorEvaluator
      */
     public function hwbFunction(array $positional, array $named = []): AstNode
     {
-        if (isset($named['channels']) && $positional === []) {
-            $positional[] = $named['channels'];
-        } else {
-            $positional = $this->mergeNamedChannelArguments(
-                $positional,
-                $named,
-                ['hue', 'whiteness', 'blackness', 'alpha'],
+        $positional = LegacyColorArguments::bind(
+            'hwb',
+            $positional,
+            $named,
+            $this->parser->callRef('hwb'),
+            $this->context->isGlobalBuiltinCall(),
+        );
+
+        $input = count($positional) === 1
+            ? $positional[0]
+            : new ListNode($positional, 'space');
+
+        if (count($positional) === 4) {
+            $input = new ListNode(
+                [
+                    new ListNode(array_slice($positional, 0, 3), 'space'),
+                    $positional[3],
+                ],
+                'slash',
             );
         }
 
-        $firstPositional = $positional[0] ?? null;
+        $parsed = $this->parser->parseChannels(
+            'hwb',
+            'channels',
+            'hwb',
+            ['hue', 'whiteness', 'blackness'],
+            $input,
+            hasSeparateArguments: count($positional) > 1,
+        );
 
-        $hasSlashItem = $firstPositional instanceof ListNode
-            && $firstPositional->separator === 'space'
-            && array_filter(
-                $firstPositional->items,
-                static fn(AstNode $item): bool => $item instanceof StringNode
-                    && ! $item->quoted
-                    && trim($item->value) === '/',
-            ) !== [];
-
-        if (($firstPositional instanceof ListNode && $firstPositional->separator === 'slash') || $hasSlashItem) {
-            $channelList = $this->parser->parseChannelList($firstPositional);
-
-            if ($channelList !== null && $channelList['components'] instanceof ListNode) {
-                $channels = $channelList['components']->items;
-                $alpha    = $channelList['alpha'];
-
-                if ($alpha !== null && $this->parser->isMissingChannelNode($alpha)) {
-                    return new FunctionNode('hwb', [new ListNode([
-                        $channels[0] instanceof NumberNode && $channels[0]->value == 0
-                            ? new StringNode('0deg')
-                            : $channels[0],
-                        ...array_slice($channels, 1),
-                        new StringNode('/'),
-                        $alpha,
-                    ], 'space')]);
-                }
-
-                $positional = [
-                    ...$channels,
-                    new StringNode('/'),
-                    ...($alpha === null ? [] : [$alpha]),
-                ];
-            }
+        if ($parsed->isCommaForm()) {
+            throw new DeferToCssFunctionException(
+                $this->parser->callRef('hwb') . ' should be emitted as a CSS function.',
+            );
         }
 
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'hwb', 3);
+        $arguments = $parsed->channels;
+        $whiteness = ColorChannelList::isMissingChannelNode($arguments[1])
+            ? null : LegacyColorArguments::hwbChannel($arguments[1], 'whiteness', 'hwb');
+        $blackness = ColorChannelList::isMissingChannelNode($arguments[2])
+            ? null : LegacyColorArguments::hwbChannel($arguments[2], 'blackness', 'hwb');
 
-        if (isset($arguments[3]) && $this->parser->isMissingChannelNode($arguments[3])) {
-            return new FunctionNode('hwb', [new ListNode([
-                $arguments[0] instanceof NumberNode && $arguments[0]->value == 0
-                    ? new StringNode('0deg')
-                    : $arguments[0],
-                $arguments[1],
-                $arguments[2],
-                new StringNode('/'),
-                $arguments[3],
-            ], 'space')]);
-        }
+        $alpha = $parsed->alphaValue;
+        $hue   = ColorChannelList::isMissingChannelNode($arguments[0])
+            ? null : $this->parser->asHueAngle($arguments[0], 'hwb');
 
-        $hue = $this->parser->isMissingChannelNode($arguments[0])
-            ? 0.0
-            : $this->parser->normalizeHue($this->parser->asHueAngle($arguments[0], 'hwb'));
+        $originChannels = ColorChannelDecoder::normalizeConstructorChannels(
+            'hwb',
+            [$hue, $whiteness, $blackness],
+        );
+
+        [$hue, $whiteness, $blackness] = $originChannels;
 
         if (
-            $this->parser->isMissingChannelNode($arguments[0])
-            || $this->parser->isMissingChannelNode($arguments[1])
-            || $this->parser->isMissingChannelNode($arguments[2])
+            $hue === null
+            || $whiteness === null
+            || $blackness === null
+            || $alpha === null
         ) {
             $channels = [
                 $arguments[0] instanceof NumberNode && $arguments[0]->value == 0
-                    ? new StringNode('0deg')
-                    : $arguments[0],
-                $arguments[1],
-                $arguments[2],
+                    ? new NumberNode(0, 'deg') : $arguments[0],
+                $arguments[1], $arguments[2],
             ];
 
-            if (isset($arguments[3])) {
+            if ($parsed->alphaNode !== null) {
                 $channels[] = new StringNode('/');
-                $channels[] = $arguments[3];
+                $channels[] = $parsed->alphaNode;
             }
 
-            return new FunctionNode('hwb', [new ListNode($channels, 'space')]);
-        }
-
-        $whiteness = $this->parser->asPercentage($arguments[1], 'hwb');
-        $blackness = $this->parser->asPercentage($arguments[2], 'hwb');
-        $alpha     = $this->parser->parseAlphaOrDefault($arguments, 3, 'hwb');
-
-        $sum = $whiteness + $blackness;
-
-        if ($sum > 100.0) {
-            $whiteness = ($whiteness / $sum) * 100.0;
-            $blackness = ($blackness / $sum) * 100.0;
-
-            $whiteness = is_nan($whiteness) ? 0.0 : $whiteness;
-            $blackness = is_nan($blackness) ? 0.0 : $blackness;
+            return new ColorFunctionValue(
+                new FunctionNode('hwb', [new ListNode($channels, 'space')]),
+                'hwb',
+                $originChannels,
+                $alpha,
+            );
         }
 
         if (! is_finite($whiteness) || ! is_finite($blackness)) {
-            return $this->converter->buildHslFunctionNode(0.0, 0.0, 0.0, $alpha);
+            return new ColorFunctionValue(
+                $this->converter->buildHslFunctionNode(0.0, 0.0, 0.0, $alpha),
+                'hwb',
+                $originChannels,
+                $alpha,
+            );
         }
 
         [$red, $green, $blue] = $this->colorMath->hwbToSrgb($hue, $whiteness, $blackness);
@@ -417,7 +204,19 @@ final readonly class ColorConstructorEvaluator
             && abs($green - round($green)) < 0.0000001
             && abs($blue - round($blue)) < 0.0000001
         ) {
-            return $this->converter->fromRgb(new RgbColor($red, $green, $blue, $alpha));
+            return new ColorFunctionValue(
+                new FunctionNode('rgb', [
+                    new NumberNode($red, ''),
+                    new NumberNode($green, ''),
+                    new NumberNode($blue, ''),
+                    new NumberNode($alpha),
+                ]),
+                'hwb',
+                $originChannels,
+                $alpha,
+                [$red / 255.0, $green / 255.0, $blue / 255.0],
+                $this->converter->fromRgb(new RgbColor($red, $green, $blue, $alpha))->value,
+            );
         }
 
         $collapsed = $this->converter->serializeAsUnclampedHsl(
@@ -427,92 +226,58 @@ final readonly class ColorConstructorEvaluator
             $alpha,
         );
 
-        return new ColorFunctionValue($collapsed, 'hwb', [$red / 255.0, $green / 255.0, $blue / 255.0]);
+        return new ColorFunctionValue(
+            $collapsed,
+            'hwb',
+            $originChannels,
+            $alpha,
+            [$red / 255.0, $green / 255.0, $blue / 255.0],
+        );
     }
 
     /**
      * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
      */
-    public function colorFunction(array $positional): AstNode
+    public function colorFunction(array $positional, array $named = []): ColorFunctionValue
     {
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'color', 4);
-        $space     = strtolower($this->parser->asString($arguments[0], 'color'));
-        $ch1       = $this->parser->asColorChannel($arguments[1]);
-        $ch2       = $this->parser->asColorChannel($arguments[2]);
-        $ch3       = $this->parser->asColorChannel($arguments[3]);
-        $alpha     = $this->parser->parseAlphaOrDefault($arguments, 4, 'color');
-
-        if (! in_array($space, self::SUPPORTED_COLOR_SPACES, true)) {
-            throw new UnsupportedColorSpaceException($space, $this->context->errorCtx('color'));
-        }
-
-        return $this->converter->buildGenericColorFunctionNode($space, [$ch1, $ch2, $ch3], $alpha);
+        return $this->modernColorFunction('color', $positional, $named);
     }
 
     /**
      * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
      */
-    public function labFunction(array $positional): AstNode
+    public function labFunction(array $positional, array $named = []): ColorFunctionValue
     {
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'lab', 3);
-        $lightness = $this->parser->asPercentage($arguments[0], 'lab');
-        $a         = $this->parser->asAbsoluteChannel($arguments[1], 'lab', 125.0);
-        $b         = $this->parser->asAbsoluteChannel($arguments[2], 'lab', 125.0);
-        $alpha     = $this->parser->parseAlphaOrDefault($arguments, 3, 'lab');
-
-        return $this->converter->buildLabColorNode(new LabColor($lightness, $a, $b, $alpha));
+        return $this->modernColorFunction('lab', $positional, $named);
     }
 
     /**
      * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
      */
-    public function lchFunction(array $positional): AstNode
+    public function lchFunction(array $positional, array $named = []): ColorFunctionValue
     {
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'lch', 3);
-        $lightness = $this->parser->asPercentage($arguments[0], 'lch');
-        $chroma    = $this->parser->asAbsoluteChannel($arguments[1], 'lch', 150.0);
-        $hue       = $this->parser->normalizeHue($this->parser->asHueAngle($arguments[2], 'lch'));
-        $alpha     = $this->parser->parseAlphaOrDefault($arguments, 3, 'lch');
-
-        return $this->converter->buildLchColorNode(new LchColor($lightness, $chroma, $hue), $alpha);
+        return $this->modernColorFunction('lch', $positional, $named);
     }
 
     /**
      * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
      */
-    public function oklabFunction(array $positional): AstNode
+    public function oklabFunction(array $positional, array $named = []): ColorFunctionValue
     {
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'oklab', 3);
-        $lightness = $this->parser->asPercentage($arguments[0], 'oklab');
-
-        if (! ($arguments[0] instanceof NumberNode) || $arguments[0]->unit !== '%') {
-            $lightness *= 100.0;
-        }
-
-        $a     = $this->parser->asAbsoluteChannel($arguments[1], 'oklab', 0.4);
-        $b     = $this->parser->asAbsoluteChannel($arguments[2], 'oklab', 0.4);
-        $alpha = $this->parser->parseAlphaOrDefault($arguments, 3, 'oklab');
-
-        return $this->converter->buildOklabColorNode(new OklabColor($lightness, $a, $b, $alpha));
+        return $this->modernColorFunction('oklab', $positional, $named);
     }
 
     /**
      * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
      */
-    public function oklchFunction(array $positional): AstNode
+    public function oklchFunction(array $positional, array $named = []): ColorFunctionValue
     {
-        $arguments = $this->parser->parseFunctionalColorArguments($positional, 'oklch', 3);
-        $lightness = $this->parser->asPercentage($arguments[0], 'oklch');
-
-        if (! ($arguments[0] instanceof NumberNode) || $arguments[0]->unit !== '%') {
-            $lightness *= 100.0;
-        }
-
-        $chroma = $this->parser->asAbsoluteChannel($arguments[1], 'oklch', 0.4);
-        $hue    = $this->parser->normalizeHue($this->parser->asHueAngle($arguments[2], 'oklch'));
-        $alpha  = $this->parser->parseAlphaOrDefault($arguments, 3, 'oklch');
-
-        return $this->converter->serializeAsOklchString(new OklchColor($lightness, $chroma, $hue, $alpha));
+        return $this->modernColorFunction('oklch', $positional, $named);
     }
 
     /**
@@ -533,58 +298,201 @@ final readonly class ColorConstructorEvaluator
         ));
     }
 
-    private function colorWithAlpha(AstNode $color, float $alpha): AstNode
+    /**
+     * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
+     */
+    private function modernColorFunction(
+        string $name,
+        array $positional,
+        array $named,
+    ): ColorFunctionValue {
+        [$space, $channels, $alpha] = $this->modernColorArguments($name, $positional, $named);
+
+        $offset = $name === 'color' ? 1 : 0;
+        $types  = ColorChannelSchema::SPACE_CHANNEL_TYPES[$space];
+        $nodes  = $offset === 0 ? [] : [new StringNode($space)];
+
+        foreach ($channels as $index => $channel) {
+            $type = $types[$index];
+            $unit = match ($type) {
+                'percent',
+                'fraction01' => '%',
+                'hue'        => 'deg',
+                default      => null,
+            };
+
+            $nodes[] = $channel === null ? new StringNode('none') : new NumberNode(
+                $type === 'fraction01' ? $channel * 100.0 : $channel,
+                $unit,
+            );
+        }
+
+        $nodes = $alpha === null
+            ? [...$nodes, new StringNode('/'), new StringNode('none')]
+            : $this->converter->appendSlashAlphaTail($nodes, $alpha);
+
+        return new ColorFunctionValue(
+            new FunctionNode($name, [new ListNode($nodes, 'space')]),
+            $space,
+            $channels,
+            $alpha,
+        );
+    }
+
+    /**
+     * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
+     * @return array{string, array{0: ?float, 1: ?float, 2: ?float}, ?float}
+     */
+    private function modernColorArguments(string $name, array $positional, array $named): array
     {
+        $context   = $this->context->errorCtx($name);
+        $input     = ModernColorArguments::bind($name, $positional, $named, $context);
+        $parameter = $name === 'color' ? 'description' : 'channels';
+
+        if ($input instanceof ListNode && $input->bracketed) {
+            throw InvalidColorChannelsException::bracketed($parameter, $this->parser->renderForError($input));
+        }
+
+        $split = $this->parser->parseChannelList(ColorChannelList::preserveAlpha($input));
+
+        if ($split === null) {
+            throw new DeferToCssFunctionException($this->parser->callRef($name) . ' should be emitted as a CSS function.');
+        }
+
+        $components = $split['components'];
+
+        if (SlashList::divisionLeftOperand($components) !== null) {
+            CssValueValidator::validateArguments($split['alpha'] === null
+                ? [$components] : [$components, $split['alpha']]);
+
+            throw new DeferToCssFunctionException($this->parser->callRef($name) . ' should be emitted as a CSS function.');
+        }
+
+        $components = ColorChannelList::collapseDivision($components);
+
+        if (($components instanceof MapNode && $components->isEmptyList)
+            || ($components instanceof ListNode && $components->items === [])
+        ) {
+            throw InvalidColorChannelsException::emptyList($parameter);
+        }
+
+        if ($components instanceof ListNode && $components->bracketed) {
+            throw InvalidColorChannelsException::bracketed($parameter, $this->parser->renderForError($components));
+        }
+
+        if ($components instanceof ListNode && $components->separator !== 'space') {
+            throw InvalidColorChannelsException::wrongSeparator($parameter, $this->parser->renderForError($components));
+        }
+
+        $items = $components instanceof ListNode
+            ? array_values($components->items)
+            : [$components];
+
+        if ($this->parser->isRelativeColorSyntax($items)) {
+            throw new DeferToCssFunctionException($this->parser->callRef($name) . ' should be emitted as a CSS function.');
+        }
+
+        return ModernColorArguments::decode($name, $items, $split['alpha'], $context);
+    }
+
+    /**
+     * @param list<AstNode> $positional
+     */
+    private function rgbColorFunction(string $function, array $positional): AstNode
+    {
+        if (count($positional) === 1) {
+            return $this->colorFromChannels($function, $positional[0]);
+        }
+
+        if (count($positional) === 2) {
+            return $this->rgbWithAlpha($function, $positional[0], $positional[1]);
+        }
+
+        $this->deferUnresolvedChannels($positional, $function);
+
+        $arguments = $positional;
+
+        return $this->converter->buildRgbFunctionNode(
+            LegacyColorArguments::rgbChannel($arguments[0], 'red', $function),
+            LegacyColorArguments::rgbChannel($arguments[1], 'green', $function),
+            LegacyColorArguments::rgbChannel($arguments[2], 'blue', $function),
+            LegacyColorArguments::alpha($arguments[3] ?? null, $function),
+        );
+    }
+
+    /**
+     * @param list<AstNode> $positional
+     */
+    private function hslColorFunction(string $function, array $positional): AstNode
+    {
+        if (count($positional) === 1) {
+            return $this->colorFromChannels($function, $positional[0]);
+        }
+
+        $this->deferUnresolvedChannels($positional, $function);
+
+        return $this->buildHslColorFromNodes(
+            [$positional[0], $positional[1], $positional[2]],
+            LegacyColorArguments::alpha($positional[3] ?? null, $function),
+            $function,
+        );
+    }
+
+    /**
+     * @param list<AstNode> $arguments
+     */
+    private function deferUnresolvedChannels(array $arguments, string $function): void
+    {
+        foreach ($arguments as $argument) {
+            if (ColorChannelList::isSpecialChannelNode($argument)) {
+                CssValueValidator::validateArguments($arguments);
+
+                throw new DeferToCssFunctionException($this->parser->callRef($function) . ' should be emitted as a CSS function.');
+            }
+        }
+    }
+
+    private function rgbWithAlpha(string $function, AstNode $input, AstNode $alpha): AstNode
+    {
+        try {
+            $color = ColorArgumentParser::requireColorValue([$input], $this->context->errorCtx($function));
+        } catch (MissingFunctionArgumentsException $missingFunctionArgumentsException) {
+            if (! ColorChannelList::canExpandChannels($input) && ! ColorChannelList::canExpandChannels($alpha)) {
+                throw $missingFunctionArgumentsException;
+            }
+
+            CssValueValidator::validateArguments([$input, $alpha]);
+
+            return new FunctionNode($function, [$input, $alpha]);
+        }
+
+        if (! $this->converter->isLegacyColor($color)) {
+            throw new UnsupportedColorSpaceException($this->converter->detectNativeColorSpace($color), $this->parser->callRef($function));
+        }
+
         $rgb = $this->converter->toRgb($color);
 
+        if (ColorChannelList::isSpecialChannelNode($alpha)) {
+            CssValueValidator::validateArguments([$alpha]);
+
+            return new FunctionNode($function, [
+                new NumberNode($rgb->rValue()), new NumberNode($rgb->gValue()), new NumberNode($rgb->bValue()), $alpha,
+            ]);
+        }
+
+        return $this->colorWithAlpha($rgb, LegacyColorArguments::alpha($alpha, $function));
+    }
+
+    private function colorWithAlpha(RgbColor $rgb, float $alpha): AstNode
+    {
         return $this->converter->serializeRgbResult(new RgbColor(
             r: $rgb->r,
             g: $rgb->g,
             b: $rgb->b,
             a: $alpha,
         ));
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
-     */
-    private function singleChannelsInput(array $positional, array $named): ?AstNode
-    {
-        if (isset($named['channels']) && $positional === []) {
-            return $named['channels'] instanceof ColorNode ? null : $named['channels'];
-        }
-
-        if (count($positional) === 1 && ! ($positional[0] instanceof ColorNode)) {
-            return $positional[0];
-        }
-
-        return null;
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
-     * @param list<string> $names
-     * @return array<int, AstNode>
-     */
-    private function mergeNamedChannelArguments(array $positional, array $named, array $names): array
-    {
-        if ($named === []) {
-            return $positional;
-        }
-
-        $merged = [];
-
-        foreach ($names as $index => $name) {
-            $node = $positional[$index] ?? $named[$name] ?? null;
-
-            if ($node !== null) {
-                $merged[] = $node;
-            }
-        }
-
-        return $merged;
     }
 
     private function colorFromChannels(string $function, AstNode $input): AstNode
@@ -608,9 +516,15 @@ final readonly class ColorConstructorEvaluator
         $alphaValue = $parsed->alphaValue;
 
         if ($alphaValue === null || $this->hasMissingChannel($channels)) {
-            return $isHsl
-                ? $this->converter->buildModernHslFunctionNode($this->hslChannelFloats($channels), $alphaValue)
-                : $this->converter->buildModernRgbFunctionNode($this->rgbChannelFloats($channels), $alphaValue);
+            $native = ColorChannelDecoder::normalizeConstructorChannels(
+                $space,
+                $isHsl ? $this->hslChannelFloats($channels) : $this->rgbChannelFloats($channels),
+            );
+            $syntax = $isHsl
+                ? $this->converter->buildModernHslFunctionNode($native, $alphaValue)
+                : $this->converter->buildModernRgbFunctionNode($native, $alphaValue);
+
+            return new ColorFunctionValue($syntax, $space, $native, $alphaValue);
         }
 
         if ($isHsl) {
@@ -618,9 +532,9 @@ final readonly class ColorConstructorEvaluator
         }
 
         return $this->converter->buildRgbFunctionNode(
-            $this->parser->asByte($channels[0], $function),
-            $this->parser->asByte($channels[1], $function),
-            $this->parser->asByte($channels[2], $function),
+            LegacyColorArguments::rgbChannel($channels[0], 'red', $function),
+            LegacyColorArguments::rgbChannel($channels[1], 'green', $function),
+            LegacyColorArguments::rgbChannel($channels[2], 'blue', $function),
             $alphaValue,
         );
     }
@@ -631,7 +545,7 @@ final readonly class ColorConstructorEvaluator
     private function hasMissingChannel(array $channels): bool
     {
         foreach ($channels as $channel) {
-            if ($this->parser->isMissingChannelNode($channel)) {
+            if (ColorChannelList::isMissingChannelNode($channel)) {
                 return true;
             }
         }
@@ -646,9 +560,9 @@ final readonly class ColorConstructorEvaluator
     private function rgbChannelFloats(array $channels): array
     {
         return [
-            $channels[0] instanceof NumberNode ? $this->parser->asByte($channels[0], 'rgb') : null,
-            $channels[1] instanceof NumberNode ? $this->parser->asByte($channels[1], 'rgb') : null,
-            $channels[2] instanceof NumberNode ? $this->parser->asByte($channels[2], 'rgb') : null,
+            $channels[0] instanceof NumberNode ? LegacyColorArguments::rgbChannel($channels[0], 'red', 'rgb') : null,
+            $channels[1] instanceof NumberNode ? LegacyColorArguments::rgbChannel($channels[1], 'green', 'rgb') : null,
+            $channels[2] instanceof NumberNode ? LegacyColorArguments::rgbChannel($channels[2], 'blue', 'rgb') : null,
         ];
     }
 
@@ -660,7 +574,7 @@ final readonly class ColorConstructorEvaluator
     {
         return [
             $channels[0] instanceof NumberNode
-                ? $this->parser->normalizeHue($this->parser->asHueAngle($channels[0], 'hsl'))
+                ? $this->parser->asHueAngle($channels[0], 'hsl')
                 : null,
             $channels[1] instanceof NumberNode ? $this->parser->asLenientPercentage($channels[1], 'hsl') : null,
             $channels[2] instanceof NumberNode ? $this->parser->asLenientPercentage($channels[2], 'hsl') : null,
@@ -670,32 +584,17 @@ final readonly class ColorConstructorEvaluator
     /**
      * @param list<AstNode> $channels
      */
-    private function buildHslColorFromNodes(array $channels, float $alpha, string $context): AstNode
-    {
+    private function buildHslColorFromNodes(
+        array $channels,
+        float $alpha,
+        string $context,
+    ): AstNode {
         return $this->converter->buildHslFunctionNode(
-            $this->parser->normalizeHue($this->parser->asHueAngle($channels[0], $context)),
-            $this->clampSaturation($this->parser->asLenientPercentage($channels[1], $context)),
+            ColorChannelDecoder::normalizeHue($this->parser->asHueAngle($channels[0], $context)),
+            ColorChannelDecoder::normalizeHslSaturation($this->parser->asLenientPercentage($channels[1], $context)),
             $this->parser->asLenientPercentage($channels[2], $context),
             $alpha,
             true,
         );
-    }
-
-    private function clampSaturation(float $value): float
-    {
-        return is_nan($value) ? 0.0 : max(0.0, $value);
-    }
-
-    private function isUnresolvableCssValue(AstNode $value): bool
-    {
-        if ($value instanceof FunctionNode) {
-            return in_array(strtolower($value->name), ['var', 'env'], true);
-        }
-
-        if ($value instanceof StringNode) {
-            return str_contains(strtolower($value->value), '(');
-        }
-
-        return false;
     }
 }

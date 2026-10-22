@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\NumberNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
@@ -33,14 +34,13 @@ describe('Condition cache isolation', function () {
 
             public function format(AstNode $node, Environment $env): string
             {
-                return $this->factory->fromAst($node)->toCss();
+                return (new ValueSerializer())->serialize($this->factory->fromAst($node));
             }
         };
 
         $parser = new Parser();
 
         $this->condition = new Condition(
-            $factory,
             fn(): ConditionCacheState => $this->cache,
             $parser,
             new Text($parser, $values, $formatter, new Interpolation($parser, $values, $formatter)),

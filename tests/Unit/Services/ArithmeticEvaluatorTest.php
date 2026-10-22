@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Exceptions\DivisionByZeroException;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
-use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
@@ -205,9 +204,7 @@ describe('ArithmeticEvaluator', function () {
         expect((float) $result->value)->toBe(-4.0);
     });
 
-    it('evaluate() returns non-number strict results as is', function () {
-        // -5 % INF + 2 → modulo by infinity yields calc(NaN * 1), and the strict
-        // evaluation stops at the operator that follows a non-number result
+    it('evaluate() propagates non-finite numeric results through subsequent operators', function () {
         $inf = INF;
         $list = new ListNode(
             [
@@ -222,6 +219,9 @@ describe('ArithmeticEvaluator', function () {
 
         $result = $this->evaluator->evaluate($list, false);
 
-        expect($result)->toBeInstanceOf(FunctionNode::class);
+        expect($result)->toBeInstanceOf(NumberNode::class);
+
+        /** @var NumberNode $result */
+        expect($result->value)->toBeNan();
     });
 });

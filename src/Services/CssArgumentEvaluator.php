@@ -117,13 +117,19 @@ final readonly class CssArgumentEvaluator
             if ($argument instanceof SpreadArgumentNode) {
                 $spread = $this->evaluateArgument($argument->value, $env, $skipConcatenation);
 
+                $spreadArguments = [];
+
                 foreach ($this->expandSpreadValue($spread) as $spreadArgument) {
-                    $expanded[] = $spreadArgument instanceof NamedArgumentNode
+                    $spreadArguments[] = $spreadArgument instanceof NamedArgumentNode
                         ? new NamedArgumentNode(
                             $spreadArgument->name,
                             $this->evaluateFallbackCssArgument($spreadArgument->value, $env, $skipConcatenation),
                         )
                         : $this->evaluateFallbackCssArgument($spreadArgument, $env, $skipConcatenation);
+                }
+
+                if ($spreadArguments !== []) {
+                    $expanded[] = new ListNode($spreadArguments, 'comma');
                 }
 
                 continue;

@@ -78,7 +78,10 @@ final readonly class ModuleNodeHandler
 
             if ($resolvedImport['type'] === 'css') {
                 /** @var array{type: 'css', raw: string} $resolvedImport */
-                $rawImport = $this->text->normalizeCssImportQuery($resolvedImport['raw'], $ctx->env);
+                $rawImport = $this->text->normalizeCssImportQuery(
+                    $resolvedImport['raw'],
+                    $ctx->env,
+                );
 
                 if (str_contains($rawImport, '#{')) {
                     $rawImport = $this->interpolation->interpolateText($rawImport, $ctx->env);
@@ -97,6 +100,7 @@ final readonly class ModuleNodeHandler
                 }
 
                 $output .= $prefix . $line;
+
                 $endsWithNewline = false;
 
                 continue;
@@ -110,9 +114,13 @@ final readonly class ModuleNodeHandler
             }
 
             $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
-            $inlined        = null;
 
-            if (($parentSelector !== null && $parentSelector !== '') || $this->isInsideMediaContext($ctx->env)) {
+            $inlined = null;
+
+            if (
+                ($parentSelector !== null && $parentSelector !== '')
+                || $this->isInsideMediaContext($ctx->env)
+            ) {
                 $inlined = $this->module->inlineImportedFile(
                     $path,
                     fn(array $children): string => $this->chunks->compileBodyChunks(
@@ -209,7 +217,10 @@ final readonly class ModuleNodeHandler
 
         $importRoot = $moduleState->currentImportRoot;
 
-        if ($importRoot !== '' && isset($this->render->outputState()->extends->moduleScopesImport[$importRoot][$loaded->id])) {
+        if (
+            $importRoot !== ''
+            && isset($this->render->outputState()->extends->moduleScopesImport[$importRoot][$loaded->id])
+        ) {
             if (isset($moduleState->branchEmittedCss[$importRoot][$loaded->id])) {
                 return '';
             }
@@ -219,7 +230,10 @@ final readonly class ModuleNodeHandler
             return $this->module->moduleCssInBranch($loaded->id, $importRoot);
         }
 
-        if (isset($moduleState->emittedUseCss[$loaded->id]) || isset($moduleState->emittedModuleCss[$loaded->id])) {
+        if (
+            isset($moduleState->emittedUseCss[$loaded->id])
+            || isset($moduleState->emittedModuleCss[$loaded->id])
+        ) {
             return '';
         }
 
@@ -232,8 +246,10 @@ final readonly class ModuleNodeHandler
         ) ?? '';
     }
 
-    private function qualifyCssWithinParentSelector(string $css, ?string $parentSelector): ?string
-    {
+    private function qualifyCssWithinParentSelector(
+        string $css,
+        ?string $parentSelector,
+    ): ?string {
         if ($css === '' || $parentSelector === null || $parentSelector === '') {
             return $css;
         }

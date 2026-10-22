@@ -25,4 +25,30 @@ describe('SlashList', function () {
         'value position'            => [new ListNode([new StringNode('ratio'), new NumberNode(1), new StringNode(' / ')]), true, true],
         'nested slash'              => [new ListNode([new ListNode([new NumberNode(1), new StringNode('/'), new NumberNode(2)]), new NumberNode(3), new NumberNode(4)]), false, false],
     ]);
+
+    it('reads a division operand without modifying its expression', function () {
+        $operand  = new StringNode('var(--channel)');
+        $input    = new ListNode([$operand, new StringNode('/'), new NumberNode(0.5), new StringNode('/'), new NumberNode(0.2)], 'space');
+        $snapshot = serialize($input);
+
+        expect(SlashList::divisionLeftOperand($input))->toBe($operand)
+            ->and(serialize($input))->toBe($snapshot);
+    });
+    
+    it('keeps non-division lists outside symbolic number detection', function () {
+        $number = new NumberNode(1);
+
+        foreach ([
+            $number,
+            new ListNode([], 'space'),
+            new ListNode([$number, new StringNode('/')], 'space'),
+            new ListNode([$number, new StringNode('/'), $number], 'space', true),
+            new ListNode([$number, new StringNode('/'), $number], 'comma'),
+            new ListNode([$number, new StringNode('/', true), $number], 'space'),
+            new ListNode([$number, new StringNode('+'), $number], 'space'),
+            new ListNode([$number, $number, $number], 'space'),
+        ] as $input) {
+            expect(SlashList::divisionLeftOperand($input))->toBeNull();
+        }
+    });
 });

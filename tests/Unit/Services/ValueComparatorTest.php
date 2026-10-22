@@ -14,6 +14,7 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\FunctionReference;
@@ -33,7 +34,7 @@ describe('ValueComparator', function () {
 
             public function format(AstNode $node, Environment $env): string
             {
-                return $this->factory->fromAst($node)->toCss();
+                return (new ValueSerializer())->serialize($this->factory->fromAst($node));
             }
         };
 
@@ -42,8 +43,8 @@ describe('ValueComparator', function () {
     });
 
     it('compares booleans colors lists maps and function identities for equality', function () {
-        $trueNode       = $this->factory->createBooleanNode(true);
-        $falseNode      = $this->factory->createBooleanNode(false);
+        $trueNode       = new BooleanNode(true);
+        $falseNode      = new BooleanNode(false);
         $sharedFunction = new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]);
 
         expect($this->comparator->compare($trueNode, '==', $trueNode, $this->env))->toBeTrue()
@@ -148,6 +149,15 @@ describe('ValueComparator', function () {
         expect($this->comparator->compare(new NumberNode(1, 'px'), '!=', new NumberNode(1, 'deg'), $this->env))->toBeTrue()
             ->and($this->comparator->compare(new NumberNode(2), '==', new NumberNode(2), $this->env))->toBeTrue()
             ->and($this->comparator->compare(new NumberNode(2), '!=', new NumberNode(2), $this->env))->toBeFalse();
+    });
+
+    it('compares css functions independently of the color comparison path', function () {
+        $first = new FunctionNode('custom', [new NumberNode(1, 'px')]);
+
+        expect($this->comparator->compare($first, '==', $first, $this->env))->toBeTrue()
+            ->and($this->comparator->compare($first, '==', new FunctionNode('custom', [new NumberNode(2, 'px')]), $this->env))->toBeFalse()
+            ->and($this->comparator->compare($first, '==', new FunctionNode('custom', []), $this->env))->toBeFalse()
+            ->and($this->comparator->compare($first, '==', new FunctionNode('custom', [new NumberNode(1, 'px')]), $this->env))->toBeTrue();
     });
 
     it('falls back to raw color comparison when colors cannot be parsed', function () {
@@ -323,7 +333,7 @@ describe('ValueComparator', function () {
                 };
             }
         };
-        
+
         $comparator = new ValueComparator($this->factory, $formatter);
 
         expect($comparator->compare($left, '<', $right, $this->env))->toBeTrue()

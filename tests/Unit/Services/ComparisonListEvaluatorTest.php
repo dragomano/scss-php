@@ -7,6 +7,7 @@ use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
@@ -30,7 +31,7 @@ describe('ComparisonListEvaluator', function () {
 
             public function format(AstNode $node, Environment $env): string
             {
-                return $this->factory->fromAst($node)->toCss();
+                return (new ValueSerializer())->serialize($this->factory->fromAst($node));
             }
         };
 
@@ -38,7 +39,6 @@ describe('ComparisonListEvaluator', function () {
 
         $this->comparisons = new ComparisonListEvaluator(
             $comparator,
-            $factory,
             $values,
             $values,
         );

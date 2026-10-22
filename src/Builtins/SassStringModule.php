@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
-use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Nodes\AstNode;
@@ -12,23 +11,18 @@ use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Values\AstValueInspector;
+use Bugo\SCSS\Values\StringOperations;
 
 use function array_map;
-use function array_slice;
-use function count;
 use function floor;
 use function implode;
 use function is_infinite;
 use function is_int;
 use function is_nan;
-use function ord;
-use function strlen;
 use function strtolower;
 use function strtoupper;
-use function substr;
 
 final class SassStringModule extends AbstractModule
 {
@@ -135,33 +129,9 @@ final class SassStringModule extends AbstractModule
         $insert = $this->requireStringArg($positional, 1, 'string.insert');
         $index  = $this->requireIntegerArg($positional, 2, 'string.insert');
 
-        $characters = $this->characters($string);
-        $length     = count($characters);
-
-        $firstString  = $positional[0] ?? null;
-        $secondString = $positional[1] ?? null;
-        $quoted       = AstValueInspector::isQuotedString($firstString)
-            || AstValueInspector::isQuotedString($secondString);
-
-        if ($index === 0) {
-            $offset = 0;
-        } elseif ($index > 0) {
-            $offset = $index - 1;
-        } else {
-            $offset = $length + $index + 1;
-            if ($offset < 0) {
-                $offset = 0;
-            }
-        }
-
-        if ($offset > $length) {
-            $offset = $length;
-        }
-
         return new StringNode(
-            implode('', array_slice($characters, 0, $offset)) . $insert
-                . implode('', array_slice($characters, $offset)),
-            $quoted,
+            StringOperations::insert($string, $insert, $index),
+            AstValueInspector::isQuotedString($positional[0] ?? null),
         );
     }
 
@@ -175,9 +145,9 @@ final class SassStringModule extends AbstractModule
         $string    = $this->requireStringArg($positional, 0, 'string.index');
         $substring = $this->requireStringArg($positional, 1, 'string.index');
 
-        $index = $this->findCharacters($this->characters($string), $this->characters($substring));
+        $index = StringOperations::index($string, $substring);
 
-        return $index === null ? $this->nullNode() : new NumberNode($index + 1);
+        return $index === null ? $this->nullNode() : new NumberNode($index);
     }
 
     /**
@@ -189,7 +159,7 @@ final class SassStringModule extends AbstractModule
 
         $value = $this->requireStringArg($positional, 0, 'string.length');
 
-        return new NumberNode(count($this->characters($value)));
+        return new NumberNode(StringOperations::length($value));
     }
 
     /**
@@ -200,7 +170,7 @@ final class SassStringModule extends AbstractModule
         $this->warnAboutDeprecatedStringFunction($context, 'quote', $positional);
 
         return new StringNode(
-            $this->stripQuotes($this->requireStringArg($positional, 0, 'string.quote')),
+            $this->requireStringArg($positional, 0, 'string.quote'),
             true,
         );
     }
@@ -215,29 +185,10 @@ final class SassStringModule extends AbstractModule
         $string     = $this->requireStringArg($positional, 0, 'string.slice');
         $start      = $this->requireIntegerArg($positional, 1, 'string.slice');
         $end        = isset($positional[2]) ? $this->requireIntegerArg($positional, 2, 'string.slice') : -1;
-        $characters = $this->characters($string);
-        $length     = count($characters);
-
-        $quoted      = AstValueInspector::isQuotedString($positional[0] ?? null);
-        $startOffset = $start > 0 ? $start - 1 : ($start === 0 ? 0 : $length + $start);
-
-        if ($startOffset < 0) {
-            $startOffset = 0;
-        }
-
-        $endOffset = $end >= 0 ? $end : $length + $end + 1;
-
-        if ($endOffset < 0) {
-            $endOffset = 0;
-        }
-
-        if ($endOffset < $startOffset) {
-            return new StringNode('', $quoted);
-        }
 
         return new StringNode(
-            implode('', array_slice($characters, $startOffset, $endOffset - $startOffset)),
-            $quoted,
+            StringOperations::slice($string, $start, $end),
+            AstValueInspector::isQuotedString($positional[0] ?? null),
         );
     }
 
@@ -255,108 +206,31 @@ final class SassStringModule extends AbstractModule
         $separator = $this->requireStringArg($positional, 1, 'string.split');
         $limitNode = $named['limit'] ?? ($positional[2] ?? null);
 
-        if ($limitNode !== null && (! ($limitNode instanceof NumberNode) || ! is_int($limitNode->value))) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('string.split'),
-                'an integer argument',
-            );
-        }
+        $limit = null;
 
-        $limit = $limitNode instanceof NumberNode ? $limitNode->value : null;
+        if ($limitNode !== null) {
+            $limit = $limitNode instanceof NumberNode ? $limitNode->value : null;
 
-        if ($limit !== null && $limit < 1) {
-            throw BuiltinArgumentException::mustBePositiveInteger(
-                $this->builtinCallReference('string.split'),
-                'limit',
-            );
-        }
-
-        if ($string === '') {
-            return new ListNode([], 'comma', true);
-        }
-
-        $remaining = $this->characters($string);
-
-        $parts = [];
-        $limit ??= count($remaining);
-        $splits = 0;
-
-        while ($splits <= $limit && $remaining !== []) {
-            if ($splits === $limit) {
-                $parts[] = implode('', $remaining);
-
-                break;
+            if (! is_int($limit)) {
+                throw new MissingFunctionArgumentsException(
+                    $this->builtinErrorContext('string.split'),
+                    'an integer argument',
+                );
             }
-
-            if ($separator === '') {
-                $parts[]   = $remaining[0];
-                $remaining = array_slice($remaining, 1);
-
-                $splits++;
-
-                continue;
-            }
-
-            $separatorCharacters = $this->characters($separator);
-
-            $index = $this->findCharacters($remaining, $separatorCharacters);
-
-            if ($index === null) {
-                $parts[] = implode('', $remaining);
-
-                break;
-            }
-
-            $parts[]   = implode('', array_slice($remaining, 0, $index));
-            $remaining = array_slice($remaining, $index + count($separatorCharacters));
-
-            $splits++;
         }
+
+        $parts = StringOperations::split(
+            $string,
+            $separator,
+            $limit,
+            $this->builtinCallReference('string.split'),
+        );
 
         return new ListNode(
             array_map(fn(string $part): AstNode => new StringNode($part, $quoted), $parts),
             'comma',
             true,
         );
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function characters(string $value): array
-    {
-        $characters = [];
-        $length     = strlen($value);
-
-        for ($index = 0; $index < $length;) {
-            $byte  = ord($value[$index]);
-            $width = $byte >= 0xF0 ? 4 : ($byte >= 0xE0 ? 3 : ($byte >= 0xC0 ? 2 : 1));
-
-            $characters[] = substr($value, $index, $width);
-
-            $index += $width;
-        }
-
-        return $characters;
-    }
-
-    /**
-     * @param list<string> $haystack
-     * @param list<string> $needle
-     */
-    private function findCharacters(array $haystack, array $needle): ?int
-    {
-        if ($needle === []) {
-            return 0;
-        }
-
-        foreach ($haystack as $index => $_) {
-            if (array_slice($haystack, $index, count($needle)) === $needle) {
-                return $index;
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -525,10 +399,5 @@ final class SassStringModule extends AbstractModule
             $this->builtinErrorContext($context),
             'an integer argument',
         );
-    }
-
-    private function stripQuotes(string $value): string
-    {
-        return StringHelper::unquote($value);
     }
 }

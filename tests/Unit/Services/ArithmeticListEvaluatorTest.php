@@ -11,6 +11,7 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\ArithmeticListEvaluator;
@@ -35,6 +36,7 @@ function createArithmeticListEvaluator(): ArithmeticListEvaluator
         Style::EXPANDED,
         $evaluation,
         new VariableResolver(),
+        new ValueSerializer(),
     );
 
     return new ArithmeticListEvaluator(new ArithmeticEvaluator(), $formatter);

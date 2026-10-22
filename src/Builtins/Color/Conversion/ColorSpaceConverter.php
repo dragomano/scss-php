@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins\Color\Conversion;
 
+use Bugo\Iris\Converters\SpaceConverter;
+use Bugo\Iris\Serializers\LiteralSerializer;
 use Bugo\Iris\Spaces\HslColor;
 use Bugo\Iris\Spaces\LabColor;
 use Bugo\Iris\Spaces\LchColor;
@@ -11,12 +13,15 @@ use Bugo\Iris\Spaces\OklabColor;
 use Bugo\Iris\Spaces\OklchColor;
 use Bugo\Iris\Spaces\RgbColor;
 use Bugo\Iris\Spaces\XyzColor;
-use Bugo\SCSS\Builtins\Color\Operations\ColorFunctionEvaluator;
-use Bugo\SCSS\Builtins\Color\Support\ColorRuntime;
+use Bugo\SCSS\Builtins\Color\Support\ColorArgumentParser;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelList;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
+use Bugo\SCSS\Builtins\Color\Support\ColorFunctionArgumentList;
+use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
+use Bugo\SCSS\Builtins\Color\Support\ColorResultBuilder;
 use Bugo\SCSS\Builtins\Color\Support\LchChannelData;
-use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
-use Bugo\SCSS\Exceptions\UnsupportedColorValueException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
@@ -25,9 +30,11 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\Values\AstValueInspector;
+use Bugo\SCSS\Values\ColorConversion;
+use Bugo\SCSS\Values\ColorGamut;
+use Bugo\SCSS\Values\ColorGamutMapper;
 
 use function abs;
-use function array_merge;
 use function cos;
 use function count;
 use function deg2rad;
@@ -36,107 +43,596 @@ use function max;
 use function min;
 use function round;
 use function sin;
-use function sqrt;
 use function strtolower;
 
 use const M_PI;
 
 /**
- * @phpstan-type ChannelVector array<int, float|null>
+ * @phpstan-import-type ChannelVector from DartColorMath
+ * @phpstan-import-type ColorComponents from ColorConversion
  *
- * @psalm-type  ChannelVector = array<int, float|null>
+ * @psalm-import-type ChannelVector from DartColorMath
+ * @psalm-import-type ColorComponents from ColorConversion
  */
-final class ColorSpaceConverter
+final readonly class ColorSpaceConverter
 {
-    public ?ColorFunctionEvaluator $functionEvaluator;
-
-    private const UNBOUNDED_GAMUT_SPACES = ['xyz', 'xyz-d50', 'lab', 'lch', 'oklab', 'oklch'];
-
     private const LIGHTNESS_BOUNDARY_EPSILON = 1e-10;
 
-    private const LOCAL_MINDE_JND = 0.02;
-
-    private const LOCAL_MINDE_EPSILON = 0.0001;
-
     public function __construct(
-        private readonly ColorRuntime $runtime,
-        private readonly ColorNodeConverter $converter,
-        private readonly DartColorMath $dartMath = new DartColorMath(),
-    ) {
-        $this->functionEvaluator = null;
-    }
+        private ColorArgumentParser $argumentParser,
+        private ColorFunctionArgumentList $arguments,
+        private ColorChannelSchema $channelSchema,
+        private ColorModuleContext $context,
+        private SpaceConverter $spaceConverter,
+        private LiteralSerializer $literalSerializer,
+        private ColorNodeConverter $converter,
+        private AstColorReader $reader,
+        private ColorResultBuilder $resultBuilder,
+        private ColorGamutMapper $gamutMapper,
+        private DartColorMath $dartMath = new DartColorMath(),
+    ) {}
 
     /**
      * @param array<int, AstNode> $positional
      */
     public function toSpace(array $positional): AstNode
     {
-        $color       = $this->runtime->argumentParser->requireColor($positional, 0, 'to-space');
-        $space       = strtolower($this->runtime->argumentParser->asString($positional[1] ?? null, 'to-space'));
-        $nativeSpace = $this->converter->detectNativeColorSpace($color);
+        $color = $this->argumentParser->requireColor($positional, 0, 'to-space');
+
+        $requestedSpace = strtolower(
+            $this->argumentParser->asString($positional[1] ?? null, 'to-space'),
+        );
+
+        $space        = ColorChannelSchema::canonicalSpace($requestedSpace);
+        $nativeSpace  = $this->converter->detectNativeColorSpace($color);
+        $legacyTarget = in_array($space, ['rgb', 'hsl', 'hwb'], true);
+
+        if ($legacyTarget && (
+            ($color instanceof ColorFunctionValue && $color->originColorSpace === $space)
+            || ($color instanceof ColorNode && $nativeSpace === $space)
+        )) {
+            return $color;
+        }
+
+        $components = null;
+
+        if (in_array($requestedSpace, ColorChannelSchema::GENERIC_COLOR_SPACES, true)) {
+            if ($color instanceof ColorFunctionValue && $color->originColorSpace === $space) {
+                return $color;
+            }
+
+            [$syntax, $components] = $this->convertGenericSpace($color, $requestedSpace, $nativeSpace);
+        } elseif ($color instanceof ColorFunctionValue
+            && in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true)
+            && (in_array($nativeSpace, ColorChannelSchema::GENERIC_COLOR_SPACES, true)
+                || in_array($nativeSpace, ['rgb', 'hsl', 'hwb', 'lab', 'lch', 'oklab', 'oklch'], true))
+        ) {
+            if ($nativeSpace === $space && ! $this->isLightnessOutOfRange($color, $space)) {
+                $syntax = $color;
+            } else {
+                [$syntax, $components] = $this->convertComputedToPerceptual($color, $space);
+            }
+        } elseif ($color instanceof ColorFunctionValue && $space === 'rgb') {
+            [$syntax, $components] = $this->convertComputedToRgb($color);
+        } elseif ($color instanceof ColorFunctionValue && in_array($space, ['hsl', 'hwb'], true)) {
+            [$syntax, $components] = $this->convertComputedToHslOrHwb($color, $space);
+        } elseif ($color instanceof FunctionNode && $legacyTarget
+            && strtolower($color->name) === 'color'
+            && in_array($nativeSpace, ColorChannelSchema::GENERIC_COLOR_SPACES, true)
+            && ($space !== 'hwb' || ! $this->hasAllChannelsMissing($color))
+        ) {
+            [$syntax, $components] = $this->convertFunctionToLegacy($color, $space, $nativeSpace);
+        } elseif ($color instanceof FunctionNode && $legacyTarget
+            && in_array(strtolower($color->name), ['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch'], true)
+        ) {
+            [$syntax, $components] = $this->convertFunctionToLegacy($color, $space, $nativeSpace);
+        } elseif ($legacyTarget) {
+            [$syntax, $components] = $this->convertToLegacy($color, $space);
+        } elseif ($color instanceof FunctionNode && $nativeSpace === $space
+            && in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true)
+        ) {
+            [$syntax, $components] = $this->convertFunctionWithinPerceptualSpace($color, $space);
+        } elseif ($color instanceof FunctionNode
+            && ((strtolower($color->name) === 'color'
+                    && in_array($nativeSpace, ColorChannelSchema::GENERIC_COLOR_SPACES, true))
+                || in_array(strtolower($color->name), ['rgb', 'rgba', 'hsl', 'hsla', 'hwb'], true)
+                || (in_array(strtolower($color->name), ['lab', 'lch', 'oklab', 'oklch'], true)
+                    && $nativeSpace !== $space))
+            && in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true)
+        ) {
+            [$syntax, $components] = $this->convertFunctionToPerceptual($color, $space);
+        } elseif ($color instanceof FunctionNode) {
+            $syntax = $nativeSpace === $requestedSpace
+                ? $color
+                : $this->buildModernSpaceSyntax($color, $requestedSpace);
+        } else {
+            [$syntax, $components] = $this->convertLiteralToPerceptual($color, $space);
+        }
 
         if (
-            $color instanceof FunctionNode
-            && ($nativeSpace === $space || ($nativeSpace === 'xyz' && $space === 'xyz-d65'))
-            && ! in_array($space, ['rgb', 'hsl', 'hwb'], true)
+            $syntax === $color
+            && $color instanceof ColorFunctionValue
+            && $color->originColorSpace === $space
         ) {
-            if (in_array($space, ['lch', 'lab', 'oklch', 'oklab'], true) && $this->isLightnessOutOfRange($color, $nativeSpace)) {
-                $xyz   = $this->extractXyzD65ForColorMix($color, $space);
-                $alpha = $this->converter->toAlpha($color);
+            return $color;
+        }
 
-                return $this->buildColorMixNode($space, $xyz, $alpha);
+        if ($components === null) {
+            $native = $this->reader->readForConversion($color);
+
+            $components = ColorConversion::convertComponents(
+                $native->space,
+                $native->channels,
+                $native->alpha,
+                $space,
+                $native->originSrgbChannels,
+            );
+        }
+
+        [$channels, $alpha] = $components;
+
+        return new ColorFunctionValue(
+            $syntax,
+            $space,
+            $channels,
+            $alpha,
+            originSrgbChannels: $color instanceof ColorFunctionValue && $nativeSpace === $space
+                ? $color->originSrgbChannels
+                : null,
+            literalRepresentation: $syntax instanceof ColorFunctionValue ? $syntax->literalRepresentation : null,
+        );
+    }
+
+    /**
+     * @param array<int, AstNode> $positional
+     * @param array<string, AstNode> $named
+     */
+    public function toGamut(array $positional, array $named): AstNode
+    {
+        $rawNode = $positional[0] ?? null;
+        $color   = $this->argumentParser->requireColor($positional, 0, 'to-gamut');
+        $method  = strtolower($this->argumentParser->asString(
+            $named['method'] ?? ($positional[2] ?? new StringNode('local-minde')),
+            'to-gamut',
+        ));
+
+        $spaceNode     = $named['space'] ?? ($positional[1] ?? null);
+        $originalSpace = ColorChannelSchema::canonicalSpace(
+            $this->converter->detectNativeColorSpace($color),
+        );
+
+        $explicitSpace = $spaceNode !== null
+            ? ColorChannelSchema::canonicalSpace(strtolower($this->argumentParser->asString($spaceNode, 'to-gamut')))
+            : null;
+
+        $native      = $this->reader->readForConversion($color);
+        $srcSpace    = $native->space;
+        $srcChannels = $native->channels;
+
+        $alpha = $color instanceof ColorFunctionValue
+            ? $native->alpha
+            : ColorConversion::convertComponents(
+                $native->space,
+                $native->channels,
+                $native->alpha,
+                $originalSpace,
+                $native->originSrgbChannels,
+            )[1];
+
+        $destSpace   = $explicitSpace ?? $originalSpace;
+        $sourceAlpha = $alpha;
+
+        [$channels, $alpha, $channelsChanged] = $this->gamutMapper->map(
+            $srcSpace,
+            $srcChannels,
+            $alpha,
+            $destSpace,
+            $method,
+            $color instanceof ColorFunctionValue ? $color->originSrgbChannels : null,
+        );
+
+        if (in_array($destSpace, ColorGamut::UNBOUNDED_SPACES, true)) {
+            if ($rawNode instanceof FunctionNode && $this->isOutOfGamutColorMixNode($rawNode)) {
+                return $rawNode;
+            }
+
+            if (
+                $color instanceof FunctionNode
+                && $this->isLightnessOutOfRange($color, $originalSpace)
+            ) {
+                return new ColorFunctionValue(
+                    $this->buildColorMixNode(
+                        $destSpace,
+                        $this->extractXyzD65ForColorMix($color, $destSpace),
+                        $alpha ?? 0.0,
+                    ),
+                    $originalSpace,
+                    $srcChannels,
+                    $alpha,
+                    originSrgbChannels: $color instanceof ColorFunctionValue ? $color->originSrgbChannels : null,
+                );
             }
 
             return $color;
         }
 
-        if (
-            ($color instanceof FunctionNode || $color instanceof ColorNode)
-            && $nativeSpace === $space
-            && in_array($space, ['rgb', 'hsl'], true)
-        ) {
-            [$r, $g, $b] = $this->extractUnclampedSrgbChannels($color);
+        if (! $channelsChanged && $alpha === $sourceAlpha) {
+            return $color;
+        }
 
-            $inGamut = $r >= 0.0 && $r <= 255.0
+        return $this->resultBuilder->build(
+            $originalSpace,
+            $channels,
+            $alpha,
+            ! $channelsChanged && $color instanceof ColorFunctionValue ? $color->originSrgbChannels : null,
+        );
+    }
+
+    private function extractLchMissingData(FunctionNode $color): LchChannelData
+    {
+        $expandedArgs = $this->argumentParser->expandSingleSpaceListArgument($color->arguments);
+
+        [$channels, $alpha] = $this->arguments->splitChannelsAndAlpha($expandedArgs);
+
+        $lightnessMissing = ColorChannelList::isMissingChannelNode($channels[0] ?? new StringNode('none'));
+        $chromaMissing    = ColorChannelList::isMissingChannelNode($channels[1] ?? new StringNode('none'));
+        $hueMissing       = ColorChannelList::isMissingChannelNode($channels[2] ?? new StringNode('none'));
+
+        return new LchChannelData(
+            $lightnessMissing ? 0.0 : $this->argumentParser->asPercentage($channels[0] ?? null, 'to-space'),
+            $chromaMissing ? 0.0 : $this->argumentParser->asAbsoluteChannel($channels[1] ?? null, 'to-space', 150.0),
+            $hueMissing ? 0.0 : $this->argumentParser->normalizeHue($this->argumentParser->asHueAngle($channels[2] ?? null, 'to-space')),
+            $this->converter->parseAlphaPublic($alpha, 'to-space'),
+            $lightnessMissing,
+            $chromaMissing,
+            $hueMissing,
+        );
+    }
+
+    private function toHslWithMissingChannels(FunctionNode $color): ?HslColor
+    {
+        if (strtolower($color->name) !== 'hsl' && strtolower($color->name) !== 'hsla') {
+            return null;
+        }
+
+        /** @var array<int, AstNode> $expandedArgs */
+        $expandedArgs = $this->argumentParser->expandSingleSpaceListArgument($color->arguments);
+
+        [$channels, $alpha] = $this->arguments->splitChannelsAndAlpha($expandedArgs);
+
+        if (count($channels) !== 3) {
+            return null;
+        }
+
+        $hNone = ColorChannelList::isMissingChannelNode($channels[0]);
+        $sNone = ColorChannelList::isMissingChannelNode($channels[1]);
+        $lNone = ColorChannelList::isMissingChannelNode($channels[2]);
+
+        $hue = $hNone ? null : $this->argumentParser->normalizeHue(
+            $this->argumentParser->asNumber($channels[0], 'mix'),
+        );
+
+        $sat = $sNone ? null : ColorChannelDecoder::clamp(
+            $this->argumentParser->asPercentage($channels[1], 'mix'),
+            100.0,
+        );
+
+        $lig = $lNone ? null : ColorChannelDecoder::clamp(
+            $this->argumentParser->asPercentage($channels[2], 'mix'),
+            100.0,
+        );
+
+        $alp = 1.0;
+
+        if ($alpha !== null) {
+            $alp = ColorChannelList::isMissingChannelNode($alpha)
+                ? 0.0
+                : ColorChannelDecoder::clamp(
+                    $this->argumentParser->asNumber($alpha, 'mix'),
+                    1.0,
+                );
+        }
+
+        return new HslColor($hue, $sat, $lig, $alp);
+    }
+
+    private function isSemanticChannelMissing(FunctionNode $color): bool
+    {
+        $expandedArgs = $this->argumentParser->expandSingleSpaceListArgument($color->arguments);
+        $channelIndex = $this->channelSchema->lightnessIndexForFunction(strtolower($color->name));
+
+        return $channelIndex !== null && isset($expandedArgs[$channelIndex])
+            && ColorChannelList::isMissingChannelNode($expandedArgs[$channelIndex]);
+    }
+
+    private function missingStringNode(): StringNode
+    {
+        return new StringNode('none');
+    }
+
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertComputedToRgb(ColorFunctionValue $color): array
+    {
+        $native = $this->reader->readForConversion($color);
+        $name   = strtolower($color->name);
+        $alpha  = $native->alpha ?? 0.0;
+
+        if (
+            $native->space !== 'rgb'
+            && $name === 'hwb'
+            && $native->channels === [null, null, null]
+        ) {
+            $syntax = $this->converter->serializeRgbResult(new RgbColor(0.0, 0.0, 0.0));
+        } else {
+            [$r, $g, $b] = $this->unclampedComputedSrgbChannels(
+                $native->space,
+                $native->channels,
+                $native->originSrgbChannels,
+            );
+
+            $preserveSyntax = ($native->space === 'rgb'
+                && $r >= 0.0 && $r <= 255.0
                 && $g >= 0.0 && $g <= 255.0
-                && $b >= 0.0 && $b <= 255.0;
+                && $b >= 0.0 && $b <= 255.0)
+                || (in_array($name, ['hsl', 'hsla'], true)
+                    && $this->isOutOfGamutLegacyChannels($r, $g, $b));
 
-            if ($inGamut || ($space === 'hsl' && $color instanceof FunctionNode)) {
-                return $color;
+            if ($preserveSyntax) {
+                $syntax = $color;
+            } elseif (! $this->isByteRgbInGamut($r, $g, $b)) {
+                $syntax = $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
+            } else {
+                if (! $this->hasMissingChannelNode($color)) {
+                    $projection = ColorConversion::convertChannels(
+                        $native->space,
+                        [$native->channels[0] ?? 0.0, $native->channels[1] ?? 0.0, $native->channels[2] ?? 0.0],
+                        'srgb',
+                        $native->originSrgbChannels,
+                    );
+
+                    $r = ($projection[0] ?? 0.0) * 255.0;
+                    $g = ($projection[1] ?? 0.0) * 255.0;
+                    $b = ($projection[2] ?? 0.0) * 255.0;
+                }
+
+                $syntax = $this->converter->serializeByteRgb(new RgbColor($r, $g, $b, $alpha));
             }
         }
 
-        if (
-            $color instanceof FunctionNode
-            && $space === 'rgb'
-            && in_array(strtolower($color->name), ['hsl', 'hsla'], true)
-        ) {
-            [$srgbR, $srgbG, $srgbB] = $this->extractUnclampedSrgbChannels($color);
+        return [$syntax, ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            'rgb',
+            $native->originSrgbChannels,
+        )];
+    }
 
-            $outOfGamut = $srgbR < 0.0 || $srgbR > 255.0
-                || $srgbG < 0.0 || $srgbG > 255.0
-                || $srgbB < 0.0 || $srgbB > 255.0;
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertComputedToHslOrHwb(ColorFunctionValue $color, string $space): array
+    {
+        $native     = $this->reader->readForConversion($color);
+        $components = null;
 
-            if ($outOfGamut) {
-                return $color;
+        if ($space === 'hsl' && $native->space === 'hsl') {
+            $syntax = $color;
+        } else {
+            [$syntax] = $this->prepareHslOrHwbOverride($color, $space, $native);
+
+            if ($syntax === null) {
+                if ($space === 'hwb') {
+                    $components = ColorConversion::convertComponents(
+                        $native->space,
+                        $native->channels,
+                        $native->alpha,
+                        $space,
+                        $native->originSrgbChannels,
+                    );
+
+                    $syntax = $this->buildHwbProjectionSyntax(
+                        $components[0],
+                        $native->alpha ?? 0.0,
+                    );
+                } else {
+                    [$r, $g, $b] = $this->unclampedComputedSrgbChannels(
+                        $native->space,
+                        $native->channels,
+                        $native->originSrgbChannels,
+                        false,
+                    );
+
+                    $syntax = $this->converter->serializeAsUnclampedHsl(
+                        $r,
+                        $g,
+                        $b,
+                        $native->alpha ?? 0.0,
+                        true,
+                    );
+                }
             }
         }
 
-        if ($this->hasAllChannelsMissing($color) && ! in_array($space, ['rgb', 'hsl', 'hwb'], true)) {
-            $channels = [
-                $this->missingStringNode(),
-                $this->missingStringNode(),
-                $this->missingStringNode(),
-            ];
+        $components ??= ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+            $native->originSrgbChannels,
+        );
 
-            if (in_array($space, ['lch', 'lab', 'oklch', 'oklab'], true)) {
-                return $this->converter->buildFunctionalColorNode($space, $channels, $this->converter->toAlpha($color));
+        return [$syntax, $components];
+    }
+
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertToLegacy(AstNode $color, string $space): array
+    {
+        $syntax = null;
+        $native = null;
+
+        if ($color instanceof FunctionNode && $space !== 'rgb') {
+            [$syntax, $native] = $this->prepareHslOrHwbOverride($color, $space);
+        }
+
+        $native ??= $this->reader->readForConversion($color);
+
+        if ($syntax === null) {
+            $r     = $native->channels[0] ?? 0.0;
+            $g     = $native->channels[1] ?? 0.0;
+            $b     = $native->channels[2] ?? 0.0;
+            $alpha = $native->alpha ?? 0.0;
+
+            $syntax = $space === 'rgb'
+                ? $this->buildRgbProjectionSyntax($color, $r, $g, $b, $alpha)
+                : $this->buildHslOrHwbProjectionSyntax($r, $g, $b, $alpha, $space);
+        }
+
+        return [$syntax, ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+            $native->originSrgbChannels,
+        )];
+    }
+
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertFunctionToLegacy(
+        FunctionNode $color,
+        string $space,
+        string $nativeSpace,
+    ): array {
+        if (in_array(strtolower($color->name), ['rgb', 'rgba', 'hsl', 'hsla', 'hwb'], true)) {
+            [$syntax, $native] = $this->prepareLegacyFunctionSyntax(
+                $color,
+                $space,
+                $nativeSpace,
+            );
+        } else {
+            $perceptual = $space !== 'rgb'
+                && in_array(strtolower($color->name), ['lab', 'lch', 'oklab', 'oklch'], true);
+
+            [$syntax, $native] = $perceptual
+                ? $this->prepareHslOrHwbOverride($color, $space)
+                : [null, null];
+
+            if ($syntax === null) {
+                $alpha    = $this->converter->toAlpha($color);
+                $native ??= $this->reader->readForConversion($color);
+                $source   = $native->space === 'xyz' ? 'xyz-d65' : $native->space;
+
+                if ($space === 'hwb') {
+                    $channels = $this->dartMath->convert($source, $space, $native->channels);
+                    $syntax   = $this->buildHwbProjectionSyntax($channels, $alpha);
+                } else {
+                    $converted = $space === 'rgb' || $perceptual
+                        ? $this->dartMath->convert($source, 'rgb', $native->channels)
+                        : $this->dartMath->convertNumeric($source, 'rgb', $native->channels);
+
+                    $r = $converted[0] ?? 0.0;
+                    $g = $converted[1] ?? 0.0;
+                    $b = $converted[2] ?? 0.0;
+
+                    $syntax = $space === 'rgb'
+                        ? $this->buildRgbProjectionSyntax($color, $r, $g, $b, $alpha)
+                        : $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
+                }
             }
+        }
 
-            return $this->converter->buildFunctionalColorNode('color', [
-                new StringNode($space),
-                ...$channels,
-            ], $this->converter->toAlpha($color));
+        $native ??= $this->reader->readForConversion($color);
+
+        return [$syntax, ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+        )];
+    }
+
+    /** @return array{FunctionNode, NativeColor} */
+    private function prepareLegacyFunctionSyntax(
+        FunctionNode $color,
+        string $space,
+        string $source,
+    ): array {
+        $syntax = null;
+        $native = null;
+
+        if ($source === $space && $space === 'hsl') {
+            $this->converter->toAlpha($color);
+
+            $syntax = $color;
+        } elseif ($source === 'hwb' && $space === 'rgb' && $this->hasAllChannelsMissing($color)) {
+            $syntax = $this->converter->serializeRgbResult(new RgbColor(0.0, 0.0, 0.0));
+        } elseif ($space !== 'rgb') {
+            [$syntax, $native] = $this->prepareHslOrHwbOverride($color, $space);
+        }
+
+        if ($syntax === null && $space === 'hwb') {
+            $alpha    = $this->converter->toAlpha($color);
+            $native ??= $this->reader->readForConversion($color);
+            
+            $channels = $source === $space
+                ? $native->channels
+                : $this->dartMath->convert($source, $space, $native->channels);
+
+            $syntax = $this->buildHwbProjectionSyntax($channels, $alpha);
+        }
+
+        if ($syntax === null) {
+            [[$r, $g, $b, $alpha], $native] = $this->prepareLegacyRgbProjection(
+                $color,
+                $source,
+            );
+
+            $preserveSyntax = $space === 'rgb' && (
+                ($source === 'rgb'
+                    && $r >= 0.0 && $r <= 255.0
+                    && $g >= 0.0 && $g <= 255.0
+                    && $b >= 0.0 && $b <= 255.0)
+                || ($source === 'hsl' && $this->isOutOfGamutLegacyChannels($r, $g, $b))
+            );
+
+            $syntax = $preserveSyntax
+                ? $color
+                : ($space === 'rgb'
+                    ? $this->buildRgbProjectionSyntax($color, $r, $g, $b, $alpha)
+                    : $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true));
+        }
+
+        $native ??= $this->reader->readForConversion($color);
+
+        return [$syntax, $native];
+    }
+
+    /** @return array{array{float, float, float, float}, NativeColor} */
+    private function prepareLegacyRgbProjection(FunctionNode $color, string $source): array
+    {
+        if ($source === 'rgb') {
+            $channels = $this->extractUnclampedRgbChannels($color);
+            $native   = $this->reader->readForConversion($color);
+
+            return [$channels, $native];
+        }
+
+        $alpha  = $this->converter->toAlpha($color);
+        $native = $this->reader->readForConversion($color);
+
+        [$r, $g, $b] = $this->dartMath->convert($source, 'rgb', $native->channels);
+
+        return [[(float) $r, (float) $g, (float) $b, $alpha], $native];
+    }
+
+    private function buildModernSpaceSyntax(
+        FunctionNode $color,
+        string $space,
+    ): FunctionNode {
+        if ($this->hasAllChannelsMissing($color)) {
+            return $this->converter->buildFunctionalColorNode(
+                $space,
+                [$this->missingStringNode(), $this->missingStringNode(), $this->missingStringNode()],
+                $this->converter->toAlpha($color),
+            );
         }
 
         if ($space === 'lch') {
@@ -155,366 +651,10 @@ final class ColorSpaceConverter
             return $this->convertToOklab($color);
         }
 
-        if ($space === 'xyz-d50') {
-            return $this->convertToXyzD50Space($color);
-        }
-
-        if ($space === 'xyz' || $space === 'xyz-d65') {
-            return $this->convertToXyzSpace($color, $space);
-        }
-
-        if (in_array($space, ['display-p3-linear', 'display-p3', 'srgb-linear', 'srgb', 'a98-rgb', 'rec2020', 'prophoto-rgb'], true)) {
-            return $this->convertToRgbFamilyTarget($color, $space);
-        }
-
-        if (! in_array($space, ['rgb', 'hsl', 'hwb'], true)) {
-            throw new UnsupportedColorSpaceException($space, $this->runtime->context->errorCtx('to-space'));
-        }
-
-        if ($space === 'hsl' || $space === 'hwb') {
-            return $this->convertToHslOrHwb($color, $space);
-        }
-
-        return $this->convertToRgbOutput($color);
-    }
-
-    public function toOklchPreservingMissingChannels(AstNode $color): OklchColor
-    {
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'lch') {
-            $channels  = $this->converter->extractChannelNodes($color);
-            $lightness = $this->runtime->argumentParser->isMissingChannelNode($channels[0] ?? new StringNode('none'))
-                ? 0.0
-                : $this->runtime->argumentParser->clamp(
-                    $this->runtime->argumentParser->asPercentage($channels[0] ?? null, 'to-space'),
-                    100.0,
-                );
-
-            $chroma = $this->runtime->argumentParser->asAbsoluteChannel(
-                $channels[1] ?? null,
-                'to-space',
-                150.0,
-            );
-
-            $hue = $this->runtime->argumentParser->normalizeHue(
-                $this->runtime->argumentParser->asHueAngle($channels[2] ?? null, 'to-space'),
-            );
-
-            return $this->runtime->spaceConverter->xyzD65ToOklch(
-                $this->runtime->spaceConverter->lchToXyzD65($lightness, $chroma, $hue),
-            );
-        }
-
-        return $this->runtime->spaceConverter->rgbToOklch(
-            RgbChannelScale::toNormalized($this->converter->toRgb($color)),
+        throw new UnsupportedColorSpaceException(
+            $space,
+            $this->context->errorCtx('to-space'),
         );
-    }
-
-    public function extractOklchMixData(AstNode $color): LchChannelData
-    {
-        return $this->converter->extractOklchMixData($color, 'mix');
-    }
-
-    public function extractLchMissingData(AstNode $color): LchChannelData
-    {
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'lch') {
-            $expandedArgs = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-
-            [$channels, $alpha] = $this->runtime->arguments->splitChannelsAndAlpha($expandedArgs);
-
-            $lightnessMissing = $this->runtime->argumentParser->isMissingChannelNode($channels[0] ?? new StringNode('none'));
-            $chromaMissing    = $this->runtime->argumentParser->isMissingChannelNode($channels[1] ?? new StringNode('none'));
-            $hueMissing       = $this->runtime->argumentParser->isMissingChannelNode($channels[2] ?? new StringNode('none'));
-
-            return new LchChannelData(
-                $lightnessMissing ? 0.0 : $this->runtime->argumentParser->asPercentage($channels[0] ?? null, 'to-space'),
-                $chromaMissing ? 0.0 : $this->runtime->argumentParser->asAbsoluteChannel($channels[1] ?? null, 'to-space', 150.0),
-                $hueMissing ? 0.0 : $this->runtime->argumentParser->normalizeHue($this->runtime->argumentParser->asHueAngle($channels[2] ?? null, 'to-space')),
-                $this->converter->parseAlphaPublic($alpha, 'to-space'),
-                $lightnessMissing,
-                $chromaMissing,
-                $hueMissing,
-            );
-        }
-
-        $rgb = $this->converter->toRgb($color);
-        $lch = $this->runtime->spaceConverter->rgbToLch(RgbChannelScale::toNormalized($rgb));
-
-        return new LchChannelData(
-            $lch->lValue(),
-            $lch->cValue(),
-            $lch->hValue(),
-            $lch->alpha,
-        );
-    }
-
-    public function toHslWithMissingChannels(AstNode $color): ?HslColor
-    {
-        if (! ($color instanceof FunctionNode)) {
-            $hsl = $this->converter->toHsl($color);
-
-            return new HslColor(
-                h: $hsl->h,
-                s: $hsl->s,
-                l: $hsl->l,
-                a: $hsl->a,
-            );
-        }
-
-        if (strtolower($color->name) !== 'hsl' && strtolower($color->name) !== 'hsla') {
-            return null;
-        }
-
-        /** @var array<int, AstNode> $expandedArgs */
-        $expandedArgs = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-
-        [$channels, $alpha] = $this->runtime->arguments->splitChannelsAndAlpha($expandedArgs);
-
-        if (count($channels) !== 3) {
-            return null;
-        }
-
-        $hNone = $this->runtime->argumentParser->isMissingChannelNode($channels[0]);
-        $sNone = $this->runtime->argumentParser->isMissingChannelNode($channels[1]);
-        $lNone = $this->runtime->argumentParser->isMissingChannelNode($channels[2]);
-
-        $hue = $hNone ? null : $this->runtime->argumentParser->normalizeHue(
-            $this->runtime->argumentParser->asNumber($channels[0], 'mix'),
-        );
-
-        $sat = $sNone ? null : $this->runtime->argumentParser->clamp(
-            $this->runtime->argumentParser->asPercentage($channels[1], 'mix'),
-            100.0,
-        );
-
-        $lig = $lNone ? null : $this->runtime->argumentParser->clamp(
-            $this->runtime->argumentParser->asPercentage($channels[2], 'mix'),
-            100.0,
-        );
-
-        $alp = 1.0;
-
-        if ($alpha !== null) {
-            $alp = $this->runtime->argumentParser->isMissingChannelNode($alpha)
-                ? 0.0
-                : $this->runtime->argumentParser->clamp(
-                    $this->runtime->argumentParser->asNumber($alpha, 'mix'),
-                    1.0,
-                );
-        }
-
-        return new HslColor($hue, $sat, $lig, $alp);
-    }
-
-    public function isSemanticChannelMissing(AstNode $color): bool
-    {
-        if (! ($color instanceof FunctionNode)) {
-            return false;
-        }
-
-        $expandedArgs = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-        $channelIndex = $this->runtime->channelSchema->lightnessIndexForFunction(strtolower($color->name));
-
-        if ($channelIndex === null || ! isset($expandedArgs[$channelIndex])) {
-            return false;
-        }
-
-        return $this->runtime->argumentParser->isMissingChannelNode($expandedArgs[$channelIndex]);
-    }
-
-    public function missingStringNode(): StringNode
-    {
-        return new StringNode('none');
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
-     */
-    public function toGamut(array $positional, array $named): AstNode
-    {
-        $rawNode = $positional[0] ?? null;
-        $color   = $this->runtime->argumentParser->requireColor($positional, 0, 'to-gamut');
-        $method  = strtolower($this->runtime->argumentParser->asString(
-            $named['method'] ?? ($positional[2] ?? new StringNode('local-minde')),
-            'to-gamut',
-        ));
-
-        if (! in_array($method, ['local-minde', 'clip'], true)) {
-            throw new UnsupportedColorValueException("Unknown gamut mapping method \"$method\".");
-        }
-
-        $spaceNode     = $named['space'] ?? ($positional[1] ?? null);
-        $originalSpace = $this->normalizeGamutSpace($this->converter->detectNativeColorSpace($color));
-        $explicitSpace = $spaceNode !== null
-            ? $this->normalizeGamutSpace(strtolower($this->runtime->argumentParser->asString($spaceNode, 'to-gamut')))
-            : null;
-
-        [$srcSpace, $srcChannels] = $this->extractToGamutSourceChannels($color);
-
-        $alpha = $this->converter->toAlpha($color);
-
-        if ($originalSpace === 'hsl' && ($srcSpace === 'rgb' || $srcSpace === 'hwb')) {
-            $originalSpace = $srcSpace;
-        }
-
-        $destSpace = $explicitSpace ?? $originalSpace;
-
-        if (in_array($destSpace, self::UNBOUNDED_GAMUT_SPACES, true)) {
-            if ($rawNode instanceof FunctionNode && $this->isOutOfGamutColorMixNode($rawNode)) {
-                return $rawNode;
-            }
-
-            if ($color instanceof FunctionNode && $this->isLightnessOutOfRange($color, $destSpace)) {
-                return $this->buildColorMixNode(
-                    $destSpace,
-                    $this->extractXyzD65ForColorMix($color, $destSpace),
-                    $this->converter->toAlpha($color),
-                );
-            }
-
-            return $color;
-        }
-
-        $working = $srcSpace === $destSpace
-            ? $srcChannels
-            : $this->dartMath->convert(
-                $srcSpace === 'xyz' ? 'xyz-d65' : $srcSpace,
-                $destSpace,
-                $srcChannels,
-            );
-
-        $beforeMapping = $working;
-
-        $working = $method === 'clip'
-            ? $this->clipToGamutRange($destSpace, $working)
-            : $this->applyLocalMindeGamutMapping($destSpace, $working);
-
-        $srcIsPolar   = $srcSpace === 'lch' || $srcSpace === 'oklch';
-        $powerlessHue = $srcIsPolar
-            && $srcChannels[1] !== null
-            && $this->dartMath->fuzzyEquals($srcChannels[1], 0.0);
-
-        $legacyMissingCollapse = in_array($originalSpace, ['rgb', 'hsl', 'hwb'], true)
-            && ($working[0] === null || $working[1] === null || $working[2] === null);
-
-        if (
-            ! $powerlessHue
-            && ! $legacyMissingCollapse
-            && $this->areChannelsUnchanged($beforeMapping, $working)
-            && $destSpace !== 'hwb'
-        ) {
-            return $color;
-        }
-
-        if ($powerlessHue) {
-            if ($destSpace !== $srcSpace) {
-                $working = $this->dartMath->convertNumeric(
-                    $destSpace,
-                    $srcSpace,
-                    [
-                        $working[0] ?? 0.0,
-                        $working[1] ?? 0.0,
-                        $working[2] ?? 0.0,
-                    ],
-                );
-            }
-
-            $working = [$working[0], $working[1], null];
-
-            return $this->functionEvaluator?->serializeModifiedColor($color, $originalSpace, $working, $alpha) ?? $color;
-        }
-
-        if ($destSpace !== $originalSpace) {
-            $working = $this->dartMath->convert(
-                $destSpace,
-                $originalSpace,
-                $working,
-            );
-
-            if (in_array($originalSpace, ['rgb', 'hsl', 'hwb'], true)) {
-                $working = [$working[0] ?? 0.0, $working[1] ?? 0.0, $working[2] ?? 0.0];
-            }
-
-            if (($originalSpace === 'lch' || $originalSpace === 'oklch')
-                && $working[1] !== null
-                && $this->dartMath->fuzzyEquals($working[1], 0.0)
-            ) {
-                $working[2] = null;
-            }
-        }
-
-        return $this->functionEvaluator?->serializeModifiedColor($color, $originalSpace, $working, $alpha) ?? $color;
-    }
-
-    /**
-     * @return array{0: float, 1: float, 2: float, 3: float}|null  [r, g, b in 0-255 unclamped, alpha]
-     */
-    public function extractLegacySrgbChannelsUnclamped(FunctionNode $color): ?array
-    {
-        $name = strtolower($color->name);
-
-        if ($name === 'hsl' || $name === 'hsla') {
-            if ($color instanceof ColorFunctionValue && $color->originSrgbChannels !== null) {
-                $exact = $color->originSrgbChannels;
-
-                return [
-                    $exact[0] * 255.0,
-                    $exact[1] * 255.0,
-                    $exact[2] * 255.0,
-                    $this->converter->toAlpha($color),
-                ];
-            }
-
-            [$r, $g, $b] = $this->dartMath->convert('hsl', 'rgb', $this->extractRawHslChannels($color));
-
-            $alpha = $this->converter->toAlpha($color);
-
-            return [(float) $r, (float) $g, (float) $b, $alpha];
-        }
-
-        if ($name === 'hwb') {
-            [$r, $g, $b] = $this->dartMath->convert('hwb', 'rgb', $this->extractRawHwbChannels($color));
-
-            $alpha = $this->converter->toAlpha($color);
-
-            return [(float) $r, (float) $g, (float) $b, $alpha];
-        }
-
-        if ($name === 'rgb' || $name === 'rgba') {
-            return $this->extractUnclampedRgbChannels($color);
-        }
-
-        return null;
-    }
-
-    public function isColorInGamut(AstNode $color, ?string $space): bool
-    {
-        $target = $this->normalizeGamutSpace(
-            $space ?? $this->converter->detectNativeColorSpace($color),
-        );
-
-        if (in_array($target, self::UNBOUNDED_GAMUT_SPACES, true)) {
-            return true;
-        }
-
-        $gamutSpace = match ($target) {
-            'rgb',
-            'hsl',
-            'hwb'   => 'rgb',
-            default => $target,
-        };
-
-        [$srcSpace, $srcChannels] = $this->extractToGamutSourceChannels($color);
-
-        $channels = $srcSpace === $gamutSpace
-            ? $srcChannels
-            : $this->dartMath->convert(
-                $srcSpace === 'xyz' ? 'xyz-d65' : $srcSpace,
-                $gamutSpace,
-                $srcChannels,
-            );
-
-        return $this->areChannelsInGamut($gamutSpace, $channels);
     }
 
     private function hasMissingChannelNode(FunctionNode $color): bool
@@ -533,82 +673,30 @@ final class ColorSpaceConverter
     }
 
     /**
-     * @return array{0: float, 1: float, 2: float}
+     * @param ChannelVector $channels
+     * @param array{0: float, 1: float, 2: float}|null $originSrgbChannels
+     * @return array{float, float, float}
      */
-    private function extractUnclampedSrgbChannels(AstNode $color, bool $missingAsZero = true): array
-    {
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'color') {
-            $native = $this->extractGenericSpaceAndChannels($color);
+    private function unclampedComputedSrgbChannels(
+        string $source,
+        array $channels,
+        ?array $originSrgbChannels,
+        bool $missingAsZero = true,
+    ): array {
+        $source = ColorChannelSchema::canonicalSpace($source);
 
-            if ($native !== null) {
-                [$inputSpace, $raw] = $native;
-
-                $converted = $missingAsZero
-                    ? $this->dartMath->convert($inputSpace, 'rgb', $raw)
-                    : $this->dartMath->convertNumeric($inputSpace, 'rgb', $raw);
-
-                return [
-                    $converted[0] ?? 0.0,
-                    $converted[1] ?? 0.0,
-                    $converted[2] ?? 0.0,
-                ];
-            }
+        if ($source !== 'rgb' && $originSrgbChannels !== null) {
+            $source   = 'srgb';
+            $channels = $originSrgbChannels;
         }
 
-        if ($color instanceof FunctionNode) {
-            $nativeChannels = $this->extractNativeLabLchOklabOklchUnclamped($color);
+        $source = $source === 'xyz' ? 'xyz-d65' : $source;
 
-            if ($nativeChannels !== null) {
-                return $nativeChannels;
-            }
-        }
+        $converted = $missingAsZero
+            ? $this->dartMath->convert($source, 'rgb', $channels)
+            : $this->dartMath->convertNumeric($source, 'rgb', $channels);
 
-        if ($color instanceof FunctionNode) {
-            $legacyChannels = $this->extractLegacySrgbChannelsUnclamped($color);
-
-            if ($legacyChannels !== null) {
-                return [$legacyChannels[0], $legacyChannels[1], $legacyChannels[2]];
-            }
-        }
-
-        // Fallback for ColorNode/StringNode
-        $rgb = $this->converter->toRgb($color);
-
-        return [$rgb->rValue(), $rgb->gValue(), $rgb->bValue()];
-    }
-
-    /**
-     * @param ChannelVector $left
-     * @param ChannelVector $right
-     */
-    private function areChannelsUnchanged(array $left, array $right): bool
-    {
-        foreach ([0, 1, 2] as $i) {
-            /** @var float|null $leftValue */
-            $leftValue = $left[$i] ?? null;
-
-            /** @var float|null $rightValue */
-            $rightValue = $right[$i] ?? null;
-
-            if ($leftValue === null || $rightValue === null) {
-                if ($leftValue !== null || $rightValue !== null) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            if (! $this->dartMath->fuzzyEquals($leftValue, $rightValue)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function normalizeGamutSpace(string $space): string
-    {
-        return $space === 'xyz-d65' ? 'xyz' : $space;
+        return [$converted[0] ?? 0.0, $converted[1] ?? 0.0, $converted[2] ?? 0.0];
     }
 
     private function isOutOfGamutColorMixNode(?AstNode $node): bool
@@ -619,10 +707,21 @@ final class ColorSpaceConverter
 
         $arguments = $node->arguments;
 
-        $spaceMarker    = ($arguments[0] ?? null) instanceof ListNode ? ($arguments[0]->items[0] ?? null) : null;
-        $targetSpace    = ($arguments[0] ?? null) instanceof ListNode ? ($arguments[0]->items[1] ?? null) : null;
-        $colorNode      = ($arguments[1] ?? null) instanceof ListNode ? ($arguments[1]->items[0] ?? null) : null;
-        $percentageNode = ($arguments[1] ?? null) instanceof ListNode ? ($arguments[1]->items[1] ?? null) : null;
+        $spaceMarker = ($arguments[0] ?? null) instanceof ListNode
+            ? ($arguments[0]->items[0] ?? null)
+            : null;
+
+        $targetSpace = ($arguments[0] ?? null) instanceof ListNode
+            ? ($arguments[0]->items[1] ?? null)
+            : null;
+
+        $colorNode = ($arguments[1] ?? null) instanceof ListNode
+            ? ($arguments[1]->items[0] ?? null)
+            : null;
+
+        $percentageNode = ($arguments[1] ?? null) instanceof ListNode
+            ? ($arguments[1]->items[1] ?? null)
+            : null;
 
         if (
             count($arguments) !== 3
@@ -631,7 +730,7 @@ final class ColorSpaceConverter
             || ! ($spaceMarker instanceof StringNode)
             || strtolower($spaceMarker->value) !== 'in'
             || ! ($targetSpace instanceof StringNode)
-            || ! in_array(strtolower($targetSpace->value), self::UNBOUNDED_GAMUT_SPACES, true)
+            || ! in_array(strtolower($targetSpace->value), ColorGamut::UNBOUNDED_SPACES, true)
             || ! ($arguments[1] instanceof ListNode)
             || count($arguments[1]->items) !== 2
             || ! ($colorNode instanceof FunctionNode)
@@ -646,210 +745,17 @@ final class ColorSpaceConverter
         return true;
     }
 
-    /**
-     * @return array{0: string, 1: array{0: float|null, 1: float|null, 2: float|null}}
-     */
-    private function extractToGamutSourceChannels(AstNode $color): array
+    private function hasAllChannelsMissing(FunctionNode $color): bool
     {
-        if ($color instanceof FunctionNode) {
-            $origin = $color instanceof ColorFunctionValue ? $color->originColorSpace : null;
-
-            if (($origin === 'rgb' || $origin === 'hwb') && in_array(strtolower($color->name), ['hsl', 'hsla'], true)) {
-                $raw = $this->extractRawHslChannels($color);
-
-                return [
-                    $origin,
-                    $this->dartMath->convertNumeric('hsl', $origin, [
-                        $raw[0] ?? 0.0,
-                        $raw[1] ?? 0.0,
-                        $raw[2] ?? 0.0,
-                    ]),
-                ];
-            }
-
-            $native = $this->extractNativeSpaceAndChannels($color);
-
-            if ($native !== null) {
-                [$space, $channels] = $native;
-
-                return [
-                    $space === 'xyz-d65' ? 'xyz' : $space,
-                    [$channels[0] ?? null, $channels[1] ?? null, $channels[2] ?? null],
-                ];
-            }
-        }
-
-        $rgb = $this->converter->toRgb($color);
-
-        return ['rgb', [$rgb->rValue(), $rgb->gValue(), $rgb->bValue()]];
-    }
-
-    /**
-     * @param ChannelVector $channels
-     * @return ChannelVector
-     */
-    private function clipToGamutRange(string $space, array $channels): array
-    {
-        $max = match ($space) {
-            'rgb'        => 255.0,
-            'hsl', 'hwb' => 100.0,
-            default      => 1.0,
-        };
-
-        foreach ($channels as $i => $channel) {
-            if ($channel === null) {
-                continue;
-            }
-
-            $channels[$i] = min(max($channel, 0.0), $max);
-        }
-
-        return $channels;
-    }
-
-    /**
-     * @param ChannelVector $channels
-     * @return ChannelVector
-     */
-    private function applyLocalMindeGamutMapping(string $space, array $channels): array
-    {
-        $destDart = $space === 'xyz' ? 'xyz-d65' : $space;
-
-        if ($this->areChannelsInGamut($space, $channels)) {
-            return $channels;
-        }
-
-        $numeric = [
-            $channels[0] ?? 0.0,
-            $channels[1] ?? 0.0,
-            $channels[2] ?? 0.0,
-        ];
-
-        $originOklch = $this->dartMath->convertNumeric($destDart, 'oklch', $numeric);
-
-        [$lightness, , $hue] = $originOklch;
-
-        if ($lightness >= 1.0 || $this->dartMath->fuzzyEquals($lightness, 1.0)) {
-            return match ($space) {
-                'hsl'   => [null, 0.0, 100.0],
-                'hwb'   => [null, 100.0, 0.0],
-                'rgb'   => [255.0, 255.0, 255.0],
-                default => [1.0, 1.0, 1.0],
-            };
-        }
-
-        if ($lightness <= 0.0 || $this->dartMath->fuzzyEquals($lightness, 0.0)) {
-            return match ($space) {
-                'hsl'   => [null, 0.0, 0.0],
-                'hwb'   => [null, 0.0, 100.0],
-                default => [0.0, 0.0, 0.0],
-            };
-        }
-
-        $clipped = $this->clipToGamutRange($space, $channels);
-
-        if ($this->deltaEOk($space, $clipped, $numeric) < self::LOCAL_MINDE_JND) {
-            return $clipped;
-        }
-
-        $minChroma  = 0.0;
-        $maxChroma  = max(0.0, $originOklch[1]);
-        $minInGamut = true;
-
-        while ($maxChroma - $minChroma > self::LOCAL_MINDE_EPSILON) {
-            $chroma = ($minChroma + $maxChroma) / 2.0;
-
-            $current = $this->dartMath->convertNumeric('oklch', $destDart, [
-                $lightness,
-                $chroma,
-                $hue,
-            ]);
-
-            if ($minInGamut && $this->areChannelsInGamut($space, $current)) {
-                $minChroma = $chroma;
-
-                continue;
-            }
-
-            $clipped = $this->clipToGamutRange($space, $current);
-            $deltaE  = $this->deltaEOk($space, $clipped, $current);
-
-            if ($deltaE < self::LOCAL_MINDE_JND) {
-                if (self::LOCAL_MINDE_JND - $deltaE < self::LOCAL_MINDE_EPSILON) {
-                    return $clipped;
-                }
-
-                $minInGamut = false;
-                $minChroma  = $chroma;
-            } else {
-                $maxChroma = $chroma;
-            }
-        }
-
-        return $clipped;
-    }
-
-    /**
-     * @param ChannelVector $channels
-     */
-    private function areChannelsInGamut(string $space, array $channels): bool
-    {
-        $max = match ($space) {
-            'rgb'        => 255.0,
-            'hsl', 'hwb' => 100.0,
-            default      => 1.0,
-        };
-
-        foreach ($channels as $channel) {
-            if ($channel === null) {
-                continue;
-            }
-
-            if (! $this->dartMath->fuzzyEquals($channel, 0.0) && ! $this->dartMath->fuzzyEquals($channel, $max)
-                && ($channel < 0.0 || $channel > $max)
-            ) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @param ChannelVector $channels1
-     * @param array{0: float, 1: float, 2: float} $channels2
-     */
-    private function deltaEOk(string $space, array $channels1, array $channels2): float
-    {
-        $destDart = $space === 'xyz' ? 'xyz-d65' : $space;
-
-        $lab1 = $this->dartMath->convertNumeric($destDart, 'oklab', [
-            $channels1[0] ?? 0.0,
-            $channels1[1] ?? 0.0,
-            $channels1[2] ?? 0.0,
-        ]);
-
-        $lab2 = $this->dartMath->convertNumeric($destDart, 'oklab', $channels2);
-
-        $d0 = $lab1[0] - $lab2[0];
-        $d1 = $lab1[1] - $lab2[1];
-        $d2 = $lab1[2] - $lab2[2];
-
-        return sqrt($d0 * $d0 + $d1 * $d1 + $d2 * $d2);
-    }
-
-    private function hasAllChannelsMissing(AstNode $color): bool
-    {
-        if (! ($color instanceof FunctionNode)) {
-            return false;
+        if ($color instanceof ColorFunctionValue) {
+            return $color->originChannels === [null, null, null];
         }
 
         $channels = $this->converter->extractChannelNodes($color);
-
-        $offset = strtolower($color->name) === 'color' ? 1 : 0;
+        $offset   = strtolower($color->name) === 'color' ? 1 : 0;
 
         for ($i = 0; $i < 3; $i++) {
-            if (! $this->runtime->argumentParser->isMissingChannelNode($channels[$i + $offset] ?? new StringNode('none'))) {
+            if (! ColorChannelList::isMissingChannelNode($channels[$i + $offset] ?? new StringNode('none'))) {
                 return false;
             }
         }
@@ -859,71 +765,27 @@ final class ColorSpaceConverter
 
     private function hasMissingHwbNonHueChannels(FunctionNode $color): bool
     {
-        $arguments = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
+        $arguments = $this->argumentParser
+            ->expandSingleSpaceListArgument($color->arguments);
 
         return isset($arguments[1], $arguments[2])
-            && $this->runtime->argumentParser->isMissingChannelNode($arguments[1])
-            && $this->runtime->argumentParser->isMissingChannelNode($arguments[2]);
+            && ColorChannelList::isMissingChannelNode($arguments[1])
+            && ColorChannelList::isMissingChannelNode($arguments[2]);
     }
 
     /** @return array{hue: bool, white: bool, black: bool} */
     private function extractMissingHwbChannels(FunctionNode $color): array
     {
-        $arguments = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-        $none      = new StringNode('none');
+        $arguments = $this->argumentParser
+            ->expandSingleSpaceListArgument($color->arguments);
+
+        $none = new StringNode('none');
 
         return [
-            'hue'   => $this->runtime->argumentParser->isMissingChannelNode($arguments[0] ?? $none),
-            'white' => $this->runtime->argumentParser->isMissingChannelNode($arguments[1] ?? $none),
-            'black' => $this->runtime->argumentParser->isMissingChannelNode($arguments[2] ?? $none),
+            'hue'   => ColorChannelList::isMissingChannelNode($arguments[0] ?? $none),
+            'white' => ColorChannelList::isMissingChannelNode($arguments[1] ?? $none),
+            'black' => ColorChannelList::isMissingChannelNode($arguments[2] ?? $none),
         ];
-    }
-
-    private function toXyzD65GenericSpace(AstNode $color, string $space): AstNode
-    {
-        $alpha = $this->converter->toAlpha($color);
-
-        [$r, $g, $b] = $this->extractUnclampedSrgbChannels($color);
-
-        $resultChannels = $this->dartMath->convertNumeric(
-            'srgb',
-            $space,
-            [$r / 255.0, $g / 255.0, $b / 255.0],
-        );
-
-        return $this->buildRgbFamilyOutput($space, $resultChannels, $alpha);
-    }
-
-    /**
-     * @param array{0: float, 1: float, 2: float} $resultChannels
-     */
-    private function buildRgbFamilyOutput(string $targetSpace, array $resultChannels, float $alpha): AstNode
-    {
-        $outputNodes = [new StringNode($targetSpace)];
-
-        for ($i = 0; $i < 3; $i++) {
-            $outputNodes[] = new NumberNode($resultChannels[$i]);
-        }
-
-        return $this->converter->buildFunctionalColorNode('color', $outputNodes, $alpha);
-    }
-
-
-    private function toXyzD50GenericSpace(AstNode $color, string $space): AstNode
-    {
-        $alpha = $this->converter->toAlpha($color);
-
-        $xyzD50           = $this->converter->toXyzD50($color);
-        $prophotoChannels = $this->encodeProphotoChannels(
-            $this->runtime->spaceConverter->xyzD50ToLinProphoto($xyzD50),
-        );
-
-        return $this->converter->buildFunctionalColorNode('color', [
-            new StringNode($space),
-            new NumberNode($prophotoChannels[0]),
-            new NumberNode($prophotoChannels[1]),
-            new NumberNode($prophotoChannels[2]),
-        ], $alpha);
     }
 
     /**
@@ -932,7 +794,7 @@ final class ColorSpaceConverter
      */
     private function encodeProphotoChannels(array $channels): array
     {
-        $converter = $this->runtime->spaceConverter;
+        $converter = $this->spaceConverter;
 
         return [
             $converter->gamProphoto($channels[0]),
@@ -941,22 +803,19 @@ final class ColorSpaceConverter
         ];
     }
 
-    /**
-     * @param array{0: float, 1: float, 2: float, 3: float} $channels
-     */
-    private function isOutOfGamutLegacyChannels(array $channels): bool
+    private function isOutOfGamutLegacyChannels(float $r, float $g, float $b): bool
     {
-        return $channels[0] < 0.0 || $channels[0] > 255.0
-            || $channels[1] < 0.0 || $channels[1] > 255.0
-            || $channels[2] < 0.0 || $channels[2] > 255.0;
+        return $r < 0.0 || $r > 255.0
+            || $g < 0.0 || $g > 255.0
+            || $b < 0.0 || $b > 255.0;
     }
 
     /**
-     * @return array{0: float, 1: float, 2: float, 3: float} [r, g, b in 0-255 unclamped, alpha]
+     * @return array{float, float, float, float} [r, g, b in 0-255 unclamped, alpha]
      */
     private function extractUnclampedRgbChannels(FunctionNode $color): array
     {
-        $ap = $this->runtime->argumentParser;
+        $ap = $this->argumentParser;
 
         /** @var array<int, AstNode> $expandedArgs */
         $expandedArgs = $ap->expandSingleSpaceListArgument($color->arguments);
@@ -966,10 +825,15 @@ final class ColorSpaceConverter
         foreach ([0, 1, 2] as $i) {
             $node = $expandedArgs[$i] ?? null;
 
-            if ($node instanceof NumberNode && ! $ap->isMissingChannelNode($node)) {
+            if (
+                $node instanceof NumberNode
+                && ! ColorChannelList::isMissingChannelNode($node)
+            ) {
                 $val = (float) $node->value;
 
-                $values[$i] = strtolower($node->unit ?? '') === '%' ? $val * 255.0 / 100.0 : $val;
+                $values[$i] = strtolower($node->unit ?? '') === '%'
+                    ? $val * 255.0 / 100.0
+                    : $val;
             } else {
                 $values[$i] = 0.0;
             }
@@ -978,35 +842,11 @@ final class ColorSpaceConverter
         return [$values[0], $values[1], $values[2], $this->converter->toAlpha($color)];
     }
 
-    /**
-     * @return array{0: float, 1: float, 2: float}|null
-     */
-    private function extractNativeLabLchOklabOklchUnclamped(FunctionNode $color): ?array
-    {
-        $name = strtolower($color->name);
-
-        if (! in_array($name, ['lab', 'laba', 'lch', 'lcha', 'oklab', 'oklaba', 'oklch', 'oklcha'], true)) {
-            return null;
-        }
-
-        $channels = match ($name) {
-            'lab', 'laba'     => $this->extractRawLabChannels($color),
-            'lch', 'lcha'     => $this->extractRawLchChannels($color),
-            'oklab', 'oklaba' => $this->extractRawOklabChannels($color),
-            default           => $this->extractRawOklchChannels($color),
-        };
-
-        $space = in_array($name, ['lab', 'laba'], true)
-            ? 'lab'
-            : (in_array($name, ['lch', 'lcha'], true) ? 'lch' : (in_array($name, ['oklab', 'oklaba'], true) ? 'oklab' : 'oklch'));
-
-        [$r, $g, $b] = $this->dartMath->convert($space, 'rgb', $channels);
-
-        return [(float) $r, (float) $g, (float) $b];
-    }
-
-    private function buildColorMixNode(string $space, XyzColor $xyz, float $alpha): FunctionNode
-    {
+    private function buildColorMixNode(
+        string $space,
+        XyzColor $xyz,
+        float $alpha,
+    ): FunctionNode {
         $xyzNode = $this->converter->buildGenericColorFunctionNode('xyz', [
             (float) $xyz->x,
             (float) $xyz->y,
@@ -1028,16 +868,12 @@ final class ColorSpaceConverter
 
     private function extractXyzD65ForColorMix(FunctionNode $color, string $destSpace): XyzColor
     {
-        [$srcSpace, $channels] = $this->extractNativeSpaceAndChannels($color) ?? ['', [0.0, 0.0, 0.0]];
+        [$srcSpace, $channels] = $this->reader->channelsForConversion($color)
+            ?? ['', [0.0, 0.0, 0.0]];
 
-        if ($srcSpace === 'hsl' && $color instanceof ColorFunctionValue && $color->originSrgbChannels !== null) {
-            $srcSpace = 'srgb';
-            $channels = $color->originSrgbChannels;
-        }
-
-        $converted = $srcSpace === $destSpace
-            ? $channels
-            : $this->dartMath->convert($srcSpace, $destSpace, $channels);
+        $converted = $color instanceof ColorFunctionValue
+            ? ColorConversion::convertChannels($srcSpace, $color->originChannels, $destSpace, $color->originSrgbChannels)
+            : ($srcSpace === $destSpace ? $channels : $this->dartMath->convert($srcSpace, $destSpace, $channels));
 
         $xyzChannels = $this->dartMath->convert($destSpace, 'xyz-d65', $converted);
 
@@ -1048,681 +884,114 @@ final class ColorSpaceConverter
         );
     }
 
-    /**
-     * @param ChannelVector $channels
-     */
-    private function buildGenericColorNodePreservingMissing(string $space, array $channels, float $alpha): AstNode
+    /** @return ChannelVector|null */
+    private function fallbackConversionChannels(FunctionNode $color, string $dest): ?array
     {
-        $nodes = [new StringNode($space)];
-
-        for ($i = 0; $i < 3; $i++) {
-            $nodes[] = $channels[$i] === null
-                ? new StringNode('none')
-                : new NumberNode($channels[$i]);
+        if ($color instanceof ColorFunctionValue) {
+            return ColorConversion::convertChannels(
+                $color->originColorSpace,
+                $color->originChannels,
+                $dest,
+                $color->originSrgbChannels,
+            );
         }
 
-        return $this->converter->buildFunctionalColorNode('color', $nodes, $alpha);
+        // Preserve generic input validation before the CSS fallback.
+        $this->reader->channelsForConversion($color);
+
+        return null;
     }
 
-    /**
-     * @return ChannelVector|null
-     */
-    private function dartConvertChannelsNullable(FunctionNode $color, string $dest): ?array
-    {
-        $native = $this->extractNativeSpaceAndChannels($color);
+    /** @return array{float, float, float} */
+    private function numericFallbackConversionChannels(
+        FunctionNode $color,
+        string $dest,
+    ): array {
+        $channels = $this->fallbackConversionChannels($color, $dest);
 
-        if ($native === null) {
-            return null;
-        }
-
-        [$space, $channels] = $native;
-
-        if (
-            $space === 'hsl'
-            && $color instanceof ColorFunctionValue
-            && $color->originSrgbChannels !== null
-            && ! in_array($dest, ['rgb', 'hsl', 'hwb'], true)
-        ) {
-            $space    = 'srgb';
-            $channels = $color->originSrgbChannels;
-        }
-
-        if ($space === $dest) {
-            return [$channels[0], $channels[1], $channels[2]];
-        }
-
-        return $this->dartMath->convert($space, $dest, $channels);
-    }
-
-    /**
-     * @return array{0: float, 1: float, 2: float}
-     */
-    private function dartConvertChannels(FunctionNode $color, string $dest): array
-    {
-        $converted = $this->dartConvertChannelsNullable($color, $dest);
-
-        return [($converted[0] ?? 0.0), ($converted[1] ?? 0.0), ($converted[2] ?? 0.0)];
-    }
-
-    /**
-     * @return array{0: string, 1: ChannelVector}|null
-     */
-    private function extractNativeSpaceAndChannels(FunctionNode $color): ?array
-    {
-        $name = strtolower($color->name);
-
-        return match ($name) {
-            'hsl', 'hsla'     => ['hsl', $this->extractRawHslChannels($color)],
-            'hwb', 'hwba'     => ['hwb', $this->extractRawHwbChannels($color)],
-            'rgb', 'rgba'     => ['rgb', [
-                $this->rawChannel($color, 0, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 255.0 / 100.0 : null)),
-                $this->rawChannel($color, 1, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 255.0 / 100.0 : null)),
-                $this->rawChannel($color, 2, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 255.0 / 100.0 : null)),
-            ]],
-            'lab', 'laba'     => ['lab', $this->extractRawLabChannels($color)],
-            'lch', 'lcha'     => ['lch', $this->extractRawLchChannels($color)],
-            'oklab', 'oklaba' => ['oklab', $this->extractRawOklabChannels($color)],
-            'oklch', 'oklcha' => ['oklch', $this->extractRawOklchChannels($color)],
-            'color'           => $this->extractGenericSpaceAndChannels($color),
-            default           => null,
-        };
-    }
-
-    /**
-     * @return ChannelVector
-     */
-    private function extractRawHslChannels(FunctionNode $color): array
-    {
-        return [
-            $this->rawChannel($color, 0, fn(float $v, string $unit): ?float => $this->hueToDegrees($v, $unit)),
-            $this->rawChannel($color, 1, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v : null),
-            $this->rawChannel($color, 2, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v : null),
-        ];
-    }
-
-    /**
-     * @return ChannelVector
-     */
-    private function extractRawHwbChannels(FunctionNode $color): array
-    {
-        return [
-            $this->rawChannel($color, 0, fn(float $v, string $unit): ?float => $this->hueToDegrees($v, $unit)),
-            $this->rawChannel($color, 1, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v : null),
-            $this->rawChannel($color, 2, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v : null),
-        ];
-    }
-
-    /**
-     * @return ChannelVector
-     */
-    private function extractRawLabChannels(FunctionNode $color): array
-    {
-        return [
-            $this->rawChannel($color, 0, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v : null),
-            $this->rawChannel($color, 1, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 125.0 / 100.0 : null)),
-            $this->rawChannel($color, 2, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 125.0 / 100.0 : null)),
-        ];
-    }
-
-    /**
-     * @return ChannelVector
-     */
-    private function extractRawLchChannels(FunctionNode $color): array
-    {
-        return [
-            $this->rawChannel($color, 0, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v : null),
-            $this->rawChannel($color, 1, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 150.0 / 100.0 : null)),
-            $this->rawChannel($color, 2, fn(float $v, string $unit): ?float => $this->hueToDegrees($v, $unit)),
-        ];
-    }
-
-    /**
-     * @return ChannelVector
-     */
-    private function extractRawOklabChannels(FunctionNode $color): array
-    {
-        return [
-            $this->rawChannel($color, 0, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v / 100.0 : null),
-            $this->rawChannel($color, 1, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 0.4 / 100.0 : null)),
-            $this->rawChannel($color, 2, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 0.4 / 100.0 : null)),
-        ];
-    }
-
-    /**
-     * @return ChannelVector
-     */
-    private function extractRawOklchChannels(FunctionNode $color): array
-    {
-        return [
-            $this->rawChannel($color, 0, fn(float $v, string $unit): ?float => $unit === '' || $unit === '%' ? $v / 100.0 : null),
-            $this->rawChannel($color, 1, fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v * 150.0 / 100.0 / 100.0 : null)),
-            $this->rawChannel($color, 2, fn(float $v, string $unit): ?float => $this->hueToDegrees($v, $unit)),
-        ];
-    }
-
-    /**
-     * @return array{0: string, 1: ChannelVector}|null
-     */
-    private function extractGenericSpaceAndChannels(FunctionNode $color): ?array
-    {
-        $space = $this->converter->detectGenericColorSpace($color);
-
-        if (! in_array($space, ['srgb', 'srgb-linear', 'display-p3', 'display-p3-linear', 'a98-rgb', 'rec2020', 'prophoto-rgb', 'xyz', 'xyz-d50'], true)) {
-            return null;
-        }
-
-        $canonicalSpace = $space === 'xyz' ? 'xyz-d65' : $space;
-        $channels       = $this->converter->extractChannelNodes($color);
-        $transform      = fn(float $v, string $unit): ?float => $unit === '' ? $v : ($unit === '%' ? $v / 100.0 : null);
-
-        return [
-            $canonicalSpace,
-            [
-                $this->rawChannel($color, 1, $transform, $channels),
-                $this->rawChannel($color, 2, $transform, $channels),
-                $this->rawChannel($color, 3, $transform, $channels),
-            ],
-        ];
-    }
-
-    /**
-     * @param array<int, AstNode>|null $precomputedChannels
-     */
-    private function rawChannel(FunctionNode $color, int $index, callable $transform, ?array $precomputedChannels = null): ?float
-    {
-        $ap   = $this->runtime->argumentParser;
-        $node = $precomputedChannels !== null
-            ? ($precomputedChannels[$index] ?? null)
-            : ($ap->expandSingleSpaceListArgument($color->arguments)[$index] ?? null);
-
-        if (! ($node instanceof NumberNode) || $ap->isMissingChannelNode($node)) {
-            return null;
-        }
-
-        /** @var callable(float, string): ?float $transform */
-        return $transform((float) $node->value, strtolower($node->unit ?? ''));
-    }
-
-    private function hueToDegrees(float $value, string $unit): ?float
-    {
-        return match ($unit) {
-            '', 'deg'  => $value,
-            'rad'      => $value * 180.0 / M_PI,
-            'grad'     => $value * 0.9,
-            'turn'     => $value * 360.0,
-            default    => null,
-        };
+        return [$channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0];
     }
 
     private function isLightnessOutOfRange(FunctionNode $color, string $nativeSpace): bool
     {
-        $ap = $this->runtime->argumentParser;
+        if ($color instanceof ColorFunctionValue) {
+            if (! in_array($nativeSpace, ['lab', 'lch', 'oklab', 'oklch'], true)) {
+                return false;
+            }
 
-        $expandedArgs  = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-        [$channels]    = $this->runtime->arguments->splitChannelsAndAlpha($expandedArgs);
+            $lightness = $color->originChannels[0];
+
+            if ($lightness === null) {
+                return false;
+            }
+
+            $limit = $nativeSpace === 'oklab' || $nativeSpace === 'oklch' ? 1.0 : 100.0;
+
+            return $lightness < -self::LIGHTNESS_BOUNDARY_EPSILON / 100.0 * $limit
+                || $lightness > $limit + self::LIGHTNESS_BOUNDARY_EPSILON / 100.0 * $limit;
+        }
+
+        $expandedArgs = $this->argumentParser
+            ->expandSingleSpaceListArgument($color->arguments);
+
+        [$channels] = $this->arguments
+            ->splitChannelsAndAlpha($expandedArgs);
+
         $lightnessNode = $channels[0] ?? null;
 
-        if ($lightnessNode === null || $ap->isMissingChannelNode($lightnessNode)) {
+        if (
+            $lightnessNode === null
+            || ColorChannelList::isMissingChannelNode($lightnessNode)
+        ) {
             return false;
         }
 
         $lightness = match (true) {
             in_array($nativeSpace, ['oklch', 'oklcha', 'oklab', 'oklaba'], true),
-            in_array($nativeSpace, ['lch', 'lcha', 'lab', 'laba'], true) => $ap->asPercentage($lightnessNode, 'to-space'),
+            in_array($nativeSpace, ['lch', 'lcha', 'lab', 'laba'], true) => $this->argumentParser->asPercentage($lightnessNode, 'to-space'),
             default => 50.0,
         };
 
-        return $lightness < -self::LIGHTNESS_BOUNDARY_EPSILON || $lightness > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON;
+        return $lightness < -self::LIGHTNESS_BOUNDARY_EPSILON
+            || $lightness > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON;
     }
 
-    private function convertToLch(AstNode $color): AstNode
+    private function convertToLch(FunctionNode $color): FunctionNode
     {
         $alpha   = $this->converter->toAlpha($color);
-        $dartLch = $color instanceof FunctionNode ? $this->dartConvertChannels($color, 'lch') : null;
-        $lch     = $dartLch !== null
-            ? new LchColor(l: $dartLch[0], c: $dartLch[1], h: $dartLch[2])
-            : $this->runtime->spaceConverter->xyzD50ToLch($this->converter->toXyzD50($color));
-
-        $isLabOklabSource = $color instanceof FunctionNode
-            && in_array(strtolower($color->name), ['lab', 'oklab'], true);
-
-        $lightnessNode = new NumberNode($lch->lValue(), '%');
-
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'oklch') {
-            $oklch = $this->extractOklchMixData($color);
-            $lch   = $this->runtime->spaceConverter->oklchToLch(new OklchColor(
-                l: $oklch->l,
-                c: $oklch->c,
-                h: $oklch->h,
-                a: $oklch->a,
-            ));
-
-            if (
-                ! $oklch->lightnessMissing && ($lch->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-                || $lch->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-            ) {
-                return $this->buildColorMixNode('lch', $this->extractXyzD65ForColorMix($color, 'lch'), $oklch->a);
-            }
-
-            return $this->buildMissingAwarePolarColorNode(
-                'lch',
-                $lch->lValue(),
-                $lch->cValue(),
-                $lch->hValue(),
-                $oklch,
-            );
-        }
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($lch->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-            || $lch->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-        ) {
-            return $this->buildColorMixNode('lch', $this->extractXyzD65ForColorMix($color, 'lch'), $alpha);
-        }
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($legacyUnclamped = $this->extractLegacySrgbChannelsUnclamped($color)) !== null
-        ) {
-            $dartLchDest = $this->dartConvertChannels($color, 'lch');
-
-            $unclampedLch = new LchColor(l: $dartLchDest[0], c: $dartLchDest[1], h: $dartLchDest[2]);
-
-            if ($this->isOutOfGamutLegacyChannels($legacyUnclamped)) {
-                return $this->converter->buildLchColorNode($unclampedLch, $this->converter->toAlpha($color));
-            }
-        }
-
-        if ($this->isSemanticChannelMissing($color)) {
-            $lightnessNode = $this->missingStringNode();
-        }
-
-        [$chromaNode, $hueNode, $hslWithMissing] = $this->buildChromaAndHueNodesForColor($color, $lch, $isLabOklabSource);
-
-        if (! $isLabOklabSource && (($hslWithMissing !== null && $hslWithMissing->h === null) || abs($lch->cValue()) < 0.0000001)) {
-            $hueNode = new StringNode('none');
-        }
-
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'hwb') {
-            $missing = $this->extractMissingHwbChannels($color);
-
-            if ($missing['hue']) {
-                $hueNode = $this->missingStringNode();
-            }
-
-            if ($missing['white'] && $missing['black']) {
-                return $this->converter->buildFunctionalColorNode('lch', [
-                    $this->missingStringNode(),
-                    $this->missingStringNode(),
-                    new NumberNode($lch->hValue(), 'deg'),
-                ], $alpha);
-            }
-        }
+        $dartLch = $this->numericFallbackConversionChannels($color, 'lch');
 
         return $this->converter->buildFunctionalColorNode('lch', [
-            $lightnessNode,
-            $chromaNode,
-            $hueNode,
+            new NumberNode($dartLch[0], '%'),
+            new NumberNode($dartLch[1]),
+            $this->missingStringNode(),
         ], $alpha);
     }
 
-    private function convertToOklch(AstNode $color): AstNode
+    private function convertToOklch(FunctionNode $color): FunctionNode
     {
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'lch') {
-            $lchData  = $this->extractLchMissingData($color);
-            $lchColor = $this->runtime->spaceConverter->xyzD65ToOklch(
-                $this->runtime->spaceConverter->lchToXyzD65($lchData->l, $lchData->c, $lchData->h),
-            );
-
-            if (
-                ! $lchData->lightnessMissing && ($lchColor->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-                || $lchColor->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-            ) {
-                return $this->buildColorMixNode('oklch', $this->extractXyzD65ForColorMix($color, 'oklch'), $lchData->a);
-            }
-
-            return $this->buildMissingAwarePolarColorNode(
-                'oklch',
-                $lchColor->lValue(),
-                $lchColor->cValue(),
-                $lchColor->hValue(),
-                $lchData,
-            );
-        }
-
-        $dartOklch = $color instanceof FunctionNode ? $this->dartConvertChannels($color, 'oklch') : null;
-
-        $oklch = $dartOklch !== null
-            ? new OklchColor(l: $dartOklch[0] * 100.0, c: $dartOklch[1], h: $dartOklch[2], a: $this->converter->toAlpha($color))
-            : $this->toOklchPreservingMissingChannels($color);
-
-        $isLabOklabSource = $color instanceof FunctionNode
-            && in_array(strtolower($color->name), ['lab', 'oklab'], true);
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($oklch->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-            || $oklch->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-        ) {
-            return $this->buildColorMixNode('oklch', $this->extractXyzD65ForColorMix($color, 'oklch'), $oklch->a);
-        }
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($legacyUnclamped = $this->extractLegacySrgbChannelsUnclamped($color)) !== null
-        ) {
-            $dartOklchDest = $this->dartConvertChannels($color, 'oklch');
-
-            if ($this->isOutOfGamutLegacyChannels($legacyUnclamped)) {
-                $unclampedAlpha = $this->converter->toAlpha($color);
-                $unclampedOklch = new OklchColor(l: $dartOklchDest[0] * 100.0, c: $dartOklchDest[1], h: $dartOklchDest[2], a: $unclampedAlpha);
-
-                return $this->converter->buildFunctionalColorNode('oklch', [
-                    new NumberNode($unclampedOklch->lValue(), '%'),
-                    new NumberNode($unclampedOklch->cValue()),
-                    new NumberNode($unclampedOklch->hValue(), 'deg'),
-                ], $unclampedOklch->a);
-            }
-        }
-
-        $lightnessNode = new NumberNode($oklch->lValue(), '%');
-
-        if ($this->isSemanticChannelMissing($color)) {
-            $lightnessNode = $this->missingStringNode();
-        }
-
-        [$chromaNode, $hueNode, $hslWithMissing] = $this->buildChromaAndHueNodesForColor($color, $oklch, $isLabOklabSource);
-
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'hwb') {
-            $missing = $this->extractMissingHwbChannels($color);
-
-            if ($missing['hue']) {
-                $hueNode = $this->missingStringNode();
-            }
-
-            if ($missing['white'] && $missing['black']) {
-                return $this->converter->buildFunctionalColorNode('oklch', [
-                    $this->missingStringNode(),
-                    $this->missingStringNode(),
-                    new NumberNode($oklch->hValue(), 'deg'),
-                ], $oklch->a);
-            }
-        }
-
-        if (! $isLabOklabSource && $hslWithMissing !== null && ($hslWithMissing->h === null || $hslWithMissing->s === null)) {
-            $hueNode = $this->missingStringNode();
-        }
+        $dartOklch = $this->numericFallbackConversionChannels($color, 'oklch');
+        $alpha     = $this->converter->toAlpha($color);
 
         return $this->converter->buildFunctionalColorNode('oklch', [
-            $lightnessNode,
-            $chromaNode,
-            $hueNode,
-        ], $oklch->a);
+            new NumberNode($dartOklch[0] * 100.0, '%'),
+            new NumberNode($dartOklch[1]),
+            $this->missingStringNode(),
+        ], $alpha);
     }
 
-    private function convertToLab(AstNode $color): AstNode
+    private function convertToLab(FunctionNode $color): FunctionNode
     {
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'lch') {
-            $lchData = $this->extractLchMissingData($color);
+        $dartLab = $this->numericFallbackConversionChannels($color, 'lab');
 
-            if ($lchData->lightnessMissing) {
-                return $this->converter->buildFunctionalColorNode('lab', [
-                    $this->missingStringNode(),
-                    $this->missingStringNode(),
-                    $this->missingStringNode(),
-                ], $lchData->a);
-            }
-
-            $hueRadians = $lchData->h * M_PI / 180.0;
-            $aChannel   = $lchData->c * cos($hueRadians);
-            $bChannel   = $lchData->c * sin($hueRadians);
-
-            if ($lchData->l < -self::LIGHTNESS_BOUNDARY_EPSILON || $lchData->l > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON) {
-                return $this->buildColorMixNode('lab', $this->extractXyzD65ForColorMix($color, 'lab'), $lchData->a);
-            }
-
-            $chromaZero = abs($lchData->c) < 0.0000001;
-
-            if ($chromaZero && ($lchData->hueMissing || abs($lchData->l) < 0.0000001)) {
-                return $this->converter->buildFunctionalColorNode('lab', [
-                    new NumberNode($lchData->l, '%'),
-                    $this->missingStringNode(),
-                    $this->missingStringNode(),
-                ], $lchData->a);
-            }
-
-            return $this->converter->buildFunctionalColorNode('lab', [
-                new NumberNode($lchData->l, '%'),
-                new NumberNode($aChannel),
-                new NumberNode($bChannel),
-            ], $lchData->a);
-        }
-
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'oklab') {
-            [$lightnessMissing, $aMissing, $bMissing] = $this->extractMissingLabChannelFlags($color);
-
-            $labColor = $this->runtime->spaceConverter->xyzD50ToLab(
-                $this->converter->toXyzD50($color),
-                $this->converter->toAlpha($color),
-            );
-
-            if (
-                ! $lightnessMissing && ($labColor->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-                || $labColor->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-            ) {
-                return $this->buildColorMixNode('lab', $this->extractXyzD65ForColorMix($color, 'lab'), $labColor->alpha);
-            }
-
-            $lightnessNode = $lightnessMissing
-                ? $this->missingStringNode()
-                : new NumberNode($labColor->lValue(), '%');
-
-            $aNode = $aMissing
-                ? $this->missingStringNode()
-                : new NumberNode($labColor->aValue());
-
-            $bNode = $bMissing
-                ? $this->missingStringNode()
-                : new NumberNode($labColor->bValue());
-
-            return $this->converter->buildFunctionalColorNode('lab', [
-                $lightnessNode,
-                $aNode,
-                $bNode,
-            ], $labColor->alpha);
-        }
-
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'oklch') {
-            $oklch = $this->extractOklchMixData($color);
-
-            $labColor = $this->runtime->spaceConverter->xyzD50ToLab(
-                $this->converter->toXyzD50($color),
-                $this->converter->toAlpha($color),
-            );
-
-            if ($oklch->hasMissingChannels()) {
-                $lightnessNode = $oklch->lightnessMissing
-                    ? $this->missingStringNode()
-                    : new NumberNode($labColor->lValue(), '%');
-
-                if ($oklch->chromaMissing && $oklch->hueMissing) {
-                    $aNode = $this->missingStringNode();
-                    $bNode = $this->missingStringNode();
-                } elseif ($oklch->chromaMissing) {
-                    $aNode = new NumberNode(0.0);
-                    $bNode = new NumberNode(0.0);
-                } else {
-                    $aNode = new NumberNode($labColor->aValue());
-                    $bNode = new NumberNode($labColor->bValue());
-                }
-
-                return $this->converter->buildFunctionalColorNode('lab', [
-                    $lightnessNode,
-                    $aNode,
-                    $bNode,
-                ], $oklch->a);
-            }
-        }
-
-        $dartLab = $color instanceof FunctionNode ? $this->dartConvertChannels($color, 'lab') : null;
-
-        if ($dartLab !== null) {
-            $labColor = new LabColor(l: $dartLab[0], a: $dartLab[1], b: $dartLab[2], alpha: $this->converter->toAlpha($color));
-        } else {
-            $labColor = $this->runtime->spaceConverter->xyzD50ToLab(
-                $this->converter->toXyzD50($color),
-                $this->converter->toAlpha($color),
-            );
-        }
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($labColor->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-            || $labColor->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-        ) {
-            return $this->buildColorMixNode('lab', $this->extractXyzD65ForColorMix($color, 'lab'), $labColor->alpha);
-        }
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($legacyUnclamped = $this->extractLegacySrgbChannelsUnclamped($color)) !== null
-        ) {
-            $dartLabDest = $this->dartConvertChannels($color, 'lab');
-
-            if ($this->isOutOfGamutLegacyChannels($legacyUnclamped)) {
-                $unclampedLab = new LabColor(l: $dartLabDest[0], a: $dartLabDest[1], b: $dartLabDest[2], alpha: $this->converter->toAlpha($color));
-
-                return $this->converter->buildLabColorNode($unclampedLab);
-            }
-        }
-
-        if ($this->isSemanticChannelMissing($color)) {
-            return $this->converter->buildFunctionalColorNode('lab', [
-                $this->missingStringNode(),
-                new NumberNode(0.0),
-                new NumberNode(0.0),
-            ], $labColor->alpha);
-        }
-
-        $hsl = $this->toHslWithMissingChannels($color);
-
-        if ($hsl !== null && $hsl->h === null && $hsl->s === null) {
-            return $this->converter->buildFunctionalColorNode('lab', [
-                new NumberNode($labColor->lValue(), '%'),
-                $this->missingStringNode(),
-                $this->missingStringNode(),
-            ], $labColor->alpha);
-        }
+        $labColor = new LabColor(
+            l: $dartLab[0],
+            a: $dartLab[1],
+            b: $dartLab[2],
+            alpha: $this->converter->toAlpha($color),
+        );
 
         return $this->converter->buildLabColorNode($labColor);
-    }
-
-    private function buildMissingAwarePolarColorNode(
-        string $space,
-        float $lightness,
-        float $chroma,
-        float $hue,
-        LchChannelData $data,
-    ): AstNode {
-        $lightnessNode = $data->lightnessMissing
-            ? new StringNode('none')
-            : new NumberNode($lightness, '%');
-
-        $chromaNode = $data->chromaMissing
-            ? new StringNode('none')
-            : new NumberNode($chroma);
-
-        $hueNode = $data->hueMissing || $data->chromaMissing || abs($chroma) < 0.0000001
-            ? new StringNode('none')
-            : new NumberNode($hue, 'deg');
-
-        return $this->converter->buildFunctionalColorNode($space, [
-            $lightnessNode,
-            $chromaNode,
-            $hueNode,
-        ], $data->a);
-    }
-
-    /**
-     * @return array{AstNode, AstNode, ?HslColor}
-     */
-    private function buildChromaAndHueNodesForColor(
-        AstNode $color,
-        LchColor|OklchColor $polarColor,
-        bool $isLabOklabSource,
-    ): array {
-        $chroma = $polarColor->cValue();
-        $hue    = $polarColor->hValue();
-        $hsl = $this->toHslWithMissingChannels($color);
-        $chromaNode = $this->buildChromaNode($hsl, $chroma);
-
-        if ($color instanceof FunctionNode && $isLabOklabSource) {
-            $source   = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-            $aMissing = isset($source[1]) && $this->runtime->argumentParser->isMissingChannelNode($source[1]);
-            $bMissing = isset($source[2]) && $this->runtime->argumentParser->isMissingChannelNode($source[2]);
-
-            [$chromaNode, $hueNode] = $this->buildChromaAndHueNodesForMissingLabChannels(
-                $chroma,
-                $hue,
-                $aMissing && $bMissing,
-            );
-        } else {
-            $hueNode = abs($chroma) < 0.0000001
-                ? $this->missingStringNode()
-                : new NumberNode($hue, 'deg');
-        }
-
-        return [$chromaNode, $hueNode, $hsl];
-    }
-
-    /**
-     * @return array{AstNode, AstNode}
-     */
-    private function buildChromaAndHueNodesForMissingLabChannels(
-        float $chroma,
-        float $hue,
-        bool $bothMissing,
-    ): array {
-        if ($bothMissing) {
-            return [$this->missingStringNode(), $this->missingStringNode()];
-        }
-
-        return [
-            new NumberNode($chroma),
-            abs($chroma) < 0.0000001
-                ? $this->missingStringNode()
-                : new NumberNode($hue, 'deg'),
-        ];
-    }
-
-    private function buildChromaNode(?HslColor $hsl, float $chroma): AstNode
-    {
-        return $hsl !== null && $hsl->s === null
-            ? $this->missingStringNode()
-            : new NumberNode($chroma);
-    }
-
-    /**
-     * @return array{bool, bool, bool}
-     */
-    private function extractMissingLabChannelFlags(FunctionNode $color): array
-    {
-        $expandedArgs = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-
-        [$channels] = $this->runtime->arguments->splitChannelsAndAlpha($expandedArgs);
-
-        return [
-            isset($channels[0]) && $this->runtime->argumentParser->isMissingChannelNode($channels[0]),
-            isset($channels[1]) && $this->runtime->argumentParser->isMissingChannelNode($channels[1]),
-            isset($channels[2]) && $this->runtime->argumentParser->isMissingChannelNode($channels[2]),
-        ];
     }
 
     private function isByteRgbInGamut(float $r, float $g, float $b): bool
@@ -1732,363 +1001,1042 @@ final class ColorSpaceConverter
             && ($b > 0.0 || $this->dartMath->fuzzyEquals($b, 0.0)) && ($b < 255.0 || $this->dartMath->fuzzyEquals($b, 255.0));
     }
 
-    private function convertToOklab(AstNode $color): AstNode
+    private function convertToOklab(FunctionNode $color): FunctionNode
     {
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'oklch') {
-            $oklch = $this->extractOklchMixData($color);
+        $dartOklab = $this->numericFallbackConversionChannels($color, 'oklab');
 
-            if ($oklch->hasMissingChannels()) {
-                $lightnessNode = $oklch->lightnessMissing
-                    ? $this->missingStringNode()
-                    : new NumberNode($oklch->l, '%');
-
-                if ($oklch->chromaMissing && $oklch->hueMissing) {
-                    $aNode = $this->missingStringNode();
-                    $bNode = $this->missingStringNode();
-                } elseif ($oklch->chromaMissing) {
-                    $aNode = new NumberNode(0.0);
-                    $bNode = new NumberNode(0.0);
-                } else {
-                    $hue = deg2rad($oklch->h);
-                    $aNode = new NumberNode($oklch->c * cos($hue));
-                    $bNode = new NumberNode($oklch->c * sin($hue));
-                }
-
-                return $this->converter->buildFunctionalColorNode('oklab', [
-                    $lightnessNode,
-                    $aNode,
-                    $bNode,
-                ], $oklch->a);
-            }
-        }
-
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'lab') {
-            [$lightnessMissing, $aMissing, $bMissing] = $this->extractMissingLabChannelFlags($color);
-
-            $oklab = $this->runtime->spaceConverter->xyzD65ToOklab(
-                $this->converter->toXyzD65($color),
-                $this->converter->toAlpha($color),
-            );
-
-            if (
-                ! $lightnessMissing && ($oklab->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-                || $oklab->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-            ) {
-                return $this->buildColorMixNode('oklab', $this->extractXyzD65ForColorMix($color, 'oklab'), $oklab->alpha);
-            }
-
-            $lightnessNode = $lightnessMissing
-                ? $this->missingStringNode()
-                : new NumberNode($oklab->lValue(), '%');
-
-            $aNode = $aMissing
-                ? $this->missingStringNode()
-                : new NumberNode($oklab->aValue());
-
-            $bNode = $bMissing
-                ? $this->missingStringNode()
-                : new NumberNode($oklab->bValue());
-
-            return $this->converter->buildFunctionalColorNode('oklab', [
-                $lightnessNode,
-                $aNode,
-                $bNode,
-            ], $oklab->alpha);
-        }
-
-        $dartOklab = $color instanceof FunctionNode ? $this->dartConvertChannels($color, 'oklab') : null;
-
-        if ($dartOklab !== null) {
-            $oklab = new OklabColor(l: $dartOklab[0] * 100.0, a: $dartOklab[1], b: $dartOklab[2], alpha: $this->converter->toAlpha($color));
-        } else {
-            $xyzD65 = $this->converter->toXyzD65($color);
-            $oklab  = $this->runtime->spaceConverter->xyzD65ToOklab(
-                $xyzD65,
-                $this->converter->toAlpha($color),
-            );
-        }
-
-        if ($color instanceof FunctionNode && strtolower($color->name) === 'lch') {
-            $lchData = $this->extractLchMissingData($color);
-
-            if ($lchData->hasMissingChannels()) {
-                $lightnessNode = $lchData->lightnessMissing
-                    ? $this->missingStringNode()
-                    : new NumberNode($oklab->lValue(), '%');
-
-                if ($lchData->chromaMissing && $lchData->hueMissing && ! $lchData->lightnessMissing) {
-                    $aNode = $this->missingStringNode();
-                    $bNode = $this->missingStringNode();
-                } else {
-                    $aNode = new NumberNode($oklab->aValue());
-                    $bNode = new NumberNode($oklab->bValue());
-                }
-
-                return $this->converter->buildFunctionalColorNode('oklab', [
-                    $lightnessNode,
-                    $aNode,
-                    $bNode,
-                ], $oklab->alpha);
-            }
-        }
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($oklab->lValue() < -self::LIGHTNESS_BOUNDARY_EPSILON
-            || $oklab->lValue() > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
-        ) {
-            return $this->buildColorMixNode('oklab', $this->extractXyzD65ForColorMix($color, 'oklab'), $oklab->alpha);
-        }
-
-        if (
-            $color instanceof FunctionNode
-            && ! $this->isSemanticChannelMissing($color)
-            && ($legacyUnclamped = $this->extractLegacySrgbChannelsUnclamped($color)) !== null
-        ) {
-            $dartOklabDest = $this->dartConvertChannels($color, 'oklab');
-
-            if ($this->isOutOfGamutLegacyChannels($legacyUnclamped)) {
-                $unclampedAlpha = $this->converter->toAlpha($color);
-                $unclampedOklab = new OklabColor(l: $dartOklabDest[0] * 100.0, a: $dartOklabDest[1], b: $dartOklabDest[2], alpha: $unclampedAlpha);
-
-                return $this->converter->buildOklabColorNode($unclampedOklab);
-            }
-        }
-
-        if ($this->isSemanticChannelMissing($color)) {
-            return $this->converter->buildFunctionalColorNode('oklab', [
-                $this->missingStringNode(),
-                new NumberNode(0.0),
-                new NumberNode(0.0),
-            ], $oklab->alpha);
-        }
-
-        $hsl = $this->toHslWithMissingChannels($color);
-
-        if ($hsl !== null && $hsl->h === null && $hsl->s === null) {
-            return $this->converter->buildFunctionalColorNode('oklab', [
-                new NumberNode($oklab->lValue(), '%'),
-                $this->missingStringNode(),
-                $this->missingStringNode(),
-            ], $oklab->alpha);
-        }
+        $oklab = new OklabColor(
+            l: $dartOklab[0] * 100.0,
+            a: $dartOklab[1],
+            b: $dartOklab[2],
+            alpha: $this->converter->toAlpha($color),
+        );
 
         return $this->converter->buildOklabColorNode($oklab);
     }
 
-    private function convertToXyzD50Space(AstNode $color): AstNode
-    {
-        $dartXyz = $color instanceof FunctionNode ? $this->dartConvertChannelsNullable($color, 'xyz-d50') : null;
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertComputedToPerceptual(
+        ColorFunctionValue $color,
+        string $space,
+    ): array {
+        $native = $this->reader->readForConversion($color);
 
-        if ($dartXyz !== null) {
-            return $this->buildGenericColorNodePreservingMissing('xyz-d50', $dartXyz, $this->converter->toAlpha($color));
+        $components = ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+            $native->originSrgbChannels,
+        );
+
+        [$channels, $alpha] = $components;
+
+        if ($channels === [null, null, null]) {
+            return [$this->converter->buildFunctionalColorNode(
+                $space,
+                [$this->missingStringNode(), $this->missingStringNode(), $this->missingStringNode()],
+                $alpha ?? 0.0,
+            ), $components];
         }
 
-        $xyz = $this->converter->toXyzD50($color);
+        $lightness            = $channels[0] ?? 0.0;
+        $checksLightnessRange = true;
+        $preservePowerlessHue = false;
 
-        return $this->converter->buildGenericColorFunctionNode(
-            'xyz-d50',
-            [(float) $xyz->x, (float) $xyz->y, (float) $xyz->z],
-            $this->converter->toAlpha($color),
+        if ($space === 'oklab' || $space === 'oklch') {
+            $lightness *= 100.0;
+        }
+
+        if (
+            ($native->space === 'lab' && $space === 'oklab')
+            || ($native->space === 'oklab' && $space === 'lab')
+        ) {
+            $lab       = $this->convertComputedLabChannels($native, $space);
+            $lightness = $lab->lValue();
+
+            $channels = [
+                $channels[0],
+                $channels[1] === null ? null : $lab->aValue(),
+                $channels[2] === null ? null : $lab->bValue(),
+            ];
+        } elseif (($native->space === 'lch' && $space === 'oklch')
+            || ($native->space === 'oklch' && $space === 'lch')
+        ) {
+            $polarColor = $this->convertComputedPolarChannels($native);
+            $lightness  = $polarColor->lValue();
+
+            $channels = [
+                $native->channels[0] === null ? null : $channels[0],
+                $native->channels[1] === null ? null : $polarColor->cValue(),
+                $native->channels[2] === null ? null : $polarColor->hValue(),
+            ];
+        } elseif (
+            in_array($native->space, ['lch', 'oklch'], true)
+            && in_array($space, ['lab', 'oklab'], true)
+        ) {
+            $checksLightnessRange = ($native->space === 'lch' && $space === 'lab')
+                || ! in_array(null, $native->channels, true);
+
+            $channels  = $this->convertComputedPolarToCartesian($native, $space, $channels);
+            $lightness = $channels[0] ?? 0.0;
+        }
+
+        if (
+            ($native->space === $space && $this->isLightnessOutOfRange($color, $space))
+            || (
+                $checksLightnessRange
+                && $channels[0] !== null
+                && (
+                    $lightness < -self::LIGHTNESS_BOUNDARY_EPSILON
+                    || $lightness > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON
+                )
+            )
+        ) {
+            $xyz = $this->dartMath->convert($space, 'xyz-d65', $components[0]);
+
+            return [$this->buildColorMixNode(
+                $space,
+                new XyzColor((float) $xyz[0], (float) $xyz[1], (float) $xyz[2]),
+                $alpha ?? 0.0,
+            ), $components];
+        }
+
+        if (in_array($native->space, ['rgb', 'hsl', 'hwb'], true)) {
+            [$channels, $preservePowerlessHue] = $this->prepareLegacyPerceptualChannels($native, $space, $channels);
+        }
+
+        $polar  = $space       === 'lch' || $space === 'oklch';
+        $second = $channels[1] ?? 0.0;
+        $third  = $channels[2] === null || ($polar && ! $preservePowerlessHue && abs($second) < 0.0000001)
+            ? $this->missingStringNode()
+            : new NumberNode($channels[2], $polar ? 'deg' : null);
+
+        return [$this->converter->buildFunctionalColorNode($space, [
+            $channels[0] === null ? $this->missingStringNode() : new NumberNode($lightness, '%'),
+            $channels[1] === null ? $this->missingStringNode() : new NumberNode($second),
+            $third,
+        ], $alpha ?? 0.0), $components];
+    }
+
+    /**
+     * @param array{0: ?float, 1: ?float, 2: ?float} $channels
+     * @return array{array{0: ?float, 1: ?float, 2: ?float}, bool}
+     */
+    private function prepareLegacyPerceptualChannels(
+        NativeColor $native,
+        string $space,
+        array $channels,
+    ): array {
+        $numeric = [$channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0];
+
+        if ($native->space !== 'hsl' || $native->channels[2] !== null) {
+            $rgb = ColorConversion::convertChannels(
+                $native->space,
+                $native->channels,
+                'rgb',
+                $native->originSrgbChannels,
+            );
+
+            if ($this->isOutOfGamutLegacyChannels(
+                $rgb[0] ?? 0.0,
+                $rgb[1] ?? 0.0,
+                $rgb[2] ?? 0.0,
+            )) {
+                return [$numeric, true];
+            }
+        }
+
+        $polar = $space === 'lch' || $space === 'oklch';
+
+        if ($native->space === 'hsl') {
+            if (! $polar) {
+                if ($native->channels[2] === null) {
+                    return [[null, 0.0, 0.0], false];
+                }
+
+                return [
+                    $native->channels[0] === null && $native->channels[1] === null
+                        ? [$numeric[0], null, null]
+                        : $numeric,
+                    false,
+                ];
+            }
+
+            return [[
+                $native->channels[2] === null ? null : $numeric[0],
+                $native->channels[1] === null ? null : $numeric[1],
+                $native->channels[0] === null || ($space === 'oklch' && $native->channels[1] === null)
+                    ? null
+                    : $numeric[2],
+            ], false];
+        }
+
+        if ($native->space === 'hwb' && $polar) {
+            if ($native->channels[1] === null && $native->channels[2] === null) {
+                return [[null, null, $numeric[2]], true];
+            }
+
+            return [
+                [$numeric[0],$numeric[1], $native->channels[0] === null ? null : $numeric[2]],
+                false,
+            ];
+        }
+
+        return [$numeric, false];
+    }
+
+    private function convertComputedLabChannels(
+        NativeColor $native,
+        string $space,
+    ): LabColor|OklabColor {
+        $xyz = ColorConversion::convertChannels(
+            $native->space,
+            [
+                $native->channels[0] ?? 0.0,
+                $native->channels[1] ?? 0.0,
+                $native->channels[2] ?? 0.0,
+            ],
+            $space === 'lab' ? 'xyz-d50' : 'xyz-d65',
+            $native->originSrgbChannels,
+        );
+
+        $xyzColor = new XyzColor($xyz[0] ?? 0.0, $xyz[1] ?? 0.0, $xyz[2] ?? 0.0);
+
+        return $this->convertXyzToLabChannels($xyzColor, $space);
+    }
+
+    private function convertXyzToLabChannels(XyzColor $xyz, string $space): LabColor|OklabColor
+    {
+        return $space === 'lab'
+            ? $this->spaceConverter->xyzD50ToLab($xyz)
+            : $this->spaceConverter->xyzD65ToOklab($xyz);
+    }
+
+    /**
+     * @param array{0: ?float, 1: ?float, 2: ?float} $channels
+     * @return array{0: ?float, 1: ?float, 2: ?float}
+     */
+    private function convertComputedPolarToCartesian(
+        NativeColor $native,
+        string $space,
+        array $channels,
+    ): array {
+        [$lightness, $chroma, $hue] = $native->channels;
+
+        if ($native->space === 'lch' && $space === 'lab') {
+            $lightness   = ColorChannelDecoder::normalizeChannelValue($lightness ?? 0.0);
+            $chromaValue = ColorChannelDecoder::normalizeChannelValue($chroma ?? 0.0);
+            $hueValue    = ColorChannelDecoder::normalizeChannelValue(
+                $this->spaceConverter->normalizeHue($hue ?? 0.0),
+            );
+
+            return $this->lchToLabChannels($lightness, $chromaValue, $hueValue, $hue === null);
+        }
+
+        if ($native->space === 'oklch' && in_array(null, $native->channels, true)) {
+            $lab = $space === 'lab'
+                ? $this->convertComputedLabChannels($native, $space)
+                : null;
+
+            $lightnessValue = $lightness === null
+                ? null
+                : ($lab !== null ? $lab->lValue() : ColorChannelDecoder::normalizeChannelValue($lightness) * 100.0);
+
+            if ($chroma === null && $hue === null) {
+                return [$lightnessValue, null, null];
+            }
+
+            if ($chroma === null) {
+                return [$lightnessValue, 0.0, 0.0];
+            }
+
+            if ($lab !== null) {
+                return [$lightnessValue, $lab->aValue(), $lab->bValue()];
+            }
+
+            $hueValue = ColorChannelDecoder::normalizeChannelValue(
+                $this->spaceConverter->normalizeHue($hue ?? 0.0),
+            );
+
+            [$a, $b] = $this->cartesianChromaChannels(
+                max(0.0, ColorChannelDecoder::normalizeChannelValue($chroma)),
+                deg2rad($hueValue),
+            );
+
+            return [$lightnessValue, $a, $b];
+        }
+
+        $bothMissing = $chroma === null && $hue === null && $lightness !== null;
+
+        return [
+            $channels[0] === null ? null : ($space === 'oklab' ? $channels[0] * 100.0 : $channels[0]),
+            $bothMissing ? null : ($channels[1] ?? 0.0),
+            $bothMissing ? null : ($channels[2] ?? 0.0),
+        ];
+    }
+
+    /** @return array{float, ?float, ?float} */
+    private function lchToLabChannels(
+        float $lightness,
+        float $chroma,
+        float $hue,
+        bool $hueMissing,
+    ): array {
+        if (abs($chroma) < 0.0000001 && ($hueMissing || abs($lightness) < 0.0000001)) {
+            return [$lightness, null, null];
+        }
+
+        [$a, $b] = $this->cartesianChromaChannels($chroma, $hue * M_PI / 180.0);
+
+        return [$lightness, $a, $b];
+    }
+
+    /** @return array{float, float} */
+    private function cartesianChromaChannels(float $chroma, float $hueRadians): array
+    {
+        return [$chroma * cos($hueRadians), $chroma * sin($hueRadians)];
+    }
+
+    private function convertComputedPolarChannels(NativeColor $native): LchColor|OklchColor
+    {
+        $lightness = ColorChannelDecoder::normalizeChannelValue($native->channels[0] ?? 0.0);
+        $chroma    = ColorChannelDecoder::normalizeChannelValue($native->channels[1] ?? 0.0);
+        $hue       = ColorChannelDecoder::normalizeChannelValue(
+            $this->spaceConverter->normalizeHue($native->channels[2] ?? 0.0),
+        );
+
+        return $this->convertPolarChannels(
+            $native->space === 'oklch' ? $lightness * 100.0 : $lightness,
+            $native->space === 'oklch' ? max(0.0, $chroma) : $chroma,
+            $hue,
+            $native->space,
         );
     }
 
-    private function convertToXyzSpace(AstNode $color, string $space): AstNode
-    {
-        $dartXyz = $color instanceof FunctionNode ? $this->dartConvertChannelsNullable($color, 'xyz-d65') : null;
-
-        if ($dartXyz !== null) {
-            return $this->buildGenericColorNodePreservingMissing($space, $dartXyz, $this->converter->toAlpha($color));
+    private function convertPolarChannels(
+        float $lightness,
+        float $chroma,
+        float $hue,
+        string $source,
+    ): LchColor|OklchColor {
+        if ($source === 'oklch') {
+            return $this->spaceConverter->oklchToLch(new OklchColor($lightness, $chroma, $hue));
         }
 
-        $xyz = $this->converter->toXyzD65($color);
+        return $this->spaceConverter->xyzD65ToOklch(
+            $this->spaceConverter->lchToXyzD65($lightness, $chroma, $hue),
+        );
+    }
+
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertFunctionWithinPerceptualSpace(
+        FunctionNode $color,
+        string $space,
+    ): array {
+        $outOfRange = $this->isLightnessOutOfRange($color, $space);
+        $alpha      = $outOfRange ? $this->converter->toAlpha($color) : 1.0;
+        $native     = $this->reader->readForConversion($color);
+
+        $components = ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+        );
+
+        if (! $outOfRange) {
+            return [$color, $components];
+        }
+
+        $xyz = $this->dartMath->convert($space, 'xyz-d65', $native->channels);
+
+        return [$this->buildColorMixNode(
+            $space,
+            new XyzColor((float) $xyz[0], (float) $xyz[1], (float) $xyz[2]),
+            $alpha,
+        ), $components];
+    }
+
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertFunctionToPerceptual(FunctionNode $color, string $space): array
+    {
+        $fullyMissing   = $this->hasAllChannelsMissing($color);
+        $polarData      = null;
+        $polarLab       = null;
+        $validatedAlpha = null;
+
+        if (! $fullyMissing) {
+            if (strtolower($color->name) === 'oklch') {
+                if ($space === 'lch') {
+                    $this->converter->toAlpha($color);
+                }
+
+                $polarData = $this->converter->extractOklchMixData($color, 'mix');
+
+                if ($space === 'lab') {
+                    $polarLab = $this->convertXyzToLabChannels(
+                        $this->converter->toXyzD50($color),
+                        $space,
+                    );
+
+                    $validatedAlpha = $this->converter->toAlpha($color);
+                }
+            } elseif (strtolower($color->name) === 'lch') {
+                if ($space === 'oklab') {
+                    $validatedAlpha = $this->converter->toAlpha($color);
+                }
+
+                $polarData = $this->extractLchMissingData($color);
+            }
+        }
+
+        $sourceXyz = ((strtolower($color->name) === 'lab' && $space === 'oklab')
+            || (strtolower($color->name) === 'oklab' && $space === 'lab'))
+            ? $this->converter->toXyzD65WithAlpha($color)
+            : null;
+
+        $alpha = $polarData !== null && (
+            (strtolower($color->name) === 'lch' && $space === 'oklab')
+            || (strtolower($color->name) === 'oklch' && $space !== 'lch' && ! $polarData->hasMissingChannels())
+        )
+            ? ($validatedAlpha ?? $this->converter->toAlpha($color))
+            : ($polarData->a ?? $sourceXyz[1] ?? $this->converter->toAlpha($color));
+
+        $native = $this->reader->readForConversion($color);
+
+        $components = ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+        );
+
+        if ($fullyMissing) {
+            return [$this->converter->buildFunctionalColorNode($space, [
+                $this->missingStringNode(),
+                $this->missingStringNode(),
+                $this->missingStringNode(),
+            ], $alpha), $components];
+        }
+
+        $converted            = null;
+        $cartesianChannels    = null;
+        $checksLightnessRange = true;
+
+        if ($sourceXyz !== null) {
+            $xyz = $sourceXyz[0];
+
+            if ($space === 'lab') {
+                [$x, $y, $z] = $this->spaceConverter->d65ToD50(
+                    (float) $xyz->x,
+                    (float) $xyz->y,
+                    (float) $xyz->z,
+                );
+
+                $xyz = new XyzColor($x, $y, $z);
+            }
+
+            $lab       = $this->convertXyzToLabChannels($xyz, $space);
+            $lightness = $lab->lValue();
+            $second    = $lab->aValue();
+            $third     = $lab->bValue();
+        } elseif ($polarData !== null && ($space === 'lab' || $space === 'oklab')) {
+            $channels = [0.0, 0.0, 0.0];
+
+            if ($native->space === 'oklch' && $polarData->hasMissingChannels()) {
+                if ($polarLab !== null) {
+                    $channels = [$polarLab->lValue(), $polarLab->aValue(), $polarLab->bValue()];
+                }
+            } elseif ($native->space !== 'lch' || $space !== 'lab') {
+                $converted = $this->dartMath->convert(
+                    $native->space,
+                    $space,
+                    $native->channels,
+                );
+
+                $channels = [
+                    ($converted[0] ?? 0.0) * ($space === 'oklab' ? 100.0 : 1.0),
+                    $converted[1] ?? 0.0,
+                    $converted[2] ?? 0.0,
+                ];
+            }
+
+            $cartesianChannels = $this->prepareFunctionPolarCartesianChannels(
+                $polarData,
+                $native->space,
+                $space,
+                $channels,
+            );
+
+            $lightness = $cartesianChannels[0] ?? 0.0;
+            $second    = $cartesianChannels[1] ?? 0.0;
+            $third     = $cartesianChannels[2] ?? 0.0;
+
+            $checksLightnessRange = ($native->space === 'lch' && $space === 'lab')
+                || ! $polarData->hasMissingChannels();
+        } elseif ($polarData !== null) {
+            $polarColor = $this->convertPolarChannels(
+                $polarData->l,
+                $polarData->c,
+                $polarData->h,
+                $native->space,
+            );
+
+            $lightness = $polarColor->lValue();
+            $second    = $polarColor->cValue();
+            $third     = $polarColor->hValue();
+        } else {
+            $converted = $this->dartMath->convert(
+                $native->space === 'xyz' ? 'xyz-d65' : $native->space,
+                $space,
+                $native->channels,
+            );
+
+            $lightness = $converted[0] ?? 0.0;
+            $second    = $converted[1] ?? 0.0;
+            $third     = $converted[2] ?? 0.0;
+
+            if ($space === 'oklab' || $space === 'oklch') {
+                $lightness *= 100.0;
+            }
+        }
+
+        $lightnessMissing = $polarData->lightnessMissing
+            ?? (in_array($native->space, ['hsl', 'lab', 'oklab'], true) && $this->isSemanticChannelMissing($color));
+
+        if ($checksLightnessRange && ! $lightnessMissing
+            && ($lightness < -self::LIGHTNESS_BOUNDARY_EPSILON
+                || $lightness > 100.0 + self::LIGHTNESS_BOUNDARY_EPSILON)
+        ) {
+            $converted ??= $this->dartMath->convert($native->space, $space, $native->channels);
+
+            $xyz = $this->dartMath->convert($space, 'xyz-d65', $converted);
+
+            return [$this->buildColorMixNode(
+                $space,
+                new XyzColor((float) $xyz[0], (float) $xyz[1], (float) $xyz[2]),
+                $alpha,
+            ), $components];
+        }
+
+        if ($cartesianChannels !== null) {
+            $channels = $cartesianChannels;
+
+            $preservePowerlessHue = false;
+        } else {
+            [$channels, $preservePowerlessHue] = $this->prepareFunctionPerceptualChannels(
+                $color,
+                $native,
+                $space,
+                [$lightness, $second, $third],
+                $lightnessMissing,
+                $polarData,
+            );
+        }
+
+        $polar = $space === 'lch' || $space === 'oklch';
+
+        return [$this->converter->buildFunctionalColorNode($space, [
+            $channels[0] === null ? $this->missingStringNode() : new NumberNode($channels[0], '%'),
+            $channels[1] === null ? $this->missingStringNode() : new NumberNode($channels[1]),
+            $channels[2] === null || ($polar && ! $preservePowerlessHue && abs($second) < 0.0000001)
+                ? $this->missingStringNode()
+                : new NumberNode($channels[2], $polar ? 'deg' : null),
+        ], $alpha), $components];
+    }
+
+    /**
+     * @param array{float, float, float} $channels
+     * @return array{?float, ?float, ?float}
+     */
+    private function prepareFunctionPolarCartesianChannels(
+        LchChannelData $data,
+        string $source,
+        string $space,
+        array $channels,
+    ): array {
+        if ($source === 'lch' && $space === 'lab') {
+            return $data->lightnessMissing
+                ? [null, null, null]
+                : $this->lchToLabChannels($data->l, $data->c, $data->h, $data->hueMissing);
+        }
+
+        if ($source === 'oklch' && $data->hasMissingChannels()) {
+            $lightness = $data->lightnessMissing
+                ? null
+                : ($space === 'lab' ? $channels[0] : $data->l);
+
+            if ($data->chromaMissing && $data->hueMissing) {
+                return [$lightness, null, null];
+            }
+
+            if ($data->chromaMissing) {
+                return [$lightness, 0.0, 0.0];
+            }
+
+            if ($space === 'lab') {
+                return [$lightness, $channels[1], $channels[2]];
+            }
+
+            [$a, $b] = $this->cartesianChromaChannels($data->c, deg2rad($data->h));
+
+            return [$lightness, $a, $b];
+        }
+
+        $bothMissing = $data->chromaMissing && $data->hueMissing && ! $data->lightnessMissing;
+
+        return [
+            $data->lightnessMissing ? null : $channels[0],
+            $bothMissing ? null : $channels[1],
+            $bothMissing ? null : $channels[2],
+        ];
+    }
+
+    /**
+     * @param array{float, float, float} $channels
+     * @return array{array{?float, ?float, ?float}, bool}
+     */
+    private function prepareFunctionPerceptualChannels(
+        FunctionNode $color,
+        NativeColor $native,
+        string $space,
+        array $channels,
+        bool $lightnessMissing,
+        ?LchChannelData $polarData,
+    ): array {
+        if ($polarData !== null) {
+            return [[
+                $polarData->lightnessMissing ? null : $channels[0],
+                $polarData->chromaMissing ? null : $channels[1],
+                $polarData->chromaMissing || $polarData->hueMissing ? null : $channels[2],
+            ], false];
+        }
+
+        if ($native->space === 'lab' || $native->space === 'oklab') {
+            $nodes = $this->argumentParser
+                ->expandSingleSpaceListArgument($color->arguments);
+
+            if ($space === 'lab' || $space === 'oklab') {
+                [$nodes] = $this->arguments->splitChannelsAndAlpha($nodes);
+
+                return [[
+                    $lightnessMissing ? null : $channels[0],
+                    isset($nodes[1]) && ColorChannelList::isMissingChannelNode($nodes[1]) ? null : $channels[1],
+                    isset($nodes[2]) && ColorChannelList::isMissingChannelNode($nodes[2]) ? null : $channels[2],
+                ], false];
+            }
+
+            $bothMissing = isset($nodes[1], $nodes[2])
+                && ColorChannelList::isMissingChannelNode($nodes[1])
+                && ColorChannelList::isMissingChannelNode($nodes[2]);
+
+            return [[
+                $lightnessMissing ? null : $channels[0],
+                $bothMissing ? null : $channels[1],
+                $bothMissing ? null : $channels[2],
+            ], false];
+        }
+
+        if (! in_array($native->space, ['rgb', 'hsl', 'hwb'], true)) {
+            return [$channels, false];
+        }
+
+        if (! $lightnessMissing) {
+            if ($native->space === 'rgb') {
+                $nodes = $this->argumentParser->expandSingleSpaceListArgument($color->arguments);
+
+                $rgb = [
+                    ($nodes[0] ?? null) instanceof NumberNode ? ($native->channels[0] ?? 0.0) : 0.0,
+                    ($nodes[1] ?? null) instanceof NumberNode ? ($native->channels[1] ?? 0.0) : 0.0,
+                    ($nodes[2] ?? null) instanceof NumberNode ? ($native->channels[2] ?? 0.0) : 0.0,
+                ];
+            } else {
+                $rgb = $this->dartMath->convert($native->space, 'rgb', $native->channels);
+            }
+
+            if (
+                $this->isOutOfGamutLegacyChannels(
+                    $rgb[0] ?? 0.0,
+                    $rgb[1] ?? 0.0,
+                    $rgb[2] ?? 0.0,
+                )
+            ) {
+                return [$channels, true];
+            }
+        }
+
+        $polar = $space === 'lch' || $space === 'oklch';
+
+        if (! $polar && $lightnessMissing) {
+            return [[null, 0.0, 0.0], false];
+        }
+
+        $hsl = $this->toHslWithMissingChannels($color);
+
+        if (! $polar) {
+            return [$hsl !== null && $hsl->h === null && $hsl->s === null
+                ? [$channels[0], null, null]
+                : $channels, false];
+        }
+
+        if ($native->space === 'hsl') {
+            return [[
+                $lightnessMissing ? null : $channels[0],
+                $hsl !== null && $hsl->s === null ? null : $channels[1],
+                $hsl !== null && ($hsl->h === null || ($space === 'oklch' && $hsl->s === null))
+                    ? null : $channels[2],
+            ], false];
+        }
+
+        if ($native->space === 'hwb') {
+            $missing = $this->extractMissingHwbChannels($color);
+
+            if ($missing['white'] && $missing['black']) {
+                return [[null, null, $channels[2]], true];
+            }
+
+            return [
+                [$channels[0], $channels[1], $missing['hue'] ? null : $channels[2]],
+                false,
+            ];
+        }
+
+        return [$channels, false];
+    }
+
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertLiteralToPerceptual(AstNode $color, string $space): array
+    {
+        if (! in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true)) {
+            throw new UnsupportedColorSpaceException(
+                $space,
+                $this->context->errorCtx('to-space'),
+            );
+        }
+
+        $native = $this->reader->readForConversion($color);
+
+        $components = ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+            $native->originSrgbChannels,
+        );
+
+        [$r, $g, $b] = $this->normalizedProjectionChannels($native);
+
+        $alpha     = $native->alpha ?? 0.0;
+        $rgb       = new RgbColor($r, $g, $b, $alpha);
+        $converter = $this->spaceConverter;
+
+        $perceptual = match ($space) {
+            'lab'   => $converter->xyzD50ToLab($converter->rgbToXyzD50($rgb), $alpha),
+            'lch'   => $converter->xyzD50ToLch($converter->rgbToXyzD50($rgb)),
+            'oklab' => $converter->xyzD65ToOklab($converter->rgbToXyzD65($rgb), $alpha),
+            default => $converter->rgbToOklch($rgb),
+        };
+
+        if ($perceptual instanceof LchColor || $perceptual instanceof OklchColor) {
+            return [$this->converter->buildFunctionalColorNode($space, [
+                new NumberNode($perceptual->lValue(), '%'),
+                new NumberNode($perceptual->cValue()),
+                abs($perceptual->cValue()) < 0.0000001
+                    ? $this->missingStringNode()
+                    : new NumberNode($perceptual->hValue(), 'deg'),
+            ], $alpha), $components];
+        }
+
+        return [$this->converter->buildFunctionalColorNode($space, [
+            new NumberNode($perceptual->lValue(), '%'),
+            new NumberNode($perceptual->aValue()),
+            new NumberNode($perceptual->bValue()),
+        ], $alpha), $components];
+    }
+
+    /** @return array{0: float, 1: float, 2: float} */
+    private function normalizedProjectionChannels(NativeColor $native): array
+    {
+        return [
+            ($native->channels[0] ?? 0.0) / 255.0,
+            ($native->channels[1] ?? 0.0) / 255.0,
+            ($native->channels[2] ?? 0.0) / 255.0,
+        ];
+    }
+
+    /** @return array{FunctionNode, ColorComponents} */
+    private function convertGenericSpace(
+        AstNode $color,
+        string $space,
+        string $nativeSpace,
+    ): array {
+        if (
+            $color instanceof FunctionNode
+            && $nativeSpace === ColorChannelSchema::canonicalSpace($space)
+        ) {
+            $native = $this->reader->readForConversion($color);
+
+            return [$color, [$native->channels, $native->alpha]];
+        }
+
+        $alpha = $color instanceof ColorFunctionValue
+            ? ($color->originAlpha ?? 0.0)
+            : ($color instanceof FunctionNode ? $this->converter->toAlpha($color) : null);
+
+        $native = $this->reader->readForConversion($color);
+
+        $components = ColorConversion::convertComponents(
+            $native->space,
+            $native->channels,
+            $native->alpha,
+            $space,
+            $native->originSrgbChannels,
+        );
+
+        if (! $color instanceof FunctionNode) {
+            return [$this->buildGenericProjectionSyntax($native, $space), $components];
+        }
+
+        $channels = $components[0];
+
+        if (! $color instanceof ColorFunctionValue) {
+            if ($this->hasAllChannelsMissing($color)) {
+                $channels = [null, null, null];
+            } elseif ($native->space === 'rgb' && strtolower($color->name) === 'color') {
+                return [$this->buildGenericProjectionSyntax($native, $space, $color), $components];
+            } else {
+                $channels = $this->dartMath->convert(
+                    $native->space === 'xyz' ? 'xyz-d65' : $native->space,
+                    $space === 'xyz' ? 'xyz-d65' : $space,
+                    $native->channels,
+                );
+            }
+        }
+
+        return [
+            $this->converter->buildGenericColorFunctionNode(
+                $space,
+                [$channels[0], $channels[1], $channels[2]],
+                $alpha ?? 0.0,
+            ),
+            $components,
+        ];
+    }
+
+    private function buildGenericProjectionSyntax(
+        NativeColor $native,
+        string $space,
+        ?FunctionNode $color = null,
+    ): FunctionNode {
+        $channels = $this->normalizedProjectionChannels($native);
+
+        if (in_array($space, ['xyz', 'xyz-d65', 'xyz-d50', 'prophoto-rgb'], true)) {
+            if ($color !== null) {
+                $xyz = $space === 'xyz-d50' || $space === 'prophoto-rgb'
+                    ? $this->converter->toXyzD50($color)
+                    : $this->converter->toXyzD65($color);
+            } else {
+                $rgb = new RgbColor(
+                    $channels[0],
+                    $channels[1],
+                    $channels[2],
+                    $native->alpha ?? 0.0,
+                );
+
+                $xyz = $space === 'xyz-d50' || $space === 'prophoto-rgb'
+                    ? $this->spaceConverter->rgbToXyzD50($rgb)
+                    : $this->spaceConverter->rgbToXyzD65($rgb);
+            }
+
+            $channels = $space === 'prophoto-rgb'
+                ? $this->encodeProphotoChannels($this->spaceConverter->xyzD50ToLinProphoto($xyz))
+                : [(float) $xyz->x, (float) $xyz->y, (float) $xyz->z];
+        } else {
+            $channels = $this->dartMath->convertNumeric('srgb', $space, $channels);
+        }
 
         return $this->converter->buildGenericColorFunctionNode(
             $space,
-            [(float) $xyz->x, (float) $xyz->y, (float) $xyz->z],
-            $this->converter->toAlpha($color),
+            $channels,
+            $native->alpha ?? 0.0,
         );
     }
 
-    private function convertToRgbFamilyTarget(AstNode $color, string $space): AstNode
-    {
-        $dartGeneric = $color instanceof FunctionNode ? $this->dartConvertChannelsNullable($color, $space) : null;
-
-        if ($dartGeneric !== null) {
-            return $this->buildGenericColorNodePreservingMissing($space, $dartGeneric, $this->converter->toAlpha($color));
-        }
-
-        return $space === 'prophoto-rgb'
-            ? $this->toXyzD50GenericSpace($color, $space)
-            : $this->toXyzD65GenericSpace($color, $space);
-    }
-
-    private function convertToHslOrHwb(AstNode $color, string $space): AstNode
-    {
+    /** @return array{?FunctionNode, ?NativeColor} */
+    private function prepareHslOrHwbOverride(
+        FunctionNode $color,
+        string $space,
+        ?NativeColor $native = null,
+    ): array {
         if (
             $space === 'hsl'
-            && $color instanceof FunctionNode
             && in_array(strtolower($color->name), ['lab', 'oklab'], true)
         ) {
-            $channels         = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
+            $channels = $this->argumentParser
+                ->expandSingleSpaceListArgument($color->arguments);
+
             $lightnessMissing = isset($channels[0])
-                && $this->runtime->argumentParser->isMissingChannelNode($channels[0]);
+                && ColorChannelList::isMissingChannelNode($channels[0]);
 
             if ($lightnessMissing) {
-                $hsl = $this->converter->serializeAsUnclampedHsl(...array_merge(
-                    $this->extractUnclampedSrgbChannels($color, false),
-                    [$this->converter->toAlpha($color), true],
-                ));
+                [$hsl, $native] = $this->preparePerceptualHslProjection($color, $native);
+
                 $hsl->arguments[2] = new NumberNode(0.0, '%');
 
-                return $hsl;
+                return [$hsl, $native];
             }
         }
 
         if (
             $space === 'hsl'
-            && $color instanceof FunctionNode
             && in_array(strtolower($color->name), ['lch', 'oklch'], true)
         ) {
-            $channels         = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-            $hueMissing       = isset($channels[2]) && $this->runtime->argumentParser->isMissingChannelNode($channels[2]);
-            $lightnessMissing = isset($channels[0]) && $this->runtime->argumentParser->isMissingChannelNode($channels[0]);
+            $channels = $this->argumentParser
+                ->expandSingleSpaceListArgument($color->arguments);
+
+            $hueMissing = isset($channels[2])
+                && ColorChannelList::isMissingChannelNode($channels[2]);
+
+            $lightnessMissing = isset($channels[0])
+                && ColorChannelList::isMissingChannelNode($channels[0]);
 
             if ($hueMissing || $lightnessMissing) {
-                $hsl = $this->converter->serializeAsUnclampedHsl(...array_merge(
-                    $this->extractUnclampedSrgbChannels($color, false),
-                    [$this->converter->toAlpha($color), true],
-                ));
+                [$hsl, $native] = $this->preparePerceptualHslProjection($color, $native);
 
                 if ($hsl->arguments !== []) {
                     $hsl->arguments[0] = $hueMissing ? new NumberNode(0.0) : $hsl->arguments[0];
                     $hsl->arguments[2] = $lightnessMissing ? new NumberNode(0.0, '%') : $hsl->arguments[2];
                 }
 
-                return $hsl;
+                return [$hsl, $native];
             }
         }
 
         if (
             $space === 'hwb'
-            && $color instanceof FunctionNode
             && in_array(strtolower($color->name), ['hsl', 'hsla'], true)
         ) {
             $hsl = $this->toHslWithMissingChannels($color);
 
             if ($hsl !== null && $hsl->h !== null && $hsl->s === null && $hsl->l === null) {
-                return new ColorNode('red');
+                return [$this->converter->serializeRgbResult(new RgbColor(255.0, 0.0, 0.0)), $native];
             }
         }
 
         if (
             $space === 'hsl'
-            && $color instanceof FunctionNode
             && strtolower($color->name) === 'hwb'
         ) {
-            $arguments = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
+            $arguments = $this->argumentParser
+                ->expandSingleSpaceListArgument($color->arguments);
+
             $isMissing = fn(int $index): bool => isset($arguments[$index])
-                && $this->runtime->argumentParser->isMissingChannelNode($arguments[$index]);
+                && ColorChannelList::isMissingChannelNode($arguments[$index]);
 
             if ($isMissing(1) && $isMissing(2)) {
                 $hue = $isMissing(0)
                     ? 0.0
-                    : $this->runtime->argumentParser->normalizeHue(
-                        $this->runtime->argumentParser->asNumber($arguments[0], 'to-space'),
+                    : $this->argumentParser->normalizeHue(
+                        $this->argumentParser->asNumber($arguments[0], 'to-space'),
                     );
 
-                return $this->converter->buildFunctionalColorNode('hsl', [
-                    new NumberNode($hue),
-                    new NumberNode(0.0, '%'),
-                    new NumberNode(0.0, '%'),
-                ], $this->converter->toAlpha($color));
+                return [$this->converter->buildHslFunctionNode(
+                    $hue,
+                    0.0,
+                    0.0,
+                    $this->converter->toAlpha($color),
+                ), $native];
             }
         }
 
         if (
             $space === 'hwb'
-            && $color instanceof FunctionNode
             && strtolower($color->name) === 'hwb'
             && $this->hasMissingHwbNonHueChannels($color)
         ) {
-            return $color;
+            return [$color, $native];
         }
 
         if (
             $space === 'hwb'
-            && $color instanceof FunctionNode
             && in_array(strtolower($color->name), ['lch', 'oklch'], true)
         ) {
-            $channels      = $this->runtime->argumentParser->expandSingleSpaceListArgument($color->arguments);
-            $firstMissing  = isset($channels[0]) && $this->runtime->argumentParser->isMissingChannelNode($channels[0]);
-            $secondMissing = isset($channels[1]) && $this->runtime->argumentParser->isMissingChannelNode($channels[1]);
-            $hueMissing    = isset($channels[2]) && $this->runtime->argumentParser->isMissingChannelNode($channels[2]);
+            $channels = $this->argumentParser
+                ->expandSingleSpaceListArgument($color->arguments);
+
+            $firstMissing = isset($channels[0])
+                && ColorChannelList::isMissingChannelNode($channels[0]);
+
+            $secondMissing = isset($channels[1])
+                && ColorChannelList::isMissingChannelNode($channels[1]);
+
+            $hueMissing = isset($channels[2])
+                && ColorChannelList::isMissingChannelNode($channels[2]);
 
             if ($firstMissing && $secondMissing) {
-                return new ColorNode('red');
+                return [$this->converter->serializeRgbResult(new RgbColor(255.0, 0.0, 0.0)), $native];
             }
 
             if ($hueMissing) {
-                $hsl = $this->converter->serializeAsUnclampedHsl(...array_merge(
-                    $this->extractUnclampedSrgbChannels($color, false),
-                    [$this->converter->toAlpha($color), true],
-                ));
+                [$hsl, $native] = $this->preparePerceptualHslProjection($color, $native);
+
                 $hsl->arguments[0] = new NumberNode(0.0);
 
-                return $hsl;
+                return [$hsl, $native];
             }
         }
 
         if ($space === 'hwb' && $this->hasAllChannelsMissing($color)) {
-            return new ColorNode('red');
+            return [$this->converter->serializeRgbResult(new RgbColor(255.0, 0.0, 0.0)), $native];
         }
 
-        $alpha = $this->converter->toAlpha($color);
+        return [null, $native];
+    }
 
-        if ($space === 'hwb') {
-            $dartHwb = $color instanceof FunctionNode ? $this->dartConvertChannelsNullable($color, 'hwb') : null;
+    /** @return array{FunctionNode, NativeColor} */
+    private function preparePerceptualHslProjection(
+        FunctionNode $color,
+        ?NativeColor $native,
+    ): array {
+        $alpha    = $this->converter->toAlpha($color);
+        $native ??= $this->reader->readForConversion($color);
 
-            if ($dartHwb !== null) {
-                [$r, $g, $b] = $this->dartMath->hwbToSrgb(
-                    $dartHwb[0] ?? 0.0,
-                    $dartHwb[1] ?? 0.0,
-                    $dartHwb[2] ?? 0.0,
-                );
+        $channels = $color instanceof ColorFunctionValue
+            ? $this->unclampedComputedSrgbChannels(
+                $native->space,
+                $native->channels,
+                $native->originSrgbChannels,
+                false,
+            )
+            : $this->dartMath->convert($native->space, 'rgb', $native->channels);
 
-                $r *= 255.0;
-                $g *= 255.0;
-                $b *= 255.0;
+        return [$this->converter->serializeAsUnclampedHsl(
+            $channels[0] ?? 0.0,
+            $channels[1] ?? 0.0,
+            $channels[2] ?? 0.0,
+            $alpha,
+            true,
+        ), $native];
+    }
 
-                if (! $this->isByteRgbInGamut($r, $g, $b)) {
-                    return $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
-                }
-
-                $byteRed   = (int) round($r);
-                $byteGreen = (int) round($g);
-                $byteBlue  = (int) round($b);
-                $named     = $this->runtime->literalSerializer->findNamedColor($byteRed, $byteGreen, $byteBlue, $alpha);
-
-                if (in_array($named, ['black', 'white', 'transparent'], true)) {
-                    return new ColorNode($named);
-                }
-
-                return $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
-            }
-        }
-
-        [$r, $g, $b] = $this->extractUnclampedSrgbChannels($color, false);
-
+    private function buildHslOrHwbProjectionSyntax(
+        float $r,
+        float $g,
+        float $b,
+        float $alpha,
+        string $space,
+    ): FunctionNode {
         if ($space === 'hwb') {
             $max = max($r, $g, $b);
             $min = min($r, $g, $b);
 
             if (abs($max) < 1e-10 && abs($min) < 1e-10) {
-                return new ColorNode('black');
+                return $this->converter->serializeRgbResult(new RgbColor(0.0, 0.0, 0.0));
             }
 
             if (abs($max - 255.0) < 1e-10 && abs($min - 255.0) < 1e-10) {
-                return new ColorNode('white');
+                return $this->converter->serializeRgbResult(new RgbColor(255.0, 255.0, 255.0));
             }
 
         }
@@ -2096,25 +2044,59 @@ final class ColorSpaceConverter
         return $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
     }
 
-    private function convertToRgbOutput(AstNode $color): AstNode
+    /** @param ChannelVector $channels */
+    private function buildHwbProjectionSyntax(array $channels, float $alpha): FunctionNode
     {
-        if (
-            $color instanceof FunctionNode
-            && strtolower($color->name) === 'hwb'
-            && $this->hasAllChannelsMissing($color)
-        ) {
-            return new ColorNode('black');
-        }
+        [$r, $g, $b] = $this->dartMath->hwbToSrgb(
+            $channels[0] ?? 0.0,
+            $channels[1] ?? 0.0,
+            $channels[2] ?? 0.0,
+        );
 
-        [$r, $g, $b] = $this->extractUnclampedSrgbChannels($color);
-
-        $alpha = $this->converter->toAlpha($color);
+        $r *= 255.0;
+        $g *= 255.0;
+        $b *= 255.0;
 
         if (! $this->isByteRgbInGamut($r, $g, $b)) {
             return $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
         }
 
-        if ($color instanceof FunctionNode && $this->hasMissingChannelNode($color)) {
+        $byteRed   = (int) round($r);
+        $byteGreen = (int) round($g);
+        $byteBlue  = (int) round($b);
+
+        $named = $this->literalSerializer->findNamedColor(
+            $byteRed,
+            $byteGreen,
+            $byteBlue,
+            $alpha,
+        );
+
+        if (in_array($named, ['black', 'white', 'transparent'], true)) {
+            return new ColorFunctionValue(
+                $this->converter->buildRgbFunctionNode($r, $g, $b, $alpha),
+                'rgb',
+                [$r, $g, $b],
+                $alpha,
+                literalRepresentation: $named,
+            );
+        }
+
+        return $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
+    }
+
+    private function buildRgbProjectionSyntax(
+        AstNode $color,
+        float $r,
+        float $g,
+        float $b,
+        float $alpha,
+    ): FunctionNode {
+        if (! $this->isByteRgbInGamut($r, $g, $b)) {
+            return $this->converter->serializeAsUnclampedHsl($r, $g, $b, $alpha, true);
+        }
+
+        if (! $color instanceof FunctionNode || $this->hasMissingChannelNode($color)) {
             $rgb = new RgbColor(r: $r, g: $g, b: $b, a: $alpha);
         } else {
             $rgb = $this->converter->toRgb($color);

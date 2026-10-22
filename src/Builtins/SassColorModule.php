@@ -11,6 +11,9 @@ use Bugo\SCSS\Builtins\Color\Operations\ColorChannelInspector;
 use Bugo\SCSS\Builtins\Color\Operations\ColorConstructorEvaluator;
 use Bugo\SCSS\Builtins\Color\Operations\ColorFunctionEvaluator;
 use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
+use Bugo\SCSS\Builtins\Color\Support\LegacyColorArguments;
+use Bugo\SCSS\Builtins\Color\Support\ModernColorArguments;
+use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
@@ -19,6 +22,7 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Runtime\ResolvedCssFunction;
 
 use function count;
 use function implode;
@@ -97,10 +101,6 @@ final class SassColorModule extends AbstractModule
         'whiteness',
     ];
 
-    private const GLOBAL_ALIASES = [
-        'rgba' => 'legacy-rgba',
-    ];
-
     private readonly ColorSpaceConverter $spaceConverter;
 
     private readonly ColorChannelInspector $channelInspector;
@@ -142,7 +142,7 @@ final class SassColorModule extends AbstractModule
 
     public function getGlobalAliases(): array
     {
-        return $this->globalAliases(self::GLOBAL_FUNCTIONS, self::GLOBAL_ALIASES);
+        return $this->globalAliases(self::GLOBAL_FUNCTIONS);
     }
 
     /**
@@ -180,29 +180,33 @@ final class SassColorModule extends AbstractModule
     {
         $previousContext = $this->beginBuiltinCall($name, $context);
 
-        if (! isset($positional[0]) && isset($named['color'])) {
-            $positional[0] = $named['color'];
+        if (! ModernColorArguments::supportsFunction($name) && ! LegacyColorArguments::supportsFunction($name)) {
+            if (! isset($positional[0]) && isset($named['color'])) {
+                $positional[0] = $named['color'];
 
-            unset($named['color']);
-        }
+                unset($named['color']);
+            }
 
-        if (! isset($positional[1]) && isset($named['amount'])) {
-            $positional[1] = $named['amount'];
+            if (! in_array($name, ['adjust', 'adjust-color', 'change', 'change-color', 'scale', 'scale-color'], true)) {
+                if (! isset($positional[1]) && isset($named['amount'])) {
+                    $positional[1] = $named['amount'];
 
-            unset($named['amount']);
-        }
+                    unset($named['amount']);
+                }
 
-        if (! isset($positional[1]) && isset($named['degrees'])) {
-            $positional[1] = $named['degrees'];
+                if (! isset($positional[1]) && isset($named['degrees'])) {
+                    $positional[1] = $named['degrees'];
 
-            unset($named['degrees']);
-        }
+                    unset($named['degrees']);
+                }
 
-        foreach (['color', 'channel'] as $index => $argument) {
-            if (! isset($positional[$index]) && isset($named[$argument])) {
-                $positional[$index] = $named[$argument];
+                foreach (['color', 'channel'] as $index => $argument) {
+                    if (! isset($positional[$index]) && isset($named[$argument])) {
+                        $positional[$index] = $named[$argument];
 
-                unset($named[$argument]);
+                        unset($named[$argument]);
+                    }
+                }
             }
         }
 
@@ -221,7 +225,7 @@ final class SassColorModule extends AbstractModule
                 'whiteness'              => $this->deprecatedChannelFunction($name, $positional, $context),
                 'change', 'change-color' => $this->functions->changeColor($positional, $named),
                 'channel'                => $this->channelInspector->channel($positional, $named),
-                'color'                  => $this->constructors->colorFunction($positional),
+                'color'                  => $this->constructors->colorFunction($positional, $named),
                 'complement'             => $this->functions->complement($positional, $named),
                 'darken',
                 'desaturate',
@@ -237,12 +241,11 @@ final class SassColorModule extends AbstractModule
                 'is-legacy'              => $this->channelInspector->isLegacy($positional),
                 'is-missing'             => $this->channelInspector->isMissing($positional),
                 'is-powerless'           => $this->channelInspector->isPowerless($positional, $named),
-                'lab'                    => $this->constructors->labFunction($positional),
-                'lch'                    => $this->constructors->lchFunction($positional),
-                'legacy-rgba'            => $this->constructors->legacyRgbaFunction($positional, $named),
+                'lab'                    => $this->constructors->labFunction($positional, $named),
+                'lch'                    => $this->constructors->lchFunction($positional, $named),
                 'mix'                    => $this->functions->mix($positional, $named),
-                'oklab'                  => $this->constructors->oklabFunction($positional),
-                'oklch'                  => $this->constructors->oklchFunction($positional),
+                'oklab'                  => $this->constructors->oklabFunction($positional, $named),
+                'oklch'                  => $this->constructors->oklchFunction($positional, $named),
                 'opacify',
                 'fade-in',
                 'transparentize',
@@ -256,6 +259,18 @@ final class SassColorModule extends AbstractModule
                 'to-space'               => $this->spaceConverter->toSpace($positional),
                 default                  => throw new UnknownSassFunctionException('color', $name),
             };
+        } catch (DeferToCssFunctionException $deferToCssFunctionException) {
+            if ($named === [] || ! LegacyColorArguments::supportsFunction($name)) {
+                throw $deferToCssFunctionException;
+            }
+
+            return new ResolvedCssFunction($name, LegacyColorArguments::bind(
+                $name,
+                $positional,
+                $named,
+                $this->builtinCallReference($name),
+                $name === 'hwb' && $this->isGlobalBuiltinCall(),
+            ));
         } finally {
             $this->endBuiltinCall($previousContext);
         }

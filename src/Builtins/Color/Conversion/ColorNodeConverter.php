@@ -4,15 +4,24 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins\Color\Conversion;
 
+use Bugo\Iris\Converters\ModelConverter;
+use Bugo\Iris\Converters\SpaceConverter;
+use Bugo\Iris\LiteralParser;
+use Bugo\Iris\Serializers\LiteralSerializer;
 use Bugo\Iris\Spaces\HslColor;
 use Bugo\Iris\Spaces\HwbColor;
 use Bugo\Iris\Spaces\LabColor;
-use Bugo\Iris\Spaces\LchColor;
 use Bugo\Iris\Spaces\OklabColor;
 use Bugo\Iris\Spaces\OklchColor;
 use Bugo\Iris\Spaces\RgbColor;
 use Bugo\Iris\Spaces\XyzColor;
-use Bugo\SCSS\Builtins\Color\Support\ColorRuntime;
+use Bugo\SCSS\Builtins\Color\ColorAstParser;
+use Bugo\SCSS\Builtins\Color\Support\ColorArgumentParser;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelList;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
+use Bugo\SCSS\Builtins\Color\Support\ColorFunctionArgumentList;
+use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
 use Bugo\SCSS\Builtins\Color\Support\LchChannelData;
 use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
@@ -24,10 +33,10 @@ use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Runtime\ColorFunctionValue;
 
 use function abs;
 use function in_array;
-use function is_nan;
 use function max;
 use function round;
 use function str_contains;
@@ -38,21 +47,25 @@ use function trim;
 final readonly class ColorNodeConverter
 {
     public function __construct(
-        private ColorRuntime $runtime,
+        private ColorArgumentParser $argumentParser,
+        private ColorFunctionArgumentList $arguments,
+        private ColorAstParser $colorAstParser,
+        private ColorModuleContext $context,
+        private CssColorFunctionConverter $cssColorFunctionConverter,
+        private LiteralParser $literalParser,
+        private LiteralSerializer $literalSerializer,
+        private ModelConverter $modelConverter,
+        private SpaceConverter $spaceConverter,
         private DartColorMath $dartMath = new DartColorMath(),
     ) {}
 
     public function toRgb(AstNode $color): RgbColor
     {
         if ($color instanceof FunctionNode) {
-            $rgba = $this->runtime->cssColorFunctionConverter->tryConvertToRgba($color);
+            $rgba = $this->cssColorFunctionConverter->tryConvertToRgba($color);
 
             if ($rgba === null) {
-                $errorValue = strtolower($color->name) === 'color'
-                    ? $this->detectGenericColorSpace($color)
-                    : $color->name;
-
-                throw new UnsupportedColorValueException($errorValue);
+                $this->throwUnsupportedFunction($color);
             }
 
             return new RgbColor(
@@ -65,12 +78,12 @@ final readonly class ColorNodeConverter
 
         if (! ($color instanceof ColorNode || $color instanceof StringNode)) {
             throw new MissingFunctionArgumentsException(
-                $this->runtime->context->errorCtx('color'),
+                $this->context->errorCtx('color'),
                 'color arguments',
             );
         }
 
-        $parsed = $this->runtime->literalParser->toRgb($color->value);
+        $parsed = $this->literalParser->toRgb($color->value);
 
         if ($parsed !== null) {
             return RgbChannelScale::toByte($parsed);
@@ -78,7 +91,7 @@ final readonly class ColorNodeConverter
 
         if ($color instanceof StringNode) {
             try {
-                $parsedColor = $this->runtime->colorAstParser->parse($color->value);
+                $parsedColor = $this->colorAstParser->parse($color->value);
 
                 if ($parsedColor !== null) {
                     return $this->toRgb($parsedColor);
@@ -95,6 +108,10 @@ final readonly class ColorNodeConverter
 
     public function toAlpha(AstNode $color): float
     {
+        if ($color instanceof ColorFunctionValue) {
+            return $color->originAlpha ?? 0.0;
+        }
+
         if ($color instanceof FunctionNode) {
             $xyz = $this->toXyzD65WithAlpha($color);
 
@@ -106,34 +123,26 @@ final readonly class ColorNodeConverter
         return $this->toRgb($color)->a;
     }
 
-    public function toXyzD65(AstNode $color): XyzColor
+    public function toXyzD65(FunctionNode $color): XyzColor
     {
-        if ($color instanceof FunctionNode) {
-            $xyz = $this->toXyzD65WithAlpha($color);
+        $xyz = $this->toXyzD65WithAlpha($color);
 
-            if ($xyz !== null) {
-                return $xyz[0];
-            }
+        if ($xyz === null) {
+            $this->throwUnsupportedFunction($color);
         }
 
-        return $this->runtime->spaceConverter->rgbToXyzD65(
-            RgbChannelScale::toNormalized($this->toRgb($color)),
-        );
+        return $xyz[0];
     }
 
-    public function toXyzD50(AstNode $color): XyzColor
+    public function toXyzD50(FunctionNode $color): XyzColor
     {
-        if ($color instanceof FunctionNode) {
-            $xyz = $this->runtime->cssColorFunctionConverter->tryConvertToXyzD50($color);
+        $xyz = $this->cssColorFunctionConverter->tryConvertToXyzD50($color);
 
-            if ($xyz !== null) {
-                return $xyz[0];
-            }
+        if ($xyz === null) {
+            $this->throwUnsupportedFunction($color);
         }
 
-        return $this->runtime->spaceConverter->rgbToXyzD50(
-            RgbChannelScale::toNormalized($this->toRgb($color)),
-        );
+        return $xyz[0];
     }
 
     /**
@@ -141,12 +150,12 @@ final readonly class ColorNodeConverter
      */
     public function toXyzD65WithAlpha(FunctionNode $color): ?array
     {
-        return $this->runtime->cssColorFunctionConverter->tryConvertToXyzD65($color);
+        return $this->cssColorFunctionConverter->tryConvertToXyzD65($color);
     }
 
     public function toHsl(AstNode $color): HslColor
     {
-        return $this->runtime->modelConverter->rgbToHslColor(
+        return $this->modelConverter->rgbToHslColor(
             RgbChannelScale::toNormalized($this->toRgb($color)),
         );
     }
@@ -157,7 +166,7 @@ final readonly class ColorNodeConverter
         $channels = RgbChannelScale::toNormalizedChannels($rgb, 1.0);
 
         return new HwbColor(
-            h: $this->runtime->spaceConverter->hueFromNormalizedRgb(
+            h: $this->spaceConverter->hueFromNormalizedRgb(
                 $channels,
             ),
             w: $channels->min * 100.0,
@@ -168,11 +177,15 @@ final readonly class ColorNodeConverter
 
     public function parseColorString(string $value): FunctionNode|ColorNode|null
     {
-        return $this->runtime->colorAstParser->parse($value);
+        return $this->colorAstParser->parse($value);
     }
 
     public function detectNativeColorSpace(AstNode $color): string
     {
+        if ($color instanceof ColorFunctionValue) {
+            return ColorChannelSchema::canonicalSpace($color->originColorSpace);
+        }
+
         if ($color instanceof FunctionNode) {
             return match (strtolower($color->name)) {
                 'rgb', 'rgba'     => 'rgb',
@@ -191,7 +204,7 @@ final readonly class ColorNodeConverter
 
     public function detectGenericColorSpace(FunctionNode $color): string
     {
-        $spaceNode = $this->runtime->arguments->expandArguments($color)[0] ?? null;
+        $spaceNode = $this->arguments->expandArguments($color)[0] ?? null;
 
         if (! ($spaceNode instanceof StringNode)) {
             return 'srgb';
@@ -215,6 +228,10 @@ final readonly class ColorNodeConverter
 
     public function isLegacyColor(AstNode $color): bool
     {
+        if ($color instanceof ColorFunctionValue) {
+            return in_array($this->detectNativeColorSpace($color), ['rgb', 'hsl', 'hwb'], true);
+        }
+
         if ($color instanceof ColorNode) {
             return true;
         }
@@ -262,7 +279,7 @@ final readonly class ColorNodeConverter
             );
         }
 
-        $oklch = $this->runtime->spaceConverter->rgbToOklch(
+        $oklch = $this->spaceConverter->rgbToOklch(
             RgbChannelScale::toNormalized($this->toRgb($color)),
         );
 
@@ -276,18 +293,25 @@ final readonly class ColorNodeConverter
 
     public function fromRgb(RgbColor $rgb): ColorNode
     {
-        return new ColorNode($this->runtime->literalSerializer->serialize(RgbChannelScale::toNormalized($rgb)));
+        return new ColorNode($this->literalSerializer->serialize(RgbChannelScale::toNormalized($rgb)));
     }
 
-    public function serializeRgbResult(RgbColor $rgb): AstNode
+    public function serializeRgbResult(RgbColor $rgb): ColorFunctionValue
     {
+        $channels = [$rgb->rValue(), $rgb->gValue(), $rgb->bValue()];
+
         // When values are out of gamut, serialize as unclamped HSL
         $outOfGamut = $rgb->r < 0.0 || $rgb->r > 255.0
             || $rgb->g < 0.0 || $rgb->g > 255.0
             || $rgb->b < 0.0 || $rgb->b > 255.0;
 
         if ($outOfGamut) {
-            return $this->serializeAsUnclampedHsl($rgb->rValue(), $rgb->gValue(), $rgb->bValue(), $rgb->a);
+            return new ColorFunctionValue(
+                $this->serializeAsUnclampedHsl($rgb->rValue(), $rgb->gValue(), $rgb->bValue(), $rgb->a),
+                'rgb',
+                $channels,
+                $rgb->a,
+            );
         }
 
         $hasFractionalChannels = abs($rgb->rValue() - round($rgb->rValue())) > 0.0000001
@@ -295,58 +319,88 @@ final readonly class ColorNodeConverter
             || abs($rgb->bValue() - round($rgb->bValue())) > 0.0000001;
 
         if (! $hasFractionalChannels && abs($rgb->a - 1.0) < 0.0000001) {
-            return $this->fromRgb($rgb);
+            return new ColorFunctionValue(
+                new FunctionNode('rgb', [
+                    new NumberNode($rgb->rValue(), ''),
+                    new NumberNode($rgb->gValue(), ''),
+                    new NumberNode($rgb->bValue(), ''),
+                    new NumberNode($rgb->a),
+                ]),
+                'rgb',
+                $channels,
+                $rgb->a,
+                literalRepresentation: $this->fromRgb($rgb)->value,
+            );
         }
 
         if ($hasFractionalChannels) {
             $r = new NumberNode(
-                (float) $this->runtime->spaceConverter->trimFloat($rgb->rValue() * 100.0 / 255.0, 10),
+                (float) $this->spaceConverter->trimFloat(
+                    $rgb->rValue() * 100.0 / 255.0,
+                    10,
+                ),
                 '%',
             );
             $g = new NumberNode(
-                (float) $this->runtime->spaceConverter->trimFloat($rgb->gValue() * 100.0 / 255.0, 10),
+                (float) $this->spaceConverter->trimFloat(
+                    $rgb->gValue() * 100.0 / 255.0,
+                    10,
+                ),
                 '%',
             );
             $b = new NumberNode(
-                (float) $this->runtime->spaceConverter->trimFloat($rgb->bValue() * 100.0 / 255.0, 10),
+                (float) $this->spaceConverter->trimFloat(
+                    $rgb->bValue() * 100.0 / 255.0,
+                    10,
+                ),
                 '%',
             );
         } else {
             $r = new NumberNode(
-                (float) $this->runtime->spaceConverter->trimFloat(
-                    $this->runtime->spaceConverter->clamp($rgb->r, 255.0),
+                (float) $this->spaceConverter->trimFloat(
+                    $this->spaceConverter->clamp($rgb->r, 255.0),
                     10,
                 ),
             );
             $g = new NumberNode(
-                (float) $this->runtime->spaceConverter->trimFloat(
-                    $this->runtime->spaceConverter->clamp($rgb->g, 255.0),
+                (float) $this->spaceConverter->trimFloat(
+                    $this->spaceConverter->clamp($rgb->g, 255.0),
                     10,
                 ),
             );
             $b = new NumberNode(
-                (float) $this->runtime->spaceConverter->trimFloat(
-                    $this->runtime->spaceConverter->clamp($rgb->b, 255.0),
+                (float) $this->spaceConverter->trimFloat(
+                    $this->spaceConverter->clamp($rgb->b, 255.0),
                     10,
                 ),
             );
         }
 
         if (abs($rgb->a - 1.0) < 0.0000001) {
-            return new FunctionNode('rgb', [$r, $g, $b]);
+            return new ColorFunctionValue(
+                new FunctionNode('rgb', [$r, $g, $b]),
+                'rgb',
+                $channels,
+                $rgb->a,
+            );
         }
 
         $alpha = new NumberNode(
-            (float) $this->runtime->spaceConverter->trimFloat(
-                $this->runtime->spaceConverter->clamp($rgb->a, 1.0),
+            (float) $this->spaceConverter->trimFloat(
+                $this->spaceConverter->clamp($rgb->a, 1.0),
                 10,
             ),
         );
 
-        return new FunctionNode('rgba', [$r, $g, $b, $alpha]);
+        return new ColorFunctionValue(
+            new FunctionNode('rgba', [$r, $g, $b, $alpha]),
+            'rgb',
+            $channels,
+            $rgb->a,
+        );
     }
 
-    public function serializeByteRgb(RgbColor $byteRgb): AstNode
+    public function serializeByteRgb(RgbColor $byteRgb): ColorFunctionValue
     {
         $hasFractional = ! $this->dartMath->fuzzyIsInt($byteRgb->rValue())
             || ! $this->dartMath->fuzzyIsInt($byteRgb->gValue())
@@ -361,7 +415,7 @@ final readonly class ColorNodeConverter
             && ($byteRgb->bValue() < 255.0 || $this->dartMath->fuzzyEquals($byteRgb->bValue(), 255.0));
 
         if (! $hasFractional && $inGamut) {
-            return $this->fromRgb(new RgbColor(
+            return $this->serializeRgbResult(new RgbColor(
                 r: round($byteRgb->rValue()),
                 g: round($byteRgb->gValue()),
                 b: round($byteRgb->bValue()),
@@ -377,7 +431,7 @@ final readonly class ColorNodeConverter
         ));
     }
 
-    public function serializeAsFloatRgb(RgbColor $rgb): FunctionNode
+    public function serializeAsFloatRgb(RgbColor $rgb): ColorFunctionValue
     {
         return $this->buildRgbFunctionNode(
             $rgb->rValue() * 255.0,
@@ -387,8 +441,10 @@ final readonly class ColorNodeConverter
         );
     }
 
-    public function serializeAsOklchString(OklchColor $oklch, bool $zeroChromaAsPercent = false): FunctionNode
-    {
+    public function serializeAsOklchString(
+        OklchColor $oklch,
+        bool $zeroChromaAsPercent = false,
+    ): FunctionNode {
         $c = $zeroChromaAsPercent && $oklch->cValue() <= 0.0
             ? new NumberNode(0, '%')
             : new NumberNode($oklch->cValue());
@@ -417,7 +473,11 @@ final readonly class ColorNodeConverter
             ? new NumberNode($channels['h'], 'deg')
             : new StringNode('none');
 
-        return $this->buildFunctionalColorNode('oklch', [$lNode, $cNode, $hNode], $channels['a']);
+        return $this->buildFunctionalColorNode(
+            'oklch',
+            [$lNode, $cNode, $hNode],
+            $channels['a'],
+        );
     }
 
     public function buildLabColorNode(LabColor $lab): FunctionNode
@@ -429,15 +489,6 @@ final readonly class ColorNodeConverter
         ], $lab->alpha);
     }
 
-    public function buildLchColorNode(LchColor $lch, float $alpha): FunctionNode
-    {
-        return $this->buildFunctionalColorNode('lch', [
-            new NumberNode($lch->lValue(), '%'),
-            new NumberNode($lch->cValue()),
-            new NumberNode($lch->hValue(), 'deg'),
-        ], $alpha);
-    }
-
     public function buildOklabColorNode(OklabColor $oklab): FunctionNode
     {
         return $this->buildFunctionalColorNode('oklab', [
@@ -447,14 +498,17 @@ final readonly class ColorNodeConverter
         ], $oklab->alpha);
     }
 
-    /** @param array{0: float, 1: float, 2: float} $channels */
-    public function buildGenericColorFunctionNode(string $space, array $channels, float $alpha): FunctionNode
-    {
+    /** @param array{0: ?float, 1: ?float, 2: ?float} $channels */
+    public function buildGenericColorFunctionNode(
+        string $space,
+        array $channels,
+        float $alpha,
+    ): FunctionNode {
         return $this->buildFunctionalColorNode('color', [
             new StringNode($space),
-            new NumberNode($channels[0]),
-            new NumberNode($channels[1]),
-            new NumberNode($channels[2]),
+            $channels[0] === null ? new StringNode('none') : new NumberNode($channels[0]),
+            $channels[1] === null ? new StringNode('none') : new NumberNode($channels[1]),
+            $channels[2] === null ? new StringNode('none') : new NumberNode($channels[2]),
         ], $alpha);
     }
 
@@ -465,30 +519,37 @@ final readonly class ColorNodeConverter
         float $alpha,
         bool $isLiteral = false,
     ): FunctionNode {
+        $hue = $this->spaceConverter->normalizeHue($hue);
+
         $arguments = [
-            new NumberNode($this->runtime->spaceConverter->normalizeHue($hue), null, $isLiteral),
+            new NumberNode($hue, null, $isLiteral),
             new NumberNode($saturation, '%', $isLiteral),
             new NumberNode($lightness, '%', $isLiteral),
         ];
 
-        if (abs($alpha - 1.0) >= 0.000001) {
-            return new FunctionNode(
+        $syntax = abs($alpha - 1.0) >= 0.000001
+            ? new FunctionNode(
                 'hsla',
                 [$arguments[0], $arguments[1], $arguments[2], $this->buildAlphaNode($alpha)],
-            );
-        }
+            )
+            : new FunctionNode('hsl', $arguments);
 
-        return new FunctionNode('hsl', $arguments);
+        return new ColorFunctionValue($syntax, 'hsl', [$hue, $saturation, $lightness], $alpha);
     }
 
-    public function serializeAsUnclampedHsl(float $r, float $g, float $b, float $alpha, bool $round = false): FunctionNode
-    {
+    public function serializeAsUnclampedHsl(
+        float $r,
+        float $g,
+        float $b,
+        float $alpha,
+        bool $round = false,
+    ): FunctionNode {
         // Normalize 0-255 input to 0-1 range for HSL math
         [$h, $s, $l] = $this->dartMath->srgbToHsl($r / 255.0, $g / 255.0, $b / 255.0);
 
-        $h = $this->runtime->spaceConverter->normalizeHue($h);
+        $h = $this->spaceConverter->normalizeHue($h);
 
-        $trimFloat = fn(float $value): float => (float) $this->runtime->spaceConverter->trimFloat($value, 10);
+        $trimFloat = fn(float $value): float => (float) $this->spaceConverter->trimFloat($value, 10);
 
         $arguments = [
             new NumberNode($round ? $trimFloat($h) : $h, null, false),
@@ -506,7 +567,7 @@ final readonly class ColorNodeConverter
         return new FunctionNode('hsl', $arguments);
     }
 
-    public function buildRgbFunctionNode(float $red, float $green, float $blue, float $alpha): FunctionNode
+    public function buildRgbFunctionNode(float $red, float $green, float $blue, float $alpha): ColorFunctionValue
     {
         $hasNonInteger = abs($red - round($red)) > 0.0000001
             || abs($green - round($green)) > 0.0000001
@@ -522,16 +583,19 @@ final readonly class ColorNodeConverter
             $b = new NumberNode($blue);
         }
 
-        if (abs($alpha - 1.0) >= 0.000001) {
-            return new FunctionNode('rgba', [$r, $g, $b, new NumberNode($alpha)]);
-        }
+        $syntax = abs($alpha - 1.0) >= 0.000001
+            ? new FunctionNode('rgba', [$r, $g, $b, new NumberNode($alpha)])
+            : new FunctionNode('rgb', [$r, $g, $b]);
 
-        return new FunctionNode('rgb', [$r, $g, $b]);
+        return new ColorFunctionValue($syntax, 'rgb', [$red, $green, $blue], $alpha);
     }
 
     /** @param list<AstNode> $channels */
-    public function buildFunctionalColorNode(string $name, array $channels, float $alpha): FunctionNode
-    {
+    public function buildFunctionalColorNode(
+        string $name,
+        array $channels,
+        float $alpha,
+    ): FunctionNode {
         return new FunctionNode(
             $name,
             [new ListNode($this->appendSlashAlphaTail($channels, $alpha), 'space')],
@@ -565,7 +629,10 @@ final readonly class ColorNodeConverter
             $nodes[] = $channel === null ? new StringNode('none') : new NumberNode($channel);
         }
 
-        return new FunctionNode('rgb', [new ListNode($this->appendModernAlphaTail($nodes, $alpha), 'space')]);
+        return new FunctionNode(
+            'rgb',
+            [new ListNode($this->appendModernAlphaTail($nodes, $alpha), 'space')],
+        );
     }
 
     /**
@@ -578,29 +645,24 @@ final readonly class ColorNodeConverter
         $nodes = [
             $hue === null
                 ? new StringNode('none')
-                : new NumberNode($this->runtime->spaceConverter->normalizeHue($hue), 'deg'),
+                : new NumberNode($this->spaceConverter->normalizeHue($hue), 'deg'),
             $saturation === null
                 ? new StringNode('none')
-                : new NumberNode(is_nan($saturation) ? 0.0 : max(0.0, $saturation), '%'),
+                : new NumberNode(ColorChannelDecoder::normalizeHslSaturation($saturation), '%'),
             $lightness === null
                 ? new StringNode('none')
                 : new NumberNode($lightness, '%'),
         ];
 
-        return new FunctionNode('hsl', [new ListNode($this->appendModernAlphaTail($nodes, $alpha), 'space')]);
+        return new FunctionNode(
+            'hsl',
+            [new ListNode($this->appendModernAlphaTail($nodes, $alpha), 'space')],
+        );
     }
 
     public function buildAlphaNode(float $alpha): NumberNode
     {
         return new NumberNode($alpha);
-    }
-
-    /**
-     * @return array{0: array<int, AstNode>, 1: ?AstNode}
-     */
-    public function extractRawChannelsPublic(FunctionNode $color): array
-    {
-        return $this->extractRawChannels($color);
     }
 
     public function parseAlphaPublic(?AstNode $node, string $context): float
@@ -627,8 +689,10 @@ final readonly class ColorNodeConverter
     /**
      * @param array{l: float|null, a: float|null, b: float|null, alpha: float} $channels
      */
-    private function buildLabFamilyColorNodeWithNone(string $space, array $channels): FunctionNode
-    {
+    private function buildLabFamilyColorNodeWithNone(
+        string $space,
+        array $channels,
+    ): FunctionNode {
         $lNode = $channels['l'] !== null
             ? new NumberNode($channels['l'], '%')
             : new StringNode('none');
@@ -641,11 +705,19 @@ final readonly class ColorNodeConverter
             ? new NumberNode($channels['b'])
             : new StringNode('none');
 
-        return $this->buildFunctionalColorNode($space, [$lNode, $aNode, $bNode], $channels['alpha']);
+        return $this->buildFunctionalColorNode(
+            $space,
+            [$lNode, $aNode, $bNode],
+            $channels['alpha'],
+        );
     }
 
-    public function buildLchColorNodeWithNone(?float $l, ?float $c, ?float $h, float $alpha): FunctionNode
-    {
+    public function buildLchColorNodeWithNone(
+        ?float $l,
+        ?float $c,
+        ?float $h,
+        float $alpha,
+    ): FunctionNode {
         $lNode = $l !== null
             ? new NumberNode($l, '%')
             : new StringNode('none');
@@ -661,11 +733,22 @@ final readonly class ColorNodeConverter
         return $this->buildFunctionalColorNode('lch', [$lNode, $cNode, $hNode], $alpha);
     }
 
-    private function throwDeferredOrUnsupported(StringNode $color, ?UnsupportedColorValueException $previous): never
+    private function throwUnsupportedFunction(FunctionNode $color): never
     {
+        $errorValue = strtolower($color->name) === 'color'
+            ? $this->detectGenericColorSpace($color)
+            : $color->name;
+
+        throw new UnsupportedColorValueException($errorValue);
+    }
+
+    private function throwDeferredOrUnsupported(
+        StringNode $color,
+        ?UnsupportedColorValueException $previous,
+    ): never {
         if (! $color->quoted && str_contains($color->value, '(')) {
             throw new DeferToCssFunctionException(
-                $this->runtime->context->errorCtx('color') . ' should be emitted as a CSS function.',
+                $this->context->errorCtx('color') . ' should be emitted as a CSS function.',
                 0,
                 $previous,
             );
@@ -700,26 +783,29 @@ final readonly class ColorNodeConverter
      */
     private function extractRawChannels(FunctionNode $color): array
     {
-        return $this->runtime->arguments->splitChannelsAndAlpha(
-            $this->runtime->arguments->expandArguments($color),
+        return $this->arguments->splitChannelsAndAlpha(
+            $this->arguments->expandArguments($color),
             false,
         );
     }
 
     private function parseLightness(?AstNode $node, string $context): float
     {
-        return $this->runtime->argumentParser->asPercentage($node, $context);
+        return $this->argumentParser->asPercentage($node, $context);
     }
 
     private function parseChroma(?AstNode $node, string $context): float
     {
-        return max(0.0, $this->runtime->argumentParser->asAbsoluteChannel($node, $context, 0.4));
+        return max(
+            0.0,
+            $this->argumentParser->asAbsoluteChannel($node, $context, 0.4),
+        );
     }
 
     private function parseHue(?AstNode $node, string $context): float
     {
-        return $this->runtime->argumentParser->normalizeHue(
-            $this->runtime->argumentParser->asHueAngle($node, $context),
+        return $this->argumentParser->normalizeHue(
+            $this->argumentParser->asHueAngle($node, $context),
         );
     }
 
@@ -729,14 +815,18 @@ final readonly class ColorNodeConverter
             return 1.0;
         }
 
-        return $this->runtime->argumentParser->clamp(
-            $this->runtime->argumentParser->asNumber($node, $context),
+        if ($this->isMissing($node)) {
+            return 0.0;
+        }
+
+        return ColorChannelDecoder::clamp(
+            $this->argumentParser->asNumber($node, $context),
             1.0,
         );
     }
 
     private function isMissing(?AstNode $node): bool
     {
-        return $node !== null && $this->runtime->argumentParser->isMissingChannelNode($node);
+        return $node !== null && ColorChannelList::isMissingChannelNode($node);
     }
 }

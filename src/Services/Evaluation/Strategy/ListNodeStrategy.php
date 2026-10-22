@@ -10,6 +10,7 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Services\ComparisonListEvaluatorInterface;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
@@ -30,6 +31,7 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
     public function __construct(
         private ValueEvaluatorInterface $evaluateValue,
         private Closure $evaluateLogicalList,
+        private ComparisonListEvaluatorInterface $comparisonListEvaluator,
         private Closure $evaluateArithmeticList,
         private Closure $evaluateStringConcatenationList,
     ) {}
@@ -42,6 +44,14 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
     public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
     {
         /** @var ListNode $node */
+        if (! $node->isComputed && count($node->items) > 1) {
+            $logical = ($this->evaluateLogicalList)($node, $env);
+
+            if ($logical !== null) {
+                return $logical;
+            }
+        }
+
         $sourceItems = $this->foldSlashTriples($node);
         $items       = self::lazilyEvaluateItems(
             $sourceItems,
@@ -88,10 +98,10 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
             return $evaluated;
         }
 
-        $logical = ($this->evaluateLogicalList)($evaluated, $env);
+        $comparison = $this->comparisonListEvaluator->evaluate($evaluated, $env);
 
-        if ($logical !== null) {
-            return $logical;
+        if ($comparison !== null) {
+            return $comparison;
         }
 
         if (! $options->skipSlashArithmetic) {

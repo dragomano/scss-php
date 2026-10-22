@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
-final class SassBoolean extends AbstractSassValue
+final class SassBoolean implements SassValue
 {
     private static ?self $trueInstance = null;
 
     private static ?self $falseInstance = null;
 
-    private function __construct(
-        private readonly bool $value,
-    ) {}
+    private function __construct(public readonly bool $value) {}
 
     public static function fromBool(bool $value): self
     {
@@ -21,10 +19,5 @@ final class SassBoolean extends AbstractSassValue
         }
 
         return self::$falseInstance ??= new self(false);
-    }
-
-    public function toCss(): string
-    {
-        return $this->value ? 'true' : 'false';
     }
 }
