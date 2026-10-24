@@ -20,36 +20,24 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Utils\UnitConverter;
+use Bugo\SCSS\Values\CalculationNumberOperations;
 
 use function abs;
-use function acos;
 use function array_map;
-use function asin;
-use function atan;
-use function atan2;
 use function ceil;
-use function cos;
 use function count;
-use function deg2rad;
 use function fdiv;
 use function floor;
-use function fmod;
 use function get_debug_type;
 use function implode;
 use function in_array;
-use function is_finite;
 use function is_nan;
-use function log;
-use function max;
 use function mt_getrandmax;
 use function mt_rand;
-use function rad2deg;
 use function round;
-use function sin;
 use function sqrt;
 use function str_contains;
 use function strtolower;
-use function tan;
 use function trim;
 
 use const M_E;
@@ -190,14 +178,14 @@ final class SassMathModule extends AbstractModule
 
             return match ($name) {
                 'abs'         => $this->abs($positional, $context),
-                'acos'        => $this->acos($positional),
-                'asin'        => $this->asin($positional),
-                'atan'        => $this->atan($positional),
+                'acos'        => $this->inverseTrigonometric('acos', $positional),
+                'asin'        => $this->inverseTrigonometric('asin', $positional),
+                'atan'        => $this->inverseTrigonometric('atan', $positional),
                 'atan2'       => $this->atan2($positional),
                 'ceil'        => $this->ceil($positional, $context),
                 'clamp'       => $this->clamp($positional),
                 'compatible'  => $this->compatible($positional, $context),
-                'cos'         => $this->cos($positional),
+                'cos'         => $this->trigonometric('cos', $positional),
                 'div'         => $this->div($positional, $context),
                 'floor'       => $this->floor($positional, $context),
                 'hypot'       => $this->hypot($positional),
@@ -209,9 +197,9 @@ final class SassMathModule extends AbstractModule
                 'pow'         => $this->pow($positional),
                 'random'      => $this->random($positional, $context),
                 'round'       => $this->round($positional, $context),
-                'sin'         => $this->sin($positional),
+                'sin'         => $this->trigonometric('sin', $positional),
                 'sqrt'        => $this->sqrt($positional),
-                'tan'         => $this->tan($positional),
+                'tan'         => $this->trigonometric('tan', $positional),
                 'unit'        => $this->unit($positional, $context),
                 default       => throw new UnknownSassFunctionException('math', $name),
             };
@@ -242,13 +230,14 @@ final class SassMathModule extends AbstractModule
     }
 
     /**
+     * @param 'sin'|'cos'|'tan' $name
      * @param array<int, AstNode> $positional
      * @throws SassThrowable
      */
-    private function acos(array $positional): AstNode
+    private function trigonometric(string $name, array $positional): AstNode
     {
         try {
-            $value = $this->requireUnitlessNumber($positional, 0, 'math.acos');
+            $number = $this->requireNumber($positional, 0, 'math.' . $name);
         } catch (SassThrowable $sassThrowable) {
             if ($this->shouldDeferToCss($sassThrowable)) {
                 throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
@@ -257,17 +246,28 @@ final class SassMathModule extends AbstractModule
             throw $sassThrowable;
         }
 
-        return new NumberNode(rad2deg(acos($value)), 'deg');
+        $result = CalculationNumberOperations::trigonometric($name, $number->value, $number->unit);
+
+        if ($result === null) {
+            throw BuiltinArgumentException::unsupportedUnit(
+                $this->builtinCallReference('math'),
+                $number->unit ?? '',
+                'unitless, deg, rad, grad, or turn',
+            );
+        }
+
+        return new NumberNode(...$result);
     }
 
     /**
+     * @param 'asin'|'acos'|'atan' $name
      * @param array<int, AstNode> $positional
      * @throws SassThrowable
      */
-    private function asin(array $positional): AstNode
+    private function inverseTrigonometric(string $name, array $positional): AstNode
     {
         try {
-            $value = $this->requireUnitlessNumber($positional, 0, 'math.asin');
+            $number = $this->requireUnitlessNumber($positional, 0, 'math.' . $name);
         } catch (SassThrowable $sassThrowable) {
             if ($this->shouldDeferToCss($sassThrowable)) {
                 throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
@@ -276,26 +276,7 @@ final class SassMathModule extends AbstractModule
             throw $sassThrowable;
         }
 
-        return new NumberNode(rad2deg(asin($value)), 'deg');
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @throws SassThrowable
-     */
-    private function atan(array $positional): AstNode
-    {
-        try {
-            $value = $this->requireUnitlessNumber($positional, 0, 'math.atan');
-        } catch (SassThrowable $sassThrowable) {
-            if ($this->shouldDeferToCss($sassThrowable)) {
-                throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
-            }
-
-            throw $sassThrowable;
-        }
-
-        return new NumberNode(rad2deg(atan($value)), 'deg');
+        return new NumberNode(...CalculationNumberOperations::inverseTrigonometric($name, $number));
     }
 
     /**
@@ -309,53 +290,38 @@ final class SassMathModule extends AbstractModule
             $b = $this->requireNumber($positional, 1, 'math.atan2');
         } catch (SassThrowable $sassThrowable) {
             if ($this->shouldDeferToCss($sassThrowable)) {
-                throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
+                throw new DeferToCssFunctionException(
+                    $sassThrowable->getMessage(),
+                    0,
+                    $sassThrowable,
+                );
             }
 
             throw $sassThrowable;
         }
 
-        return new NumberNode(
-            rad2deg(atan2((float) $a->value, $this->resolveAtan2Divisor($a, $b))),
-            'deg',
-        );
-    }
+        $aUnit  = $a->unit === '' ? null : $a->unit;
+        $bUnit  = $b->unit === '' ? null : $b->unit;
+        $result = CalculationNumberOperations::atan2([$a->value, $aUnit], [$b->value, $bUnit]);
 
-    private function resolveAtan2Divisor(NumberNode $a, NumberNode $b): float
-    {
-        $aUnit = $a->unit === '' ? null : $a->unit;
-        $bUnit = $b->unit === '' ? null : $b->unit;
-
-        if (($aUnit === null) !== ($bUnit === null)) {
-            throw IncompatibleUnitsException::functionArguments($this->builtinCallReference('math.atan2'));
+        if ($this->isGlobalBuiltinCall()
+            && ($aUnit === '%' || $bUnit === '%' || $result === null)
+            && ($aUnit === null) === ($bUnit === null)
+            && UnitConverter::possiblyCompatibleInCalculation($aUnit, $bUnit)
+        ) {
+            throw new DeferToCssFunctionException(
+                $this->builtinCallReference('math.atan2')
+                    . ' should be emitted as a CSS function.',
+            );
         }
 
-        if ($aUnit === null) {
-            return (float) $b->value;
+        if ($result === null) {
+            throw IncompatibleUnitsException::functionArguments(
+                $this->builtinCallReference('math.atan2'),
+            );
         }
 
-        if ($aUnit !== '%' && $bUnit !== '%') {
-            $aKnown = UnitConverter::isKnownUnit($aUnit);
-            $bKnown = UnitConverter::isKnownUnit($bUnit);
-
-            if ($aKnown && $bKnown) {
-                if (! $this->unitsCompatible($aUnit, $bUnit)) {
-                    throw IncompatibleUnitsException::functionArguments(
-                        $this->builtinCallReference('math.atan2'),
-                    );
-                }
-
-                return $this->convertNumberValue($b, $aUnit);
-            }
-
-            if (! $aKnown && ! $bKnown && $aUnit === $bUnit) {
-                return (float) $b->value;
-            }
-        }
-
-        throw new DeferToCssFunctionException(
-            $this->builtinCallReference('math.atan2') . ' should be emitted as a CSS function.',
-        );
+        return new NumberNode(...$result);
     }
 
     /**
@@ -383,29 +349,25 @@ final class SassMathModule extends AbstractModule
             $number   = $this->requireNumber($positional, 1, 'math.clamp');
             $maxValue = $this->requireNumber($positional, 2, 'math.clamp');
 
-            $this->assertCompatibleUnits($minValue, $number);
-            $this->assertCompatibleUnits($number, $maxValue);
+            $operands = [
+                [$minValue->value, $minValue->unit],
+                [$number->value, $number->unit],
+                [$maxValue->value, $maxValue->unit],
+            ];
+            $result = $this->isGlobalBuiltinCall()
+                ? CalculationNumberOperations::clamp(...$operands)
+                : CalculationNumberOperations::clampMath(...$operands);
 
-            $comparisonUnit  = $minValue->unit ?? $number->unit ?? $maxValue->unit;
-            $minComparable   = $this->convertNumberValue($minValue, $comparisonUnit);
-            $valueComparable = $this->convertNumberValue($number, $comparisonUnit);
-            $maxComparable   = $this->convertNumberValue($maxValue, $comparisonUnit);
-
-            if ($this->compareNumbers($minComparable, $maxComparable) > 0) {
-                return new NumberNode($minValue->value, $minValue->unit);
+            if ($result === null) {
+                throw new MissingFunctionArgumentsException(
+                    $this->builtinErrorContext('math.clamp'),
+                    'compatible units',
+                );
             }
 
-            if ($this->compareNumbers($valueComparable, $minComparable) <= 0) {
-                return new NumberNode($minValue->value, $minValue->unit);
-            }
-
-            if ($this->compareNumbers($valueComparable, $maxComparable) >= 0) {
-                return new NumberNode($maxValue->value, $maxValue->unit);
-            }
-
-            return new NumberNode($number->value, $number->unit);
+            return new NumberNode(...$result);
         } catch (SassThrowable $sassThrowable) {
-            if ($this->shouldDeferToCss($sassThrowable)) {
+            if ($this->isGlobalBuiltinCall() && $this->shouldDeferToCss($sassThrowable)) {
                 throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
             }
 
@@ -424,27 +386,6 @@ final class SassMathModule extends AbstractModule
         $this->warnAboutDeprecatedMathFunction($context, 'compatible', $positional);
 
         return $this->boolNode($this->unitsCompatible($a->unit, $b->unit));
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @throws SassThrowable
-     */
-    private function cos(array $positional): AstNode
-    {
-        try {
-            $number  = $this->requireNumber($positional, 0, 'math.cos');
-        } catch (SassThrowable $sassThrowable) {
-            if ($this->shouldDeferToCss($sassThrowable)) {
-                throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
-            }
-
-            throw $sassThrowable;
-        }
-
-        $radians = $this->toRadians($number);
-
-        return new NumberNode(cos($radians));
     }
 
     /**
@@ -566,14 +507,10 @@ final class SassMathModule extends AbstractModule
         if (isset($positional[1]) && ! ($positional[1] instanceof NullNode)) {
             $base = $this->ensureUnitlessNumber($positional[1], 'math.log');
 
-            if ($base < 0.0) {
-                return new NumberNode(fdiv(0.0, 0.0));
-            }
-
-            return new NumberNode(fdiv(log($number), log($base)));
+            return new NumberNode(CalculationNumberOperations::logarithm($number, $base));
         }
 
-        return new NumberNode(log($number));
+        return new NumberNode(CalculationNumberOperations::logarithm($number));
     }
 
     /**
@@ -630,25 +567,7 @@ final class SassMathModule extends AbstractModule
             throw $sassThrowable;
         }
 
-        if ($base === 0.0 && $exponent < 0.0) {
-            return new NumberNode($this->negativeZeroPower($base, $exponent));
-        }
-
-        return new NumberNode($base ** $exponent);
-    }
-
-    private function negativeZeroPower(float $base, float $exponent): float
-    {
-        $isNegativeZero = fdiv(1.0, $base) < 0.0;
-        $isOddInteger   = is_finite($exponent)
-            && floor($exponent) === $exponent
-            && fmod($exponent, 2.0) !== 0.0;
-
-        if ($isNegativeZero && $isOddInteger) {
-            return fdiv(-1.0, 0.0);
-        }
-
-        return fdiv(1.0, 0.0);
+        return new NumberNode(CalculationNumberOperations::power($base, $exponent));
     }
 
     /**
@@ -696,30 +615,7 @@ final class SassMathModule extends AbstractModule
 
         $this->warnAboutDeprecatedMathFunction($context, 'round', $positional);
 
-        $value = (float) $number->value;
-
-        return new NumberNode(is_nan($value) ? $value : (int) round($value), $number->unit);
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @throws SassThrowable
-     */
-    private function sin(array $positional): AstNode
-    {
-        try {
-            $number  = $this->requireNumber($positional, 0, 'math.sin');
-        } catch (SassThrowable $sassThrowable) {
-            if ($this->shouldDeferToCss($sassThrowable)) {
-                throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
-            }
-
-            throw $sassThrowable;
-        }
-
-        $radians = $this->toRadians($number);
-
-        return new NumberNode(sin($radians));
+        return new NumberNode(...CalculationNumberOperations::roundInteger($number->value, $number->unit));
     }
 
     /**
@@ -739,27 +635,6 @@ final class SassMathModule extends AbstractModule
         }
 
         return new NumberNode(sqrt($number));
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @throws SassThrowable
-     */
-    private function tan(array $positional): AstNode
-    {
-        try {
-            $number  = $this->requireNumber($positional, 0, 'math.tan');
-        } catch (SassThrowable $sassThrowable) {
-            if ($this->shouldDeferToCss($sassThrowable)) {
-                throw new DeferToCssFunctionException($sassThrowable->getMessage(), 0, $sassThrowable);
-            }
-
-            throw $sassThrowable;
-        }
-
-        $radians = $this->toRadians($number);
-
-        return new NumberNode(tan($radians));
     }
 
     /**
@@ -951,31 +826,9 @@ final class SassMathModule extends AbstractModule
         return UnitConverter::compatible($a, $b);
     }
 
-    private function assertCompatibleUnits(NumberNode $a, NumberNode $b): void
-    {
-        if (! $this->unitsCompatible($a->unit, $b->unit)) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('math.clamp'),
-                'compatible units',
-            );
-        }
-    }
-
     private function convertNumberValue(NumberNode $number, ?string $unit): float
     {
         return UnitConverter::convert((float) $number->value, $number->unit, $unit);
-    }
-
-    private function compareNumbers(float $left, float $right): int
-    {
-        $delta     = $left - $right;
-        $tolerance = PHP_FLOAT_EPSILON * max(1.0, abs($left), abs($right)) * 16.0;
-
-        if (abs($delta) <= $tolerance) {
-            return 0;
-        }
-
-        return $delta < 0.0 ? -1 : 1;
     }
 
     /**
@@ -1042,31 +895,6 @@ final class SassMathModule extends AbstractModule
         }
 
         return '';
-    }
-
-    private function toRadians(NumberNode $number): float
-    {
-        if ($number->unit === null || $number->unit === 'rad') {
-            return (float) $number->value;
-        }
-
-        if ($number->unit === 'deg') {
-            return deg2rad((float) $number->value);
-        }
-
-        if ($number->unit === 'turn') {
-            return ((float) $number->value) * 2.0 * M_PI;
-        }
-
-        if ($number->unit === 'grad') {
-            return ((float) $number->value) * M_PI / 200.0;
-        }
-
-        throw BuiltinArgumentException::unsupportedUnit(
-            $this->builtinCallReference('math'),
-            $number->unit,
-            'unitless, deg, rad, grad, or turn',
-        );
     }
 
     private function shouldDeferToCss(SassThrowable $exception): bool

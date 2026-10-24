@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
@@ -117,15 +118,23 @@ describe('CalculationEvaluator', function () {
         ], $this->env))->toBeNull();
     });
 
-    it('simplifies round not-a-number values without step', function () {
+    it('rejects non-finite round values without a step', function (float $value) {
         $evaluator = createCalculationEvaluator();
 
-        /** @var NumberNode $result */
-        $result = $evaluator->simplifyFunction('round', [new NumberNode(NAN)], $this->env);
+        expect(fn() => $evaluator->simplifyFunction('round', [new NumberNode($value)], $this->env))
+            ->toThrow(InvalidCssValueException::class);
+    })->with([INF, -INF, NAN]);
 
-        expect($result)->toBeInstanceOf(NumberNode::class)
-            ->and($result->value)->toBeNan()->and($result->unit)->toBeNull();
-    });
+    it('preserves units when rounding non-finite numeric AST operands', function (float $value, float $step) {
+        $result = createCalculationEvaluator()->simplifyFunction('round', [
+            new NumberNode($value, 'px'),
+            new NumberNode($step, 'px'),
+        ], $this->env);
+
+        expect($result)->toBeInstanceOf(NumberNode::class);
+        /** @var NumberNode $result */
+        expect($result->value)->toBeNan()->and($result->unit)->toBe('px');
+    })->with([[INF, INF], [INF, NAN], [NAN, INF]]);
 
     it('rejects modulo arguments with mismatched unit presence', function () {
         $evaluator = createCalculationEvaluator();

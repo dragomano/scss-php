@@ -62,7 +62,7 @@
     "test": "vendor/bin/pest -d memory_limit=256M --colors=always --display-warnings",
     "test-coverage": [
       "@putenv RUN_SASS_SPEC=1",
-      "vendor/bin/pest -d memory_limit=2G --colors=always --coverage --min=100"
+      "vendor/bin/pest -d memory_limit=4G --colors=always --coverage --min=100"
     ],
     "test-coverage-clover": "vendor/bin/pest --min=100 -d memory_limit=1G --coverage-clover coverage.xml",
     "test-coverage-html": "vendor/bin/pest --min=100 -d memory_limit=1G --coverage-html coverage",

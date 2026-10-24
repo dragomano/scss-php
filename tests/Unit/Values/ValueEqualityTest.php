@@ -6,7 +6,6 @@ use Bugo\SCSS\Values\CalculationOperator;
 use Bugo\SCSS\Values\EqualityProfile;
 use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassBoolean;
-use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassCalculationGroup;
 use Bugo\SCSS\Values\SassCalculationOperation;
 use Bugo\SCSS\Values\SassCalculationSequence;
@@ -79,7 +78,6 @@ describe(ValueEquality::class, function () {
             ->and(fn() => ValueEquality::equals(new SassString('name'), $value, EqualityProfile::MapKey))
             ->toThrow(LogicException::class, 'Unsupported Sass equality value:');
     })->with([
-        'calculation'           => [fn() => new SassCalculation('calc')],
         'calculation operation' => [new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2))],
         'calculation group'     => [new SassCalculationGroup(new SassNumber(1))],
         'calculation sequence'  => [new SassCalculationSequence()],

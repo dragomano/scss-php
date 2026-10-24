@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
+use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {
@@ -12,6 +14,143 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
+        it('shares power and logarithm operations while retaining native square roots', function () {
+            $source = <<<'SCSS'
+            @use 'sass:math';
+            .test {
+              power: pow(2, 3);
+              module-power: math.pow(-0.0, -3);
+              square-root: sqrt(9);
+              module-root: math.sqrt(-1);
+              natural-log: log(1);
+              module-natural-log: math.log(1, null);
+              based-log: log(8, 2);
+              module-based-log: math.log(8, 2);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              power: 8;
+              module-power: calc(-infinity);
+              square-root: 3;
+              module-root: calc(NaN);
+              natural-log: 0;
+              module-natural-log: 0;
+              based-log: 3;
+              module-based-log: 3;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('shares numeric trigonometry and distinguishes percentage atan2 calls', function () {
+            $source = <<<'SCSS'
+            @use 'sass:math';
+            .test {
+              sine: sin(90deg);
+              cosine: math.cos(0);
+              tangent: tan(45deg);
+              inverse-sine: asin(0.5);
+              inverse-cosine: math.acos(0.5);
+              inverse-tangent: math.atan(1);
+              converted: atan2(1in, 96px);
+              math-percent: math.atan2(1%, 1%);
+              css-percent: atan2(1%, 1%);
+              large-grad: math.sin(1000000000000grad);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              sine: 1;
+              cosine: 1;
+              tangent: 1;
+              inverse-sine: 30deg;
+              inverse-cosine: 60deg;
+              inverse-tangent: 45deg;
+              converted: 45deg;
+              math-percent: 45deg;
+              css-percent: atan2(1%, 1%);
+              large-grad: 0.0000007877;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('rejects incompatible units in math atan2', function () {
+            expect(fn() => $this->compiler->compileString("@use 'sass:math'; a { v: math.atan2(1px, 1em); }"))
+                ->toThrow(IncompatibleUnitsException::class);
+        });
+
+        it('uses the distinct calculation and math clamp policies', function () {
+            $source = <<<'SCSS'
+            @use 'sass:math';
+            .test {
+              absolute: abs(-3px);
+              module-absolute: math.abs(-3px);
+              inverted-calculation: clamp(0, 1, -1);
+              inverted-math: math.clamp(0, 1, -1);
+              coincident-calculation: clamp(-0.0, 1, 0);
+              coincident-math: math.clamp(-0.0, 1, 0);
+              precision-calculation: clamp(1in, 96.00000000005px, 2in);
+              precision-math: math.clamp(1in, 96.00000000005px, 2in);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              absolute: 3px;
+              module-absolute: 3px;
+              inverted-calculation: -1;
+              inverted-math: 0;
+              coincident-calculation: 0;
+              coincident-math: -0;
+              precision-calculation: 96.0000000001px;
+              precision-math: 1in;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('shares integer rounding and IEEE step results across calculation and math calls', function () {
+            $source = <<<'SCSS'
+            @use 'sass:math';
+            .test {
+              integer: round(1e30);
+              module-integer: math.round(1e30);
+              negative-integer: math.round(-1e30);
+              positive-zero: calc(1 / round(-0.1, 1));
+              negative-zero: calc(1 / round(0, -1));
+              nan-step: round(infinity, NaN);
+              nan-value: round(NaN, infinity);
+              negative-step: round(to-zero, -5.5px, -2px);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              integer: 9223372036854775807;
+              module-integer: 9223372036854775807;
+              negative-integer: -9223372036854775808;
+              positive-zero: calc(infinity);
+              negative-zero: calc(-infinity);
+              nan-step: calc(NaN);
+              nan-value: calc(NaN);
+              negative-step: -6px;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('reports non-finite legacy round inputs as domain errors', function (string $expression) {
+            expect(fn() => $this->compiler->compileString("@use 'sass:math'; .test { value: $expression; }"))
+                ->toThrow(InvalidCssValueException::class);
+        })->with(['round(NaN)', 'round(infinity)', 'round(-infinity)', 'math.round(calc(NaN))', 'math.round(calc(infinity))']);
 
         it('evaluates calc expressions inside CSS filter functions', function () {
             $source = <<<'SCSS'

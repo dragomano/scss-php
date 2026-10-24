@@ -2478,7 +2478,7 @@ describe('ColorSpaceConverter', function () {
         $source = match ($name) {
             'rgb', 'rgba' => 'rgb',
             'hsl', 'hsla' => 'hsl',
-                  default => 'hwb',
+            default       => 'hwb',
         };
 
         $base     = $source === 'rgb' ? [10.0, 20.0, 30.0] : [210.0, 20.0, 30.0];
@@ -3136,7 +3136,7 @@ describe('ColorSpaceConverter', function () {
             new NumberNode(20.0, '%'), new NumberNode(40.0, '%'), new NumberNode(60.0, '%'),
             new StringNode('/'), new NumberNode(0.7),
         ]);
-        
+
         $result = $this->interop->toSpace([$input, new StringNode('rgb')]);
 
         expect($result)->toBeInstanceOf(ColorFunctionValue::class);
@@ -4171,6 +4171,17 @@ describe('ColorSpaceConverter', function () {
             ->toThrow(UnsupportedColorValueException::class, "Unsupported color value 'foo'.")
             ->and(fn() => $this->interop->toSpace([$unknown, new StringNode('lch')]))
             ->toThrow(UnsupportedColorValueException::class, "Unsupported color value 'foo'.");
+    });
+
+    it('preserves computed color identity when color-mix presentation has no operands', function () {
+        $input    = new ColorFunctionValue(new FunctionNode('color-mix', []), 'srgb', [0.2, 0.4, 0.6], 0.7);
+        $snapshot = serialize($input);
+        $result   = $this->interop->toGamut([$input, new StringNode('xyz')], []);
+
+        expect($result)->toBe($input)
+            ->and($result->originChannels)->toBe([0.2, 0.4, 0.6])
+            ->and($result->originAlpha)->toBe(0.7)
+            ->and(serialize($input))->toBe($snapshot);
     });
 
     it('unwraps out-of-gamut color-mix nodes when targeting unbounded spaces', function () {

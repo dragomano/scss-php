@@ -32,6 +32,10 @@ final class ValueEquality
             return ColorComparison::equals($left, $right);
         }
 
+        if ($left instanceof SassCalculation && $right instanceof SassCalculation) {
+            return CalculationComparison::equals($left, $right);
+        }
+
         if ($left instanceof SassNumber && $right instanceof SassNumber) {
             return NumberComparison::equals($left, $right, $profile);
         }
@@ -97,6 +101,7 @@ final class ValueEquality
     {
         if ($value instanceof SassBoolean || $value instanceof SassNull
             || $value instanceof SassNumber || $value instanceof SassString || $value instanceof SassColor
+            || $value instanceof SassCalculation
             || $value instanceof SassMap || $value instanceof SassList
             || $value instanceof SassFunctionRef || $value instanceof SassMixin || $value instanceof SassModule
         ) {

@@ -10,26 +10,16 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Utils\UnitConverter;
-use Bugo\SCSS\Values\NumberArithmetic;
+use Bugo\SCSS\Values\CalculationNumberOperations;
 use Bugo\SCSS\Values\SassCalculation;
 
-use function ceil;
+use function array_unshift;
 use function count;
 use function exp;
-use function fdiv;
-use function floor;
 use function in_array;
 use function is_finite;
-use function is_infinite;
-use function is_nan;
-use function round;
-use function sqrt;
 use function strtolower;
 use function trim;
-
-use const M_E;
-use const M_PI;
 
 final readonly class CalculationEvaluator
 {
@@ -118,49 +108,19 @@ final readonly class CalculationEvaluator
             return null;
         }
 
-        foreach ($arguments as $argument) {
-            if (! ($argument instanceof NumberNode)) {
-                return null;
-            }
-        }
-
-        /** @var NumberNode[] $arguments */
-        $first = $arguments[0];
-
-        $comparisonUnit = null;
+        $numbers = [];
 
         foreach ($arguments as $argument) {
-            if ($argument->unit !== null) {
-                $comparisonUnit = $argument->unit;
-
-                break;
-            }
-        }
-
-        $extremeNode  = $first;
-        $extremeValue = UnitConverter::convert((float) $first->value, $first->unit, $comparisonUnit);
-
-        for ($i = 1; $i < count($arguments); $i++) {
-            $current = $arguments[$i];
-
-            if (! UnitConverter::potentiallyCompatible($comparisonUnit, $current->unit)) {
+            if (! $argument instanceof NumberNode) {
                 return null;
             }
 
-            $currentValue = UnitConverter::convert((float) $current->value, $current->unit, $comparisonUnit);
-
-            if ($lowerName === 'max' && $currentValue > $extremeValue) {
-                $extremeValue = $currentValue;
-                $extremeNode  = $current;
-            }
-
-            if ($lowerName === 'min' && $currentValue < $extremeValue) {
-                $extremeValue = $currentValue;
-                $extremeNode  = $current;
-            }
+            $numbers[] = [$argument->value, $argument->unit];
         }
 
-        return new NumberNode((float) $extremeNode->value, $extremeNode->unit);
+        $result = CalculationNumberOperations::extreme($numbers, $lowerName === 'max');
+
+        return $result === null ? null : new NumberNode(...$result);
     }
 
     private function onlyFiniteConstantsResolved(ListNode $original, ListNode $resolved): bool
@@ -195,7 +155,7 @@ final readonly class CalculationEvaluator
         if (
             count($arguments) >= 2
             && $arguments[0] instanceof StringNode
-            && in_array(strtolower(trim($arguments[0]->value)), ['nearest', 'up', 'down', 'to-zero'], true)
+            && in_array(strtolower(trim($arguments[0]->value)), CalculationNumberOperations::ROUNDING_STRATEGIES, true)
         ) {
             $strategy    = strtolower(trim($arguments[0]->value));
             $numberIndex = 1;
@@ -233,122 +193,50 @@ final readonly class CalculationEvaluator
             }
         }
 
-        if (! $step instanceof NumberNode) {
-            $value = (float) $number->value;
-            $unit  = $number->unit;
+        $result = CalculationNumberOperations::round(
+            $number->value,
+            $number->unit,
+            $step instanceof NumberNode ? [$step->value, $step->unit] : null,
+            $strategy,
+        );
 
-            if (is_nan($value)) {
-                return new NumberNode(fdiv(0.0, 0.0), $unit);
+        if ($result === null) {
+            $deferredArguments = [$number];
+
+            if ($step !== null) {
+                $deferredArguments[] = $step;
             }
 
-            return new NumberNode((int) round($value), $unit);
-        }
-
-        $numberValue = (float) $number->value;
-        $stepValue   = (float) $step->value;
-
-        if ($stepValue === 0.0) {
-            return new NumberNode(fdiv(0.0, 0.0), $number->unit ?? $step->unit);
-        }
-
-        if (is_infinite($numberValue) && is_infinite($stepValue)) {
-            return new NumberNode(fdiv(0.0, 0.0));
-        }
-
-        if (is_infinite($stepValue)) {
-            if ($numberValue === 0.0) {
-                return new NumberNode($numberValue, $number->unit ?? $step->unit);
+            if ($numberIndex === 1) {
+                array_unshift($deferredArguments, new StringNode($strategy));
             }
 
-            return match ($strategy) {
-                'up'    => $numberValue > 0
-                    ? new NumberNode(fdiv(1.0, 0.0), $number->unit)
-                    : new NumberNode(NumberArithmetic::signedZero($numberValue < 0), $number->unit),
-                'down'  => $numberValue < 0
-                    ? new NumberNode(fdiv(-1.0, 0.0), $number->unit)
-                    : new NumberNode(0.0, $number->unit),
-                default => new NumberNode(NumberArithmetic::signedZero($numberValue < 0), $number->unit ?? $step->unit),
-            };
+            return new FunctionNode('round', $deferredArguments);
         }
 
-        if (is_infinite($numberValue)) {
-            return new NumberNode($numberValue, $number->unit);
-        }
-
-        if (! UnitConverter::compatible($number->unit, $step->unit)) {
-            return new FunctionNode(
-                'round',
-                $numberIndex === 1
-                    ? [new StringNode($strategy), $number, $step]
-                    : [$number, $step],
-            );
-        }
-
-        $convertedStep  = UnitConverter::convert($stepValue, $step->unit, $number->unit);
-        $scaled         = $numberValue / $convertedStep;
-        $isNegativeStep = $convertedStep < 0;
-
-        $rounded = match ($strategy) {
-            'up'      => $isNegativeStep ? floor($scaled) : ceil($scaled),
-            'down'    => $isNegativeStep ? ceil($scaled) : floor($scaled),
-            'to-zero' => $isNegativeStep
-                ? ($scaled < 0 ? floor($scaled) : ceil($scaled))
-                : ($scaled < 0 ? ceil($scaled) : floor($scaled)),
-            default   => round($scaled),
-        };
-
-        return new NumberNode($rounded * $convertedStep, $number->unit ?? $step->unit);
+        return new NumberNode(...$result);
     }
 
     /**
-     * @param array<int, AstNode> $arguments
+     * @param non-empty-array<int, AstNode> $arguments
      */
     private function simplifyHypot(array $arguments): ?AstNode
     {
-        $resolved = [];
+        $numbers = [];
 
         foreach ($arguments as $argument) {
-            if ($argument instanceof NumberNode) {
-                $resolved[] = $argument;
+            $number = $this->resolveNumberArgument($argument);
 
-                continue;
-            }
-
-            $constant = $this->resolveConstant($argument);
-
-            if ($constant !== null) {
-                $resolved[] = $constant;
-
-                continue;
-            }
-
-            return null;
-        }
-
-        /** @var NumberNode[] $resolved */
-        $first = $resolved[0];
-        $unit  = $first->unit;
-
-        if ($unit === '%') {
-            return null;
-        }
-
-        foreach ($resolved as $number) {
-            if (! UnitConverter::compatible($unit, $number->unit)) {
+            if ($number === null) {
                 return null;
             }
+
+            $numbers[] = [$number->value, $number->unit];
         }
 
-        $sum = 0.0;
+        $result = CalculationNumberOperations::hypot($numbers);
 
-        foreach ($resolved as $number) {
-            $value = UnitConverter::convert((float) $number->value, $number->unit, $unit);
-            $sum  += $value * $value;
-        }
-
-        $result = sqrt($sum);
-
-        return new NumberNode($result, $unit);
+        return $result === null ? null : new NumberNode(...$result);
     }
 
     private function resolveNumberArgument(AstNode $argument): ?NumberNode
@@ -368,15 +256,7 @@ final readonly class CalculationEvaluator
             return null;
         }
 
-        $value = (float) $number->value;
-
-        return new NumberNode(match (true) {
-            is_nan($value)          => fdiv(0.0, 0.0),
-            $value > 0.0            => 1.0,
-            $value < 0.0            => -1.0,
-            fdiv(1.0, $value) < 0.0 => NumberArithmetic::signedZero(true),
-            default                 => NumberArithmetic::signedZero(false),
-        }, $number->unit);
+        return new NumberNode(CalculationNumberOperations::sign($number->value), $number->unit);
     }
 
     private function simplifyExp(AstNode $argument): ?AstNode
@@ -399,31 +279,17 @@ final readonly class CalculationEvaluator
             return null;
         }
 
-        $xUnit = $x->unit;
-        $yUnit = $y->unit;
+        $result = CalculationNumberOperations::moduloRemainder($x->value, $x->unit, $y->value, $y->unit, $name === 'mod');
 
-        if (($xUnit === null) !== ($yUnit === null)) {
-            return null;
-        }
-
-        if (! UnitConverter::compatible($xUnit, $yUnit)) {
-            return null;
-        }
-
-        $xValue = (float) $x->value;
-        $yValue = UnitConverter::convert((float) $y->value, $yUnit, $xUnit);
-
-        $result = $name === 'mod'
-            ? NumberArithmetic::calculationModulo($xValue, $yValue)
-            : NumberArithmetic::calculationRemainder($xValue, $yValue);
-
-        return new NumberNode($result, $xUnit);
+        return $result === null ? null : new NumberNode(...$result);
     }
 
     private function resolveConstant(AstNode $argument): ?NumberNode
     {
         if ($argument instanceof StringNode) {
-            return $this->mapConstant($argument->value);
+            $value = CalculationNumberOperations::constant($argument->value);
+
+            return $value === null ? null : new NumberNode($value);
         }
 
         if (! ($argument instanceof ListNode)) {
@@ -442,7 +308,9 @@ final readonly class CalculationEvaluator
         }
 
         if (trim($firstItem->value) === '-') {
-            return $this->mapConstant('-' . $secondItem->value);
+            $value = CalculationNumberOperations::constant('-' . $secondItem->value);
+
+            return $value === null ? null : new NumberNode($value);
         }
 
         return null;
@@ -535,17 +403,5 @@ final readonly class CalculationEvaluator
         }
 
         return $changed ? new ListNode($items, $list->separator, $list->bracketed) : $list;
-    }
-
-    private function mapConstant(string $value): ?NumberNode
-    {
-        return match (strtolower(trim($value))) {
-            'pi'        => new NumberNode(M_PI),
-            'e'         => new NumberNode(M_E),
-            'infinity'  => new NumberNode(fdiv(1.0, 0.0)),
-            '-infinity' => new NumberNode(fdiv(-1.0, 0.0)),
-            'nan'       => new NumberNode(fdiv(0.0, 0.0)),
-            default     => null,
-        };
     }
 }

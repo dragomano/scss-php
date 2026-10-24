@@ -8,6 +8,7 @@ use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Nodes\BooleanNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
@@ -106,6 +107,17 @@ describe('SassMathModule', function () {
             ->toThrow(IncompatibleUnitsException::class);
     });
 
+    it('distinguishes calculation and module atan2 unit policies', function () {
+        $context = new BuiltinCallContext(builtinDisplayName: 'math.atan2');
+        $result  = $this->module->call('atan2', [new NumberNode(1, '%'), new NumberNode(1, '%')], [], $context);
+
+        expect($result)->toBeInstanceOf(NumberNode::class);
+        /** @var NumberNode $result */
+        expect($result->value)->toBe(45.0)->and($result->unit)->toBe('deg')
+            ->and(fn() => $this->module->call('atan2', [new NumberNode(1, 'px'), new NumberNode(1, 'em')], [], $context))
+            ->toThrow(IncompatibleUnitsException::class);
+    });
+
     it('evaluates ceil', function () {
         $result = $this->module->call('ceil', [new NumberNode(1.2, 'px')], []);
 
@@ -117,6 +129,24 @@ describe('SassMathModule', function () {
 
         expect($result->value)->toBe(5);
     });
+
+    it('selects clamp semantics from the existing call context', function () {
+        $arguments   = [new NumberNode(1, 'px'), new NumberNode(NAN, 'px'), new NumberNode(1, 'px')];
+        $calculation = $this->module->call('clamp', $arguments, [], new BuiltinCallContext(builtinDisplayName: 'clamp'));
+        $math        = $this->module->call('clamp', $arguments, [], new BuiltinCallContext(builtinDisplayName: 'math.clamp'));
+
+        expect($calculation)->toBeInstanceOf(NumberNode::class)->and($math)->toBeInstanceOf(NumberNode::class);
+        /** @var NumberNode $calculation */
+        /** @var NumberNode $math */
+        expect($calculation->value)->toBeNan()->and($calculation->unit)->toBe('px')
+            ->and($math->value)->toBe(1)->and($math->unit)->toBe('px');
+    });
+
+    it('rejects missing and incompatible units in math clamp', function (?string $valueUnit, string $maximumUnit) {
+        expect(fn() => $this->module->call('clamp', [
+            new NumberNode(0, 'px'), new NumberNode(1, $valueUnit), new NumberNode(2, $maximumUnit),
+        ], [], new BuiltinCallContext(builtinDisplayName: 'math.clamp')))->toThrow(MissingFunctionArgumentsException::class);
+    })->with([[null, 'px'], ['px', 's'], ['em', 'px']]);
 
     it('returns min and middle values for clamp and rethrows non-css errors', function () {
         $min    = $this->module->call('clamp', [new NumberNode(10), new NumberNode(5), new NumberNode(20)], []);
@@ -198,6 +228,17 @@ describe('SassMathModule', function () {
             ->and(fdiv(1.0, $baseZero->value))->toBe(-INF)
             ->and($baseOne->value)->toBe(INF)
             ->and($natural->value)->toBeCloseTo(log(8), 0.000001);
+    });
+
+    it('keeps an optional null logarithm base in named module calls', function () {
+        $result = $this->module->call('log', [], [
+            'number' => new NumberNode(M_E),
+            'base'   => new NullNode(),
+        ], new BuiltinCallContext(builtinDisplayName: 'math.log'));
+
+        expect($result)->toBeInstanceOf(NumberNode::class);
+        /** @var NumberNode $result */
+        expect($result->value)->toBeCloseTo(1.0, 1e-12)->and($result->unit)->toBeNull();
     });
 
     it('evaluates max', function () {
