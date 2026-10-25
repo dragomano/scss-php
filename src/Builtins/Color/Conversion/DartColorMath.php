@@ -12,6 +12,7 @@ use function cos;
 use function fmod;
 use function in_array;
 use function is_finite;
+use function is_nan;
 use function max;
 use function min;
 use function round;
@@ -19,6 +20,7 @@ use function sin;
 use function sqrt;
 
 use const M_PI;
+use const NAN;
 
 /**
  * @phpstan-type ChannelVector array<int, float|null>
@@ -823,6 +825,10 @@ final readonly class DartColorMath
      */
     private function computeHue(float $r, float $g, float $b): array
     {
+        if (is_nan($r) || is_nan($g) || is_nan($b)) {
+            return [NAN, NAN, NAN, NAN];
+        }
+
         $max   = max($r, $g, $b);
         $min   = min($r, $g, $b);
         $delta = $max - $min;

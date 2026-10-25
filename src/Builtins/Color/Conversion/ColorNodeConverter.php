@@ -20,6 +20,7 @@ use Bugo\SCSS\Builtins\Color\Support\ColorArgumentParser;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelList;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
+use Bugo\SCSS\Builtins\Color\Support\ColorCssChannels;
 use Bugo\SCSS\Builtins\Color\Support\ColorFunctionArgumentList;
 use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
 use Bugo\SCSS\Builtins\Color\Support\LchChannelData;
@@ -293,7 +294,9 @@ final readonly class ColorNodeConverter
 
     public function fromRgb(RgbColor $rgb): ColorNode
     {
-        return new ColorNode($this->literalSerializer->serialize(RgbChannelScale::toNormalized($rgb)));
+        return new ColorNode(
+            $this->literalSerializer->serialize(RgbChannelScale::toNormalized($rgb)),
+        );
     }
 
     public function serializeRgbResult(RgbColor $rgb): ColorFunctionValue
@@ -307,7 +310,12 @@ final readonly class ColorNodeConverter
 
         if ($outOfGamut) {
             return new ColorFunctionValue(
-                $this->serializeAsUnclampedHsl($rgb->rValue(), $rgb->gValue(), $rgb->bValue(), $rgb->a),
+                $this->serializeAsUnclampedHsl(
+                    $rgb->rValue(),
+                    $rgb->gValue(),
+                    $rgb->bValue(),
+                    $rgb->a,
+                ),
                 'rgb',
                 $channels,
                 $rgb->a,
@@ -334,23 +342,27 @@ final readonly class ColorNodeConverter
         }
 
         if ($hasFractionalChannels) {
+            [$redPercent, $greenPercent, $bluePercent] = ColorCssChannels::rgbPercentages($channels);
+
             $r = new NumberNode(
                 (float) $this->spaceConverter->trimFloat(
-                    $rgb->rValue() * 100.0 / 255.0,
+                    $redPercent,
                     10,
                 ),
                 '%',
             );
+
             $g = new NumberNode(
                 (float) $this->spaceConverter->trimFloat(
-                    $rgb->gValue() * 100.0 / 255.0,
+                    $greenPercent,
                     10,
                 ),
                 '%',
             );
+
             $b = new NumberNode(
                 (float) $this->spaceConverter->trimFloat(
-                    $rgb->bValue() * 100.0 / 255.0,
+                    $bluePercent,
                     10,
                 ),
                 '%',
@@ -362,12 +374,14 @@ final readonly class ColorNodeConverter
                     10,
                 ),
             );
+
             $g = new NumberNode(
                 (float) $this->spaceConverter->trimFloat(
                     $this->spaceConverter->clamp($rgb->g, 255.0),
                     10,
                 ),
             );
+
             $b = new NumberNode(
                 (float) $this->spaceConverter->trimFloat(
                     $this->spaceConverter->clamp($rgb->b, 255.0),
@@ -567,16 +581,22 @@ final readonly class ColorNodeConverter
         return new FunctionNode('hsl', $arguments);
     }
 
-    public function buildRgbFunctionNode(float $red, float $green, float $blue, float $alpha): ColorFunctionValue
-    {
+    public function buildRgbFunctionNode(
+        float $red,
+        float $green,
+        float $blue,
+        float $alpha,
+    ): ColorFunctionValue {
         $hasNonInteger = abs($red - round($red)) > 0.0000001
             || abs($green - round($green)) > 0.0000001
             || abs($blue - round($blue)) > 0.0000001;
 
         if ($hasNonInteger) {
-            $r = new NumberNode($red * 100.0 / 255.0, '%');
-            $g = new NumberNode($green * 100.0 / 255.0, '%');
-            $b = new NumberNode($blue * 100.0 / 255.0, '%');
+            [$redPercent, $greenPercent, $bluePercent] = ColorCssChannels::rgbPercentages([$red, $green, $blue]);
+            
+            $r = new NumberNode($redPercent, '%');
+            $g = new NumberNode($greenPercent, '%');
+            $b = new NumberNode($bluePercent, '%');
         } else {
             $r = new NumberNode($red);
             $g = new NumberNode($green);

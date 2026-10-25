@@ -3,8 +3,81 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Style;
 
 describe('Ready Sass value comparison', function () {
+    it('preserves decoded string case and whitespace across value consumers', function (Style $style) {
+        $source = <<<'SCSS'
+        @use 'sass:list';
+        @use 'sass:map';
+        @function same($left, $right) { @return $left == $right; }
+        $values: ("A": upper, "a": lower);
+        .test {
+          case: "A" == "a";
+          leading: " a" == "a";
+          trailing: "a " == "a";
+          internal: "a  b" == "a b";
+          quoted: "same" == same;
+          escaped: "\61" == "a";
+          unicode: "😀A" == "😀a";
+          normalization: "é" == "é";
+          nested-list: ("A",) == ("a",);
+          map-key: ("A": 1) == ("a": 1);
+          map-value: (key: "A") == (key: "a");
+          lookup: map.get($values, "A"), map.get($values, "a");
+          index: list.index(("A", "a"), "a");
+          function: same("A", "a");
+          css-argument-case: custom("A") == custom("a");
+          calculation-variable-case: calc(var(--X) + 1px) == calc(var(--x) + 1px);
+          @if "A" == "a" { condition: wrong; }
+          @else { condition: exact; }
+        }
+        SCSS;
+
+        /** @lang text */
+        $expected = <<<'CSS'
+        .test {
+          case: false;
+          leading: false;
+          trailing: false;
+          internal: false;
+          quoted: true;
+          escaped: true;
+          unicode: false;
+          normalization: false;
+          nested-list: false;
+          map-key: false;
+          map-value: false;
+          lookup: upper, lower;
+          index: 2;
+          function: false;
+          css-argument-case: false;
+          calculation-variable-case: false;
+          condition: exact;
+        }
+        CSS;
+
+        /** @lang text */
+        $otherExpected = <<<'CSS'
+        .other {
+          result: true;
+        }
+        CSS;
+
+        if ($style === Style::COMPRESSED) {
+            $expected = '.test{case:false;leading:false;trailing:false;internal:false;quoted:true;escaped:true;unicode:false;normalization:false;nested-list:false;map-key:false;map-value:false;lookup:upper,lower;index:2;function:false;css-argument-case:false;calculation-variable-case:false;condition:exact}';
+            $otherExpected = '.other{result:true}';
+        }
+
+        $compiler = new Compiler(new CompilerOptions(style: $style));
+
+        expect($compiler->compileString($source))->toEqualCss($expected)
+            ->and($compiler->compileString('.other { result: "same" == same; }'))
+            ->toEqualCss($otherExpected)
+            ->and($compiler->compileString($source))->toEqualCss($expected);
+    })->with(Style::cases());
+
     it('preserves comparison across variables, functions, conditions, and repeated compilations', function () {
         $source = <<<'SCSS'
         @use 'sass:meta';
@@ -52,7 +125,7 @@ describe('Ready Sass value comparison', function () {
           result: true;
         }
         CSS;
-        
+
         $compiler = new Compiler();
 
         expect($compiler->compileString($source))->toEqualCss($expected)

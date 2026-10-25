@@ -103,8 +103,12 @@ describe('Prepared calc-size boundary', function () {
         $single     = new SassCalculation('calc-size', [$operation]);
         $simplifier = new CalculationSimplifier();
 
-        expect($simplifier->simplify($input))->toBe($input)
-            ->and($input->arguments[1])->toBe($payload)
+        $result = $simplifier->simplify($input);
+        expect($result)->toBeInstanceOf(SassCalculation::class);
+        /** @var SassCalculation $result */
+        expect($result->arguments[0])->toBe($operation)
+            ->and($result->arguments[1])->toBe($payload)
+            ->and($input->arguments[0])->toBeInstanceOf(SassCalculationGroup::class)
             ->and($simplifier->simplify($single))->toBe($single);
     });
 

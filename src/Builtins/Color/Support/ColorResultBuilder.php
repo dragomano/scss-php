@@ -84,7 +84,7 @@ final readonly class ColorResultBuilder
             );
         }
 
-        if ($this->isOutOfByteRange($c0, $c1, $c2)) {
+        if (ColorCssChannels::isOutOfByteRange($c0, $c1, $c2)) {
             $collapsed = $this->converter->serializeAsUnclampedHsl(
                 $c0,
                 $c1,
@@ -97,7 +97,10 @@ final readonly class ColorResultBuilder
 
         $opaque = abs($resolvedAlpha - 1.0) < 0.000001;
 
-        if ($legacyMix || ($opaque && $this->hasFuzzyIntegralBytes($channels))) {
+        if (
+            $legacyMix
+            || ($opaque && ColorCssChannels::hasFuzzyIntegralBytes($channels, $this->dartMath))
+        ) {
             $syntax = $this->converter->serializeRgbResult(
                 new RgbColor(r: $c0, g: $c1, b: $c2, a: $legacyMix ? $resolvedAlpha : 1.0),
             );
@@ -112,11 +115,16 @@ final readonly class ColorResultBuilder
         }
 
         $canPrintBytes = $hslDerived
-            ? $this->hasBoundaryBytes($channels)
+            ? ColorCssChannels::hasBoundaryBytes($channels)
             : ($c0 === round($c0) && $c1 === round($c1) && $c2 === round($c2));
 
         if ($canPrintBytes) {
-            $nodes = [new NumberNode(round($c0)), new NumberNode(round($c1)), new NumberNode(round($c2))];
+            $nodes = [
+                new NumberNode(round($c0)),
+                new NumberNode(round($c1)),
+                new NumberNode(round($c2)),
+            ];
+
             $name  = $opaque ? 'rgb' : 'rgba';
 
             return new ColorFunctionValue(
@@ -127,10 +135,12 @@ final readonly class ColorResultBuilder
             );
         }
 
+        [$red, $green, $blue] = ColorCssChannels::rgbPercentages([$c0, $c1, $c2]);
+
         $percentNodes = [
-            new NumberNode($c0 * 100.0 / 255.0, '%'),
-            new NumberNode($c1 * 100.0 / 255.0, '%'),
-            new NumberNode($c2 * 100.0 / 255.0, '%'),
+            new NumberNode($red, '%'),
+            new NumberNode($green, '%'),
+            new NumberNode($blue, '%'),
         ];
 
         if (! $opaque) {
@@ -164,11 +174,15 @@ final readonly class ColorResultBuilder
         array $channels,
         float $alpha,
     ): FunctionNode {
-        $xyz = $this->dartMath->convertNumeric(($space === 'xyz' ? 'xyz-d65' : $space), 'xyz-d65', [
-            $channels[0] ?? 0.0,
-            $channels[1] ?? 0.0,
-            $channels[2] ?? 0.0,
-        ]);
+        $xyz = $this->dartMath->convertNumeric(
+            ($space === 'xyz' ? 'xyz-d65' : $space),
+            'xyz-d65',
+            [
+                $channels[0] ?? 0.0,
+                $channels[1] ?? 0.0,
+                $channels[2] ?? 0.0,
+            ],
+        );
 
         $xyzNode = $this->converter->buildGenericColorFunctionNode('xyz', $xyz, $alpha);
 
@@ -185,11 +199,7 @@ final readonly class ColorResultBuilder
         array $channels,
         ?float $alpha,
     ): FunctionNode {
-        foreach ($channels as $i => $channel) {
-            if ($channel !== null && abs($channel) < 0.000000000001) {
-                $channels[$i] = 0.0;
-            }
-        }
+        $channels = ColorCssChannels::normalizeNearZero($channels);
 
         [$c0, $c1, $c2] = $channels;
 
@@ -219,7 +229,7 @@ final readonly class ColorResultBuilder
                     ], min($alpha ?? 1.0, 1.0));
                 }
 
-                if ($this->isOutOfPercentageRange($c1, $c2) || $c1 + $c2 > 100.0) {
+                if (ColorCssChannels::isOutOfPercentageRange($c1, $c2) || $c1 + $c2 > 100.0) {
                     $hwbSrgb = $this->dartMath->hwbToSrgb($c0, $c1, $c2);
 
                     [$h, $saturation, $lightness] = $this->dartMath->srgbToHsl(
@@ -228,7 +238,12 @@ final readonly class ColorResultBuilder
                         $hwbSrgb[2],
                     );
 
-                    return $this->converter->buildHslFunctionNode($h, $saturation, $lightness, $alpha);
+                    return $this->converter->buildHslFunctionNode(
+                        $h,
+                        $saturation,
+                        $lightness,
+                        $alpha,
+                    );
                 }
 
                 $srgb  = $this->dartMath->hwbToSrgb($c0, $c1, $c2);
@@ -236,8 +251,8 @@ final readonly class ColorResultBuilder
 
                 if (
                     $alpha === 1.0
-                    && ! $this->isOutOfByteRange(...$bytes)
-                    && $this->hasFuzzyIntegralBytes($bytes)
+                    && ! ColorCssChannels::isOutOfByteRange(...$bytes)
+                    && ColorCssChannels::hasFuzzyIntegralBytes($bytes, $this->dartMath)
                 ) {
                     return $this->converter->serializeRgbResult(new RgbColor(
                         r: (int) round($bytes[0]),
@@ -262,7 +277,7 @@ final readonly class ColorResultBuilder
 
             case 'lab':
             case 'oklab':
-                if ($this->isOutOfLightnessRange($nativeSpace, $c0)) {
+                if (ColorCssChannels::isOutOfLightnessRange($nativeSpace, $c0)) {
                     return $this->buildOutOfRangeSyntax(
                         $nativeSpace,
                         $channels,
@@ -286,7 +301,7 @@ final readonly class ColorResultBuilder
 
             case 'lch':
             case 'oklch':
-                if ($this->isOutOfLightnessRange($nativeSpace, $c0)) {
+                if (ColorCssChannels::isOutOfLightnessRange($nativeSpace, $c0)) {
                     return $this->buildOutOfRangeSyntax($nativeSpace, $channels, $alpha ?? 1.0);
                 }
 
@@ -306,70 +321,6 @@ final readonly class ColorResultBuilder
         }
     }
 
-    private function isOutOfByteRange(float ...$channels): bool
-    {
-        foreach ($channels as $channel) {
-            if ($channel < 0.0 || $channel > 255.0) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function isOutOfPercentageRange(float ...$channels): bool
-    {
-        foreach ($channels as $channel) {
-            if ($channel < 0.0 || $channel > 100.0) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function isOutOfLightnessRange(string $space, ?float $lightness): bool
-    {
-        if ($lightness === null) {
-            return false;
-        }
-
-        $limit = $space === 'oklab' || $space === 'oklch' ? 1.0 : 100.0;
-
-        return $lightness < -$limit * 0.000000001
-            || $lightness > $limit + $limit * 0.000000001;
-    }
-
-    /**
-     * @param ChannelVector $channels
-     * @return bool
-     */
-    private function hasFuzzyIntegralBytes(array $channels): bool
-    {
-        foreach ($channels as $channel) {
-            if ($channel === null || ! $this->dartMath->fuzzyIsInt($channel)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @param ChannelVector $channels
-     * @return bool
-     */
-    private function hasBoundaryBytes(array $channels): bool
-    {
-        foreach ($channels as $channel) {
-            if (! ($channel === 0.0 || $channel === 255.0)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /**
      * @param string $space
      * @param ChannelVector $channels
@@ -385,7 +336,9 @@ final readonly class ColorResultBuilder
         $items = [new StringNode($space)];
 
         foreach ($channels as $channel) {
-            $items[] = $channel === null ? new StringNode('none') : new NumberNode($trim($channel));
+            $items[] = $channel === null
+                ? new StringNode('none')
+                : new NumberNode($trim($channel));
         }
 
         if ($alpha === null) {

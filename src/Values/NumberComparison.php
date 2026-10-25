@@ -14,6 +14,11 @@ final class NumberComparison
 {
     private const EPSILON = 0.00000000001;
 
+    public static function isNegativeBeyondPrecision(float $value): bool
+    {
+        return $value <= -self::EPSILON;
+    }
+
     public static function equals(
         SassNumber $left,
         SassNumber $right,

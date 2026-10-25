@@ -57,8 +57,9 @@ final readonly class ValueSerializer implements ValueSerializerInterface
     public function serializeCalculationOperand(
         SassNumber $number,
         Style $style = Style::EXPANDED,
+        bool $canonicalArgument = false,
     ): string {
-        return $this->numberSerializer->serializeCalculationOperand($number, $style);
+        return $this->numberSerializer->serializeCalculationOperand($number, $style, $canonicalArgument);
     }
 
     private function serializeValue(SassValue $value, Style $style, bool $compactSlash): string
@@ -179,15 +180,10 @@ final readonly class ValueSerializer implements ValueSerializerInterface
             $parts = [$color->space, ...$parts];
         }
 
-        $joined = implode(' ', $parts);
-
-        if ($color->alpha !== 1.0) {
-            $joined .= ' / ' . ($color->alpha === null
+        $alpha = $color->alpha === 1.0 ? null : ($color->alpha === null
                 ? 'none'
                 : $this->numberSerializer->serialize(new SassNumber($color->alpha), $style));
-        }
-
-        $css = $name . '(' . $joined . ')';
+        $css = FunctionSerializer::serializeModernColor($name, $parts, $alpha);
 
         return $color->space === 'rgb'
             && $color->alpha !== null
@@ -200,15 +196,12 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         SassList $list,
         Style $style,
         bool $compactSlash,
-        bool $isCssArgument = false,
     ): string {
         $items     = [];
         $operators = [];
 
         foreach ($list->items as $item) {
-            $items[] = $isCssArgument
-                ? $this->serializeCssArgument($item, $style, $compactSlash, true)
-                : $this->serializeValue($item, $style, $compactSlash);
+            $items[] = $this->serializeValue($item, $style, $compactSlash);
 
             $operators[] = $item instanceof SassSlashOperator;
         }
@@ -217,9 +210,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
             $items = SlashOperatorCompactor::compact($operators, $items);
         }
 
-        return $isCssArgument
-            ? ListSerializer::serializeCss($items, $list->separator, $list->bracketed)
-            : ListSerializer::serialize($items, $list->separator, $list->bracketed);
+        return ListSerializer::serialize($items, $list->separator, $list->bracketed);
     }
 
     private function serializeMap(SassMap $map, Style $style): string
@@ -255,36 +246,18 @@ final readonly class ValueSerializer implements ValueSerializerInterface
 
         $parts = [];
 
+        $serializeValue = $this->serializeValue(...);
+
         foreach ($function->arguments as $argument) {
-            $parts[] = $this->serializeCssArgument($argument, $style, $compactSlashArguments);
+            $parts[] = CssArgumentSerializer::serialize(
+                $argument,
+                $style,
+                $serializeValue,
+                $compactSlashArguments,
+            );
         }
 
         return FunctionSerializer::serialize($function->name, $parts);
-    }
-
-    private function serializeCssArgument(
-        SassValue $value,
-        Style $style,
-        bool $compactSlash,
-        bool $isListItem = false,
-    ): string {
-        if ($value instanceof SassNull) {
-            return '';
-        }
-
-        if ($value instanceof SassList) {
-            if ($value->items === [] && ! $value->bracketed) {
-                return $isListItem ? '' : '()';
-            }
-
-            return $this->serializeList($value, $style, $compactSlash, true);
-        }
-
-        if ($isListItem && $value instanceof SassMap && $value->pairs === []) {
-            return '';
-        }
-
-        return $this->serializeValue($value, $style, $compactSlash);
     }
 
     private function isColorFromSyntax(SassCssFunction $function): bool

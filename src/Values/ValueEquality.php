@@ -7,8 +7,6 @@ namespace Bugo\SCSS\Values;
 use LogicException;
 
 use function count;
-use function strtolower;
-use function trim;
 
 final class ValueEquality
 {
@@ -41,9 +39,7 @@ final class ValueEquality
         }
 
         if ($left instanceof SassString && $right instanceof SassString) {
-            return $profile === EqualityProfile::Comparison
-                ? strtolower(trim($left->value)) === strtolower(trim($right->value))
-                : $left->value === $right->value;
+            return $left->value === $right->value;
         }
 
         if ($left instanceof SassMap && $right instanceof SassList) {

@@ -43,9 +43,17 @@ final readonly class NumberSerializer
         return $this->formatCompoundUnitAsCalc($formatted, $number->unit ?? '');
     }
 
-    public function serializeCalculationOperand(SassNumber $number, Style $style = Style::EXPANDED): string
+    public function serializeCalculationOperand(SassNumber $number, Style $style = Style::EXPANDED, bool $canonicalArgument = false): string
     {
-        return $this->isNonFinite($number->value) ? $this->formatNonFiniteExpression($number) : $this->serialize($number, $style);
+        if ($this->isNonFinite($number->value)) {
+            return $this->formatNonFiniteExpression($number);
+        }
+
+        if ($canonicalArgument && $this->isCompoundUnit($number->unit)) {
+            return $this->formatNumberValue($number->value, $style) . $this->formatCompoundUnitSuffix($number->unit ?? '');
+        }
+
+        return $this->serialize($number, $style);
     }
 
     private function formatNumberValue(int|float $value, Style $style): string

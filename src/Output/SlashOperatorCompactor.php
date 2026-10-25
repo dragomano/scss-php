@@ -18,7 +18,7 @@ final class SlashOperatorCompactor
     {
         $count = count($items);
 
-        if ($count < 3) {
+        if ($count < 2) {
             return $items;
         }
 

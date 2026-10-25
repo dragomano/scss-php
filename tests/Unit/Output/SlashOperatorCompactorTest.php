@@ -7,7 +7,7 @@ use Bugo\SCSS\Output\SlashOperatorCompactor;
 describe(SlashOperatorCompactor::class, function () {
     it('leaves short sequences and sequences without an operator unchanged', function () {
         expect(SlashOperatorCompactor::compact([], []))->toBe([])
-            ->and(SlashOperatorCompactor::compact([false, true], ['1', '/']))->toBe(['1', '/'])
+            ->and(SlashOperatorCompactor::compact([true], ['/']))->toBe(['/'])
             ->and(SlashOperatorCompactor::compact([false, false, false], ['1', '/', '2']))->toBe(['1', '/', '2']);
     });
 
@@ -19,6 +19,8 @@ describe(SlashOperatorCompactor::class, function () {
     });
 
     it('preserves leading and trailing operator fragments', function () {
-        expect(SlashOperatorCompactor::compact([true, false, true], ['/', '2', '/']))->toBe(['/2/']);
+        expect(SlashOperatorCompactor::compact([true, false, true], ['/', '2', '/']))->toBe(['/2/'])
+            ->and(SlashOperatorCompactor::compact([false, true], ['1', '/']))->toBe(['1/'])
+            ->and(SlashOperatorCompactor::compact([true, false], ['/', '2']))->toBe(['/2']);
     });
 });

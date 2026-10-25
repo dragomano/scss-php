@@ -26,7 +26,13 @@ final class CalculationComparison
         }
 
         if ($value instanceof SassCalculationGroup) {
-            self::requireComparable($value->value);
+            $operand = CalculationExpressionNormalizer::ungroup($value);
+
+            if ($operand instanceof SassString) {
+                throw new LogicException('Grouped calculation strings must be prepared before comparison.');
+            }
+
+            self::requireComparable($operand);
 
             return;
         }
@@ -72,13 +78,8 @@ final class CalculationComparison
 
     private static function operandsEqual(SassValue $left, SassValue $right): bool
     {
-        while ($left instanceof SassCalculationGroup) {
-            $left = $left->value;
-        }
-
-        while ($right instanceof SassCalculationGroup) {
-            $right = $right->value;
-        }
+        $left  = CalculationExpressionNormalizer::ungroup($left);
+        $right = CalculationExpressionNormalizer::ungroup($right);
 
         if ($left instanceof SassNumber && $right instanceof SassNumber) {
             return NumberComparison::equals($left, $right, EqualityProfile::Comparison);

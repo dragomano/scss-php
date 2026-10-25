@@ -99,6 +99,17 @@ describe('DartColorMath', function () {
             ->and($outBlackness)->toBe(0.0);
     });
 
+    it('propagates NaN from every RGB coordinate to HSL and HWB', function (int $index) {
+        $channels = [0.1, 0.2, 0.3];
+        $channels[$index] = NAN;
+
+        foreach ([$this->math->srgbToHsl(...$channels), $this->math->srgbToHwb(...$channels)] as $result) {
+            foreach ($result as $channel) {
+                expect(is_nan($channel))->toBeTrue();
+            }
+        }
+    })->with([0, 1, 2]);
+
     it('flips negative saturation by rotating hue 180 degrees', function () {
         [, , $lightness] = $this->math->srgbToHsl(-0.5, 1.0, 1.0);
 

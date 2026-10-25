@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Output;
 
+use Bugo\SCSS\Values\CssFunctionResult;
+
 use function array_pop;
 use function count;
 use function implode;
@@ -26,19 +28,32 @@ final readonly class FunctionSerializer
         if (in_array($normalizedName, self::MODERN_COLOR_FUNCTIONS, true)) {
             $channels = $normalizedName === 'color' ? 4 : 3;
 
-            if ($arguments !== [] && count($arguments) > $channels) {
-                $alpha = array_pop($arguments);
-                $joined = implode(' ', $arguments) . ' / ' . $alpha;
-            } else {
-                $joined = implode(' ', $arguments);
-            }
-        } else {
-            $joined = implode(', ', $arguments);
+            $alpha = $arguments !== [] && count($arguments) > $channels
+                ? array_pop($arguments)
+                : null;
 
-            if ($normalizedName === 'calc') {
-                $joined = str_replace(' + -', ' - ', $joined);
-                $joined = str_replace(' - -', ' + ', $joined);
-            }
+            return self::serializeModernColor($name, $arguments, $alpha);
+        } elseif ($normalizedName === 'calc') {
+            $joined = implode(', ', $arguments);
+            $joined = str_replace(' + -', ' - ', $joined);
+            $joined = str_replace(' - -', ' + ', $joined);
+        } else {
+            return CssFunctionResult::compose($name, $arguments);
+        }
+
+        return $name . '(' . $joined . ')';
+    }
+
+    /** @param list<string> $channels */
+    public static function serializeModernColor(
+        string $name,
+        array $channels,
+        ?string $alpha = null,
+    ): string {
+        $joined = implode(' ', $channels);
+
+        if ($alpha !== null) {
+            $joined .= ' / ' . $alpha;
         }
 
         return $name . '(' . $joined . ')';

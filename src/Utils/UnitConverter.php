@@ -252,6 +252,13 @@ final class UnitConverter
         return self::buildString($numerator, $denominator);
     }
 
+    public static function isSimpleUnit(?string $unit): bool
+    {
+        [$numerator, $denominator] = self::parseParts($unit);
+
+        return count($numerator) <= 1 && $denominator === [];
+    }
+
     /**
      * @return array{0: array<int, string>, 1: array<int, string>}
      */
@@ -480,7 +487,7 @@ final class UnitConverter
     private static function calculationUnitGroup(string $unit): ?string
     {
         $unit = strtolower($unit);
-        
+
         $canonical = match ($unit) {
             'hz'    => 'Hz',
             'khz'   => 'kHz',

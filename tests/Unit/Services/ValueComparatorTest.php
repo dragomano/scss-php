@@ -277,7 +277,7 @@ describe('ValueComparator', function () {
 
         expect($comparator->compare($left, '==', $right, $this->env))->toBeTrue()
             ->and($comparator->compare($left, '!=', $right, $this->env))->toBeFalse()
-            ->and($comparator->compare(new StringNode(' A ', true), '==', new StringNode('a'), $this->env))->toBeTrue()
+            ->and($comparator->compare(new StringNode(' A ', true), '==', new StringNode('a'), $this->env))->toBeFalse()
             ->and($comparator->compare(new BooleanNode(false), '==', new NullNode(), $this->env))->toBeFalse();
     });
 

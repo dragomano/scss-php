@@ -64,7 +64,7 @@ final readonly class CalculationSimplifier
         foreach ($value->items as $item) {
             $simplified = $item instanceof SassCalculation
                 || $item instanceof SassCalculationOperation
-                || $item instanceof SassCalculationGroup 
+                || $item instanceof SassCalculationGroup
                 || $item instanceof SassCalculationSequence
                     ? $this->simplifyOperand($item, $allowUnitless)
                     : $item;
@@ -110,19 +110,24 @@ final readonly class CalculationSimplifier
             throw new InvalidCssValueException('calc() requires exactly one argument.');
         }
 
-        $argument = $this->simplifyOperand($value->arguments[0]);
+        $argument = $this->simplifyArgument($value->arguments[0]);
 
         if ($argument instanceof SassNumber) {
             return $argument;
         }
 
-        if ($argument instanceof SassCalculation) {
+        if ($argument instanceof SassCalculation && strtolower($argument->name) !== 'calc') {
             return $argument;
         }
 
         return $argument === $value->arguments[0]
             ? $value
             : new SassCalculation($value->name, [$argument]);
+    }
+
+    private function simplifyArgument(SassValue $value, bool $allowUnitless = false): SassValue
+    {
+        return CalculationExpressionNormalizer::normalizeOperand($this->simplifyOperand($value, $allowUnitless));
     }
 
     private function simplifyCalcSize(SassCalculation $value): SassCalculation
@@ -136,7 +141,7 @@ final readonly class CalculationSimplifier
         $arguments = [];
 
         foreach ($value->arguments as $argument) {
-            $argument = $this->simplifyOperand($argument);
+            $argument = $this->simplifyArgument($argument);
 
             $arguments[] = $argument instanceof SassNumber && $argument->unit === ''
                 ? new SassNumber($argument->value) : $argument;
@@ -185,9 +190,11 @@ final readonly class CalculationSimplifier
             }
         }
 
-        return $left === $value->left && $right === $value->right
+        $value = $left === $value->left && $right === $value->right
             ? $value
             : new SassCalculationOperation($value->operator, $left, $right);
+
+        return CalculationExpressionNormalizer::normalizeOperation($value);
     }
 
     private function simplifyScalarFunction(SassCalculation $value, string $name): SassValue
@@ -209,7 +216,7 @@ final readonly class CalculationSimplifier
         $numbers   = [];
 
         foreach ($value->arguments as $argument) {
-            $argument = $this->simplifyOperand($argument, $isExtreme || $name === 'abs');
+            $argument = $this->simplifyArgument($argument, $isExtreme || $name === 'abs');
 
             if ($argument instanceof SassNumber) {
                 $argument = $argument->unit === ''
@@ -313,7 +320,7 @@ final readonly class CalculationSimplifier
         $arguments = [];
 
         foreach ($value->arguments as $argument) {
-            $argument = $this->simplifyOperand($argument, true);
+            $argument = $this->simplifyArgument($argument, true);
 
             $arguments[] = $argument instanceof SassNumber && $argument->unit === ''
                 ? new SassNumber($argument->value) : $argument;
@@ -390,7 +397,7 @@ final readonly class CalculationSimplifier
         $numbers   = [];
 
         foreach ($value->arguments as $argument) {
-            $argument = $this->simplifyOperand($argument);
+            $argument = $this->simplifyArgument($argument);
 
             if ($argument instanceof SassNumber) {
                 $argument = $argument->unit === ''
@@ -439,7 +446,7 @@ final readonly class CalculationSimplifier
         $numbers   = [];
 
         foreach ($value->arguments as $argument) {
-            $argument = $this->simplifyOperand($argument);
+            $argument = $this->simplifyArgument($argument);
 
             if ($argument instanceof SassNumber) {
                 $argument = $argument->unit === ''
@@ -516,11 +523,11 @@ final readonly class CalculationSimplifier
         $numbers   = [];
 
         foreach ($value->arguments as $argument) {
-            $argument = $this->simplifyOperand($argument);
+            $argument = CalculationExpressionNormalizer::normalizeArgument($this->simplifyOperand($argument), $name);
 
             if ($argument instanceof SassNumber) {
                 $argument = $argument->unit === ''
-                    ? new SassNumber($argument->value) 
+                    ? new SassNumber($argument->value)
                     : $argument;
 
                 $numbers[] = $argument;
@@ -558,7 +565,7 @@ final readonly class CalculationSimplifier
         }
 
         return $arguments === $value->arguments
-            ? $value 
+            ? $value
             : new SassCalculation($value->name, $arguments);
     }
 
@@ -567,9 +574,7 @@ final readonly class CalculationSimplifier
     {
         foreach ($numbers as $index => $left) {
             if ($requireCssUnits) {
-                [$numerator, $denominator] = UnitConverter::parseParts($left->unit);
-
-                if (count($numerator) > 1 || $denominator !== []) {
+                if (! UnitConverter::isSimpleUnit($left->unit)) {
                     throw new InvalidCssValueException(
                         'Compound units are not supported by this calculation function.',
                     );

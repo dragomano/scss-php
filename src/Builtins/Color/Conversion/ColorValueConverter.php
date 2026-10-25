@@ -35,17 +35,10 @@ final readonly class ColorValueConverter
 
     public function fromLiteral(string $literal): ?SassColor
     {
-        $normalized = strtolower(trim($literal));
-        $hex        = CssNamedColors::NAMED_HEX[$normalized] ?? $normalized;
+        $hex = self::literalHex($literal);
 
-        if (! str_starts_with($hex, '#') || ! in_array(strlen($hex), [4, 5, 7, 9], true)) {
+        if ($hex === null) {
             return null;
-        }
-
-        for ($index = 1, $length = strlen($hex); $index < $length; $index++) {
-            if ($hex[$index] >= "\x80" || ! ctype_xdigit($hex[$index])) {
-                return null;
-            }
         }
 
         $parsed = $this->literalParser->toRgb($hex);
@@ -66,6 +59,11 @@ final readonly class ColorValueConverter
             $rgb->a,
             representation: $literal,
         );
+    }
+
+    public static function isLiteral(string $literal): bool
+    {
+        return self::literalHex($literal) !== null;
     }
 
     public function fromFunction(SassCssFunction $function): ?SassColor
@@ -167,6 +165,24 @@ final readonly class ColorValueConverter
             $alphaNode === null ? 1.0 : $this->channel($alphaNode, 'alpha'),
             representation: $function,
         );
+    }
+
+    private static function literalHex(string $literal): ?string
+    {
+        $normalized = strtolower(trim($literal));
+        $hex        = CssNamedColors::NAMED_HEX[$normalized] ?? $normalized;
+
+        if (! str_starts_with($hex, '#') || ! in_array(strlen($hex), [4, 5, 7, 9], true)) {
+            return null;
+        }
+
+        for ($index = 1, $length = strlen($hex); $index < $length; $index++) {
+            if ($hex[$index] >= "\x80" || ! ctype_xdigit($hex[$index])) {
+                return null;
+            }
+        }
+
+        return $hex;
     }
 
     private function isSlash(SassValue $value): bool
