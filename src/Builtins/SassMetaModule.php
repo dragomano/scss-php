@@ -36,7 +36,7 @@ use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\ScopedCallableDefinition;
 use Bugo\SCSS\Runtime\VariableDefinition;
-use Bugo\SCSS\Values\AstValueType;
+use Bugo\SCSS\Values\AstValueClassifier;
 use Bugo\SCSS\Values\SassCalculation;
 use LogicException;
 
@@ -752,13 +752,7 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
-        $value = $positional[0];
-
-        if ($value instanceof MapNode && $value->isEmptyList) {
-            return new StringNode(AstValueType::List->value);
-        }
-
-        return new StringNode($this->astType($value));
+        return new StringNode(AstValueClassifier::fromNode($positional[0])->value);
     }
 
     /**
@@ -977,11 +971,6 @@ final class SassMetaModule extends AbstractModule
         }
 
         return $definition->line() < $callLine;
-    }
-
-    private function astType(AstNode $value): string
-    {
-        return AstValueType::fromNode($value)->value;
     }
 
     /**

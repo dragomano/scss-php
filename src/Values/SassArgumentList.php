@@ -8,7 +8,7 @@ final readonly class SassArgumentList extends SassList
 {
     /**
      * @param list<SassValue> $items
-     * @param array<string, SassValue> $keywords
+     * @param array<array-key, SassValue> $keywords
      */
     public function __construct(
         array $items = [],
@@ -24,7 +24,7 @@ final readonly class SassArgumentList extends SassList
         $pairs = [];
 
         foreach ($this->keywords as $name => $value) {
-            $pairs[] = ['key' => new SassString($name), 'value' => $value];
+            $pairs[] = ['key' => new SassString((string) $name), 'value' => $value];
         }
 
         return new SassMap($pairs);

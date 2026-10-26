@@ -286,11 +286,7 @@ describe('Canonical calculation normalization', function () {
         '239: opaque text parentheses \'a-b\'' => [fn() => new SassCalculation('calc', [new SassCalculation('calc', [new SassString('a-b')])]), fn() => new SassCalculation('calc', [new SassString('a-b')]), true, 'outer(calc(a-b))', 'outer(calc(a-b))'],
         '240: opaque text parentheses \'foo(a, b)\'' => [fn() => new SassCalculation('calc', [new SassCalculation('calc', [new SassString('foo(a, b)')])]), fn() => new SassCalculation('calc', [new SassString('foo(a, b)')]), false, 'outer(calc((foo(a, b))))', 'outer(calc(foo(a, b)))'],
         '241: opaque text parentheses \'\\t\'' => [fn() => new SassCalculation('calc', [new SassCalculation('calc', [new SassString('	')])]), fn() => new SassCalculation('calc', [new SassString('	')]), false, 'outer(calc((	)))', 'outer(calc(	))'],
-        '242: opaque text parentheses \'\\r\'' => [fn() => new SassCalculation('calc', [new SassCalculation('calc', [new SassString('
-')])]), fn() => new SassCalculation('calc', [new SassString('
-')]), false, 'outer(calc((
-)))', 'outer(calc(
-))'],
+        '242: opaque text parentheses \'\\r\'' => [fn() => new SassCalculation('calc', [new SassCalculation('calc', [new SassString("\r")])]), fn() => new SassCalculation('calc', [new SassString("\r")]), false, "outer(calc((\r)))", "outer(calc(\r))"],
         '243: opaque text parentheses \'\\x0c\'' => [fn() => new SassCalculation('calc', [new SassCalculation('calc', [new SassString('')])]), fn() => new SassCalculation('calc', [new SassString('')]), false, 'outer(calc(()))', 'outer(calc())'],
         '244: precision sign -1e-12/+' => [fn() => new SassCalculation('calc', [new SassCalculationOperation(CalculationOperator::from('+'), new SassCssFunction('var', [new SassString('--x')]), new SassNumber(-1e-12, 'px'))]), fn() => new SassCalculation('calc', [new SassCalculationOperation(CalculationOperator::from('+'), new SassString('var(--x)'), new SassNumber(-1e-12, 'px'))]), true, 'outer(calc(var(--x) + 0px))', 'outer(calc(var(--x) + 0px))'],
         '245: precision sign -1e-12/-' => [fn() => new SassCalculation('calc', [new SassCalculationOperation(CalculationOperator::from('-'), new SassCssFunction('var', [new SassString('--x')]), new SassNumber(-1e-12, 'px'))]), fn() => new SassCalculation('calc', [new SassCalculationOperation(CalculationOperator::from('-'), new SassString('var(--x)'), new SassNumber(-1e-12, 'px'))]), true, 'outer(calc(var(--x) - 0px))', 'outer(calc(var(--x) - 0px))'],

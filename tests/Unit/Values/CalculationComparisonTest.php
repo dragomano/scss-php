@@ -107,7 +107,7 @@ describe('Calculation comparison', function () {
         $left  = new SassCalculation('calc', [$operand]);
         $right = new SassCalculation('min', [new SassString('x')]);
 
-        expect(fn() => CalculationComparison::equals($left, $left))->toThrow(LogicException::class, 'Unsupported calculation equality operand:')
+        expect(fn() => CalculationComparison::equals($left, $left))->toThrow(LogicException::class, 'Unsupported prepared calculation operand:')
             ->and(fn() => CalculationComparison::equals($left, $right))->toThrow(LogicException::class)
             ->and(fn() => CalculationComparison::equals($right, $left))->toThrow(LogicException::class);
     })->with([

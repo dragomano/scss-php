@@ -8,15 +8,23 @@ use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\Utils\UnitConverter;
 
 use function abs;
+use function floor;
 use function round;
 
 final class NumberComparison
 {
     private const EPSILON = 0.00000000001;
 
+    private const INVERSE_EPSILON = 100000000000.0;
+
     public static function isNegativeBeyondPrecision(float $value): bool
     {
-        return $value <= -self::EPSILON;
+        return $value < 0 && ! self::withinPrecision($value, 0.0);
+    }
+
+    public static function isIntegerWithinPrecision(float $value): bool
+    {
+        return self::withinPrecision($value, round($value));
     }
 
     public static function equals(
@@ -27,11 +35,17 @@ final class NumberComparison
         if ($profile === EqualityProfile::MapKey
             || ($profile === EqualityProfile::ListIndex && $left->unit === $right->unit)
         ) {
-            return (float) $left->value === (float) $right->value && $left->unit === $right->unit;
+            return (float) $left->value === (float) $right->value
+                && $left->unit === $right->unit;
         }
 
-        if ($left->unit !== $right->unit
-            && ($left->unit === null || $right->unit === null || ! UnitConverter::compatible($left->unit, $right->unit))
+        if (
+            $left->unit !== $right->unit
+            && (
+                $left->unit === null
+                || $right->unit === null
+                || ! UnitConverter::compatible($left->unit, $right->unit)
+            )
         ) {
             return false;
         }
@@ -80,6 +94,21 @@ final class NumberComparison
             '<'     => $leftValue < $rightValue,
             default => false,
         };
+    }
+
+    private static function withinPrecision(float $left, float $right): bool
+    {
+        return abs($left - $right) <= self::EPSILON
+            && self::precisionBucket($left) === self::precisionBucket($right);
+    }
+
+    private static function precisionBucket(float $value): float
+    {
+        $magnitude = abs($value * self::INVERSE_EPSILON);
+        $integer   = floor($magnitude);
+        $rounded   = $magnitude - $integer < 0.5 ? $integer : $integer + 1.0;
+
+        return $value < 0 ? -$rounded : $rounded;
     }
 
     private static function normalizePrecision(float $value): float

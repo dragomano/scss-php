@@ -20,84 +20,71 @@ use Bugo\SCSS\Runtime\ModuleReference;
 use function in_array;
 use function strtolower;
 
-enum AstValueType: string
+final class AstValueClassifier
 {
-    case ArgList     = 'arglist';
-    case Bool        = 'bool';
-    case Calculation = 'calculation';
-    case Color       = 'color';
-    case Function    = 'function';
-    case List        = 'list';
-    case Map         = 'map';
-    case Mixin       = 'mixin';
-    case Module      = 'module';
-    case Null        = 'null';
-    case Number      = 'number';
-    case String      = 'string';
-
     private const COLOR_FUNCTION_NAMES = [
         'rgb', 'rgba', 'hsl', 'hsla', 'hwb',
         'color', 'lab', 'lch', 'oklab', 'oklch',
     ];
 
-    public static function fromNode(AstNode $node): self
+    public static function fromNode(AstNode $node): SassValueType
     {
         if ($node instanceof NumberNode) {
-            return self::Number;
+            return SassValueType::Number;
         }
 
         if ($node instanceof ColorNode) {
-            return self::Color;
+            return SassValueType::Color;
         }
 
         if ($node instanceof ArgumentListNode) {
-            return self::ArgList;
+            return SassValueType::ArgList;
         }
 
         if ($node instanceof ListNode) {
-            return self::List;
+            return SassValueType::List;
         }
 
         if ($node instanceof MapNode) {
-            return self::Map;
+            return $node->isEmptyList ? SassValueType::List : SassValueType::Map;
         }
 
         if ($node instanceof FunctionReference) {
-            return self::Function;
+            return SassValueType::Function;
         }
 
         if ($node instanceof FunctionNode) {
             if (SassCalculation::isCalculationFunctionName($node->name)) {
-                return self::Calculation;
+                return SassValueType::Calculation;
             }
 
             if ($node->name === 'url') {
-                return self::String;
+                return SassValueType::String;
             }
 
             if (in_array(strtolower($node->name), self::COLOR_FUNCTION_NAMES, true)) {
-                return self::Color;
+                return SassValueType::Color;
             }
 
-            return self::Function;
+            return SassValueType::Function;
         }
 
         if ($node instanceof MixinReference) {
-            return self::Mixin;
+            return SassValueType::Mixin;
         }
 
         if ($node instanceof ModuleReference) {
-            return self::Module;
+            return SassValueType::Module;
         }
 
         if ($node instanceof BooleanNode) {
-            return self::Bool;
+            return SassValueType::Bool;
         }
 
         if ($node instanceof NullNode) {
-            return self::Null;
+            return SassValueType::Null;
         }
 
-        return self::String;
+        return SassValueType::String;
     }
 }

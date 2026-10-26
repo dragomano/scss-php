@@ -21,9 +21,10 @@ use Bugo\SCSS\Runtime\FunctionInvocation;
 use Bugo\SCSS\Runtime\FunctionReference;
 use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Values\AstValueClassifier;
 use Bugo\SCSS\Values\AstValueComparator;
 use Bugo\SCSS\Values\AstValueTransformer;
-use Bugo\SCSS\Values\AstValueType;
+use Bugo\SCSS\Values\SassValueType;
 use Bugo\SCSS\Values\ValueFactory;
 use Tests\Support\RuntimeFactory;
 
@@ -52,7 +53,7 @@ describe('Runtime function values', function () {
             ->and($mapped->originAlpha)->toBe(0.9999999)
             ->and($mapped->arguments[0]->value)->toBe(201)
             ->and($value->arguments[0]->value)->toBe(200)
-            ->and(AstValueType::fromNode($mapped))->toBe(AstValueType::Color)
+            ->and(AstValueClassifier::fromNode($mapped))->toBe(SassValueType::Color)
             ->and(AstValueComparator::equals($value, $copy))->toBeTrue()
             ->and((new ValueSerializer())->serialize((new ValueFactory())->fromAst($value)))->toBe('hsl(200, 50%, 40%)');
     });

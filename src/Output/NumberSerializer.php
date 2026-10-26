@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Output;
 
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Utils\UnitConverter;
+use Bugo\SCSS\Values\NumberComparison;
 use Bugo\SCSS\Values\SassNumber;
 
 use function abs;
@@ -14,6 +15,7 @@ use function fdiv;
 use function is_infinite;
 use function is_int;
 use function is_nan;
+use function round;
 use function rtrim;
 use function str_contains;
 use function str_repeat;
@@ -28,6 +30,8 @@ use const PHP_INT_MAX;
 
 final readonly class NumberSerializer
 {
+    public function __construct(private bool $inspect = false) {}
+
     public function serialize(SassNumber $number, Style $style = Style::EXPANDED): string
     {
         if ($this->isNonFinite($number->value)) {
@@ -70,6 +74,10 @@ final readonly class NumberSerializer
 
                 return $sign . $truncated;
             }
+
+            if ($this->inspect && NumberComparison::isIntegerWithinPrecision($value)) {
+                return (string) (int) round($value);
+            }
         }
 
         $text = $this->removeExponent(str_replace('E', 'e', var_export($value, true)));
@@ -78,7 +86,7 @@ final readonly class NumberSerializer
             $text = rtrim(rtrim($text, '0'), '.');
         }
 
-        if (strlen($text) >= 12) {
+        if (! $this->inspect && strlen($text) >= 12) {
             $text = $this->roundDecimalString($text);
         }
 
