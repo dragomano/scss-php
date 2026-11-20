@@ -113,7 +113,7 @@ final readonly class FlowControlNodeHandler
     {
         $output = '';
         $first  = true;
-        $format = $this->render->formatValue(...);
+        $format = $this->render->formatLoopBoundary(...);
 
         $fromValue = LoopBoundary::requireNumber(
             $this->evaluation->evaluate($node->from, $ctx->env),

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 use Tests\Support\MemoryLoader;
@@ -20,7 +22,7 @@ describe('Sass value migration boundaries', function () {
     ) {
         $logger = new ArrayLogger();
         $compiler = new Compiler(
-            new CompilerOptions(style: $style, verboseLogging: true),
+            new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile()), verboseLogging: true),
             loader: new MemoryLoader($files, '/'),
             logger: $logger,
         );

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Output;
 
 use Bugo\Iris\Serializers\Serializer;
+use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Parser\Support\CssNamedColors;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Style;
@@ -47,6 +48,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         private Serializer $colorSerializer = new Serializer(),
         private NumberSerializer $numberSerializer = new NumberSerializer(),
         private CssColorArgumentSerializer $colorArguments = new CssColorArgumentSerializer(),
+        private ?OutputProfileRules $outputRules = null,
     ) {
         $this->calculations = new CalculationSerializer($numberSerializer);
     }
@@ -124,8 +126,16 @@ final readonly class ValueSerializer implements ValueSerializerInterface
 
     private function serializeColor(SassColor $color, Style $style, bool $compactSlash): string
     {
+        if ($style === Style::COMPRESSED && $this->outputRules?->quantizeColors === false
+            && ! is_string($color->representation)
+        ) {
+            $native = $this->colorArguments->serializeNative($color, $style, dartCompressed: true);
+
+            return str_starts_with($native, '#') ? $this->colorSerializer->serialize($native, true) : $native;
+        }
+
         if ($color->representation instanceof SassCssFunction) {
-            $css = $this->serializeFunction($color->representation, $style, $compactSlash);
+            $css = $this->serializeFunction($color->representation, $style, $compactSlash, opaque: false);
 
             return $style === Style::COMPRESSED && $color->space === 'rgb'
                 && ! in_array(null, $color->channels, true) && $color->alpha !== null
@@ -216,8 +226,24 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         SassCssFunction $function,
         Style $style,
         bool $compactSlash,
+        bool $opaque = true,
     ): string {
-        $name = strtolower($function->name);
+        $name    = strtolower($function->name);
+        $protect = $opaque && $style === Style::COMPRESSED && $this->outputRules?->compactCssFunctions === false;
+
+        if ($protect) {
+            $style = Style::EXPANDED;
+        }
+
+        if ($style === Style::COMPRESSED && $this->outputRules?->quantizeColors === true
+            && ($name === 'hsl' || $name === 'hsla')
+        ) {
+            $color = (new ColorValueConverter())->fromFunction($function);
+
+            if ($color !== null && ! in_array(null, $color->channels, true) && $color->alpha !== null) {
+                return $this->serializeColor($color->toSpace('rgb'), $style, $compactSlash);
+            }
+        }
 
         $compactSlashArguments = $compactSlash
             && ! SassCalculation::isCalculationFunctionName($name);
@@ -245,9 +271,12 @@ final readonly class ValueSerializer implements ValueSerializerInterface
 
         $css = FunctionSerializer::serialize($function->name, $parts);
 
+        if ($protect) {
+            return OpaqueCssFragment::START . $css . OpaqueCssFragment::END;
+        }
+
         return $function->compressColor && $style === Style::COMPRESSED
-            ? $this->colorSerializer->serialize($css, true)
-            : $css;
+            && ($this->outputRules->quantizeColors ?? true) ? $this->colorSerializer->serialize($css, true) : $css;
     }
 
     private function isColorFromSyntax(SassCssFunction $function): bool

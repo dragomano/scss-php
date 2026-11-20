@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Declaration value semantics', function () {
@@ -59,7 +61,7 @@ describe('Declaration value semantics', function () {
 
         $expected      = $style === Style::EXPANDED ? $expanded : $compressed;
         $otherExpected = $style === Style::EXPANDED ? $otherExpanded : '.other{width:4px}';
-        $compiler      = new Compiler(new CompilerOptions(style: $style));
+        $compiler      = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
         expect($compiler->compileString($source))->toEqualCss($expected)
             ->and($compiler->compileString('.other { width: (8px / 2); }'))->toEqualCss($otherExpected)

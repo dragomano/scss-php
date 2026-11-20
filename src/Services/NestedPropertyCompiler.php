@@ -36,6 +36,7 @@ final readonly class NestedPropertyCompiler
         private NamedColorCompressor $colors,
         private AstValueEvaluatorInterface $valueEvaluator,
         private ExpressionParserInterface $parser,
+        private bool $compressNamedColors = true,
     ) {}
 
     /**
@@ -142,7 +143,7 @@ final readonly class NestedPropertyCompiler
                 }
 
                 if (
-                    $this->style === Style::COMPRESSED
+                    $this->compressNamedColors && $this->style === Style::COMPRESSED
                     && ! str_starts_with($fullProperty, '--')
                 ) {
                     $evaluatedValue = $this->colors->compress($evaluatedValue);
@@ -165,7 +166,7 @@ final readonly class NestedPropertyCompiler
             }
 
             if ($child instanceof ForNode) {
-                $format = $this->render->formatValue(...);
+                $format = $this->render->formatLoopBoundary(...);
 
                 $fromValue = LoopBoundary::requireNumber(
                     $this->valueEvaluator->evaluate($child->from, $env),

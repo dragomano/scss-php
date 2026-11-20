@@ -8,7 +8,10 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerInterface;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Loader;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Parser\Syntax;
+use Bugo\SCSS\Style;
 use Psr\SimpleCache\CacheInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;
@@ -119,6 +122,26 @@ describe('CachingCompiler', function () {
         if (is_dir($this->tmpDir)) {
             rmdir($this->tmpDir);
         }
+    });
+
+    it('separates compiled entries by output profile', function () {
+        $path = $this->tmpDir . '/main.scss';
+        file_put_contents($path, '.probe { width: 0px; }');
+        $cache = new Psr16Cache(new ArrayAdapter());
+
+        $make = function (OutputProfiles $profiles) use ($cache): CachingCompiler {
+            $loader  = new TrackingLoader(new Loader([$this->tmpDir]));
+            $options = new CompilerOptions(style: Style::COMPRESSED, profiles: $profiles);
+
+            return new CachingCompiler(new Compiler($options, $loader), $cache, $loader, $options);
+        };
+        $default = $make(new OutputProfiles());
+        $custom  = $make(new OutputProfiles(compressed: new CustomOutputProfile()));
+
+        expect($default->compileFile('main.scss'))->toBe('.probe{width:0px}')
+            ->and($custom->compileFile('main.scss'))->toBe('.probe{width:0}')
+            ->and($default->compileFile('main.scss'))->toBe('.probe{width:0px}')
+            ->and($custom->compileFile('main.scss'))->toBe('.probe{width:0}');
     });
 
     it('reuses cached css until a tracked dependency changes', function () {
@@ -304,6 +327,7 @@ function buildCacheKey(string $path, ?CompilerOptions $options = null): string
     $parts = [
         $resolvedPath,
         $options->style->name,
+        hash('sha256', $options->outputProfileKey),
         $options->outputFile,
         $options->sourceMapFile ?? '',
         $options->includeSources ? '1' : '0',

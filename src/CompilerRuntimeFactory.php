@@ -572,6 +572,7 @@ final class CompilerRuntimeFactory
             $ctx->optimizer,
             $ctx->outputState(...),
             $ctx->sourceMapState(...),
+            values: new ValueSerializer($ctx->colorSerializer, outputRules: $this->options->outputRules),
         );
     }
 
@@ -647,6 +648,7 @@ final class CompilerRuntimeFactory
                 $this->colors,
                 $this->recursiveEvaluation,
                 $this->frontend,
+                $this->options->outputRules->quantizeColors,
             ),
             $this->bubblingNodes,
             $this->atRoot(),
@@ -661,6 +663,7 @@ final class CompilerRuntimeFactory
                 $this->recursiveEvaluation,
                 $this->arithmetic,
                 $this->slashDivision,
+                $this->options->outputRules->quantizeColors,
             ),
             $this->render(),
             $this->interpolation,

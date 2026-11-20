@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelList;
 use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\InvalidCssValueException;
@@ -41,7 +40,6 @@ use Throwable;
 
 use function array_map;
 use function count;
-use function in_array;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
@@ -533,24 +531,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
 
         CssValueValidator::validateArguments($fallbackArguments);
 
-        $css = new SassCssFunction($cssName, $fallbackArguments, $node->parenthesized);
-
-        if (
-            $this->style === Style::COMPRESSED
-            && ($lowerName === 'hsl' || $lowerName === 'hsla')
-        ) {
-            $color = (new ColorValueConverter())->fromFunction($css);
-
-            if (
-                $color !== null
-                && ! in_array(null, $color->channels, true)
-                && $color->alpha !== null
-            ) {
-                return $color->toSpace('rgb');
-            }
-        }
-
-        return $css;
+        return new SassCssFunction($cssName, $fallbackArguments, $node->parenthesized);
     }
 
     private function formatStringOperand(SassValue $value): SassValue

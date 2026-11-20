@@ -14,6 +14,24 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
+        it('preserves calculation precedence inside a CSS function', function () {
+            $source = <<<'SCSS'
+            .test {
+              product: outer(calc((var(--first) + 1px) * (var(--second) - -2px)));
+              sequence: outer((var(--arg)), calc(var(--first) * (var(--a) var(--b))));
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              product: outer(calc((var(--first) + 1px) * (var(--second) + 2px)));
+              sequence: outer(var(--arg), calc(var(--first) * (var(--a) var(--b))));
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
         it('shares power and logarithm operations while retaining native square roots', function () {
             $source = <<<'SCSS'
             @use 'sass:math';

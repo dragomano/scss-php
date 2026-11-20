@@ -186,6 +186,10 @@ final readonly class CssArgumentEvaluator
 
     private function shouldPreserveCssArgument(AstNode $node): bool
     {
+        if ($node instanceof FunctionNode && strtolower($node->name) === 'calc') {
+            return false;
+        }
+
         if ($node instanceof ListNode) {
             if ($node->parenthesized > 0) {
                 return true;

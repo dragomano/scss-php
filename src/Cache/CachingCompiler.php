@@ -71,6 +71,7 @@ final readonly class CachingCompiler implements CompilerInterface
         $parts = [
             $path,
             $this->options->style->name,
+            hash('sha256', $this->options->outputProfileKey),
             $this->options->outputFile,
             $this->options->sourceMapFile ?? '',
             $this->options->includeSources ? '1' : '0',

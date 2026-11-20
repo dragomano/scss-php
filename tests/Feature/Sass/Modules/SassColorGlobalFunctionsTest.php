@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 
@@ -444,7 +446,7 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
                 $css = $compiler->compileString('.a { color: hwb(210 20% 30%); }');
 
                 expect($css)->toBe('.a{color:#3373b3}');
@@ -525,7 +527,7 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
                 $css = $compiler->compileString('.a { color: hsl(210deg 40% 50%); }');
 
                 expect($css)->toBe('.a{color:#4d80b3}');
@@ -572,7 +574,7 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
                 $css = $compiler->compileString('.a { color: rgb(255, 0, 0); }');
 
                 expect($css)->toBe('.a{color:#f00}');
@@ -617,7 +619,7 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
                 $css = $compiler->compileString('.a { color: rgba(17, 34, 51, 0.7019607843); }');
 
                 expect($css)->toBe('.a{color:#112233b3}');

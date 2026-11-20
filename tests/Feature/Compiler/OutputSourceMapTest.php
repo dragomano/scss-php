@@ -6,6 +6,8 @@ use axy\sourcemap\SourceMap as AxySourceMap;
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Loader;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 
@@ -185,6 +187,7 @@ describe('Compiler', function () {
 
             $options = new CompilerOptions(
                 style: Style::COMPRESSED,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 sourceMapFile: $mapFile,
             );
 
@@ -255,7 +258,7 @@ describe('Compiler', function () {
         });
 
         it('collapses box shorthand values in compressed style', function () {
-            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
             $source = <<<'SCSS'
             .box { margin: 10px 20px 10px 20px; padding: 8px 8px 8px 8px; margin-top-bottom: 1px 2px 1px; }
@@ -269,7 +272,7 @@ describe('Compiler', function () {
         });
 
         it('converts named colors to hex in compressed style for regular declarations', function () {
-            $options  = new CompilerOptions(style: Style::COMPRESSED);
+            $options  = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
             $compiler = new Compiler($options);
 
             $source = <<<'SCSS'
@@ -282,7 +285,7 @@ describe('Compiler', function () {
         });
 
         it('does not convert named colors to hex inside custom properties in compressed style', function () {
-            $options  = new CompilerOptions(style: Style::COMPRESSED);
+            $options  = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
             $compiler = new Compiler($options);
 
             $source = <<<'SCSS'
@@ -295,7 +298,7 @@ describe('Compiler', function () {
         });
 
         it('converts legacy and wide-gamut color functions to hex in compressed style', function () {
-            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
             $source = <<<'SCSS'
             .test {
@@ -325,7 +328,7 @@ describe('Compiler', function () {
         });
 
         it('converts sass color function results to hex in compressed style for oklch methods', function () {
-            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
             $source = <<<'SCSS'
             @use 'sass:color';
@@ -344,7 +347,7 @@ describe('Compiler', function () {
         });
 
         it('converts exact rgb colors to hex in compressed style', function () {
-            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
             $css = $compiler->compileString('.a { color: rgb(255, 0, 0); }');
 
@@ -352,7 +355,7 @@ describe('Compiler', function () {
         });
 
         it('converts rgba values with inexact alpha to hex in compressed style', function () {
-            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
             $css = $compiler->compileString('.a { color: rgba(0, 0, 0, 0.3); }');
 
@@ -553,6 +556,7 @@ describe('Compiler', function () {
 
         $options = new CompilerOptions(
             style: Style::COMPRESSED,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             sourceMapFile: $mapFile,
         );
 
@@ -620,11 +624,13 @@ describe('Compiler', function () {
         try {
             $withMap = (new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 sourceMapFile: $mapFile,
             )))->compileString($source);
 
             $withoutMap = (new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             )))->compileString($source);
 
             $body = substr($withMap, 0, (int) strpos($withMap, "\n/*# sourceMappingURL="));
@@ -670,6 +676,7 @@ describe('Compiler', function () {
         try {
             $css = (new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 sourceMapFile: $mapFile,
             )))->compileString($source);
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 
@@ -20,7 +22,7 @@ describe('Output Formatting', function () {
     });
 
     it('shortens 6-char hex literals in compressed style', function () {
-        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
         $css = $compiler->compileString('.a { color: #ff0000; background: #003366; }');
 
@@ -28,7 +30,7 @@ describe('Output Formatting', function () {
     });
 
     it('shortens 8-char hex literals with alpha in compressed style when all pairs match', function () {
-        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
         $css = $compiler->compileString('.a { color: #ff000080; border-color: #aabbccdd; }');
 
@@ -48,7 +50,7 @@ describe('Output Formatting', function () {
     });
 
     it('does not shorten hex inside strings in compressed style', function () {
-        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
         $css = $compiler->compileString('.a { content: "#ff0000"; }');
 
@@ -56,7 +58,7 @@ describe('Output Formatting', function () {
     });
 
     it('converts functional notation for oklch results to hex in compressed style', function () {
-        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
         $scss = <<<'SCSS'
         @use "sass:color";
@@ -73,7 +75,7 @@ describe('Output Formatting', function () {
     });
 
     it('converts fractional rgb functions to hex in compressed style', function () {
-        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
         $scss = <<<'SCSS'
         @use "sass:color";

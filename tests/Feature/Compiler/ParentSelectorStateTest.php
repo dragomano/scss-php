@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Parent selector execution metadata', function () {
@@ -13,7 +15,7 @@ describe('Parent selector execution metadata', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
 
         expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
     })->with([

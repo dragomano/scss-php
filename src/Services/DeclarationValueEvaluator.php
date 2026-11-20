@@ -28,6 +28,7 @@ final readonly class DeclarationValueEvaluator
         private AstValueEvaluatorInterface $evaluation,
         private ArithmeticEvaluator $arithmetic,
         private AstValueEvaluatorInterface $slashDivision,
+        private bool $compressNamedColors = true,
     ) {}
 
     public function evaluateDeclarationValue(AstNode $value, string $property, Environment $env): SassValue
@@ -82,7 +83,7 @@ final readonly class DeclarationValueEvaluator
 
     public function shouldCompressNamedColorForProperty(string $property): bool
     {
-        return $this->style === Style::COMPRESSED
+        return $this->compressNamedColors && $this->style === Style::COMPRESSED
             && ! str_starts_with($property, '--');
     }
 

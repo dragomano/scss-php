@@ -7,6 +7,8 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\ExtendOutsideStyleRuleException;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
 use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\Syntax;
@@ -56,7 +58,7 @@ describe('Compiler', function () {
     });
 
     it('compiles basic color to hex in compressed style', function () {
-        $compiler = new Compiler(options: new CompilerOptions(style: Style::COMPRESSED));
+        $compiler = new Compiler(options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
         $css      = $compiler->compileString('.test { color: rgb(255, 0, 0); }');
 
         expect($css)->toContain('#f00');

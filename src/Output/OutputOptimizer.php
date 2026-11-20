@@ -29,7 +29,7 @@ final readonly class OutputOptimizer
         }
 
         $css = $options->style === Style::COMPRESSED
-            ? $this->compressedCssFormatter->format($css)
+            ? $this->compressedCssFormatter->format($css, $options->outputRules)
             : $this->expandedCssFormatter->format($css);
 
         return $this->stripContinuationMarks($css);

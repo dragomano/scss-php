@@ -50,9 +50,14 @@ final readonly class Compiler implements CompilerInterface
         );
     }
 
-    public function compileString(string $source, ?Syntax $syntax = null, string $sourceFile = ''): string
-    {
-        $previous = $this->ctx->enterCompilation(basename($sourceFile ?: $this->options->sourceFile));
+    public function compileString(
+        string $source,
+        ?Syntax $syntax = null,
+        string $sourceFile = '',
+    ): string {
+        $previous = $this->ctx->enterCompilation(
+            basename($sourceFile ?: $this->options->sourceFile),
+        );
 
         $syntax ??= Syntax::SCSS;
         $output   = '';
@@ -92,7 +97,10 @@ final readonly class Compiler implements CompilerInterface
     private function buildEnvironment(RootNode $ast, bool $collectExtends): Environment
     {
         if ($collectExtends) {
-            $this->runtime->selector()->collectExtends($ast, new Environment(keywordAccess: $this->ctx->session()->keywordAccess));
+            $this->runtime->selector()->collectExtends(
+                $ast,
+                new Environment(keywordAccess: $this->ctx->session()->keywordAccess),
+            );
         }
 
         $this->runtime->extendsGraph()->finalize($ast);
@@ -117,11 +125,23 @@ final readonly class Compiler implements CompilerInterface
 
     private function postProcess(string $compiled, string $source): string
     {
-        $body = $this->options->sourceMapFile !== null && $this->options->style === Style::COMPRESSED
-            ? $this->optimizeWithRemappedSourceMap($compiled)
-            : $this->optimizeCompiled($compiled);
+        $body = $this->options->sourceMapFile !== null
+            && $this->options->style === Style::COMPRESSED
+                ? $this->optimizeWithRemappedSourceMap($compiled)
+                : $this->optimizeCompiled($compiled);
 
-        $optimized = $this->runtime->render()->prependCharset($body);
+        $render    = $this->runtime->render();
+        $transform = $this->options->outputRules->transformCss;
+
+        if ($transform !== null) {
+            $transformed = $transform($body);
+
+            $render->remapMappingsAfterOptimization($body, $transformed);
+
+            $body = $transformed;
+        }
+
+        $optimized = $render->prependCharset($body);
 
         if ($this->options->sourceMapFile !== null) {
             $sourceMap = $this->sourceMaps->emit(
@@ -133,7 +153,10 @@ final readonly class Compiler implements CompilerInterface
 
             file_put_contents($this->options->sourceMapFile, $sourceMap);
 
-            return $optimized . "\n/*# sourceMappingURL=" . $this->options->sourceMapFile . ' */';
+            return $optimized
+                . "\n/*# sourceMappingURL="
+                . $this->options->sourceMapFile
+                . ' */';
         }
 
         return $optimized;
@@ -158,8 +181,6 @@ final readonly class Compiler implements CompilerInterface
         $render = $this->runtime->render();
         $body   = $render->optimizeBody(StringEscapeDecoder::restoreHashes($compiled));
 
-        // Generated positions are tracked against the raw compiled text, so it is the diff baseline.
-        // Prefixes are applied outside the diff window as a line/column shift.
         $render->remapMappingsAfterOptimization($compiled, $body);
 
         $prefix = $this->buildImportPrefix($this->ctx->session()->outputState->cssImports);
@@ -182,5 +203,4 @@ final readonly class Compiler implements CompilerInterface
 
         return $this->runtime->render()->optimizeBody(implode("\n", $cssImports));
     }
-
 }

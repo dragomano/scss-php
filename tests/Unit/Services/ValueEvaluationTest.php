@@ -23,6 +23,8 @@ use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\CallableDefinition;
@@ -429,7 +431,7 @@ it('compresses fallback hsl() functions to hex colors in compressed mode', funct
     ]));
 
     $runtime = RuntimeFactory::createRuntime(
-        options: new CompilerOptions(style: Style::COMPRESSED),
+        options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())),
         context: $ctx,
     );
 
@@ -441,13 +443,7 @@ it('compresses fallback hsl() functions to hex colors in compressed mode', funct
         new NumberNode(50, '%'),
     ]), $env);
 
-    expect($result)->toBeInstanceOf(SassColor::class);
-
-    if (! $result instanceof SassColor) {
-        throw new RuntimeException('Expected result to be SassColor.');
-    }
-
-    expect($result->channels)->toBe([255.0, 0.0, 0.0])
+    expect($result)->toBeInstanceOf(SassCssFunction::class)
         ->and($runtime->render()->formatValue($result))->toBe('#f00');
 });
 

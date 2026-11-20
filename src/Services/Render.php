@@ -62,6 +62,11 @@ final readonly class Render
         return $value instanceof SassNull ? '' : $this->values->serialize($value, $this->options->style);
     }
 
+    public function formatLoopBoundary(SassValue $value): string
+    {
+        return $value instanceof SassNull ? '' : (new ValueSerializer())->serialize($value, $this->options->style);
+    }
+
     public function optimizeBody(string $compiled): string
     {
         return $this->optimizer->optimizeBody($compiled, $this->options);

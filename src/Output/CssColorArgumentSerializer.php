@@ -90,8 +90,11 @@ final readonly class CssColorArgumentSerializer
         return $this->serializeNative($color);
     }
 
-    public function serializeNative(SassColor $color, Style $style = Style::EXPANDED): string
-    {
+    public function serializeNative(
+        SassColor $color,
+        Style $style = Style::EXPANDED,
+        bool $dartCompressed = false,
+    ): string {
         $space              = ColorChannelSchema::canonicalSpace($color->space);
         $originSrgbChannels = $this->finitePrecisionOrigin($color->originSrgbChannels);
 
@@ -111,8 +114,9 @@ final readonly class CssColorArgumentSerializer
             'rgb'   => $this->serializeRgb(
                 $channels,
                 $color->alpha,
-                $color->representation === null,
+                $color->representation === null || $dartCompressed,
                 $style,
+                $dartCompressed,
             ),
             'hsl'   => $this->serializeHsl($channels, $color->alpha, $style),
             'hwb'   => $this->serializeHwb(
@@ -120,6 +124,7 @@ final readonly class CssColorArgumentSerializer
                 $color->alpha,
                 $originSrgbChannels,
                 $style,
+                $dartCompressed,
             ),
             default => $this->serializeModernSpace(
                 $space,
@@ -127,6 +132,7 @@ final readonly class CssColorArgumentSerializer
                 $color->alpha,
                 $originSrgbChannels,
                 $style,
+                $dartCompressed,
             ),
         };
     }
@@ -152,6 +158,7 @@ final readonly class CssColorArgumentSerializer
         ?float $alpha,
         bool $allowLiteral,
         Style $style,
+        bool $dartCompressed,
     ): string {
         [$red, $green, $blue] = $channels;
 
@@ -190,7 +197,22 @@ final readonly class CssColorArgumentSerializer
             $unit     = '%';
         }
 
-        return $this->serializeLegacy('rgb', $channels, [$unit, $unit, $unit], $alpha, $style);
+        $rgb = $this->serializeLegacy('rgb', $channels, [$unit, $unit, $unit], $alpha, $style);
+
+        if ($dartCompressed && $unit !== null && $alpha !== 1.0) {
+            [$hsl, $convertedAlpha] = ColorConversion::convertComponents(
+                'rgb',
+                [$red, $green, $blue],
+                $alpha,
+                'hsl',
+            );
+
+            $alternative = $this->serializeHsl($hsl, $convertedAlpha, $style);
+
+            return strlen($alternative) < strlen($rgb) ? $alternative : $rgb;
+        }
+
+        return $rgb;
     }
 
     /** @param array{0: float, 1: float, 2: float} $channels */
@@ -222,6 +244,7 @@ final readonly class CssColorArgumentSerializer
         ?float $alpha,
         ?array $originSrgbChannels,
         Style $style,
+        bool $dartCompressed,
     ): string {
         [$hue, $whiteness, $blackness] = $channels;
 
@@ -256,7 +279,23 @@ final readonly class CssColorArgumentSerializer
             $originSrgbChannels,
         );
 
-        return $this->serializeHsl($hsl, $convertedAlpha, $style);
+        $css = $this->serializeHsl($hsl, $convertedAlpha, $style);
+
+        if ($dartCompressed && $alpha !== 1.0
+            && ! ColorCssChannels::isOutsideCanonicalRgbRange($bytes[0], $bytes[1], $bytes[2])
+        ) {
+            $rgb = $this->serializeLegacy(
+                'rgb',
+                ColorCssChannels::rgbPercentages($bytes),
+                ['%', '%', '%'],
+                $alpha,
+                $style,
+            );
+
+            return strlen($rgb) <= strlen($css) ? $rgb : $css;
+        }
+
+        return $css;
     }
 
     /**
@@ -269,6 +308,7 @@ final readonly class CssColorArgumentSerializer
         ?float $alpha,
         ?array $originSrgbChannels,
         Style $style,
+        bool $dartCompressed,
     ): string {
         if (in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true)) {
             $lightness = $channels[0];
@@ -319,6 +359,16 @@ final readonly class CssColorArgumentSerializer
                     ) . ' 100%',
                     'black',
                 ]);
+            }
+
+            if ($dartCompressed) {
+                return $this->serializeModern(
+                    $space,
+                    $channels,
+                    [null, null, null],
+                    $alpha,
+                    $style,
+                );
             }
 
             $channels[0] = $lightness;
