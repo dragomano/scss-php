@@ -33,7 +33,9 @@ final readonly class CalculationIntrospection
         foreach ($calculation->arguments as $argument) {
             $argument = CalculationExpressionNormalizer::ungroup($argument);
 
-            $arguments[] = $argument instanceof SassCalculationOperation
+            $arguments[] = ($argument instanceof SassCalculationOperation
+                || $argument instanceof SassCalculationSequence
+                || $argument instanceof SassCssFunction)
                 ? new SassString($this->serializer->serialize($argument, Style::EXPANDED))
                 : $argument;
         }

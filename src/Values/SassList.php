@@ -76,16 +76,16 @@ readonly class SassList implements SassValue
         return new self($items, 'comma');
     }
 
-    public function nth(int $index): SassValue
+    public function nth(int $index, string $context = 'list.nth'): SassValue
     {
-        return $this->items[ListIndex::resolve($index, count($this->items), 'list.nth')];
+        return $this->items[ListIndex::resolve($index, count($this->items), $context)];
     }
 
-    public function withNth(int $index, SassValue $value): self
+    public function withNth(int $index, SassValue $value, string $context = 'list.set-nth'): self
     {
         $items = $this->items;
 
-        $items[ListIndex::resolve($index, count($items), 'list.set-nth')] = $value;
+        $items[ListIndex::resolve($index, count($items), $context)] = $value;
 
         return new self(array_values($items), $this->separator, $this->bracketed);
     }

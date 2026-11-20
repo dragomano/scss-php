@@ -19,6 +19,7 @@ use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\SlashList;
 
 use function array_key_last;
 use function array_map;
@@ -328,7 +329,7 @@ final readonly class ColorConstructorArguments
         $items = $this->components($input, $argument);
 
         foreach ($items as $index => $item) {
-            if ($this->isSlash($item)) {
+            if (SlashList::isValueToken($item)) {
                 $alpha = $items[$index + 1]
                     ?? throw InvalidColorChannelsException::missingAlpha();
 
@@ -346,7 +347,7 @@ final readonly class ColorConstructorArguments
             && ! $tail->bracketed
             && $tail->separator === 'space'
             && count($tail->items) === 3
-            && $this->isSlash($tail->items[1])
+            && SlashList::isValueToken($tail->items[1])
         ) {
             array_pop($items);
 
@@ -388,7 +389,7 @@ final readonly class ColorConstructorArguments
 
             if (
                 ! $left instanceof SassNumber
-                || ! $this->isSlash($operator)
+                || ! SlashList::isValueToken($operator)
                 || ! $right instanceof SassNumber
             ) {
                 $index++;
@@ -527,16 +528,6 @@ final readonly class ColorConstructorArguments
             && strtolower(trim($value->value)) === 'none';
     }
 
-    private function isSlash(SassValue $value): bool
-    {
-        return $value instanceof SassSlashOperator
-            || (
-                $value instanceof SassString
-                && ! $value->quoted
-                && trim($value->value) === '/'
-            );
-    }
-
     private function isSymbolic(SassValue $value, bool $allowCalculations): bool
     {
         if (
@@ -561,7 +552,7 @@ final readonly class ColorConstructorArguments
         }
 
         for ($index = 1; $index < $count; $index += 2) {
-            if (! $this->isSlash($values[$index])) {
+            if (! SlashList::isValueToken($values[$index])) {
                 return null;
             }
         }

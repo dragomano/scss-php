@@ -12,7 +12,6 @@ use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassCalculationGroup;
 use Bugo\SCSS\Values\SassCalculationOperation;
 use Bugo\SCSS\Values\SassCalculationSequence;
-use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassNull;
@@ -41,6 +40,12 @@ describe('ValueInspector', function () {
             ->and($list->items)->toBe([$null, $literal, $quoted]);
     });
 
+    it('shows an evaluated list with its slash delimiter', function () {
+        $list = new SassList([new SassNumber(1), new SassSlashOperator(), new SassNumber(2)]);
+
+        expect((new ValueInspector())->inspect($list))->toBe('1 / 2');
+    });
+
     it('does not consume keyword arguments or rewrite their metadata', function () {
         $number = new SassNumber(1);
         $args   = new SassArgumentList([$number], 'comma', false, ['raw_name' => SassNull::instance()]);
@@ -59,14 +64,12 @@ describe('ValueInspector', function () {
 
         expect(fn() => (new ValueInspector($writer))->inspect($value))->toThrow(LogicException::class);
     })->with([
-        'css call'               => [fn() => new SassCssFunction('custom')],
         'operation'              => [fn() => new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2))],
         'group'                  => [fn() => new SassCalculationGroup(new SassNumber(1))],
         'sequence'               => [fn() => new SassCalculationSequence([new SassString('var(--x)')])],
         'operator'               => [fn() => CalculationOperator::Add],
         'slash'                  => [fn() => new SassSlashOperator()],
         'unknown'                => [fn() => new class implements SassValue {}],
-        'nested raw call'        => [fn() => new SassList([new SassCssFunction('custom')])],
-        'unprepared calculation' => [fn() => new SassCalculation('calc', [new SassCssFunction('custom')])],
+        'unprepared calculation' => [fn() => new SassCalculation('calc', [new SassMap([])])],
     ]);
 });

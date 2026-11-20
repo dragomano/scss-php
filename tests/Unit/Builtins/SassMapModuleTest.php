@@ -284,4 +284,14 @@ describe('SassMapModule', function () {
 
         expect($result->value)->toBe(1);
     });
+
+    it('keeps null keys present and preserves nested maps when merging an empty list', function () {
+        $key = new SassString('key');
+        $nested = new SassMap([['key' => $key, 'value' => SassNull::instance()]]);
+        $map = new SassMap([['key' => $key, 'value' => $nested]]);
+        $right = new SassMap([['key' => $key, 'value' => new SassList(bracketed: true)]]);
+
+        expect($this->module->call('has-key', [$map, $key, $key], [])->value)->toBeTrue()
+            ->and($this->module->call('deep-merge', [$map, $right], [])->get($key))->toBe($nested);
+    });
 });

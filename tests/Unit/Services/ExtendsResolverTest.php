@@ -31,12 +31,14 @@ use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\EachLoopBinderInterface;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\ExtendsResolver;
 use Bugo\SCSS\Services\FunctionConditionEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
@@ -118,6 +120,7 @@ describe('ExtendsResolver', function () {
                 new ValueSerializer(),
                 mock(SlashDivisionEvaluator::class),
                 Style::EXPANDED,
+                new VariableResolver(mock(ValueEvaluatorInterface::class)),
             );
 
             return new ExtendsResolver(
@@ -363,6 +366,7 @@ describe('ExtendsResolver', function () {
                 new ValueSerializer(),
                 mock(SlashDivisionEvaluator::class),
                 Style::EXPANDED,
+                new VariableResolver(mock(ValueEvaluatorInterface::class)),
             ),
             new SelectorTokenizer(),
             new class implements AstValueEvaluatorInterface {
@@ -609,6 +613,7 @@ describe('ExtendsResolver', function () {
                 new ValueSerializer(),
                 mock(SlashDivisionEvaluator::class),
                 Style::EXPANDED,
+                new VariableResolver(mock(ValueEvaluatorInterface::class)),
             ),
             new SelectorTokenizer(),
             new class implements AstValueEvaluatorInterface {

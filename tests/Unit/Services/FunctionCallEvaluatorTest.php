@@ -29,6 +29,7 @@ use Bugo\SCSS\Services\Condition;
 use Bugo\SCSS\Services\ConditionalEvaluator;
 use Bugo\SCSS\Services\CssArgumentEvaluator;
 use Bugo\SCSS\Services\DiagnosticDirectiveHandlerInterface;
+use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\FunctionCallEvaluator;
@@ -87,7 +88,7 @@ describe('FunctionCallEvaluator', function () {
             $this->cssArguments,
             $this->calculation,
             mock(ConditionalEvaluator::class),
-            mock(DiagnosticDirectiveHandlerInterface::class),
+            mock(DiagnosticService::class),
             $values,
             new SlashDivisionEvaluator(mock(ValueEvaluatorInterface::class), new ArithmeticEvaluator()),
             new NullLogger(),

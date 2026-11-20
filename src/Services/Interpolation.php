@@ -8,7 +8,6 @@ use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
@@ -37,6 +36,7 @@ final readonly class Interpolation
         private ValueSerializerInterface $valueSerializer,
         private SlashDivisionEvaluator $slashDivision,
         private Style $style,
+        private VariableResolver $variables,
     ) {}
 
     public function interpolateText(string $text, Environment $env): string
@@ -152,7 +152,7 @@ final readonly class Interpolation
             $name = substr($expr, 1);
 
             if ($this->isVariableName($name)) {
-                $value = $this->valueEvaluator->evaluate(new VariableReferenceNode($name), $env);
+                $value = $this->variables->resolve($name, $env);
 
                 return $this->formatInterpolationValue($value);
             }

@@ -21,8 +21,10 @@ use Bugo\SCSS\Nodes\IncludeNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\WhileNode;
+use Bugo\SCSS\Output\ValueInspector;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser\Support\NameHelper;
+use Bugo\SCSS\Runtime\ArgumentListKeywordAccess;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\BuiltinMixinBinding;
 use Bugo\SCSS\Runtime\ModuleMemberKind;
@@ -31,16 +33,13 @@ use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\ScopedCallableDefinition;
 use Bugo\SCSS\Runtime\VariableDefinition;
 use Bugo\SCSS\Services\BuiltinMixinResolver;
-use Bugo\SCSS\Values\SassArgumentList;
+use Bugo\SCSS\Values\CalculationIntrospection;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassCalculation;
-use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassFunctionRef;
-use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassMixin;
 use Bugo\SCSS\Values\SassModule;
-use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
@@ -54,7 +53,6 @@ use function count;
 use function get_debug_type;
 use function implode;
 use function in_array;
-use function str_starts_with;
 
 final class SassMetaModule extends AbstractModule
 {
@@ -111,6 +109,12 @@ final class SassMetaModule extends AbstractModule
         'type-of'                => ['value' => true],
         'variable-exists'        => ['name' => true, 'module' => false],
     ];
+
+    public function __construct(
+        private readonly ValueInspector $inspector = new ValueInspector(),
+        private readonly CalculationIntrospection $calculations = new CalculationIntrospection(),
+        private readonly ArgumentListKeywordAccess $keywordAccess = new ArgumentListKeywordAccess(),
+    ) {}
 
     public function getName(): string
     {
@@ -180,7 +184,7 @@ final class SassMetaModule extends AbstractModule
                     $context,
                 ),
                 'inspect'                => $this->inspect($positional),
-                'keywords'               => $this->keywords($positional),
+                'keywords'               => $this->keywords($positional[0], $context),
                 'mixin-exists'           => $this->mixinExists($positional, $named, $context),
                 'module-functions'       => $this->moduleFunctions($positional, $context),
                 'module-mixins'          => $this->moduleMixins($positional, $context),
@@ -255,19 +259,7 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
-        $args = [];
-
-        foreach ($calc->arguments as $argument) {
-            if ($argument instanceof SassNumber) {
-                $args[] = $argument;
-            } elseif ($argument instanceof SassCalculation && SassCalculation::isCalculationFunctionName($argument->name)) {
-                $args[] = $argument;
-            } else {
-                $args[] = new SassString($this->formatValue($argument), false);
-            }
-        }
-
-        return new SassList($args, 'comma');
+        return $this->calculations->arguments($calc);
     }
 
     /**
@@ -284,7 +276,7 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
-        return new SassString($calc->name, true);
+        return $this->calculations->name($calc);
     }
 
     /**
@@ -316,7 +308,7 @@ final class SassMetaModule extends AbstractModule
             throw new InvalidArgumentTypeException(
                 'meta.call() $function',
                 'a function reference or string',
-                $this->typeOfValue($original)->value,
+                SassValueType::fromValue($original)->value,
             );
         }
 
@@ -632,31 +624,14 @@ final class SassMetaModule extends AbstractModule
      */
     private function inspect(array $positional): SassValue
     {
-        return new SassString($this->formatForInspect($positional[0]));
+        return new SassString($this->inspector->inspect($positional[0]));
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     */
-    private function keywords(array $positional): SassMap
+    private function keywords(SassValue $value, ?BuiltinCallContext $context): SassMap
     {
-        $value = $positional[0];
+        $access = $context->environment->keywordAccess ?? $this->keywordAccess;
 
-        if (! $value instanceof SassArgumentList) {
-            throw new InvalidArgumentTypeException(
-                $this->builtinCallReference('meta.keywords'),
-                'arglist',
-                $this->typeOfValue($value)->value,
-            );
-        }
-
-        $pairs = [];
-
-        foreach ($value->keywords as $name => $keywordValue) {
-            $pairs[] = ['key' => new SassString((string) $name), 'value' => $keywordValue];
-        }
-
-        return new SassMap($pairs);
+        return $access->keywords($value, $this->builtinCallReference('meta.keywords'));
     }
 
     /**
@@ -799,7 +774,7 @@ final class SassMetaModule extends AbstractModule
      */
     private function typeOf(array $positional): SassValue
     {
-        return new SassString($this->typeOfValue($positional[0])->value);
+        return new SassString(SassValueType::fromValue($positional[0])->value);
     }
 
     /**
@@ -1072,127 +1047,5 @@ final class SassMetaModule extends AbstractModule
         }
 
         return $serializer->serialize($node);
-    }
-
-    private function typeOfValue(SassValue $value): SassValueType
-    {
-        if ($value instanceof SassCssFunction) {
-            return $value->name === 'url' ? SassValueType::String : SassValueType::Function;
-        }
-
-        return SassValueType::fromValue($value);
-    }
-
-    private function formatForInspect(SassValue $node): string
-    {
-        if ($node instanceof SassArgumentList) {
-            return $this->inspectList(
-                new SassList($node->items, $node->separator, $node->bracketed),
-            );
-        }
-
-        if ($node instanceof SassList) {
-            return $this->inspectList($node);
-        }
-
-        if ($node instanceof SassMap) {
-            return $this->inspectMap($node);
-        }
-
-        return $this->formatValue($node);
-    }
-
-    private function inspectList(SassList $node): string
-    {
-        $items = [];
-
-        foreach ($node->items as $item) {
-            $items[] = $this->inspectListItem($item, $node->separator);
-        }
-
-        if ($items === []) {
-            return $node->bracketed ? '[]' : '()';
-        }
-
-        $sep = match ($node->separator) {
-            'comma' => ', ',
-            'slash' => ' / ',
-            default => ' ',
-        };
-
-        $result = implode($sep, $items);
-
-        if ($node->bracketed) {
-            if (count($items) === 1 && $node->separator === 'comma') {
-                return '[' . $result . ',]';
-            }
-
-            return '[' . $result . ']';
-        }
-
-        if (count($items) === 1) {
-            if ($node->separator === 'comma') {
-                return '(' . $result . ',)';
-            }
-
-            if ($node->separator === 'slash') {
-                return '(' . $items[0] . '/)';
-            }
-        }
-
-        return $result;
-    }
-
-    private function inspectListItem(SassValue $node, string $parentSeparator): string
-    {
-        if ($node instanceof SassList) {
-            $inner = $this->inspectList($node);
-
-            if (str_starts_with($inner, '(') || str_starts_with($inner, '[')) {
-                return $inner;
-            }
-
-            if (
-                $node->separator === 'comma'
-                || $node->parenthesized
-                || $parentSeparator === 'space'
-            ) {
-                return '(' . $inner . ')';
-            }
-
-            return $inner;
-        }
-
-        if ($node instanceof SassMap) {
-            return $this->inspectMap($node);
-        }
-
-        return $this->formatValue($node);
-    }
-
-    private function inspectMap(SassMap $node): string
-    {
-        $parts = [];
-
-        foreach ($node->pairs as $pair) {
-            $parts[] = $this->inspectMapItem($pair['key'])
-                . ': '
-                . $this->inspectMapItem($pair['value']);
-        }
-
-        return '(' . implode(', ', $parts) . ')';
-    }
-
-    private function inspectMapItem(SassValue $node): string
-    {
-        if ($node instanceof SassArgumentList) {
-            $node = new SassList($node->items, $node->separator, $node->bracketed);
-        }
-
-        if ($node instanceof SassList && $node->separator === 'comma' && ! $node->bracketed) {
-            return '(' . $this->inspectList($node) . ')';
-        }
-
-        return $this->formatForInspect($node);
     }
 }

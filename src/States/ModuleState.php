@@ -6,7 +6,9 @@ namespace Bugo\SCSS\States;
 
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\Nodes\RootNode;
+use Bugo\SCSS\Runtime\ConfigurationIdentity;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Values\SassValue;
 
 final class ModuleState
 {
@@ -71,6 +73,20 @@ final class ModuleState
     public ?array $importEmittedSnapshot = null;
 
     public int $branchSessionDepth = 0;
+
+    private ?ConfigurationIdentity $configurationIdentity = null;
+
+    /** @param array<string, SassValue> $configuration */
+    public function forwardCacheKey(string $path, array $configuration): string
+    {
+        if ($configuration === []) {
+            return $path;
+        }
+
+        $this->configurationIdentity ??= new ConfigurationIdentity();
+
+        return $path . "\0" . $this->configurationIdentity->key($configuration);
+    }
 
     public function registerModule(
         string $namespace,

@@ -103,7 +103,27 @@ describe('Calculation comparison', function () {
             ->and(ValueEquality::equals($number, $literal, EqualityProfile::Comparison))->toBeFalse();
     });
 
-    it('does not interpret CSS calls sequences or operators before their own policy', function (SassValue $operand) {
+    it('compares CSS calls and calculation sequences structurally', function () {
+        $css = new SassCssFunction('var', [new SassString('--x')]);
+        $otherCss = new SassCssFunction('var', [new SassString('--y')]);
+        $sequence = new SassCalculationSequence([$css, CalculationOperator::Add, new SassNumber(2)]);
+        $left = new SassCalculation('calc', [$sequence]);
+
+        expect(CalculationComparison::equals($left, new SassCalculation('calc', [
+            new SassCalculationSequence([new SassCssFunction('var', [new SassString('--x')]), CalculationOperator::Add, new SassNumber(2)]),
+        ])))->toBeTrue()
+            ->and(CalculationComparison::equals($left, new SassCalculation('calc', [
+                new SassCalculationSequence([$otherCss, CalculationOperator::Add, new SassNumber(2)]),
+            ])))->toBeFalse()
+            ->and(CalculationComparison::equals($left, new SassCalculation('calc', [
+                new SassCalculationSequence([$css, CalculationOperator::Subtract, new SassNumber(2)]),
+            ])))->toBeFalse()
+            ->and(CalculationComparison::equals($left, new SassCalculation('calc', [
+                new SassCalculationSequence([$css], 'comma'),
+            ])))->toBeFalse();
+    });
+
+    it('rejects standalone operators and invalid calculation operands', function (SassValue $operand) {
         $left  = new SassCalculation('calc', [$operand]);
         $right = new SassCalculation('min', [new SassString('x')]);
 
@@ -111,8 +131,6 @@ describe('Calculation comparison', function () {
             ->and(fn() => CalculationComparison::equals($left, $right))->toThrow(LogicException::class)
             ->and(fn() => CalculationComparison::equals($right, $left))->toThrow(LogicException::class);
     })->with([
-        [new SassCssFunction('var', [new SassString('--x')])],
-        [new SassCalculationSequence([new SassString('x')])],
         [CalculationOperator::Add],
         [new SassString('quoted', true)],
         [new SassList([new SassNumber(1)])],

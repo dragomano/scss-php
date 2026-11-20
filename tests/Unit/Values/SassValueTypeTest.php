@@ -55,6 +55,8 @@ describe('Sass value types', function () {
         'positional argument list'   => [fn() => new SassArgumentList([new SassNumber(1)]), 'arglist'],
         'native color'               => [fn() => new SassColor('rgb', [255.0, 0.0, 0.0]), 'color'],
         'color with opaque hint'     => [fn() => new SassColor('oklch', [null, NAN, INF], null, representation: new SassCssFunction('not-a-color')), 'color'],
+        'ready css function'        => [fn() => new SassCssFunction('calc', [new SassNumber(1)]), 'function'],
+        'ready url'                 => [fn() => new SassCssFunction('url', [new SassString('img')]), 'string'],
         'user function'              => [fn() => new SassFunctionRef('f'), 'function'],
         'css function reference'     => [fn() => new SassFunctionRef('calc', css: true), 'function'],
         'builtin function'           => [fn() => new SassFunctionRef('alias', builtinBinding: new BuiltinFunctionBinding('math', 'round')), 'function'],
@@ -73,7 +75,6 @@ describe('Sass value types', function () {
         expect(fn() => SassValueType::fromValue($value))
             ->toThrow(LogicException::class, 'Sass value type is not prepared: ' . $value::class);
     })->with([
-        'css call'  => [fn() => new SassCssFunction('calc', [new SassNumber(1)])],
         'operator'  => [fn() => CalculationOperator::Add],
         'operation' => [fn() => new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2))],
         'group'     => [fn() => new SassCalculationGroup(new SassNumber(1))],

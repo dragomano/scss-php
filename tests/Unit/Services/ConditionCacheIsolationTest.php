@@ -8,10 +8,12 @@ use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\Condition;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
 use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\ValueComparator;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassNumber;
@@ -30,6 +32,7 @@ describe('Condition cache isolation', function () {
         };
 
         $serializer = new ValueSerializer();
+        $variables  = new VariableResolver(mock(ValueEvaluatorInterface::class));
 
         $parser = new Parser();
 
@@ -40,11 +43,13 @@ describe('Condition cache isolation', function () {
                 $parser,
                 $values,
                 $serializer,
-                new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED),
+                new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, $variables),
                 Style::EXPANDED,
+                $variables,
             ),
             $values,
             new ValueComparator(),
+            $variables,
         );
 
         $this->env = new Environment();

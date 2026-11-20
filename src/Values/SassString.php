@@ -44,10 +44,10 @@ final readonly class SassString implements SassValue
         return new self(StringOperations::slice($this->value, $start, $end), $this->quoted);
     }
 
-    public function split(self $separator, ?int $limit = null): SassList
+    public function split(self $separator, ?int $limit = null, string $context = 'string.split'): SassList
     {
         return new SassList(
-            array_map(fn(string $part): self => new self($part, $this->quoted), StringOperations::split($this->value, $separator->value, $limit)),
+            array_map(fn(string $part): self => new self($part, $this->quoted), StringOperations::split($this->value, $separator->value, $limit, $context)),
             'comma',
             true,
         );

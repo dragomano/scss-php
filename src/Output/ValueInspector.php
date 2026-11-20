@@ -9,6 +9,7 @@ use Bugo\SCSS\Values\CalculationValueValidator;
 use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
@@ -61,7 +62,19 @@ final readonly class ValueInspector
         $items = [];
 
         foreach ($list->items as $item) {
-            $items[] = $this->inspectItem($item, $list->separator);
+            if ($item instanceof SassSlashOperator) {
+                $items[] = '/';
+
+                continue;
+            }
+
+            $spaceListInBrackets = $list->bracketed
+                && count($list->items) === 1
+                && $list->separator === 'space'
+                && $item instanceof SassList
+                && $item->separator === 'space';
+
+            $items[] = $spaceListInBrackets ? $this->inspect($item) : $this->inspectItem($item, $list->separator);
         }
 
         if ($items === []) {

@@ -12,7 +12,10 @@ final class Environment
     /** @var array<int, Scope> */
     private array $scopeStack = [];
 
-    public function __construct(private Scope $currentScope = new Scope()) {}
+    public function __construct(
+        private Scope $currentScope = new Scope(),
+        public readonly ArgumentListKeywordAccess $keywordAccess = new ArgumentListKeywordAccess(),
+    ) {}
 
     public function enterScope(?Scope $parent = null): void
     {

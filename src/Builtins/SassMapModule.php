@@ -10,20 +10,16 @@ use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Values\AstValueDescriber;
-use Bugo\SCSS\Values\EqualityProfile;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
-use Bugo\SCSS\Values\ValueEquality;
 
 use function array_diff_key;
-use function array_filter;
 use function array_map;
 use function array_slice;
-use function array_values;
 use function count;
 use function implode;
 use function in_array;
@@ -189,10 +185,7 @@ final class SassMapModule extends AbstractModule
         $map1 = $positional[0];
         $map2 = $positional[1];
 
-        return $this->deepMergeMaps(
-            $this->asMap($map1, 'map.deep-merge'),
-            $this->asMap($map2, 'map.deep-merge'),
-        );
+        return $this->asMap($map1, 'map.deep-merge')->deepMerge($this->asMap($map2, 'map.deep-merge'));
     }
 
     /**
@@ -200,10 +193,7 @@ final class SassMapModule extends AbstractModule
      */
     private function deepRemove(array $positional, SassMap $map): SassValue
     {
-        return $this->removeNested(
-            $map,
-            array_slice($positional, 1),
-        );
+        return $map->withoutPath($positional[1], ...array_slice($positional, 2));
     }
 
     /**
@@ -216,25 +206,7 @@ final class SassMapModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedMapFunction($context, 'get', $positional);
 
-        $current = $map;
-        $lastKey = $positional[1];
-
-        foreach (array_slice($positional, 2) as $key) {
-            $value = $this->findByKey($current, $lastKey);
-
-            if ($value === null) {
-                return SassNull::instance();
-            }
-
-            if (! ($value instanceof SassMap)) {
-                return SassNull::instance();
-            }
-
-            $current = $value;
-            $lastKey = $key;
-        }
-
-        return $this->findByKey($current, $lastKey) ?? SassNull::instance();
+        return $map->getPath($positional[1], ...array_slice($positional, 2)) ?? SassNull::instance();
     }
 
     /**
@@ -247,9 +219,7 @@ final class SassMapModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedMapFunction($context, 'has-key', $positional);
 
-        $value = $this->get($positional, null, $map);
-
-        return SassBoolean::fromBool(! ($value instanceof SassNull));
+        return SassBoolean::fromBool($map->hasPath($positional[1], ...array_slice($positional, 2)));
     }
 
     /**
@@ -261,10 +231,7 @@ final class SassMapModule extends AbstractModule
 
         $map = $this->asMap($positional[0], 'map.keys');
 
-        return new SassList(array_map(
-            fn(array $pair): SassValue => $pair['key'],
-            $map->pairs,
-        ), 'comma');
+        return $map->keys();
     }
 
     /**
@@ -281,22 +248,10 @@ final class SassMapModule extends AbstractModule
         $this->warnAboutDeprecatedMapFunction($context, 'merge', $positional);
 
         if ($argumentCount === 2) {
-            return $this->mergeTwo($map1, $map2);
+            return $map1->merge($map2);
         }
 
-        $path = array_slice($positional, 1, -1);
-
-        return $this->modifyNested(
-            $map1,
-            $path,
-            function (SassValue $existing) use ($map2): SassMap {
-                if ($existing instanceof SassMap) {
-                    return $this->mergeTwo($existing, $map2);
-                }
-
-                return $map2;
-            },
-        );
+        return $map1->mergeAt($map2, $positional[1], ...array_slice($positional, 2, -1));
     }
 
     /**
@@ -309,26 +264,7 @@ final class SassMapModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedMapFunction($context, 'remove', $positional);
 
-        if (count($positional) === 1) {
-            return $map;
-        }
-
-        $removeKeys = array_slice($positional, 1);
-
-        $result = array_filter(
-            $map->pairs,
-            function (array $pair) use ($removeKeys): bool {
-                foreach ($removeKeys as $removeKey) {
-                    if (ValueEquality::equals($pair['key'], $removeKey, EqualityProfile::MapKey)) {
-                        return false;
-                    }
-                }
-
-                return true;
-            },
-        );
-
-        return new SassMap(array_values($result));
+        return $map->withoutKeys(...array_slice($positional, 1));
     }
 
     /**
@@ -342,9 +278,8 @@ final class SassMapModule extends AbstractModule
         $this->warnAboutDeprecatedMapFunction($context, 'set', $positional);
 
         $value = $positional[count($positional) - 1];
-        $path  = array_slice($positional, 1, -1);
 
-        return $this->modifyNested($map, $path, fn(SassValue $existing) => $value);
+        return $map->withPathValue($value, $positional[1], ...array_slice($positional, 2, -1));
     }
 
     /**
@@ -356,10 +291,7 @@ final class SassMapModule extends AbstractModule
 
         $map = $this->asMap($positional[0], 'map.values');
 
-        return new SassList(array_map(
-            fn(array $pair): SassValue => $pair['value'],
-            $map->pairs,
-        ), 'comma');
+        return $map->values();
     }
 
     /**
@@ -398,197 +330,6 @@ final class SassMapModule extends AbstractModule
             . '('
             . implode(', ', $arguments)
             . ')';
-    }
-
-    private function mergeTwo(SassMap $left, SassMap $right): SassMap
-    {
-        $result = [];
-
-        foreach ($left->pairs as $pair) {
-            $result[] = $pair;
-        }
-
-        foreach ($right->pairs as $rightPair) {
-            $replaced = false;
-
-            foreach ($result as $idx => $existing) {
-                if (
-                    ValueEquality::equals(
-                        $existing['key'],
-                        $rightPair['key'],
-                        EqualityProfile::MapKey,
-                    )
-                ) {
-                    $result[$idx] = ['key' => $existing['key'], 'value' => $rightPair['value']];
-                    $replaced     = true;
-
-                    break;
-                }
-            }
-
-            if (! $replaced) {
-                $result[] = $rightPair;
-            }
-        }
-
-        return new SassMap($result);
-    }
-
-    private function deepMergeMaps(SassMap $left, SassMap $right): SassMap
-    {
-        $result = [];
-
-        foreach ($left->pairs as $pair) {
-            $result[] = $pair;
-        }
-
-        foreach ($right->pairs as $rightPair) {
-            $matched = false;
-
-            foreach ($result as $idx => $existing) {
-                if (
-                    ValueEquality::equals(
-                        $existing['key'],
-                        $rightPair['key'],
-                        EqualityProfile::MapKey,
-                    )
-                ) {
-                    if (
-                        $existing['value'] instanceof SassMap
-                        && $rightPair['value'] instanceof SassMap
-                    ) {
-                        $result[$idx] = [
-                            'key'   => $existing['key'],
-                            'value' => $this->deepMergeMaps(
-                                $existing['value'],
-                                $rightPair['value'],
-                            ),
-                        ];
-                    } elseif (
-                        $existing['value'] instanceof SassMap
-                        && $rightPair['value'] instanceof SassList
-                        && $rightPair['value']->items === []
-                        && ! $rightPair['value']->bracketed
-                    ) {
-                        $result[$idx] = $existing;
-                    } else {
-                        $result[$idx] = [
-                            'key'   => $existing['key'],
-                            'value' => $rightPair['value'],
-                        ];
-                    }
-
-                    $matched = true;
-
-                    break;
-                }
-            }
-
-            if (! $matched) {
-                $result[] = $rightPair;
-            }
-        }
-
-        return new SassMap($result);
-    }
-
-    /**
-     * @param array<int, SassValue> $path
-     */
-    private function removeNested(SassMap $map, array $path): SassMap
-    {
-        $key   = $path[0];
-        $tail  = array_slice($path, 1);
-        $pairs = $map->pairs;
-
-        foreach ($pairs as $idx => $pair) {
-            if (! ValueEquality::equals($pair['key'], $key, EqualityProfile::MapKey)) {
-                continue;
-            }
-
-            if ($tail === []) {
-                unset($pairs[$idx]);
-
-                return new SassMap(array_values($pairs));
-            }
-
-            if ($pair['value'] instanceof SassMap) {
-                $pairs[$idx] = [
-                    'key'   => $pair['key'],
-                    'value' => $this->removeNested($pair['value'], $tail),
-                ];
-
-                return new SassMap($pairs);
-            }
-
-            return $map;
-        }
-
-        return $map;
-    }
-
-    /**
-     * @param array<int, SassValue> $path
-     * @param callable(SassValue): SassValue $modify
-     */
-    private function modifyNested(SassMap $map, array $path, callable $modify): SassMap
-    {
-        $key   = $path[0];
-        $tail  = array_slice($path, 1);
-        $pairs = $map->pairs;
-
-        foreach ($pairs as $idx => $pair) {
-            if (ValueEquality::equals($pair['key'], $key, EqualityProfile::MapKey)) {
-                if ($tail === []) {
-                    $pairs[$idx] = [
-                        'key'   => $pair['key'],
-                        'value' => $modify($pair['value']),
-                    ];
-
-                    return new SassMap($pairs);
-                }
-
-                if ($pair['value'] instanceof SassMap) {
-                    $pairs[$idx] = [
-                        'key'   => $pair['key'],
-                        'value' => $this->modifyNested($pair['value'], $tail, $modify),
-                    ];
-
-                    return new SassMap($pairs);
-                }
-
-                $pairs[$idx] = [
-                    'key'   => $pair['key'],
-                    'value' => $this->modifyNested(new SassMap([]), $tail, $modify),
-                ];
-
-                return new SassMap($pairs);
-            }
-        }
-
-        if ($tail === []) {
-            $pairs[] = ['key' => $key, 'value' => $modify(new SassMap([]))];
-
-            return new SassMap($pairs);
-        }
-
-        $pairs[] = [
-            'key'   => $key,
-            'value' => $this->modifyNested(new SassMap([]), $tail, $modify),
-        ];
-
-        return new SassMap($pairs);
-    }
-
-    private function findByKey(SassMap $map, SassValue $key): ?SassValue
-    {
-        foreach ($map->pairs as $pair) {
-            if (ValueEquality::equals($pair['key'], $key, EqualityProfile::MapKey)) {
-                return $pair['value'];
-            }
-        }
-
-        return null;
     }
 
     private function asMap(SassValue $value, string $context): SassMap

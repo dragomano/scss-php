@@ -9,10 +9,6 @@ use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Values\EqualityProfile;
-use Bugo\SCSS\Values\ListIndex;
-use Bugo\SCSS\Values\NumberComparison;
-use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
@@ -20,11 +16,9 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
-use Bugo\SCSS\Values\ValueEquality;
 
 use function abs;
 use function array_map;
-use function array_merge;
 use function array_slice;
 use function array_values;
 use function count;
@@ -152,14 +146,11 @@ final class SassListModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedListFunction($context, 'append', $positional, $named);
 
-        $list         = $this->asList($positional[0]);
+        $list         = SassList::fromValue($positional[0]);
         $separatorArg = $named['separator'] ?? ($positional[2] ?? new SassString('auto'));
-        $separator    = $this->resolveSeparator($separatorArg, $list->separator);
+        $separator    = $this->resolveSeparator($separatorArg);
 
-        $items   = $list->items;
-        $items[] = $positional[1];
-
-        return new SassList($items, $separator, $list->bracketed);
+        return $list->append($positional[1], $separator);
     }
 
     /**
@@ -169,30 +160,9 @@ final class SassListModule extends AbstractModule
     {
         $this->warnAboutDeprecatedListFunction($context, 'index', $positional);
 
-        $list   = $this->asList($positional[0]);
-        $needle = $positional[1];
+        $index = SassList::fromValue($positional[0])->indexOf($positional[1]);
 
-        foreach ($list->items as $index => $item) {
-            if ($item instanceof SassNumber && $needle instanceof SassNumber) {
-                if (
-                    NumberComparison::equals(
-                        new SassNumber($item->value, $item->unit),
-                        new SassNumber($needle->value, $needle->unit),
-                        EqualityProfile::ListIndex,
-                    )
-                ) {
-                    return new SassNumber($index + 1);
-                }
-
-                continue;
-            }
-
-            if (ValueEquality::equals($item, $needle, EqualityProfile::MapKey)) {
-                return new SassNumber($index + 1);
-            }
-        }
-
-        return SassNull::instance();
+        return $index === null ? SassNull::instance() : new SassNumber($index);
     }
 
     /**
@@ -202,7 +172,7 @@ final class SassListModule extends AbstractModule
     {
         $this->warnAboutDeprecatedListFunction($context, 'is-bracketed', $positional);
 
-        return SassBoolean::fromBool($this->asList($positional[0])->bracketed);
+        return SassBoolean::fromBool(SassList::fromValue($positional[0])->bracketed);
     }
 
     /**
@@ -216,24 +186,13 @@ final class SassListModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedListFunction($context, 'join', $positional, $named);
 
-        $first  = $this->asList($positional[0]);
-        $second = $this->asList($positional[1]);
-
+        $first        = SassList::fromValue($positional[0]);
         $separatorArg = $named['separator'] ?? ($positional[2] ?? new SassString('auto'));
-
-        $separator = $this->resolveSeparator(
-            $separatorArg,
-            SassList::joinSeparator(
-                $first->separator,
-                count($first->items),
-                $second->separator,
-            ),
-        );
-
+        $separator    = $this->resolveSeparator($separatorArg);
         $bracketedArg = $named['bracketed'] ?? ($positional[3] ?? new SassString('auto'));
         $bracketed    = $this->resolveBracketed($bracketedArg, $first->bracketed);
 
-        return new SassList(array_merge($first->items, $second->items), $separator, $bracketed);
+        return $first->join($positional[1], $separator, $bracketed);
     }
 
     /**
@@ -247,7 +206,7 @@ final class SassListModule extends AbstractModule
             return new SassNumber(count($positional[0]->pairs));
         }
 
-        $list = $this->asList($positional[0]);
+        $list = SassList::fromValue($positional[0]);
 
         return new SassNumber(count($list->items));
     }
@@ -259,20 +218,11 @@ final class SassListModule extends AbstractModule
     {
         $this->warnAboutDeprecatedListFunction($context, 'nth', $positional);
 
-        $list = $this->asList($positional[0]);
+        $list      = SassList::fromValue($positional[0]);
+        $reference = $this->builtinCallReference('list.nth');
+        $index     = $this->requireInteger($positional[1], $reference . ' index');
 
-        $index = $this->requireInteger(
-            $positional[1],
-            $this->builtinCallReference('list.nth') . ' index',
-        );
-
-        $offset = ListIndex::resolve(
-            $index,
-            count($list->items),
-            $this->builtinCallReference('list.nth'),
-        );
-
-        return $list->items[$offset];
+        return $list->nth($index, $reference);
     }
 
     /**
@@ -282,7 +232,7 @@ final class SassListModule extends AbstractModule
     {
         $this->warnAboutDeprecatedListFunction($context, 'separator', $positional);
 
-        $list = $this->asList($positional[0]);
+        $list = SassList::fromValue($positional[0]);
 
         return new SassString($list->separator);
     }
@@ -294,24 +244,11 @@ final class SassListModule extends AbstractModule
     {
         $this->warnAboutDeprecatedListFunction($context, 'set-nth', $positional);
 
-        $list = $this->asList($positional[0]);
+        $list      = SassList::fromValue($positional[0]);
+        $reference = $this->builtinCallReference('list.set-nth');
+        $index     = $this->requireInteger($positional[1], $reference . ' index');
 
-        $index = $this->requireInteger(
-            $positional[1],
-            $this->builtinCallReference('list.set-nth') . ' index',
-        );
-
-        $offset = ListIndex::resolve(
-            $index,
-            count($list->items),
-            $this->builtinCallReference('list.set-nth'),
-        );
-
-        $items = $list->items;
-
-        $items[$offset] = $positional[2];
-
-        return new SassList(array_values($items), $list->separator, $list->bracketed);
+        return $list->withNth($index, $positional[2], $reference);
     }
 
     /**
@@ -327,34 +264,11 @@ final class SassListModule extends AbstractModule
      */
     private function zip(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 1) {
-            return new SassList([], 'comma');
+        if ($positional !== []) {
+            $this->warnAboutDeprecatedListFunction($context, 'zip', $positional);
         }
 
-        $this->warnAboutDeprecatedListFunction($context, 'zip', $positional);
-
-        $lists = array_map($this->asList(...), $positional);
-        $size  = count($lists[0]->items);
-
-        foreach ($lists as $list) {
-            if (count($list->items) < $size) {
-                $size = count($list->items);
-            }
-        }
-
-        $zipped = [];
-
-        for ($i = 0; $i < $size; $i++) {
-            $row = [];
-
-            foreach ($lists as $list) {
-                $row[] = $list->items[$i];
-            }
-
-            $zipped[] = new SassList($row, 'space');
-        }
-
-        return new SassList($zipped, 'comma');
+        return SassList::zip(...array_values($positional));
     }
 
     /**
@@ -377,32 +291,6 @@ final class SassListModule extends AbstractModule
             $this->activeBuiltinContext->builtinDisplayName ?? 'list.' . $name,
             $suggestions,
         );
-    }
-
-    private function asList(SassValue $value): SassList
-    {
-        if ($value instanceof SassArgumentList) {
-            return new SassList($value->items, $value->separator, $value->bracketed);
-        }
-
-        if ($value instanceof SassList) {
-            return $value;
-        }
-
-        if ($value instanceof SassMap) {
-            if ($value->pairs === []) {
-                return new SassList([], 'space');
-            }
-
-            $items = array_map(
-                static fn($pair): SassList => new SassList([$pair['key'], $pair['value']]),
-                $value->pairs,
-            );
-
-            return new SassList($items, 'comma');
-        }
-
-        return new SassList([$value], 'space');
     }
 
     /**
@@ -515,7 +403,7 @@ final class SassListModule extends AbstractModule
         );
     }
 
-    private function resolveSeparator(SassValue $separator, string $default): string
+    private function resolveSeparator(SassValue $separator): string
     {
         if (! ($separator instanceof SassString)) {
             throw new InvalidArgumentTypeException(
@@ -525,7 +413,7 @@ final class SassListModule extends AbstractModule
             );
         }
 
-        return SassList::resolveSeparator($separator->value, $default);
+        return SassList::resolveSeparator($separator->value, 'auto');
     }
 
     private function resolveBracketed(SassValue $bracketed, bool $default): bool

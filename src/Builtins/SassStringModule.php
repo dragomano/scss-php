@@ -15,7 +15,6 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
-use Bugo\SCSS\Values\StringOperations;
 
 use function array_map;
 use function count;
@@ -24,8 +23,6 @@ use function implode;
 use function is_infinite;
 use function is_int;
 use function is_nan;
-use function strtolower;
-use function strtoupper;
 
 final class SassStringModule extends AbstractModule
 {
@@ -142,12 +139,7 @@ final class SassStringModule extends AbstractModule
         $insert = $this->requireStringArg($positional, 1, 'string.insert');
         $index  = $this->requireIntegerArg($positional, 2, 'string.insert');
 
-        $source = $positional[0];
-
-        return new SassString(
-            StringOperations::insert($string, $insert, $index),
-            $source instanceof SassString && $source->quoted,
-        );
+        return $string->insert($insert, $index);
     }
 
     /**
@@ -159,7 +151,7 @@ final class SassStringModule extends AbstractModule
 
         $string    = $this->requireStringArg($positional, 0, 'string.index');
         $substring = $this->requireStringArg($positional, 1, 'string.index');
-        $index     = StringOperations::index($string, $substring);
+        $index     = $string->indexOf($substring);
 
         return $index === null ? SassNull::instance() : new SassNumber($index);
     }
@@ -173,7 +165,7 @@ final class SassStringModule extends AbstractModule
 
         $value = $this->requireStringArg($positional, 0, 'string.length');
 
-        return new SassNumber(StringOperations::length($value));
+        return new SassNumber($value->length());
     }
 
     /**
@@ -184,7 +176,7 @@ final class SassStringModule extends AbstractModule
         $this->warnAboutDeprecatedStringFunction($context, 'quote', $positional);
 
         return new SassString(
-            $this->requireStringArg($positional, 0, 'string.quote'),
+            $this->requireStringArg($positional, 0, 'string.quote')->value,
             true,
         );
     }
@@ -203,12 +195,7 @@ final class SassStringModule extends AbstractModule
             ? $this->requireIntegerArg($positional, 2, 'string.slice')
             : -1;
 
-        $source = $positional[0];
-
-        return new SassString(
-            StringOperations::slice($string, $start, $end),
-            $source instanceof SassString && $source->quoted,
-        );
+        return $string->slice($start, $end);
     }
 
     /**
@@ -222,8 +209,6 @@ final class SassStringModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedStringFunction($context, 'split', $positional);
 
-        $inputNode = $positional[0];
-        $quoted    = ($inputNode instanceof SassString && $inputNode->quoted);
         $string    = $this->requireStringArg($positional, 0, 'string.split');
         $separator = $this->requireStringArg($positional, 1, 'string.split');
         $limitNode = $named['limit'] ?? ($positional[2] ?? null);
@@ -241,18 +226,7 @@ final class SassStringModule extends AbstractModule
             }
         }
 
-        $parts = StringOperations::split(
-            $string,
-            $separator,
-            $limit,
-            $this->builtinCallReference('string.split'),
-        );
-
-        return new SassList(
-            array_map(fn(string $part): SassValue => new SassString($part, $quoted), $parts),
-            'comma',
-            true,
-        );
+        return $string->split($separator, $limit, $this->builtinCallReference('string.split'));
     }
 
     /**
@@ -262,13 +236,7 @@ final class SassStringModule extends AbstractModule
     {
         $this->warnAboutDeprecatedStringFunction($context, 'to-lower-case', $positional);
 
-        $source = $positional[0];
-        $quoted = $source instanceof SassString && $source->quoted;
-
-        return new SassString(
-            strtolower($this->requireStringArg($positional, 0, 'string.to-lower-case')),
-            $quoted,
-        );
+        return $this->requireStringArg($positional, 0, 'string.to-lower-case')->toLowerCase();
     }
 
     /**
@@ -278,13 +246,7 @@ final class SassStringModule extends AbstractModule
     {
         $this->warnAboutDeprecatedStringFunction($context, 'to-upper-case', $positional);
 
-        $source = $positional[0];
-        $quoted = $source instanceof SassString && $source->quoted;
-
-        return new SassString(
-            strtoupper($this->requireStringArg($positional, 0, 'string.to-upper-case')),
-            $quoted,
-        );
+        return $this->requireStringArg($positional, 0, 'string.to-upper-case')->toUpperCase();
     }
 
     private function uniqueId(?BuiltinCallContext $context): SassValue
@@ -303,7 +265,7 @@ final class SassStringModule extends AbstractModule
     {
         $this->warnAboutDeprecatedStringFunction($context, 'unquote', $positional);
 
-        return new SassString($this->requireStringArg($positional, 0, 'string.unquote'));
+        return new SassString($this->requireStringArg($positional, 0, 'string.unquote')->value);
     }
 
     /**
@@ -381,16 +343,16 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
-    private function requireStringArg(array $positional, int $index, string $context): string
+    private function requireStringArg(array $positional, int $index, string $context): SassString
     {
         $value = $positional[$index];
 
         if ($value instanceof SassString) {
-            return $value->value;
+            return $value;
         }
 
         if ($value instanceof SassNumber) {
-            return (new ValueSerializer())->serialize($value);
+            return new SassString((new ValueSerializer())->serialize($value));
         }
 
         throw new MissingFunctionArgumentsException(

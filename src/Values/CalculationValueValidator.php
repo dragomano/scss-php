@@ -10,7 +10,11 @@ final class CalculationValueValidator
 {
     public static function validate(SassValue $value): void
     {
-        if ($value instanceof SassNumber || ($value instanceof SassString && ! $value->quoted)) {
+        if (
+            $value instanceof SassNumber
+            || $value instanceof SassCssFunction
+            || ($value instanceof SassString && ! $value->quoted)
+        ) {
             return;
         }
 
@@ -38,6 +42,16 @@ final class CalculationValueValidator
         if ($value instanceof SassCalculation) {
             foreach ($value->arguments as $argument) {
                 self::validate($argument);
+            }
+
+            return;
+        }
+
+        if ($value instanceof SassCalculationSequence) {
+            foreach ($value->items as $item) {
+                if (! $item instanceof CalculationOperator) {
+                    self::validate($item);
+                }
             }
 
             return;

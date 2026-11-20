@@ -82,7 +82,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         private CssArgumentEvaluator $cssArguments,
         private CalculationEvaluator $calculation,
         private ConditionalEvaluator $conditional,
-        private DiagnosticDirectiveHandlerInterface $diagnosticHandler,
+        private DiagnosticService $diagnostics,
         private AstValueEvaluatorInterface $valueEvaluator,
         private SlashDivisionEvaluator $slashDivisionValueEvaluator,
         private LoggerInterface $logger,
@@ -238,7 +238,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         $context = new BuiltinCallContext(
             environment: $env,
             registry: $this->functionRegistry,
-            logWarning: $logWarning ?? $this->buildWarningEmitter($env, new FunctionNode($name, line: $line)),
+            logWarning: $logWarning ?? $this->buildWarningEmitter($line),
             callLine: $line,
             functionInvoker: $this,
         );
@@ -450,12 +450,10 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
                     $suggestion .= '; else: ' . $this->format($callArguments->positional[2]);
                 }
 
-                $this->diagnosticHandler->handle(
-                    DiagnosticType::WARNING,
-                    new StringNode('The Sass if() syntax is deprecated in favor of the modern CSS syntax. '
-                        . 'Use `' . $suggestion . ')` instead.'),
-                    $env,
-                    $node,
+                $this->diagnostics->warning(
+                    'The Sass if() syntax is deprecated in favor of the modern CSS syntax. '
+                    . 'Use `' . $suggestion . ')` instead.',
+                    $node->line,
                 );
             }
 
@@ -502,7 +500,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         $context = new BuiltinCallContext(
             $env,
             $this->functionRegistry,
-            $this->buildWarningEmitter($env, $node),
+            $this->buildWarningEmitter($node->line),
             null,
             $node->arguments,
             $node->line,
@@ -572,19 +570,14 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
     /**
      * @return Closure(string): void|null
      */
-    private function buildWarningEmitter(Environment $env, FunctionNode $node): ?Closure
+    private function buildWarningEmitter(int $line): ?Closure
     {
         if ($this->logger instanceof NullLogger) {
             return null;
         }
 
-        return function (string $message) use ($env, $node): void {
-            $this->diagnosticHandler->handle(
-                DiagnosticType::WARNING,
-                new StringNode($message),
-                $env,
-                $node,
-            );
+        return function (string $message) use ($line): void {
+            $this->diagnostics->warning($message, $line);
         };
     }
 }

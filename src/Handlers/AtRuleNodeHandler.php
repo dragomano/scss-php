@@ -176,7 +176,7 @@ final readonly class AtRuleNodeHandler
         }
 
         try {
-            $this->parameterBinder->bind(
+            $rest = $this->parameterBinder->bind(
                 $contentArguments,
                 $resolved->positional,
                 $resolved->named,
@@ -185,6 +185,8 @@ final readonly class AtRuleNodeHandler
             );
 
             if ($contentBlock === []) {
+                $ctx->env->keywordAccess->requireUsed($rest);
+
                 return '';
             }
 
@@ -215,6 +217,8 @@ final readonly class AtRuleNodeHandler
                 if ($compiled !== '') {
                     $this->render->appendChunk($output, $compiled, $wrappedContent);
                 }
+
+                $ctx->env->keywordAccess->requireUsed($rest);
 
                 return $output;
             }
@@ -248,6 +252,8 @@ final readonly class AtRuleNodeHandler
                     $first = false;
                 }
             }
+
+            $ctx->env->keywordAccess->requireUsed($rest);
         } finally {
             $childSnapshotAfter = $childScope->getVariables();
 

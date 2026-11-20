@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\SassThrowable;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\NodeDispatcherInterface;
@@ -23,7 +22,6 @@ use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 
-use function is_numeric;
 use function ltrim;
 use function str_starts_with;
 
@@ -167,33 +165,21 @@ final readonly class NestedPropertyCompiler
             }
 
             if ($child instanceof ForNode) {
-                $fromNode = $this->valueEvaluator->evaluate($child->from, $env);
+                $format = $this->render->formatValue(...);
 
-                if (! $fromNode instanceof SassNumber) {
-                    $formatted = $this->render->formatValue($fromNode);
+                $fromValue = LoopBoundary::requireNumber(
+                    $this->valueEvaluator->evaluate($child->from, $env),
+                    $format,
+                );
 
-                    if (! is_numeric($formatted)) {
-                        throw new InvalidLoopBoundaryException($formatted);
-                    }
+                $toValue = LoopBoundary::requireNumber(
+                    $this->valueEvaluator->evaluate($child->to, $env),
+                    $format,
+                );
 
-                    $fromNode = new SassNumber((float) $formatted);
-                }
-
-                $toNode = $this->valueEvaluator->evaluate($child->to, $env);
-
-                if (! $toNode instanceof SassNumber) {
-                    $formatted = $this->render->formatValue($toNode);
-
-                    if (! is_numeric($formatted)) {
-                        throw new InvalidLoopBoundaryException($formatted);
-                    }
-
-                    $toNode = new SassNumber((float) $formatted);
-                }
-
-                $unit = $fromNode->unit;
-                $from = (int) $fromNode->value;
-                $to   = (int) $toNode->value;
+                $unit = $fromValue->unit;
+                $from = (int) $fromValue->value;
+                $to   = (int) $toValue->value;
                 $step = $from <= $to ? 1 : -1;
 
                 if (! $child->inclusive) {
@@ -224,7 +210,10 @@ final readonly class NestedPropertyCompiler
                             );
 
                             if ($saved !== null) {
-                                $mappedChunk = $this->render->createDeferredChunk($chunk, $saved);
+                                $mappedChunk = $this->render->createDeferredChunk(
+                                    $chunk,
+                                    $saved,
+                                );
                             }
                         } finally {
                             if ($saved !== null) {
@@ -358,7 +347,10 @@ final readonly class NestedPropertyCompiler
     private function evaluateNestedPropertyBaseValue(string $value, Environment $env): string
     {
         try {
-            $evaluated = $this->valueEvaluator->evaluate($this->parser->parseInlineExpression($value), $env);
+            $evaluated = $this->valueEvaluator->evaluate(
+                $this->parser->parseInlineExpression($value),
+                $env,
+            );
         } catch (SassThrowable) {
             return $value;
         }

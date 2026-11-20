@@ -13,7 +13,6 @@ use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Output\ValueSerializerInterface;
-use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
 use Bugo\SCSS\SourceMap\SourceMapPosition;
 use Bugo\SCSS\States\OutputState;
@@ -45,7 +44,6 @@ final readonly class Render
      */
     public function __construct(
         private CompilerOptions $options,
-        private AstValueFormatterInterface $valueFormatter,
         private OutputRenderer $renderer,
         private OutputOptimizer $optimizer,
         private Closure $outputState,
@@ -57,11 +55,6 @@ final readonly class Render
     public function indentPrefix(int $indent): string
     {
         return $this->renderer->indentCache[$indent] ??= str_repeat('  ', $indent);
-    }
-
-    public function format(AstNode $node, Environment $env): string
-    {
-        return $this->valueFormatter->format($node, $env);
     }
 
     public function formatValue(SassValue $value): string

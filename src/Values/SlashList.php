@@ -35,6 +35,12 @@ final class SlashList
         return $items[0];
     }
 
+    public static function isValueToken(SassValue $value): bool
+    {
+        return $value instanceof SassSlashOperator
+            || ($value instanceof SassString && ! $value->quoted && trim($value->value) === '/');
+    }
+
     public static function containsToken(ListNode $value, bool $topLevelOnly = false): bool
     {
         if ($value->separator !== 'space' || count($value->items) < 3) {

@@ -60,7 +60,11 @@ describe('ConfigurationIdentity', function () {
         'infinities'                => [fn() => [new SassNumber(INF), new SassNumber(-INF)]],
         'unit spelling'             => [fn() => [new SassNumber(1, 'in'), new SassNumber(96, 'px')]],
         'absent and empty unit'     => [fn() => [new SassNumber(1), new SassNumber(1, '')]],
+        'ready CSS call'            => [fn() => [new SassCssFunction('custom'), new SassString('custom()')]],
         'quoted strings'            => [fn() => [new SassString('x'), new SassString('x', true)]],
+        'string metadata'           => [fn() => [new SassString('x'), new SassString('x', isSpecialString: true)]],
+        'number literal metadata'   => [fn() => [new SassNumber(1), new SassNumber(1, isLiteral: false)]],
+        'list grouping metadata'    => [fn() => [new SassList([new SassNumber(1)]), new SassList([new SassNumber(1)], parenthesized: 1)]],
         'whitespace'                => [fn() => [new SassString(' x '), new SassString('x')]],
         'unicode and escape text'   => [fn() => [new SassString('é'), new SassString('\e9')]],
         'framing characters'        => [fn() => [new SassString("a\0b"), new SassString('a:3:{b}')]],
@@ -195,7 +199,6 @@ describe('ConfigurationIdentity', function () {
         expect(fn() => $keys->key(['invalid' => $create()]))->toThrow(LogicException::class)
             ->and($keys->key(['number' => $number]))->toBe($before);
     })->with([
-        'raw function'             => [fn() => new SassCssFunction('custom')],
         'operation'                => [fn() => new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2))],
         'group'                    => [fn() => new SassCalculationGroup(new SassNumber(1))],
         'sequence'                 => [fn() => new SassCalculationSequence()],
@@ -203,7 +206,5 @@ describe('ConfigurationIdentity', function () {
         'slash'                    => [fn() => new SassSlashOperator()],
         'unknown'                  => [fn() => new class implements SassValue {}],
         'unknown hint'             => [fn() => new SassColor('rgb', [1.0, 2.0, 3.0], representation: new SassCssFunction('rgb', [new class implements SassValue {}]))],
-        'nested raw function'      => [fn() => new SassList([new SassCssFunction('custom')])],
-        'raw calculation argument' => [fn() => new SassCalculation('calc', [new SassCssFunction('custom')])],
     ]);
 });

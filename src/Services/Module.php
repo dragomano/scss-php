@@ -12,6 +12,7 @@ use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Parser\Syntax;
+use Bugo\SCSS\Runtime\ArgumentListKeywordAccess;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\ForwardedBuiltinModule;
 use Bugo\SCSS\Runtime\ModuleForwardRule;
@@ -38,6 +39,7 @@ use function substr;
 final readonly class Module implements ModuleReferenceLoaderInterface
 {
     /**
+     * @param Closure(): ArgumentListKeywordAccess $keywordAccess
      * @param Closure(): ModuleState $moduleState
      * @param Closure(): ExtendsState $extendsState
      * @param Closure(RootNode, Environment, Syntax): string $compileModuleBody
@@ -45,12 +47,12 @@ final readonly class Module implements ModuleReferenceLoaderInterface
     public function __construct(
         private FunctionRegistry $functionRegistry,
         private Closure $moduleState,
+        private Closure $keywordAccess,
         private Closure $extendsState,
         private LoaderInterface $loader,
         private ModulePathResolver $paths,
         private CompilerFrontend $frontend,
         private Closure $compileModuleBody,
-        private ForwardCacheKeyBuilder $forwardKeys,
         private AstValueEvaluatorInterface $slashDivision,
         private ForwardConfigurationResolver $forwardConfiguration,
         private ModuleExportMerger $exports,
@@ -155,7 +157,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         }
 
         if ($namespace !== '*' && $node->configuration === []) {
-            $forwardKey = $this->forwardKeys->build($node->path, []);
+            $forwardKey = $node->path;
 
             if (isset($state->forwardedModules[$forwardKey])) {
                 $moduleData = $state->forwardedModules[$forwardKey];
@@ -194,7 +196,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             }
         }
 
-        $moduleEnv = new Environment();
+        $moduleEnv = new Environment(keywordAccess: ($this->keywordAccess)());
 
         $incomingConfig = array_map(
             fn($valueNode): SassValue => $this->slashDivision->evaluate($valueNode, $env),
@@ -301,15 +303,13 @@ final readonly class Module implements ModuleReferenceLoaderInterface
                 && $resolvedConfiguration === []
                 && ! $env->getCurrentScope()->isModuleRootScope()
             ) {
-                $defaultKey = $this->forwardKeys->build($path, []);
-
-                if (! isset($state->forwardedModules[$defaultKey])) {
+                if (! isset($state->forwardedModules[$path])) {
                     $resolvedConfiguration = $env->getCurrentScope()->getVariables();
                 }
             }
         }
 
-        $forwardKey = $this->forwardKeys->build($path, $resolvedConfiguration);
+        $forwardKey = $state->forwardCacheKey($path, $resolvedConfiguration);
 
         if ($resolvedConfiguration === [] && ! isset($state->forwardedModules[$forwardKey])) {
             foreach (array_keys($state->forwardedModules) as $cachedKey) {
@@ -488,7 +488,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $syntax    = SyntaxDetector::detect($file->path, $file->content);
         $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
-        $moduleEnv = new Environment();
+        $moduleEnv = new Environment(keywordAccess: ($this->keywordAccess)());
 
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
 
@@ -611,7 +611,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $syntax = SyntaxDetector::detect($file->path, $file->content);
         $ast    = $this->parseModuleAst($file->path, $file->content, $syntax);
 
-        $moduleEnv = new Environment();
+        $moduleEnv = new Environment(keywordAccess: ($this->keywordAccess)());
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
 
         $extends            = ($this->extendsState)();

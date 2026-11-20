@@ -9,8 +9,10 @@ use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
@@ -263,6 +265,7 @@ describe('Text service', function () {
                 $serializer,
                 mock(Interpolation::class),
                 Style::EXPANDED,
+                new VariableResolver(mock(ValueEvaluatorInterface::class)),
             );
 
             expect($text->evaluateMediaFeatureOperands('(width: 1 + 2)', $this->env))->toBe('(width: 1 + 2)');

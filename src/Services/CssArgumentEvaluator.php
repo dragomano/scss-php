@@ -58,9 +58,10 @@ final readonly class CssArgumentEvaluator
             }
 
             if ($argument instanceof SpreadArgumentNode) {
-                $resolved = ResolvedCallArguments::fromSpreadValue(
-                    $evaluator->evaluate($argument->value, $env),
-                );
+                $value    = $evaluator->evaluate($argument->value, $env);
+                $resolved = ResolvedCallArguments::fromSpreadValue($value);
+
+                $env->keywordAccess->markForwarded($value);
 
                 if ($resolved->named !== []) {
                     throw InvalidCssValueException::keywordArguments();
@@ -90,14 +91,11 @@ final readonly class CssArgumentEvaluator
                 return false;
             }
 
-            if (
-                (
-                    $argument instanceof FunctionNode
-                    || $argument instanceof ListNode
-                    || $argument instanceof NumberNode
-                )
-                && $argument->parenthesized > 0
-            ) {
+            $canBeParenthesized = $argument instanceof FunctionNode
+                || $argument instanceof ListNode
+                || $argument instanceof NumberNode;
+
+            if ($canBeParenthesized && $argument->parenthesized > 0) {
                 return false;
             }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Runtime;
 
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
+use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassValue;
@@ -28,11 +29,11 @@ final class ArgumentListKeywordAccess
         $this->accessed = $accessed;
     }
 
-    public function keywords(SassValue $value): SassMap
+    public function keywords(SassValue $value, string $context = 'meta.keywords()'): SassMap
     {
         if (! $value instanceof SassArgumentList) {
             throw new InvalidArgumentTypeException(
-                'meta.keywords()',
+                $context,
                 'arglist',
                 SassValueType::fromValue($value)->value,
             );
@@ -46,6 +47,26 @@ final class ArgumentListKeywordAccess
     public function markAccessed(SassArgumentList $arguments): void
     {
         $this->accessed[$arguments] = true;
+    }
+
+    public function markForwarded(SassValue $value): void
+    {
+        if ($value instanceof SassArgumentList) {
+            $this->markAccessed($value);
+        }
+    }
+
+    public function requireUsed(?SassArgumentList $arguments): void
+    {
+        if ($arguments === null) {
+            return;
+        }
+
+        $names = $this->unusedKeywordNames($arguments);
+
+        if ($names !== []) {
+            throw new UnknownParameterException(...$names);
+        }
     }
 
     public function wereAccessed(SassArgumentList $arguments): bool

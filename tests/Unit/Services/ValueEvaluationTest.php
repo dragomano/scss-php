@@ -31,6 +31,7 @@ use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassNumber;
@@ -486,12 +487,9 @@ it('throws when resolving malformed or missing namespaced variables', function (
         );
 });
 
-it('preserves hwb calls with non list arguments in formatting', function () {
+it('preserves ready hwb calls with a single argument in formatting', function () {
     $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
+    $value   = new SassCssFunction('hwb', [new SassString('red')]);
 
-    expect($runtime->render()->format(
-        new FunctionNode('hwb', [new StringNode('red')]),
-        $env,
-    ))->toBe('hwb(red)');
+    expect($runtime->render()->formatValue($value))->toBe('hwb(red)');
 });

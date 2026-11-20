@@ -9,21 +9,19 @@ use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
-use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\Syntax;
+use Bugo\SCSS\Runtime\ArgumentListKeywordAccess;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CompilerFrontend;
 use Bugo\SCSS\Services\ConfigurableVariableCollector;
-use Bugo\SCSS\Services\ForwardCacheKeyBuilder;
 use Bugo\SCSS\Services\ForwardConfigurationResolver;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\ModuleExportMerger;
 use Bugo\SCSS\Services\ModuleForwardValidator;
 use Bugo\SCSS\Services\ModulePathResolver;
-use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassString;
@@ -52,12 +50,12 @@ describe('Module body execution', function () {
         $this->makeModule = fn(Closure $compileBody): Module => new Module(
             $this->context->functionRegistry,
             $this->context->moduleState(...),
+            fn(): ArgumentListKeywordAccess => $this->context->session()->keywordAccess,
             $this->context->extendsState(...),
             $this->loader,
             $this->paths,
             new CompilerFrontend(new Parser()),
             $compileBody,
-            new ForwardCacheKeyBuilder(new ValueSerializer(), Style::EXPANDED),
             $this->slashDivision,
             new ForwardConfigurationResolver($this->slashDivision),
             new ModuleExportMerger(),

@@ -37,7 +37,7 @@ final readonly class CallableParameterBinder
         Scope $scope,
         callable $resolveDefault,
         string $restSeparator = 'comma',
-    ): void {
+    ): ?SassArgumentList {
         $parameterNameSet = [];
         $hasRest          = false;
 
@@ -95,6 +95,8 @@ final readonly class CallableParameterBinder
             }
         }
 
+        $rest = null;
+
         foreach ($parameters as $index => $parameter) {
             $parameterName = $parameterNames[$index];
 
@@ -111,20 +113,21 @@ final readonly class CallableParameterBinder
             }
 
             if ($parameter->rest) {
-                $scope->setVariableLocal(
-                    $parameterName,
-                    new SassArgumentList(
-                        array_slice($resolvedPositional, $index),
-                        $restSeparator,
-                        false,
-                        $unmatchedNamed,
-                    ),
+                $rest = new SassArgumentList(
+                    array_slice($resolvedPositional, $index),
+                    $restSeparator,
+                    false,
+                    $unmatchedNamed,
                 );
+
+                $scope->setVariableLocal($parameterName, $rest);
 
                 continue;
             }
 
             $scope->setVariableLocal($parameterName, $resolveDefault($defaults[$index]));
         }
+
+        return $rest;
     }
 }

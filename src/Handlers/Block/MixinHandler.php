@@ -294,7 +294,7 @@ final readonly class MixinHandler
                     $includeCallScope,
                 ));
 
-                $this->parameterBinder->bind(
+                $rest = $this->parameterBinder->bind(
                     $mixin->arguments,
                     $resolvedPositional,
                     $resolvedNamed,
@@ -303,11 +303,15 @@ final readonly class MixinHandler
                     $restSeparator,
                 );
 
-                return $this->chunks->compileBodyChunks(
+                $result = $this->chunks->compileBodyChunks(
                     $mixin->body,
                     $childCtx,
                     $includeCallScope,
                 );
+
+                $ctx->env->keywordAccess->requireUsed($rest);
+
+                return $result;
             } finally {
                 $ctx->env->exitScope();
             }

@@ -116,8 +116,6 @@ describe('Calculation introspection', function () {
         'function'              => [fn() => new SassFunctionRef('calc')],
         'mixin'                 => [fn() => new SassMixin('x')],
         'module'                => [fn() => new SassModule()],
-        'css shape'             => [fn() => new SassCssFunction('var')],
-        'sequence'              => [fn() => new SassCalculationSequence()],
         'operator'              => [fn() => CalculationOperator::Add],
         'slash'                 => [fn() => new SassSlashOperator()],
         'grouped string'        => [fn() => new SassCalculationGroup(new SassString('var(--x)'))],
@@ -125,4 +123,16 @@ describe('Calculation introspection', function () {
         'invalid right operand' => [fn() => new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassList())],
         'unknown'               => [fn() => new class implements SassValue {}],
     ]);
+
+    it('projects opaque sequences and ready CSS calls as Sass strings', function () {
+        $number = new SassNumber(2);
+        $call = new SassCssFunction('var', [new SassString('--gap')]);
+        $sequence = new SassCalculationSequence([$number, $call]);
+        $calc = new SassCalculation('min', [$call, $sequence]);
+
+        expect((new CalculationIntrospection())->arguments($calc)->items)->toEqual([
+            new SassString('var(--gap)'),
+            new SassString('2 var(--gap)'),
+        ])->and($calc->arguments)->toBe([$call, $sequence]);
+    });
 });

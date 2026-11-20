@@ -6,9 +6,8 @@ namespace Bugo\SCSS\Services\Evaluation\Strategy;
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\DeprecatedExpressionNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\DiagnosticDirectiveHandlerInterface;
+use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\DiagnosticType;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
@@ -19,7 +18,7 @@ final readonly class DeprecatedExpressionStrategy implements EvaluationStrategyI
 {
     public function __construct(
         private ValueEvaluatorInterface $evaluateValue,
-        private DiagnosticDirectiveHandlerInterface $diagnosticHandler,
+        private DiagnosticService $diagnostics,
     ) {}
 
     public function supports(AstNode $node): bool
@@ -33,11 +32,11 @@ final readonly class DeprecatedExpressionStrategy implements EvaluationStrategyI
         EvaluationOptions $options,
     ): SassValue {
         /** @var DeprecatedExpressionNode $node */
-        $this->diagnosticHandler->handle(
+        $this->diagnostics->log(
             DiagnosticType::WARNING,
-            new StringNode($node->message, true),
-            $env,
-            $node,
+            $node->message,
+            $node->line,
+            $node->column,
         );
 
         return $this->evaluateValue->evaluate($node->expression, $env, $options);

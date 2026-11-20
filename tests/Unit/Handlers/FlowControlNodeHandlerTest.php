@@ -14,6 +14,7 @@ use Bugo\SCSS\Nodes\ElseIfNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\ListNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
@@ -105,14 +106,14 @@ it('throws for non-numeric loop boundaries', function () {
     ))->toThrow(InvalidLoopBoundaryException::class);
 });
 
-it('accepts numeric string loop boundaries', function () {
+it('accepts numeric strings and grouped numeric loop boundaries', function () {
     $runtime = RuntimeFactory::createRuntime();
 
     $ctx = RuntimeFactory::context(indent: 1);
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $result = $runtime->dispatcher()->compileWithContext(
-        new ForNode('i', new StringNode('1'), new StringNode('2'), true, [
+        new ForNode('i', new StringNode('1'), new ListNode([new NullNode(), new NumberNode(2)], 'comma'), true, [
             new DeclarationNode('step', new VariableReferenceNode('i')),
         ]),
         $ctx,

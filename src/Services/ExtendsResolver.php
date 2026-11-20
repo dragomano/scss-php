@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
@@ -43,7 +42,6 @@ use function ctype_alnum;
 use function explode;
 use function implode;
 use function in_array;
-use function is_numeric;
 use function ltrim;
 use function max;
 use function str_contains;
@@ -2086,15 +2084,16 @@ final readonly class ExtendsResolver
 
     private function collectForExtends(ForNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void
     {
-        $from = (int) $this->toLoopNumber($node->from, $env);
-        $to   = (int) $this->toLoopNumber($node->to, $env);
+        $format    = $this->valueSerializer->serialize(...);
+        $fromValue = LoopBoundary::requireNumber($this->valueEvaluator->evaluate($node->from, $env), $format);
+        $toValue   = LoopBoundary::requireNumber($this->valueEvaluator->evaluate($node->to, $env), $format);
 
         $env->enterScope();
 
         try {
             $this->loopIterator->forLoop(
-                $from,
-                $to,
+                (int) $fromValue->value,
+                (int) $toValue->value,
                 $node->inclusive,
                 function (int $i) use ($node, $env, $selector, $currentContext): bool {
                     $env->getCurrentScope()->setVariable($node->variable, new SassNumber($i));
@@ -2462,23 +2461,6 @@ final readonly class ExtendsResolver
         }
 
         return $node->elseBody;
-    }
-
-    private function toLoopNumber(AstNode $node, Environment $env): float
-    {
-        $resolved = $this->valueEvaluator->evaluate($node, $env);
-
-        if ($resolved instanceof SassNumber) {
-            return (float) $resolved->value;
-        }
-
-        $formatted = $this->valueSerializer->serialize($resolved);
-
-        if (! is_numeric($formatted)) {
-            throw new InvalidLoopBoundaryException($formatted);
-        }
-
-        return (float) $formatted;
     }
 
     private function assertSimpleExtendTargetSelector(string $target): void

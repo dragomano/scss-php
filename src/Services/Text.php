@@ -6,7 +6,6 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\SassThrowable;
 use Bugo\SCSS\ExpressionParserInterface;
-use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
@@ -45,6 +44,7 @@ final readonly class Text
         private ValueSerializerInterface $valueSerializer,
         private Interpolation $interpolation,
         private Style $style,
+        private VariableResolver $variables,
     ) {}
 
     private function formatValue(SassValue $value): string
@@ -209,7 +209,7 @@ final readonly class Text
             }
 
             $name     = substr($value, $pos + 1, $nameLen);
-            $resolved = $this->valueEvaluator->evaluate(new VariableReferenceNode($name), $env);
+            $resolved = $this->variables->resolve($name, $env);
             $index    = $pos + 1 + $nameLen;
 
             if ($resolved instanceof SassString) {

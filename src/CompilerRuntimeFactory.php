@@ -19,6 +19,7 @@ use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\Syntax;
+use Bugo\SCSS\Runtime\ArgumentListKeywordAccess;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Selector\NestedSelectorCombiner;
@@ -54,7 +55,6 @@ use Bugo\SCSS\Services\Evaluation\Strategy\StringNodeStrategy;
 use Bugo\SCSS\Services\Evaluation\Strategy\VariableReferenceStrategy;
 use Bugo\SCSS\Services\ExtendsGraphResolver;
 use Bugo\SCSS\Services\ExtendsResolver;
-use Bugo\SCSS\Services\ForwardCacheKeyBuilder;
 use Bugo\SCSS\Services\ForwardConfigurationResolver;
 use Bugo\SCSS\Services\FunctionCallEvaluator;
 use Bugo\SCSS\Services\FunctionConditionEvaluator;
@@ -255,6 +255,7 @@ final class CompilerRuntimeFactory
             $this->valueSerializer,
             $this->slashDivision,
             $this->options->style,
+            $this->variables,
         );
 
         $this->variableAssignment   = new VariableAssignment($this->slashDivision, $this->variables);
@@ -361,6 +362,7 @@ final class CompilerRuntimeFactory
         return new Module(
             $this->ctx->functionRegistry,
             $this->ctx->moduleState(...),
+            fn(): ArgumentListKeywordAccess => $this->ctx->session()->keywordAccess,
             $this->ctx->extendsState(...),
             $this->loader,
             $this->modulePaths,
@@ -372,7 +374,6 @@ final class CompilerRuntimeFactory
             ): string => $syntax === Syntax::CSS
                 ? $plainCssRenderer->render($ast, $env)
                 : $dispatcher->compile($ast, $env),
-            new ForwardCacheKeyBuilder($this->valueSerializer, $this->options->style),
             $this->slashDivision,
             new ForwardConfigurationResolver($this->slashDivision),
             $this->moduleExports,
@@ -444,7 +445,7 @@ final class CompilerRuntimeFactory
             $this->cssArguments,
             $calculation,
             $conditional,
-            $diagnostics,
+            $this->diagnostics(),
             $this->recursiveEvaluation,
             $this->slashDivision,
             $this->logger,
@@ -458,10 +459,7 @@ final class CompilerRuntimeFactory
             new PassthroughNodeStrategy(),
             new FunctionNodeStrategy($functionCalls),
             new VariableReferenceStrategy($this->variables),
-            new StringNodeStrategy(
-                static fn(Environment $env): ?string => $env->getCurrentScope()->ruleExecutionState()->parentSelector(),
-                $this->interpolation,
-            ),
+            new StringNodeStrategy($this->interpolation),
             new ListNodeStrategy(
                 $this->recursiveEvaluation,
                 static fn(ListNode $list, Environment $env): ?SassValue => $conditional->evaluateLogicalList($list, $env),
@@ -471,7 +469,7 @@ final class CompilerRuntimeFactory
             ),
             new ArgumentListNodeStrategy($this->recursiveEvaluation),
             new MapNodeStrategy($this->recursiveEvaluation),
-            new DeprecatedExpressionStrategy($this->recursiveEvaluation, $diagnostics),
+            new DeprecatedExpressionStrategy($this->recursiveEvaluation, $this->diagnostics()),
         ]);
 
         $this->recursiveEvaluation->bind($registry);
@@ -487,6 +485,7 @@ final class CompilerRuntimeFactory
             $this->text(),
             $this->recursiveEvaluation,
             $this->comparator,
+            $this->variables,
         );
     }
 
@@ -559,6 +558,7 @@ final class CompilerRuntimeFactory
             $this->valueSerializer,
             $this->interpolation,
             $this->options->style,
+            $this->variables,
         );
     }
 
@@ -568,7 +568,6 @@ final class CompilerRuntimeFactory
 
         return new Render(
             $this->options,
-            $this->valueFormatter,
             $ctx->renderer,
             $ctx->optimizer,
             $ctx->outputState(...),

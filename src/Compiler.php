@@ -92,12 +92,12 @@ final readonly class Compiler implements CompilerInterface
     private function buildEnvironment(RootNode $ast, bool $collectExtends): Environment
     {
         if ($collectExtends) {
-            $this->runtime->selector()->collectExtends($ast, new Environment());
+            $this->runtime->selector()->collectExtends($ast, new Environment(keywordAccess: $this->ctx->session()->keywordAccess));
         }
 
         $this->runtime->extendsGraph()->finalize($ast);
 
-        return new Environment();
+        return new Environment(keywordAccess: $this->ctx->session()->keywordAccess);
     }
 
     private function compileAst(StatementNode $ast, Environment $environment): string

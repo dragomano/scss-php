@@ -8,16 +8,13 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Interpolation;
-use Bugo\SCSS\Values\SassList;
-use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Services\ParentSelectorValue;
 use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
-use Closure;
 
 use function str_contains;
 use function str_starts_with;
@@ -25,13 +22,7 @@ use function strlen;
 
 final readonly class StringNodeStrategy implements EvaluationStrategyInterface
 {
-    /**
-     * @param Closure(Environment): ?string $getCurrentParentSelector
-     */
-    public function __construct(
-        private Closure $getCurrentParentSelector,
-        private Interpolation $interpolation,
-    ) {}
+    public function __construct(private Interpolation $interpolation) {}
 
     public function supports(AstNode $node): bool
     {
@@ -45,26 +36,9 @@ final readonly class StringNodeStrategy implements EvaluationStrategyInterface
     ): SassValue {
         /** @var StringNode $node */
         if (! $node->quoted && $node->value === '&') {
-            $selectorValue = ($this->getCurrentParentSelector)($env);
-
-            if ($selectorValue !== null) {
-                $items = [];
-
-                foreach (SelectorHelper::splitList($selectorValue) as $selector) {
-                    $components = [];
-
-                    foreach (SelectorHelper::splitComponents($selector) as $component) {
-                        $components[] = new SassString($component);
-                    }
-
-                    $complex = new SassList($components);
-                    $items[] = $complex;
-                }
-
-                return new SassList($items, 'comma');
-            }
-
-            return SassNull::instance();
+            return ParentSelectorValue::fromSelector(
+                $env->getCurrentScope()->ruleExecutionState()->parentSelector(),
+            );
         }
 
         if (! str_contains($node->value, '#{')) {

@@ -70,6 +70,7 @@ final class RuntimeFactory
             new ValueSerializer(),
             new SlashDivisionEvaluator($runtime->evaluation(), new ArithmeticEvaluator()),
             $style,
+            new VariableResolver($runtime->evaluation()),
         );
     }
 

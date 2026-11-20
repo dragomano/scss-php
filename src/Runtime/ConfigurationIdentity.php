@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Runtime;
 
 use Bugo\SCSS\Values\CalculationOperator;
-use Bugo\SCSS\Values\CalculationValueValidator;
 use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassCalculation;
@@ -126,10 +125,6 @@ final class ConfigurationIdentity
         }
 
         if ($value instanceof SassCalculation) {
-            if (! $allowStructure) {
-                CalculationValueValidator::validate($value);
-            }
-
             return self::frame(
                 'calculation',
                 [$value->name, $this->projectItems($value->arguments, true)],
@@ -139,8 +134,13 @@ final class ConfigurationIdentity
         return match (true) {
             $value instanceof SassNull => self::frame('null', []),
             $value instanceof SassBoolean => self::frame('bool', [$value->value ? '1' : '0']),
-            $value instanceof SassNumber => self::frame('number', [self::number($value->value), self::optional($value->unit)]),
-            $value instanceof SassString => self::frame('string', [$value->value, $value->quoted ? '1' : '0']),
+            $value instanceof SassNumber => self::frame('number', [
+                self::number($value->value), self::optional($value->unit),
+                $value->isLiteral ? '1' : '0', (string) $value->parenthesized,
+            ]),
+            $value instanceof SassString => self::frame('string', [
+                $value->value, $value->quoted ? '1' : '0', $value->isSpecialString ? '1' : '0',
+            ]),
             $value instanceof SassFunctionRef => self::frame('function', [
                 $value->name, self::optional($value->module), $value->css ? '1' : '0',
                 $this->reference($value->capturedScope), $this->reference($value->lockedDefinition), $this->reference($value->builtinBinding),
@@ -169,18 +169,19 @@ final class ConfigurationIdentity
             [
                 $value->separator,
                 $value->bracketed ? '1' : '0',
-                $this->projectItems($value->items, $allowStructure),
+                (string) $value->parenthesized,
+                $this->projectItems($value->items, $allowStructure, allowSlash: true),
             ],
         );
     }
 
     /** @param list<SassValue> $items */
-    private function projectItems(array $items, bool $allowStructure): string
+    private function projectItems(array $items, bool $allowStructure, bool $allowSlash = false): string
     {
         $fields = [];
 
         foreach ($items as $item) {
-            $fields[] = $this->project($item, $allowStructure);
+            $fields[] = $this->project($item, $allowStructure || ($allowSlash && $item instanceof SassSlashOperator));
         }
 
         return self::frame('items', $fields);

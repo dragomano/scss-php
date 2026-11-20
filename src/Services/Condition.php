@@ -8,7 +8,6 @@ use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\States\ConditionCacheState;
@@ -44,6 +43,7 @@ final readonly class Condition
         private Text $text,
         private AstValueEvaluatorInterface $valueEvaluator,
         private ValueComparator $comparator,
+        private VariableResolver $variables,
         private ColorValueConverter $colors = new ColorValueConverter(),
     ) {}
 
@@ -334,11 +334,11 @@ final readonly class Condition
         $value = trim($raw);
 
         if ($value === '&') {
-            return $this->valueEvaluator->evaluate(new StringNode('&'), $env);
+            return ParentSelectorValue::fromSelector($env->getCurrentScope()->ruleExecutionState()->parentSelector());
         }
 
         if (str_starts_with($value, '$')) {
-            return $this->valueEvaluator->evaluate(new VariableReferenceNode(substr($value, 1)), $env);
+            return $this->variables->resolve(substr($value, 1), $env);
         }
 
         if (str_contains($value, '(') || str_contains($value, '&')) {

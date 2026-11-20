@@ -21,5 +21,6 @@ final readonly class CompilationSession
         public BuiltinModuleBindings $builtinModuleBindings = new BuiltinModuleBindings(),
         public string $currentSourceFile = 'input.scss',
         public CallableDepth $callableDepth = new CallableDepth(),
+        public ArgumentListKeywordAccess $keywordAccess = new ArgumentListKeywordAccess(),
     ) {}
 }

@@ -49,18 +49,15 @@ final readonly class UserFunctionExecutor
         string $restSeparator = 'comma',
     ): SassValue {
         $depth = ($this->callableDepth)();
-
         $depth->enter('@function');
 
         try {
             $callScope = $env->getCurrentScope();
 
             $env->enterScope($function->closureScope);
-
             $env->getCurrentScope()->markAsCallableBody();
 
-            $currentScope = $env->getCurrentScope();
-
+            $currentScope   = $env->getCurrentScope();
             $parentSelector = $callScope->ruleExecutionState()->parentSelector();
 
             if ($parentSelector !== null) {
@@ -68,7 +65,7 @@ final readonly class UserFunctionExecutor
             }
 
             try {
-                $this->parameterBinder->bind(
+                $rest = $this->parameterBinder->bind(
                     $function->arguments,
                     $positional,
                     $named,
@@ -80,6 +77,8 @@ final readonly class UserFunctionExecutor
                 $result = $this->runStatements($function->body, $env);
 
                 if ($result !== null) {
+                    $env->keywordAccess->requireUsed($rest);
+
                     return $result;
                 }
             } finally {
@@ -128,12 +127,17 @@ final readonly class UserFunctionExecutor
             }
 
             if ($statement instanceof ForNode) {
-                $fromNode = $this->loopBoundary($statement->from, $env);
-                $toNode   = $this->loopBoundary($statement->to, $env);
-                $unit     = $fromNode->unit;
-                $from     = (int) $fromNode->value;
-                $to       = (int) $toNode->value;
+                $fromValue = $this->loopBoundary(
+                    $this->valueEvaluator->evaluate($statement->from, $env),
+                );
 
+                $toValue = $this->loopBoundary(
+                    $this->valueEvaluator->evaluate($statement->to, $env),
+                );
+
+                $unit   = $fromValue->unit;
+                $from   = (int) $fromValue->value;
+                $to     = (int) $toValue->value;
                 $result = null;
 
                 $env->enterScope();
@@ -169,19 +173,34 @@ final readonly class UserFunctionExecutor
             }
 
             if ($statement instanceof DebugNode) {
-                $this->diagnosticHandler->handle(DiagnosticType::DEBUG, $statement->message, $env, $statement);
+                $this->diagnosticHandler->handle(
+                    DiagnosticType::DEBUG,
+                    $statement->message,
+                    $env,
+                    $statement,
+                );
 
                 continue;
             }
 
             if ($statement instanceof WarnNode) {
-                $this->diagnosticHandler->handle(DiagnosticType::WARNING, $statement->message, $env, $statement);
+                $this->diagnosticHandler->handle(
+                    DiagnosticType::WARNING,
+                    $statement->message,
+                    $env,
+                    $statement,
+                );
 
                 continue;
             }
 
             if ($statement instanceof ErrorNode) {
-                $this->diagnosticHandler->handle(DiagnosticType::ERROR, $statement->message, $env, $statement);
+                $this->diagnosticHandler->handle(
+                    DiagnosticType::ERROR,
+                    $statement->message,
+                    $env,
+                    $statement,
+                );
             }
 
             if ($statement instanceof WhileNode) {
@@ -272,14 +291,8 @@ final readonly class UserFunctionExecutor
         }
     }
 
-    private function loopBoundary(AstNode $node, Environment $env): SassNumber
+    private function loopBoundary(SassValue $value): SassNumber
     {
-        $resolved = $this->valueEvaluator->evaluate($node, $env);
-
-        if ($resolved instanceof SassNumber) {
-            return $resolved;
-        }
-
-        return new SassNumber(0);
+        return $value instanceof SassNumber ? $value : new SassNumber(0);
     }
 }

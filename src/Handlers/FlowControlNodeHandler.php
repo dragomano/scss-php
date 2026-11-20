@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Handlers;
 
-use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
@@ -16,12 +15,12 @@ use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\WhileNode;
-use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\Condition;
 use Bugo\SCSS\Services\EachLoopBinderInterface;
+use Bugo\SCSS\Services\LoopBoundary;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\NestedPropertyParser;
 use Bugo\SCSS\Services\Render;
@@ -29,7 +28,6 @@ use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
 use Bugo\SCSS\Utils\UnitConverter;
 use Bugo\SCSS\Values\SassNumber;
 
-use function is_numeric;
 use function round;
 use function str_ends_with;
 
@@ -90,8 +88,7 @@ final readonly class FlowControlNodeHandler
         $first  = true;
 
         $iterableValue = $this->evaluation->evaluate($node->list, $ctx->env);
-
-        $items = $this->eachLoopBinder->items($iterableValue);
+        $items         = $this->eachLoopBinder->items($iterableValue);
 
         $ctx->env->enterScope();
 
@@ -114,15 +111,26 @@ final readonly class FlowControlNodeHandler
 
     public function handleFor(ForNode $node, TraversalContext $ctx): string
     {
-        $output   = '';
-        $first    = true;
-        $fromNode = $this->toLoopNumber($node->from, $ctx->env);
-        $toNode   = $this->toLoopNumber($node->to, $ctx->env);
-        $unit     = $fromNode->unit;
-        $from     = (int) $fromNode->value;
-        $to       = (int) round(UnitConverter::convert(
-            (float) $toNode->value,
-            $toNode->unit,
+        $output = '';
+        $first  = true;
+        $format = $this->render->formatValue(...);
+
+        $fromValue = LoopBoundary::requireNumber(
+            $this->evaluation->evaluate($node->from, $ctx->env),
+            $format,
+        );
+
+        $toValue = LoopBoundary::requireNumber(
+            $this->evaluation->evaluate($node->to, $ctx->env),
+            $format,
+        );
+
+        $unit = $fromValue->unit;
+        $from = (int) $fromValue->value;
+
+        $to = (int) round(UnitConverter::convert(
+            (float) $toValue->value,
+            $toValue->unit,
             $unit,
         ));
 
@@ -285,22 +293,5 @@ final readonly class FlowControlNodeHandler
         } finally {
             $ruleState->setDeclarationGuard($previousGuardSet);
         }
-    }
-
-    private function toLoopNumber(AstNode $node, Environment $env): SassNumber
-    {
-        $resolved = $this->evaluation->evaluate($node, $env);
-
-        if ($resolved instanceof SassNumber) {
-            return $resolved;
-        }
-
-        $formatted = $this->render->formatValue($resolved);
-
-        if (! is_numeric($formatted)) {
-            throw new InvalidLoopBoundaryException($formatted);
-        }
-
-        return new SassNumber((float) $formatted);
     }
 }

@@ -119,6 +119,13 @@ describe('Color constructor channel arguments', function () {
         }
     });
 
+    it('rejects a slash token without a following alpha in ready color channels', function () {
+        $channels = new SassList([new SassNumber(10), new SassNumber(20), new SassNumber(30), new SassSlashOperator()]);
+
+        expect(fn() => $this->module->call('rgb', [$channels], []))
+            ->toThrow(InvalidColorChannelsException::class, 'Expected an alpha value after "/"');
+    });
+
     it('reports the number of operands in malformed slash arguments', function (array $items, string $description) {
         $argument = new SassList($items, 'slash');
 

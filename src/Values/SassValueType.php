@@ -47,6 +47,7 @@ enum SassValueType: string
             $value instanceof SassBoolean      => self::Bool,
             $value instanceof SassCalculation  => self::Calculation,
             $value instanceof SassColor        => self::Color,
+            $value instanceof SassCssFunction  => $value->name === 'url' ? self::String : self::Function,
             $value instanceof SassFunctionRef  => self::Function,
             $value instanceof SassList         => self::List,
             $value instanceof SassMap          => self::Map,

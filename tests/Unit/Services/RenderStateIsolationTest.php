@@ -3,21 +3,16 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\CommentNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
-use Bugo\SCSS\Output\ValueSerializer;
-use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\SourceMap\SourceMapEmitter;
 use Bugo\SCSS\SourceMap\SourceMapGenerator;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
 use Bugo\SCSS\Style;
-use Bugo\SCSS\Values\ValueFactory;
+use Bugo\SCSS\Values\SassNumber;
 
 describe('Render state isolation', function () {
     beforeEach(function () {
@@ -26,16 +21,8 @@ describe('Render state isolation', function () {
         $this->sourceFile = 'outer.scss';
         $this->renderer   = new OutputRenderer(indentCache: [0 => '', 1 => '--'], separator: '');
 
-        $formatter = new class implements AstValueFormatterInterface {
-            public function format(AstNode $node, Environment $env): string
-            {
-                return (new ValueSerializer())->serialize((new ValueFactory())->fromAst($node));
-            }
-        };
-
         $this->render = new Render(
             new CompilerOptions(style: Style::COMPRESSED, outputFile: 'render.css', includeSources: true),
-            $formatter,
             $this->renderer,
             new OutputOptimizer(),
             fn(): OutputState => $this->output,
@@ -46,7 +33,7 @@ describe('Render state isolation', function () {
     });
 
     it('renders through explicit collaborators without a compiler context', function () {
-        expect($this->render->format(new NumberNode(4, 'px'), new Environment()))->toBe('4px')
+        expect($this->render->formatValue(new SassNumber(4, 'px')))->toBe('4px')
             ->and($this->render->indentPrefix(1))->toBe('--')
             ->and($this->render->indentPrefix(2))->toBe('    ')
             ->and($this->renderer->indentCache[2])->toBe('    ')

@@ -61,6 +61,30 @@ final class CalculationComparison
                 && self::operandsEqual($left->right, $right->right);
         }
 
+        if ($left instanceof SassCssFunction && $right instanceof SassCssFunction) {
+            return ValueEquality::equals($left, $right, EqualityProfile::Comparison);
+        }
+
+        if ($left instanceof SassCalculationSequence && $right instanceof SassCalculationSequence) {
+            if (
+                $left->separator !== $right->separator
+                || $left->bracketed !== $right->bracketed
+                || count($left->items) !== count($right->items)
+            ) {
+                return false;
+            }
+
+            foreach ($left->items as $index => $item) {
+                $other = $right->items[$index];
+
+                if ($item instanceof CalculationOperator ? $item !== $other : ! self::operandsEqual($item, $other)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         return false;
     }
 }

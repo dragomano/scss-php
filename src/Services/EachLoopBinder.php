@@ -6,7 +6,6 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Values\SassList;
-use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
 
@@ -20,21 +19,7 @@ final readonly class EachLoopBinder implements EachLoopBinderInterface
 
     public function items(SassValue $iterableValue): array
     {
-        if ($iterableValue instanceof SassList) {
-            return $iterableValue->items;
-        }
-
-        if ($iterableValue instanceof SassMap) {
-            $items = [];
-
-            foreach ($iterableValue->pairs as $pair) {
-                $items[] = new SassList([$pair['key'], $pair['value']]);
-            }
-
-            return $items;
-        }
-
-        return [$iterableValue];
+        return SassList::fromValue($iterableValue)->items;
     }
 
     public function assign(array $variables, SassValue $item, Environment $env): void

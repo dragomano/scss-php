@@ -145,6 +145,27 @@ final readonly class SassMap implements SassValue
         return new self(array_values($pairs));
     }
 
+    public function withoutKeys(SassValue ...$keys): self
+    {
+        if ($keys === []) {
+            return $this;
+        }
+
+        $pairs = [];
+
+        foreach ($this->pairs as $pair) {
+            foreach ($keys as $key) {
+                if (ValueEquality::equals($pair['key'], $key, EqualityProfile::MapKey)) {
+                    continue 2;
+                }
+            }
+
+            $pairs[] = $pair;
+        }
+
+        return new self($pairs);
+    }
+
     public function merge(self $right): self
     {
         $merged = $this;

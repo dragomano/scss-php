@@ -17,10 +17,13 @@ use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CompilerFrontend;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\StylesheetParserInterface;
 use Bugo\SCSS\Values\SassList;
@@ -129,6 +132,7 @@ describe('Interpolation', function () {
                 new ValueSerializer(),
                 mock(SlashDivisionEvaluator::class),
                 Style::EXPANDED,
+                new VariableResolver(mock(ValueEvaluatorInterface::class)),
             );
 
             expect($interpolation->interpolateText('#{plain-token}', $this->env))->toBe('plain-token');
@@ -185,7 +189,7 @@ describe('Interpolation with explicit ports', function () {
         $values->shouldNotReceive('evaluate');
         $serializer->shouldNotReceive('serialize');
 
-        $interpolation = new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED);
+        $interpolation = new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class)));
         $env           = new Environment();
 
         expect($interpolation->interpolateText('literal π', $env))->toBe('literal π')
@@ -206,7 +210,7 @@ describe('Interpolation with explicit ports', function () {
         $values->shouldReceive('evaluate')->once()->with($parsed, $env)->andReturn($evaluated);
         $serializer->shouldReceive('serialize')->once()->with($evaluated, Style::EXPANDED)->andReturn('3px');
 
-        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED))->replaceInterpolations('a#{1 + 2}b', $env))
+        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('a#{1 + 2}b', $env))
             ->toBe('a3pxb');
     });
 
@@ -226,16 +230,16 @@ describe('Interpolation with explicit ports', function () {
 
         $parser->shouldNotReceive('parseInlineExpression');
 
-        $values->shouldReceive('evaluate')->once()->withArgs(
-            fn(AstNode $node, Environment $actualEnv): bool => $node instanceof VariableReferenceNode
-                && $node->name === 'theme.label'
-                && $actualEnv === $env,
-        )->andReturn($list);
+        $values->shouldNotReceive('evaluate');
+
+        $theme = new Scope();
+        $theme->setVariable('label', $list);
+        $env->getCurrentScope()->addModule('theme', $theme);
 
         $serializer->shouldReceive('serialize')->once()->with($list->items[2], Style::EXPANDED)->andReturn('/');
         $serializer->shouldReceive('serialize')->once()->with($number, Style::EXPANDED)->andReturn('2');
 
-        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED))->replaceInterpolations('#{$theme.label}', $env))
+        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('#{$theme.label}', $env))
             ->toBe('[first second/2]');
     });
 
@@ -250,7 +254,7 @@ describe('Interpolation with explicit ports', function () {
         $values->shouldReceive('evaluate')->once()->with($variable, $env)->andReturn(new SassString('значение'));
         $serializer->shouldNotReceive('serialize');
 
-        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED))->replaceInterpolations('#{$имя}', $env))
+        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('#{$имя}', $env))
             ->toBe('значение');
     });
 
@@ -277,7 +281,7 @@ describe('Interpolation with explicit ports', function () {
         $values->shouldNotReceive('evaluate');
         $serializer->shouldNotReceive('serialize');
 
-        $interpolation = new Interpolation(new CompilerFrontend($parser), $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED);
+        $interpolation = new Interpolation(new CompilerFrontend($parser), $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class)));
 
         try {
             $interpolation->replaceInterpolations('#{invalid expression}', new Environment());

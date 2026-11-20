@@ -569,6 +569,14 @@ describe('ConditionalEvaluator', function () {
             ->and($nullResult)->toEqual(new SassList([SassBoolean::fromBool(false), new SassString('beta')]));
     });
 
+    it('negates literal false and null before preserving subsequent operands', function (AstNode $operand) {
+        $items = [new StringNode('not'), $operand, new StringNode('tail')];
+
+        expect($this->evaluator->evaluateLogicalList(new ListNode($items), $this->env))
+            ->toEqual(new SassList([SassBoolean::fromBool(true), new SassString('tail')]))
+            ->and($this->evaluationCalls)->not->toContain($operand);
+    })->with([new BooleanNode(false), new NullNode()]);
+
     it('leaves unsupported operator positions unresolved without repeating their evaluation', function () {
         $operand = [new StringNode('alpha'), new StringNode('not'), new StringNode('beta')];
 

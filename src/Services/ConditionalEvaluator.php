@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
+use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializerInterface;
@@ -190,6 +192,8 @@ final readonly class ConditionalEvaluator
                     );
 
                     if ($value instanceof SassArgumentList) {
+                        $env->keywordAccess->markAccessed($value);
+
                         foreach ($value->keywords as $name => $item) {
                             $named[NameNormalizer::normalize((string) $name)] = $item;
                         }
@@ -946,9 +950,12 @@ final readonly class ConditionalEvaluator
             return $this->valueEvaluator->evaluate($item->arguments[0], $env);
         }
 
-        return $item instanceof SassValue
-            ? $item
-            : SassBoolean::fromBool(AstValueTruthiness::isTruthy($item));
+        return match (true) {
+            $item instanceof SassValue => $item,
+            $item instanceof BooleanNode => SassBoolean::fromBool($item->value),
+            $item instanceof NullNode => SassNull::instance(),
+            default => SassBoolean::fromBool(true),
+        };
     }
 
     /**

@@ -28,8 +28,8 @@ use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SassColor;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNull;
-use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SlashList;
 
 use function array_key_last;
 use function array_map;
@@ -166,9 +166,7 @@ final readonly class DeclarationNodeHandler
     private function containsReadySlash(SassList $list): bool
     {
         foreach ($list->items as $item) {
-            if ($item instanceof SassSlashOperator
-                || ($item instanceof SassString && ! $item->quoted && trim($item->value) === '/')
-            ) {
+            if (SlashList::isValueToken($item)) {
                 return true;
             }
         }
