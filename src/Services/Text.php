@@ -6,11 +6,15 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\SassThrowable;
 use Bugo\SCSS\ExpressionParserInterface;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Style;
 use Bugo\SCSS\Utils\MediaQuery;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 use function count;
 use function ctype_alpha;
@@ -38,9 +42,15 @@ final readonly class Text
     public function __construct(
         private ExpressionParserInterface $parser,
         private AstValueEvaluatorInterface $valueEvaluator,
-        private AstValueFormatterInterface $valueFormatter,
+        private ValueSerializerInterface $valueSerializer,
         private Interpolation $interpolation,
+        private Style $style,
     ) {}
+
+    private function formatValue(SassValue $value): string
+    {
+        return $value instanceof SassNull ? '' : $this->valueSerializer->serialize($value, $this->style);
+    }
 
     public function resolveSupportsCondition(string $condition, Environment $env): string
     {
@@ -202,10 +212,10 @@ final readonly class Text
             $resolved = $this->valueEvaluator->evaluate(new VariableReferenceNode($name), $env);
             $index    = $pos + 1 + $nameLen;
 
-            if ($resolved instanceof StringNode) {
+            if ($resolved instanceof SassString) {
                 $result .= $resolved->value;
             } else {
-                $result .= $this->valueFormatter->format($resolved, $env);
+                $result .= $this->formatValue($resolved);
             }
         }
 
@@ -844,7 +854,7 @@ final readonly class Text
         try {
             $node = $this->parser->parseInlineExpression($expression);
 
-            return $this->valueFormatter->format($this->valueEvaluator->evaluate($node, $env), $env);
+            return $this->formatValue($this->valueEvaluator->evaluate($node, $env));
         } catch (SassThrowable) {
             return null;
         }
@@ -1177,7 +1187,7 @@ final readonly class Text
 
         $valueNode = $this->parser->parseInlineExpression($trimmed);
         $evaluated = $this->valueEvaluator->evaluate($valueNode, $env);
-        $formatted = $this->valueFormatter->format($evaluated, $env);
+        $formatted = $this->formatValue($evaluated);
 
         if (trim($formatted) !== '') {
             return $formatted;

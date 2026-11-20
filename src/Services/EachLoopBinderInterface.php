@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Values\SassValue;
 
 interface EachLoopBinderInterface
 {
     /**
-     * @return array<int, AstNode>
+     * @return array<int, SassValue>
      */
-    public function items(AstNode $iterableValue): array;
+    public function items(SassValue $iterableValue): array;
 
     /**
      * @param array<int, string> $variables
      */
-    public function assign(array $variables, AstNode $item, Environment $env): void;
+    public function assign(array $variables, SassValue $item, Environment $env): void;
 }

@@ -111,7 +111,7 @@ describe('typed map and list operations', function () {
         $map    = (new ValueFactory())->fromAst($node);
 
         expect($map)->toBeInstanceOf(SassMap::class);
-        
+
         /** @var SassMap $map */
         $number->value = 9;
         $node->pairs = [];

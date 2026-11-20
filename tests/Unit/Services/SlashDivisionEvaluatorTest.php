@@ -11,13 +11,17 @@ use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 function createSlashDivisionEvaluator(?ValueEvaluatorInterface $evaluation = null, ?EvaluationOptions $options = null): SlashDivisionEvaluator
 {
     $evaluation ??= new class implements ValueEvaluatorInterface {
-        public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
+        public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): SassValue
         {
-            return $node;
+            return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
         }
     };
 
@@ -25,6 +29,17 @@ function createSlashDivisionEvaluator(?ValueEvaluatorInterface $evaluation = nul
 }
 
 describe('SlashDivisionEvaluator', function () {
+    it('applies slash arithmetic to ready operands without recursive evaluation', function () {
+        $evaluation = mock(ValueEvaluatorInterface::class);
+        $evaluation->shouldNotReceive('evaluate');
+        $evaluator = createSlashDivisionEvaluator($evaluation);
+        $division = new SassList([new SassNumber(1), new SassString('/'), new SassNumber(2)], 'space');
+        $remainder = new SassList([new SassNumber(10), new SassString('%'), new SassNumber(3)], 'space');
+
+        expect($evaluator->applySlashArithmetic($division))->toEqual(new SassNumber(0.5, isLiteral: false));
+        expect($evaluator->applySlashArithmetic($remainder))->toEqual(new SassNumber(1.0, isLiteral: false));
+    });
+
     it('keeps the evaluated list when incompatible units are used in a slash mod expression', function () {
         $evaluator = createSlashDivisionEvaluator();
 
@@ -36,12 +51,12 @@ describe('SlashDivisionEvaluator', function () {
 
         $result = $evaluator->evaluate($value, $env);
 
-        expect($result)->toBeInstanceOf(ListNode::class);
+        expect($result)->toBeInstanceOf(SassList::class);
     });
 
     it('evaluates operands before applying slash division', function () {
         $source = new StringNode('expression');
-        $list   = new ListNode([new NumberNode(10, 'px'), new StringNode('/'), new NumberNode(2)], 'space');
+        $list   = new SassList([new SassNumber(10, 'px'), new SassString('/'), new SassNumber(2)], 'space');
         $env    = new Environment();
 
         $evaluation = mock(ValueEvaluatorInterface::class);
@@ -49,20 +64,21 @@ describe('SlashDivisionEvaluator', function () {
 
         $evaluator = createSlashDivisionEvaluator($evaluation);
 
-        expect($evaluator->evaluate($source, $env))->toEqual(new NumberNode(5, 'px', false));
+        expect($evaluator->evaluate($source, $env))->toEqual(new SassNumber(5, 'px', false));
     });
 
     it('passes the configured concatenation mode to recursive evaluation', function () {
         $source  = new StringNode('expression');
         $env     = new Environment();
         $options = EvaluationOptions::default()->withSkipConcatenation();
+        $ready = new SassString('expression');
 
         $evaluation = mock(ValueEvaluatorInterface::class);
-        $evaluation->shouldReceive('evaluate')->once()->with($source, $env, $options)->andReturn($source);
+        $evaluation->shouldReceive('evaluate')->once()->with($source, $env, $options)->andReturn($ready);
 
         $evaluator = createSlashDivisionEvaluator($evaluation, $options);
 
-        expect($evaluator->evaluate($source, $env))->toBe($source);
+        expect($evaluator->evaluate($source, $env))->toBe($ready);
     });
 
     it('preserves non-finite division and remainder results', function () {
@@ -71,7 +87,7 @@ describe('SlashDivisionEvaluator', function () {
         $division  = new ListNode([new NumberNode(1), new StringNode('/'), new NumberNode(0)], 'space');
         $remainder = new ListNode([new NumberNode(1), new StringNode('%'), new NumberNode(0)], 'space');
 
-        expect($evaluator->evaluate($division, $env))->toEqual(new NumberNode(INF, isLiteral: false))
+        expect($evaluator->evaluate($division, $env))->toEqual(new SassNumber(INF, isLiteral: false))
             ->and($evaluator->evaluate($remainder, $env)->value)->toBeNan();
     });
 });

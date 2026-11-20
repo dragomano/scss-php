@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Selector;
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StatementNode;
@@ -113,6 +114,7 @@ final readonly class BubblingNodeNormalizer
         foreach ($children as $child) {
             if (
                 $child instanceof RuleNode
+                || $child instanceof ContentNode
                 || $child instanceof DirectiveNode
                 || $child instanceof SupportsNode
                 || $child instanceof AtRootNode

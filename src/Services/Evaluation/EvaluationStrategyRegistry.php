@@ -6,31 +6,29 @@ namespace Bugo\SCSS\Services\Evaluation;
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Runtime\Environment;
-
-use function array_key_exists;
+use Bugo\SCSS\Values\SassValue;
+use LogicException;
 
 final class EvaluationStrategyRegistry implements ValueEvaluatorInterface
 {
-    /** @var array<class-string<AstNode>, EvaluationStrategyInterface|null> */
+    /** @var array<class-string<AstNode>, EvaluationStrategyInterface> */
     private array $strategyByNodeClass = [];
 
     /** @param list<EvaluationStrategyInterface> $strategies */
     public function __construct(private readonly array $strategies) {}
 
-    public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        EvaluationOptions $options,
+    ): SassValue {
         $nodeClass = $node::class;
+        $strategy  = $this->strategyByNodeClass[$nodeClass] ??= $this->findStrategy($node);
 
-        if (! isset($this->strategyByNodeClass[$nodeClass]) && ! array_key_exists($nodeClass, $this->strategyByNodeClass)) {
-            $this->strategyByNodeClass[$nodeClass] = $this->findStrategy($node);
-        }
-
-        $strategy = $this->strategyByNodeClass[$nodeClass];
-
-        return $strategy === null ? $node : $strategy->evaluate($node, $env, $options);
+        return $strategy->evaluate($node, $env, $options);
     }
 
-    private function findStrategy(AstNode $node): ?EvaluationStrategyInterface
+    private function findStrategy(AstNode $node): EvaluationStrategyInterface
     {
         foreach ($this->strategies as $strategy) {
             if ($strategy->supports($node)) {
@@ -38,6 +36,6 @@ final class EvaluationStrategyRegistry implements ValueEvaluatorInterface
             }
         }
 
-        return null;
+        throw new LogicException('No evaluation strategy registered for ' . $node::class . '.');
     }
 }

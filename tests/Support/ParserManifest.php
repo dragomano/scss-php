@@ -23,6 +23,7 @@ final class ParserManifest
         'Nodes/BooleanNode.php',
         'Nodes/ColorNode.php',
         'Nodes/CommentNode.php',
+        'Nodes/ContentNode.php',
         'Nodes/DebugNode.php',
         'Nodes/DeclarationNode.php',
         'Nodes/DeprecatedExpressionNode.php',

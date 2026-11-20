@@ -79,8 +79,8 @@ final readonly class AtRootCompiler
     {
         $chunks             = [];
         $rootCtx            = new TraversalContext($env, 0);
-        $parentSelectorNode = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
-        $parentSelector     = $parentSelectorNode === null ? null : trim($parentSelectorNode->value);
+        $parentSelectorText = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
+        $parentSelector     = $parentSelectorText === null ? null : trim($parentSelectorText);
         $currentStack       = $env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
         $normalizedRules    = $this->normalizeAtRootQueryRules($node->queryRules);
         $stack              = $this->filterAtRootStackByQuery($currentStack, $node->queryMode, $normalizedRules);

@@ -43,4 +43,11 @@ describe('AstValueSuggestionDescriber', function () {
         expect(AstValueSuggestionDescriber::describe($map))->toBe('(k: 1)')
             ->and(AstValueSuggestionDescriber::describe(new class extends AstNode {}))->toBe('');
     });
+
+    it('describes a plain space-separated list containing an integral dimension', function () {
+        $list = new ListNode([new NumberNode(4.0, 'px'), new StringNode('solid')]);
+
+        expect(AstValueSuggestionDescriber::describe($list))->toBe('4px solid');
+    });
+
 });

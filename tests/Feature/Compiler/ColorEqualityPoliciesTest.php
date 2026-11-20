@@ -30,7 +30,7 @@ describe('native color equality policies', function () {
           index-cross-space: list.index((hsl(0 100% 50%),), red);
         }
         SCSS;
-        
+
         $expected = /** @lang text */ <<<'CSS'
         .colors {
           legacy: true;

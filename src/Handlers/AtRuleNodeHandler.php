@@ -9,6 +9,7 @@ use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\CommentNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Output\DeferredAtRuleChunk;
@@ -19,15 +20,18 @@ use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AtRootCompiler;
+use Bugo\SCSS\Services\CallableParameterBinder;
+use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\CssCommentRemover;
 use Bugo\SCSS\Services\CssPreludeWhitespace;
-use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\MediaQueryMerger;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
 use Bugo\SCSS\Utils\NameNormalizer;
 
 use function count;
@@ -46,7 +50,10 @@ final readonly class AtRuleNodeHandler
 {
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
-        private Evaluator $evaluation,
+        private CallableParameterBinder $parameterBinder,
+        private AstValueEvaluatorInterface $defaultValues,
+        private CallArgumentResolver $callArguments,
+        private VariableDeclarationApplierInterface $variableDeclarationApplier,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
@@ -58,10 +65,11 @@ final readonly class AtRuleNodeHandler
 
     public function handleAtRoot(AtRootNode $node, TraversalContext $ctx): string
     {
-        $saved         = $this->render->savePosition();
-        $ruleWasEmpty  = ! $this->render->outputState()->deferral->currentRuleHasOutput;
-        $atRootResult  = $this->atRoot->compile($node, $ctx->env);
-        $chunk         = $atRootResult['chunk'];
+        $saved        = $this->render->savePosition();
+        $ruleWasEmpty = ! $this->render->outputState()->deferral->currentRuleHasOutput;
+        $atRootResult = $this->atRoot->compile($node, $ctx->env);
+        $chunk        = $atRootResult['chunk'];
+
         $deferredChunk = new GroupStartChunk(
             $this->render->createDeferredChunk($chunk, $saved),
             isEarly: $ruleWasEmpty,
@@ -80,10 +88,12 @@ final readonly class AtRuleNodeHandler
             if ($atRuleStackIndex >= 0) {
                 $this->render->restorePosition($saved);
 
-                $outputState->deferral->atRuleStack[$atRuleStackIndex][] = new DeferredAtRuleChunk(
-                    $atRootResult['escapeLevels'],
-                    $chunk,
-                );
+                $outputState
+                    ->deferral
+                    ->atRuleStack[$atRuleStackIndex][] = new DeferredAtRuleChunk(
+                        $atRootResult['escapeLevels'],
+                        $chunk,
+                    );
 
                 return '';
             }
@@ -107,6 +117,159 @@ final readonly class AtRuleNodeHandler
         return $chunk;
     }
 
+    public function handleContent(ContentNode $node, TraversalContext $ctx): string
+    {
+        $content = $ctx->env->getCurrentScope()->contentBlock();
+
+        if ($content === null || ! $content->hasContent) {
+            return '';
+        }
+
+        $contentBlock     = $content->body;
+        $contentArguments = $content->arguments;
+        $contentScope     = $content->closureScope;
+
+        $mixinParentSelector = $ctx->env->getCurrentScope()
+            ->ruleExecutionState()
+            ->parentSelector();
+
+        $moduleGlobalTarget = $ctx->env->getCurrentScope()->moduleGlobalTarget();
+
+        $atRuleStack = $ctx->env->getCurrentScope()
+            ->ruleExecutionState()
+            ->atRuleStack() ?? [];
+
+        $executionEntryScope = $ctx->env->getCurrentScope();
+
+        $isDirectAtRootContent = $executionEntryScope
+            ->ruleExecutionState()
+            ->isInsideAtRootWithoutRule();
+
+        $resolved = $this->callArguments->resolveCallArguments(
+            $node->arguments,
+            $ctx->env,
+        );
+
+        $ctx->env->enterScope($contentScope);
+
+        $childScope = $ctx->env->getCurrentScope();
+        $childScope->markAsCallableBody();
+
+        if ($mixinParentSelector !== null) {
+            $childScope->ruleExecutionState()->setParentSelector($mixinParentSelector);
+        }
+
+        if (
+            $isDirectAtRootContent
+            && $mixinParentSelector !== null
+            && $mixinParentSelector !== ''
+        ) {
+            $childScope->ruleExecutionState()->setStripIncludedRuleParent(true);
+        }
+
+        if ($moduleGlobalTarget instanceof Scope) {
+            $childScope->setModuleGlobalTarget($moduleGlobalTarget);
+        }
+
+        if ($atRuleStack !== []) {
+            $childScope->ruleExecutionState()->setAtRuleStack($atRuleStack);
+        }
+
+        try {
+            $this->parameterBinder->bind(
+                $contentArguments,
+                $resolved->positional,
+                $resolved->named,
+                $childScope,
+                fn(AstNode $defaultValue): \Bugo\SCSS\Values\SassValue => $this->defaultValues->evaluate($defaultValue, $ctx->env),
+            );
+
+            if ($contentBlock === []) {
+                return '';
+            }
+
+            $contentVarsBefore     = $contentScope->getVariables();
+            $contentParameterNames = [];
+
+            foreach ($contentArguments as $argument) {
+                $contentParameterNames[] = NameNormalizer::normalize($argument->name);
+            }
+
+            $output     = '';
+            $first      = true;
+            $contentCtx = $ctx;
+
+            if (
+                $mixinParentSelector !== null
+                && ! $isDirectAtRootContent
+                && $this->shouldWrapContentInParentRule($atRuleStack)
+                && ! $executionEntryScope->ruleExecutionState()->isEnclosingRuleCloserThanAtRule()
+            ) {
+                $wrappedContent = new RuleNode($mixinParentSelector, $contentBlock);
+
+                $compiled = $this->dispatcher->compileWithContext(
+                    $wrappedContent,
+                    $contentCtx,
+                );
+
+                if ($compiled !== '') {
+                    $this->render->appendChunk($output, $compiled, $wrappedContent);
+                }
+
+                return $output;
+            }
+
+            if ($atRuleStack === []) {
+                $childScope->ruleExecutionState()->setParentRuleHasRenderedChildren(
+                    $this->render->outputState()->deferral->currentRuleHasOutput,
+                );
+
+                $output = $this->chunks->compileBodyChunks(
+                    $contentBlock,
+                    $contentCtx,
+                    $contentScope,
+                );
+            } else {
+                foreach ($contentBlock as $child) {
+                    $compiled = $this->render->trimAndAdjustState(
+                        $this->dispatcher->compileWithContext($child, $contentCtx),
+                    );
+
+                    if ($compiled === '') {
+                        continue;
+                    }
+
+                    if (! $first) {
+                        $this->render->appendChunk($output, "\n");
+                    }
+
+                    $this->render->appendChunk($output, $compiled, $child);
+
+                    $first = false;
+                }
+            }
+        } finally {
+            $childSnapshotAfter = $childScope->getVariables();
+
+            $ctx->env->exitScope();
+        }
+
+        $executionScope = $ctx->env->getCurrentScope();
+
+        foreach ($childSnapshotAfter as $name => $value) {
+            if (isset($contentVarsBefore[$name]) && $contentVarsBefore[$name] !== $value) {
+                if (in_array($name, $contentParameterNames, true)) {
+                    continue;
+                }
+
+                $contentScope->setVariableLocal($name, $value);
+                $executionScope->setVariableLocal($name, $value);
+            }
+        }
+
+        return $output;
+    }
+
     public function handleDirective(DirectiveNode $node, TraversalContext $ctx): string
     {
         $prefix = $this->render->indentPrefix($ctx->indent);
@@ -114,10 +277,6 @@ final readonly class AtRuleNodeHandler
         $directiveName = str_contains($node->name, '#{')
             ? $this->interpolation->interpolateText($node->name, $ctx->env)
             : $node->name;
-
-        if ($node->name === 'content') {
-            return $this->compileContentDirective($node, $ctx);
-        }
 
         if ($node->name === 'charset') {
             return '';
@@ -168,7 +327,11 @@ final readonly class AtRuleNodeHandler
         }
 
         if (! $node->hasBlock) {
-            $this->render->appendChunk($output, $prefix . '@' . $directiveName . $prelude . ';', $node);
+            $this->render->appendChunk(
+                $output,
+                $prefix . '@' . $directiveName . $prelude . ';',
+                $node,
+            );
 
             return $output;
         }
@@ -184,7 +347,9 @@ final readonly class AtRuleNodeHandler
 
         $currentAtRuleStack   = $parentAtRuleStack;
         $currentAtRuleStack[] = AtRuleContextEntry::directive(
-            $this->isKeyframesName($directiveName) ? strtolower($directiveName) : strtolower($node->name),
+            $this->isKeyframesName($directiveName)
+                ? strtolower($directiveName)
+                : strtolower($node->name),
             trim($resolvedPrelude),
         );
 
@@ -215,7 +380,10 @@ final readonly class AtRuleNodeHandler
                 );
 
                 $orderedChunks[] = [
-                    'chunk'    => $this->render->createDeferredChunk($output, $parentSegmentSaved),
+                    'chunk'    => $this->render->createDeferredChunk(
+                        $output,
+                        $parentSegmentSaved,
+                    ),
                     'isMerged' => false,
                 ];
 
@@ -233,7 +401,7 @@ final readonly class AtRuleNodeHandler
             }
 
             foreach ($body as $child) {
-                if ($this->evaluation->applyVariableDeclaration($child, $ctx->env)) {
+                if ($this->variableDeclarationApplier->apply($child, $ctx->env)) {
                     continue;
                 }
 
@@ -244,12 +412,18 @@ final readonly class AtRuleNodeHandler
                 ) {
                     $childPrelude = $this->text->normalizeMediaQueryPrelude(
                         $this->text->evaluateMediaFeatureOperands(
-                            $this->text->resolveDirectivePrelude($child->prelude, $ctx->env),
+                            $this->text->resolveDirectivePrelude(
+                                $child->prelude,
+                                $ctx->env,
+                            ),
                             $ctx->env,
                         ),
                     );
 
-                    $mergedPrelude = $this->mediaQueries->merge(trim($resolvedPrelude), $childPrelude);
+                    $mergedPrelude = $this->mediaQueries->merge(
+                        trim($resolvedPrelude),
+                        $childPrelude,
+                    );
 
                     if ($mergedPrelude === '') {
                         continue;
@@ -260,7 +434,10 @@ final readonly class AtRuleNodeHandler
                             $this->render->appendChunk($output, "\n" . $prefix . '}');
 
                             $orderedChunks[] = [
-                                'chunk'    => $this->render->createDeferredChunk($output, $parentSegmentSaved),
+                                'chunk'    => $this->render->createDeferredChunk(
+                                    $output,
+                                    $parentSegmentSaved,
+                                ),
                                 'isMerged' => false,
                             ];
 
@@ -271,8 +448,14 @@ final readonly class AtRuleNodeHandler
                             $parentSegmentSaved = $this->render->savePosition();
                         }
 
-                        $mergedNode = new DirectiveNode('media', $mergedPrelude, $child->body, true);
-                        $saved      = $this->render->savePosition();
+                        $mergedNode = new DirectiveNode(
+                            'media',
+                            $mergedPrelude,
+                            $child->body,
+                            true,
+                        );
+
+                        $saved = $this->render->savePosition();
 
                         $ruleState = $ctx->env->getCurrentScope()->ruleExecutionState();
                         $ruleState->setAtRuleStack($parentAtRuleStack);
@@ -285,7 +468,10 @@ final readonly class AtRuleNodeHandler
                             $ruleState->setAtRuleStack($currentAtRuleStack);
                         }
 
-                        $deferredMergedChunk = $this->render->createDeferredChunk($mergedChunk, $saved);
+                        $deferredMergedChunk = $this->render->createDeferredChunk(
+                            $mergedChunk,
+                            $saved,
+                        );
 
                         $this->render->restorePosition($saved);
 
@@ -303,7 +489,11 @@ final readonly class AtRuleNodeHandler
                 if (! $hasParentContent) {
                     $parentSegmentSaved = $this->render->savePosition();
 
-                    $this->render->appendChunk($output, $prefix . '@' . $directiveName . $prelude . ' {', $node);
+                    $this->render->appendChunk(
+                        $output,
+                        $prefix . '@' . $directiveName . $prelude . ' {',
+                        $node,
+                    );
                 }
 
                 $collectMappings     = $this->render->collectSourceMappings();
@@ -373,7 +563,10 @@ final readonly class AtRuleNodeHandler
             $emptyOutput = $prefix . '@' . $directiveName . $prelude . ' {}';
 
             $orderedChunks[] = [
-                'chunk'    => $this->render->createDeferredChunk($emptyOutput, $parentSegmentSaved),
+                'chunk'    => $this->render->createDeferredChunk(
+                    $emptyOutput,
+                    $parentSegmentSaved,
+                ),
                 'isMerged' => false,
             ];
         }
@@ -429,8 +622,10 @@ final readonly class AtRuleNodeHandler
     /**
      * @param array<int, string> $outsideChunks
      */
-    private function escapedChunksReopenDirective(array $outsideChunks, string $directiveName): bool
-    {
+    private function escapedChunksReopenDirective(
+        array $outsideChunks,
+        string $directiveName,
+    ): bool {
         $needle = strtolower('@' . $directiveName);
 
         foreach ($outsideChunks as $chunk) {
@@ -493,137 +688,6 @@ final readonly class AtRuleNodeHandler
         return true;
     }
 
-    private function compileContentDirective(DirectiveNode $node, TraversalContext $ctx): string
-    {
-        $content = $ctx->env->getCurrentScope()->contentBlock();
-
-        if ($content === null || $content->body === []) {
-            return '';
-        }
-
-        $contentBlock          = $content->body;
-        $contentArguments      = $content->arguments;
-        $contentScope          = $content->closureScope;
-        $mixinParentSelector   = $ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector();
-        $moduleGlobalTarget    = $ctx->env->getCurrentScope()->moduleGlobalTarget();
-        $contentCallArguments  = $this->evaluation->parseContentCallArguments($node->prelude);
-        $atRuleStack           = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
-        $executionEntryScope   = $ctx->env->getCurrentScope();
-        $isDirectAtRootContent = $executionEntryScope->ruleExecutionState()->isInsideAtRootWithoutRule();
-
-        $resolved = $this->evaluation->resolveCallArguments(
-            $contentCallArguments,
-            $ctx->env,
-        );
-
-        $ctx->env->enterScope($contentScope);
-
-        $childScope = $ctx->env->getCurrentScope();
-
-        $childScope->markAsCallableBody();
-
-        if ($mixinParentSelector !== null) {
-            $childScope->ruleExecutionState()->setParentSelector($mixinParentSelector);
-        }
-
-        if ($isDirectAtRootContent && $mixinParentSelector !== null && $mixinParentSelector->value !== '') {
-            $childScope->ruleExecutionState()->setStripIncludedRuleParent(true);
-        }
-
-        if ($moduleGlobalTarget instanceof Scope) {
-            $childScope->setModuleGlobalTarget($moduleGlobalTarget);
-        }
-
-        if ($atRuleStack !== []) {
-            $childScope->ruleExecutionState()->setAtRuleStack($atRuleStack);
-        }
-
-        if ($contentArguments !== []) {
-            $this->evaluation->bindParametersToCurrentScope(
-                $contentArguments,
-                $resolved->positional,
-                $resolved->named,
-                $childScope,
-                $ctx->env,
-            );
-        }
-
-        $contentVarsBefore = $contentScope->getVariables();
-
-        $contentParameterNames = [];
-
-        foreach ($contentArguments as $argument) {
-            $contentParameterNames[] = NameNormalizer::normalize($argument->name);
-        }
-
-        $output     = '';
-        $first      = true;
-        $contentCtx = $ctx;
-
-        try {
-            if (
-                $mixinParentSelector !== null
-                && ! $isDirectAtRootContent
-                && $this->shouldWrapContentInParentRule($atRuleStack)
-                && ! $executionEntryScope->ruleExecutionState()->isEnclosingRuleCloserThanAtRule()
-            ) {
-                $wrappedContent = new RuleNode($mixinParentSelector->value, $contentBlock);
-                $compiled       = $this->dispatcher->compileWithContext($wrappedContent, $contentCtx);
-
-                if ($compiled !== '') {
-                    $this->render->appendChunk($output, $compiled, $wrappedContent);
-                }
-
-                return $output;
-            }
-
-            if ($atRuleStack === []) {
-                $childScope->ruleExecutionState()->setParentRuleHasRenderedChildren(
-                    $this->render->outputState()->deferral->currentRuleHasOutput,
-                );
-
-                $output = $this->chunks->compileBodyChunks($contentBlock, $contentCtx, $contentScope);
-            } else {
-                foreach ($contentBlock as $child) {
-                    $compiled = $this->render->trimAndAdjustState(
-                        $this->dispatcher->compileWithContext($child, $contentCtx),
-                    );
-
-                    if ($compiled === '') {
-                        continue;
-                    }
-
-                    if (! $first) {
-                        $this->render->appendChunk($output, "\n");
-                    }
-
-                    $this->render->appendChunk($output, $compiled, $child);
-
-                    $first = false;
-                }
-            }
-        } finally {
-            $childSnapshotAfter = $childScope->getVariables();
-
-            $ctx->env->exitScope();
-        }
-
-        $executionScope = $ctx->env->getCurrentScope();
-
-        foreach ($childSnapshotAfter as $name => $value) {
-            if (isset($contentVarsBefore[$name]) && $contentVarsBefore[$name] !== $value) {
-                if (in_array($name, $contentParameterNames, true)) {
-                    continue;
-                }
-
-                $contentScope->setVariableLocal($name, $value);
-                $executionScope->setVariableLocal($name, $value);
-            }
-        }
-
-        return $output;
-    }
-
     /**
      * @param list<AtRuleContextEntry> $atRuleStack
      */
@@ -645,5 +709,4 @@ final readonly class AtRuleNodeHandler
 
         return false;
     }
-
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Output;
 
 use Bugo\Iris\Serializers\Serializer;
+use Bugo\SCSS\Parser\Support\CssNamedColors;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\CalculationOperator;
@@ -45,6 +46,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
     public function __construct(
         private Serializer $colorSerializer = new Serializer(),
         private NumberSerializer $numberSerializer = new NumberSerializer(),
+        private CssColorArgumentSerializer $colorArguments = new CssColorArgumentSerializer(),
     ) {
         $this->calculations = new CalculationSerializer($numberSerializer);
     }
@@ -81,7 +83,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
             ),
             $value instanceof SassCssFunction => $this->serializeFunction($value, $style, $compactSlash),
             $value instanceof SassFunctionRef => $this->serializeFunctionReference($value),
-            $value instanceof SassMixin       => 'get-mixin("' . $this->callableDisplayName($value->name) . '")',
+            $value instanceof SassMixin       => 'get-mixin("' . ($value->builtinBinding !== null ? $value->builtinBinding->value : $this->callableDisplayName($value->name)) . '")',
             $value instanceof SassModule      => $value->builtinName === null ? 'get-module()' : 'get-module("' . $value->builtinName . '")',
             default                           => throw new LogicException('Unsupported Sass value: ' . $value::class),
         };
@@ -123,11 +125,25 @@ final readonly class ValueSerializer implements ValueSerializerInterface
     private function serializeColor(SassColor $color, Style $style, bool $compactSlash): string
     {
         if ($color->representation instanceof SassCssFunction) {
-            return $this->serializeFunction($color->representation, $style, $compactSlash);
+            $css = $this->serializeFunction($color->representation, $style, $compactSlash);
+
+            return $style === Style::COMPRESSED && $color->space === 'rgb'
+                && ! in_array(null, $color->channels, true) && $color->alpha !== null
+                ? $this->colorSerializer->serialize($css, true)
+                : $css;
         }
 
         if ($color->representation === null) {
-            return $this->serializeNativeColor($color, $style);
+            $css = $this->colorArguments->serializeNative($color, $style);
+
+            if ($style !== Style::COMPRESSED || $color->alpha === null
+                || in_array(null, $color->channels, true) || str_contains($css, 'calc(')
+                || in_array($color->space, ['lab', 'lch', 'oklab', 'oklch'], true)
+            ) {
+                return $css;
+            }
+
+            return $this->colorSerializer->serialize(CssNamedColors::NAMED_HEX[$css] ?? $css, true);
         }
 
         $trimmed = trim($color->representation);
@@ -160,38 +176,6 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         return FunctionSerializer::serialize('rgba', $parts);
     }
 
-    private function serializeNativeColor(SassColor $color, Style $style): string
-    {
-        $parts = [];
-
-        foreach ($color->channels as $index => $channel) {
-            $unit = ($color->space === 'hsl' || $color->space === 'hwb') && $index > 0
-                || ($color->space === 'lab' || $color->space === 'lch') && $index === 0 ? '%' : null;
-
-            $parts[] = $channel === null
-                ? 'none'
-                : $this->numberSerializer->serialize(new SassNumber($channel, $unit), $style);
-        }
-
-        $name = $color->space;
-
-        if (! in_array($name, ['rgb', 'hsl', 'hwb', 'lab', 'lch', 'oklab', 'oklch'], true)) {
-            $name  = 'color';
-            $parts = [$color->space, ...$parts];
-        }
-
-        $alpha = $color->alpha === 1.0 ? null : ($color->alpha === null
-                ? 'none'
-                : $this->numberSerializer->serialize(new SassNumber($color->alpha), $style));
-        $css = FunctionSerializer::serializeModernColor($name, $parts, $alpha);
-
-        return $color->space === 'rgb'
-            && $color->alpha !== null
-            && ! in_array(null, $color->channels, true)
-                ? $this->colorSerializer->serialize($css, $style === Style::COMPRESSED)
-                : $css;
-    }
-
     private function serializeList(
         SassList $list,
         Style $style,
@@ -201,7 +185,9 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         $operators = [];
 
         foreach ($list->items as $item) {
-            $items[] = $this->serializeValue($item, $style, $compactSlash);
+            $items[] = $item instanceof SassList && $item->items === [] && ! $item->bracketed
+                ? ''
+                : $this->serializeValue($item, $style, $compactSlash);
 
             $operators[] = $item instanceof SassSlashOperator;
         }
@@ -257,7 +243,11 @@ final readonly class ValueSerializer implements ValueSerializerInterface
             );
         }
 
-        return FunctionSerializer::serialize($function->name, $parts);
+        $css = FunctionSerializer::serialize($function->name, $parts);
+
+        return $function->compressColor && $style === Style::COMPRESSED
+            ? $this->colorSerializer->serialize($css, true)
+            : $css;
     }
 
     private function isColorFromSyntax(SassCssFunction $function): bool

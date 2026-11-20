@@ -74,13 +74,13 @@ final readonly class Selector
 
     public function getCurrentParentSelector(Environment $env): ?string
     {
-        $parentSelectorNode = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
+        $parentSelector = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
 
-        if ($parentSelectorNode === null) {
+        if ($parentSelector === null) {
             return null;
         }
 
-        return trim($parentSelectorNode->value);
+        return trim($parentSelector);
     }
 
     /**

@@ -6,16 +6,19 @@ namespace Bugo\SCSS\Builtins;
 
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Values\AstValueInspector;
+use Bugo\SCSS\Values\AstValueDescriber;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\StringOperations;
 
 use function array_map;
+use function count;
 use function floor;
 use function implode;
 use function is_infinite;
@@ -55,19 +58,19 @@ final class SassStringModule extends AbstractModule
     ];
 
     /**
-     * @var array<string, array<int, string>>
+     * @var array<string, array<string, bool>>
      */
-    private const PARAMETER_NAMES = [
-        'index'         => ['string', 'substring'],
-        'insert'        => ['string', 'insert', 'index'],
-        'length'        => ['string'],
-        'quote'         => ['string'],
-        'slice'         => ['string', 'start-at', 'end-at'],
-        'split'         => ['string', 'separator', 'limit'],
-        'to-lower-case' => ['string'],
-        'to-upper-case' => ['string'],
+    private const PARAMETERS = [
+        'index'         => ['string' => true, 'substring' => true],
+        'insert'        => ['string' => true, 'insert' => true, 'index' => true],
+        'length'        => ['string' => true],
+        'quote'         => ['string' => true],
+        'slice'         => ['string' => true, 'start-at' => true, 'end-at' => false],
+        'split'         => ['string' => true, 'separator' => true, 'limit' => false],
+        'to-lower-case' => ['string' => true],
+        'to-upper-case' => ['string' => true],
         'unique-id'     => [],
-        'unquote'       => ['string'],
+        'unquote'       => ['string' => true],
     ];
 
     private int $uniqueId = 0;
@@ -88,17 +91,27 @@ final class SassStringModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
      */
-    public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context = null): AstNode
-    {
+    public function call(
+        string $name,
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context = null,
+    ): SassValue {
         $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
-            if ($named !== []) {
-                $positional = $this->mergeNamedArguments($positional, $named, self::PARAMETER_NAMES[$name] ?? []);
-            }
+            $parameters = self::PARAMETERS[$name] ?? null;
+            $positional = BuiltinArgumentBinder::bind(
+                $positional,
+                $named,
+                $parameters ?? [],
+                $parameters === null
+                    ? null
+                    : count($parameters),
+            )->validatedPositional();
 
             return match ($name) {
                 'index'         => $this->index($positional, $context),
@@ -119,9 +132,9 @@ final class SassStringModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function insert(array $positional, ?BuiltinCallContext $context): AstNode
+    private function insert(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'insert', $positional);
 
@@ -129,79 +142,88 @@ final class SassStringModule extends AbstractModule
         $insert = $this->requireStringArg($positional, 1, 'string.insert');
         $index  = $this->requireIntegerArg($positional, 2, 'string.insert');
 
-        return new StringNode(
+        $source = $positional[0];
+
+        return new SassString(
             StringOperations::insert($string, $insert, $index),
-            AstValueInspector::isQuotedString($positional[0] ?? null),
+            $source instanceof SassString && $source->quoted,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function index(array $positional, ?BuiltinCallContext $context): AstNode
+    private function index(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'index', $positional);
 
         $string    = $this->requireStringArg($positional, 0, 'string.index');
         $substring = $this->requireStringArg($positional, 1, 'string.index');
+        $index     = StringOperations::index($string, $substring);
 
-        $index = StringOperations::index($string, $substring);
-
-        return $index === null ? $this->nullNode() : new NumberNode($index);
+        return $index === null ? SassNull::instance() : new SassNumber($index);
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function length(array $positional, ?BuiltinCallContext $context): AstNode
+    private function length(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'length', $positional);
 
         $value = $this->requireStringArg($positional, 0, 'string.length');
 
-        return new NumberNode(StringOperations::length($value));
+        return new SassNumber(StringOperations::length($value));
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function quote(array $positional, ?BuiltinCallContext $context): AstNode
+    private function quote(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'quote', $positional);
 
-        return new StringNode(
+        return new SassString(
             $this->requireStringArg($positional, 0, 'string.quote'),
             true,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function slice(array $positional, ?BuiltinCallContext $context): AstNode
+    private function slice(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'slice', $positional);
 
-        $string     = $this->requireStringArg($positional, 0, 'string.slice');
-        $start      = $this->requireIntegerArg($positional, 1, 'string.slice');
-        $end        = isset($positional[2]) ? $this->requireIntegerArg($positional, 2, 'string.slice') : -1;
+        $string = $this->requireStringArg($positional, 0, 'string.slice');
+        $start  = $this->requireIntegerArg($positional, 1, 'string.slice');
 
-        return new StringNode(
+        $end = isset($positional[2])
+            ? $this->requireIntegerArg($positional, 2, 'string.slice')
+            : -1;
+
+        $source = $positional[0];
+
+        return new SassString(
             StringOperations::slice($string, $start, $end),
-            AstValueInspector::isQuotedString($positional[0] ?? null),
+            $source instanceof SassString && $source->quoted,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
      */
-    private function split(array $positional, array $named, ?BuiltinCallContext $context): AstNode
-    {
+    private function split(
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context,
+    ): SassValue {
         $this->warnAboutDeprecatedStringFunction($context, 'split', $positional);
 
-        $inputNode = $positional[0] ?? null;
-        $quoted    = AstValueInspector::isQuotedString($inputNode);
+        $inputNode = $positional[0];
+        $quoted    = ($inputNode instanceof SassString && $inputNode->quoted);
         $string    = $this->requireStringArg($positional, 0, 'string.split');
         $separator = $this->requireStringArg($positional, 1, 'string.split');
         $limitNode = $named['limit'] ?? ($positional[2] ?? null);
@@ -209,7 +231,7 @@ final class SassStringModule extends AbstractModule
         $limit = null;
 
         if ($limitNode !== null) {
-            $limit = $limitNode instanceof NumberNode ? $limitNode->value : null;
+            $limit = $limitNode instanceof SassNumber ? $limitNode->value : null;
 
             if (! is_int($limit)) {
                 throw new MissingFunctionArgumentsException(
@@ -226,96 +248,104 @@ final class SassStringModule extends AbstractModule
             $this->builtinCallReference('string.split'),
         );
 
-        return new ListNode(
-            array_map(fn(string $part): AstNode => new StringNode($part, $quoted), $parts),
+        return new SassList(
+            array_map(fn(string $part): SassValue => new SassString($part, $quoted), $parts),
             'comma',
             true,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function toLowerCase(array $positional, ?BuiltinCallContext $context): AstNode
+    private function toLowerCase(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'to-lower-case', $positional);
 
-        $quoted = AstValueInspector::isQuotedString($positional[0] ?? null);
+        $source = $positional[0];
+        $quoted = $source instanceof SassString && $source->quoted;
 
-        return new StringNode(
+        return new SassString(
             strtolower($this->requireStringArg($positional, 0, 'string.to-lower-case')),
             $quoted,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function toUpperCase(array $positional, ?BuiltinCallContext $context): AstNode
+    private function toUpperCase(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'to-upper-case', $positional);
 
-        $quoted = AstValueInspector::isQuotedString($positional[0] ?? null);
+        $source = $positional[0];
+        $quoted = $source instanceof SassString && $source->quoted;
 
-        return new StringNode(
+        return new SassString(
             strtoupper($this->requireStringArg($positional, 0, 'string.to-upper-case')),
             $quoted,
         );
     }
 
-    private function uniqueId(?BuiltinCallContext $context): AstNode
+    private function uniqueId(?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'unique-id');
 
         $this->uniqueId++;
 
-        return new StringNode('u' . $this->uniqueId);
+        return new SassString('u' . $this->uniqueId);
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function unquote(array $positional, ?BuiltinCallContext $context): AstNode
+    private function unquote(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'unquote', $positional);
 
-        return new StringNode($this->requireStringArg($positional, 0, 'string.unquote'));
+        return new SassString($this->requireStringArg($positional, 0, 'string.unquote'));
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function warnAboutDeprecatedStringFunction(
         ?BuiltinCallContext $context,
         string $name,
         array $positional = [],
     ): void {
-        if (! $this->isGlobalBuiltinCall()) {
+        if (! ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true)) {
             return;
         }
 
-        $this->warnAboutDeprecatedBuiltinFunctionWithSingleSuggestion(
-            $context,
-            $this->deprecatedStringSuggestion($name, $positional),
-            'string.' . $name,
+        $suggestions = $this->deprecatedStringSuggestion($name, $positional);
+
+        $context?->warnAboutDeprecatedBuiltinFunction(
+            $this->activeBuiltinContext->builtinDisplayName ?? 'string.' . $name,
+            $suggestions,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function deprecatedStringSuggestion(string $name, array $positional): string
     {
-        $rawArguments = $this->activeBuiltinContext?->rawArguments;
-        $arguments = $rawArguments !== null
-            ? $this->rawPositionalArguments($rawArguments)
-            : $positional;
+        $rawArguments = $this->activeBuiltinContext?->rawPositionalArguments();
 
-        return 'string.' . $name . '(' . implode(', ', $this->describeArguments($arguments)) . ')';
+        $arguments = $rawArguments === null
+            ? $this->describeArguments($positional)
+            : AstValueDescriber::describeArguments($rawArguments);
+
+        return 'string.'
+            . $name
+            . '('
+            . implode(', ', $arguments)
+            . ')';
     }
 
     /**
-     * @param array<int, AstNode> $arguments
+     * @param array<int, SassValue> $arguments
      * @return array<int, string>
      */
     private function describeArguments(array $arguments): array
@@ -323,13 +353,13 @@ final class SassStringModule extends AbstractModule
         return array_map($this->describeValue(...), $arguments);
     }
 
-    private function describeValue(AstNode $value): string
+    private function describeValue(SassValue $value): string
     {
-        if ($value instanceof StringNode || $value instanceof NumberNode) {
-            return (string) $value;
+        if ($value instanceof SassString || $value instanceof SassNumber) {
+            return (new ValueSerializer())->serialize($value);
         }
 
-        if ($value instanceof ListNode) {
+        if ($value instanceof SassList) {
             $items = $this->describeArguments($value->items);
             $glue  = $value->separator === 'comma' ? ', ' : ' ';
             $text  = implode($glue, $items);
@@ -341,33 +371,26 @@ final class SassStringModule extends AbstractModule
             return $text;
         }
 
-        if ($value instanceof ColorNode) {
-            return $value->value;
+        if ($value instanceof SassColor) {
+            return (new ValueSerializer())->serialize($value);
         }
 
         return '';
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function requireStringArg(array $positional, int $index, string $context): string
     {
-        if (! isset($positional[$index])) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext($context),
-                'required argument',
-            );
-        }
-
         $value = $positional[$index];
 
-        if ($value instanceof StringNode) {
+        if ($value instanceof SassString) {
             return $value->value;
         }
 
-        if ($value instanceof NumberNode) {
-            return (string) $value;
+        if ($value instanceof SassNumber) {
+            return (new ValueSerializer())->serialize($value);
         }
 
         throw new MissingFunctionArgumentsException(
@@ -377,13 +400,13 @@ final class SassStringModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function requireIntegerArg(array $positional, int $index, string $context): int
     {
-        $node = $positional[$index] ?? null;
+        $node = $positional[$index];
 
-        if ($node instanceof NumberNode) {
+        if ($node instanceof SassNumber) {
             $value = $node->value;
 
             if (is_int($value)) {

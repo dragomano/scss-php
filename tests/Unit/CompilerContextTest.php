@@ -5,17 +5,18 @@ declare(strict_types=1);
 use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\CompilationSession;
+use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\SourceMap\SourceMapGenerator;
 use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\ValueFactory;
 
 describe('CompilerContext', function () {
@@ -134,7 +135,10 @@ describe('CompilerContext', function () {
         $registry = $ctx->functionRegistry;
         $factory  = $ctx->valueFactory;
 
-        $idle->moduleState->callDepth = 5;
+        for ($level = 0; $level < 5; $level++) {
+            $idle->callableDepth->enter('@include');
+        }
+
         $idle->outputState->cssImports[] = '@import "old.css";';
         $idle->conditionCacheState->split['old'] = ['old'];
         $idle->sourceMapState->generatedLine = 9;
@@ -146,7 +150,7 @@ describe('CompilerContext', function () {
         expect($previous)->toBe($idle)
             ->and($ctx->session())->not->toBe($idle)
             ->and($ctx->session()->currentSourceFile)->toBe('new.scss')
-            ->and($ctx->session()->moduleState->callDepth)->toBe(0)
+            ->and($ctx->callableDepth()->depth())->toBe(0)
             ->and($ctx->session()->outputState->cssImports)->toBe([])
             ->and($ctx->session()->conditionCacheState->split)->toBe([])
             ->and($ctx->session()->sourceMapState->generatedLine)->toBe(1)
@@ -158,7 +162,7 @@ describe('CompilerContext', function () {
 
         expect($ctx->session())->toBe($idle)
             ->and($registry->resolveModuleAlias('old'))->toBe('math')
-            ->and($idle->moduleState->callDepth)->toBe(5);
+            ->and($idle->callableDepth->depth())->toBe(5);
     });
 
     it('restores the outer session and builtin bindings after a nested failure', function () {
@@ -189,8 +193,8 @@ describe('CompilerContext', function () {
             ->and($ctx->session()->currentSourceFile)->toBe('outer.scss')
             ->and($ctx->session()->outputState->cssImports)->toBe(['@import "outer.css";'])
             ->and($ctx->functionRegistry->resolveModuleAlias('calc'))->toBe('math')
-            ->and($ctx->functionRegistry->tryCall('div', [new NumberNode(8), new NumberNode(2)]))
-            ->toEqual(new NumberNode(4));
+            ->and($ctx->functionRegistry->tryCall('div', new ResolvedCallArguments([new SassNumber(8), new SassNumber(2)], [])))
+            ->toEqual(new SassNumber(4));
 
         $ctx->leaveCompilation($idle);
 

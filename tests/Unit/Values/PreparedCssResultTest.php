@@ -105,11 +105,11 @@ describe('Prepared CSS result operations', function () {
         '58: result string identity' => [fn() => new SassCssFunction('foo', [new SassCssFunction('bar', [new SassNumber(1, 'in')])]), fn() => new SassCssFunction('foo', [new SassCssFunction('bar', [new SassNumber(96, 'px')])]), false, ['foo(bar(1in))tail', '"headfoo(bar(1in))"', 'foo(bar(1in))-"tail"', 13]],
     ]);
 
-    it('retains the raw CSS shape equality guard after building its result', function () {
+    it('keeps construction independent of structural CSS equality', function () {
         $call  = new SassCssFunction('foo', [new SassNumber(1)]);
         $ready = (new CssFunctionResultBuilder())->build($call->name, $call->arguments);
 
-        expect(fn() => ValueEquality::equals($call, $ready, EqualityProfile::Comparison))->toThrow(LogicException::class)
+        expect(ValueEquality::equals($call, $ready, EqualityProfile::Comparison))->toBeFalse()
             ->and(ValueEquality::equals($ready, new SassString('foo(1)', true), EqualityProfile::Comparison))->toBeTrue();
     });
 });

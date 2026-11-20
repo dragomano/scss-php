@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
-use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Values\SassValue;
 
 interface ModuleInterface
 {
@@ -17,7 +17,7 @@ interface ModuleInterface
     public function getFunctions(): array;
 
     /**
-     * @return array<string, AstNode>
+     * @return array<string, SassValue>
      */
     public function getVariables(): array;
 
@@ -27,8 +27,13 @@ interface ModuleInterface
     public function getGlobalAliases(): array;
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
      */
-    public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context): AstNode;
+    public function call(
+        string $name,
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context,
+    ): SassValue;
 }

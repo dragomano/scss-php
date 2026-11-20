@@ -75,7 +75,7 @@ describe('Module execution context', function () {
           content-metadata: false;
         }
         CSS;
-        
+
         $compiler = new Compiler(loader: new MemoryLoader(['/_theme.scss' => $module]));
 
         expect($compiler->compileString($source))->toEqualCss($expected);

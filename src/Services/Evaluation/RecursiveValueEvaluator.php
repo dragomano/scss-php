@@ -7,6 +7,7 @@ namespace Bugo\SCSS\Services\Evaluation;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Values\SassValue;
 use LogicException;
 
 final class RecursiveValueEvaluator implements AstValueEvaluatorInterface, ValueEvaluatorInterface
@@ -22,12 +23,21 @@ final class RecursiveValueEvaluator implements AstValueEvaluatorInterface, Value
         $this->evaluator = $evaluator;
     }
 
-    public function evaluate(AstNode $node, Environment $env, ?EvaluationOptions $options = null): AstNode
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        ?EvaluationOptions $options = null,
+    ): SassValue {
         if ($this->evaluator === null) {
-            throw new LogicException('Recursive value evaluator must be bound before evaluation.');
+            throw new LogicException(
+                'Recursive value evaluator must be bound before evaluation.',
+            );
         }
 
-        return $this->evaluator->evaluate($node, $env, $options ?? EvaluationOptions::default());
+        return $this->evaluator->evaluate(
+            $node,
+            $env,
+            $options ?? EvaluationOptions::default(),
+        );
     }
 }

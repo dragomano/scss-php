@@ -15,7 +15,8 @@ describe('CompilationSession', function () {
             ->and($first->outputState->deferral)->not->toBe($second->outputState->deferral)
             ->and($first->conditionCacheState)->not->toBe($second->conditionCacheState)
             ->and($first->sourceMapState)->not->toBe($second->sourceMapState)
-            ->and($first->builtinModuleBindings)->not->toBe($second->builtinModuleBindings);
+            ->and($first->builtinModuleBindings)->not->toBe($second->builtinModuleBindings)
+            ->and($first->callableDepth)->not->toBe($second->callableDepth);
     });
 
     it('keeps source identity with its own state', function () {

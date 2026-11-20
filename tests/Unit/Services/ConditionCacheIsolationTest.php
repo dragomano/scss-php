@@ -3,49 +3,48 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\Condition;
 use Bugo\SCSS\Services\Interpolation;
+use Bugo\SCSS\Services\SlashDivisionEvaluator;
 use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\ValueComparator;
 use Bugo\SCSS\States\ConditionCacheState;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\ValueFactory;
 
 describe('Condition cache isolation', function () {
     beforeEach(function () {
         $this->cache = new ConditionCacheState();
 
-        $factory = new ValueFactory();
-
         $values = new class implements AstValueEvaluatorInterface {
-            public function evaluate(AstNode $node, Environment $env): AstNode
+            public function evaluate(AstNode $node, Environment $env): SassValue
             {
-                return $node;
+                return (new ValueFactory())->fromAst($node);
             }
         };
 
-        $formatter = new class ($factory) implements AstValueFormatterInterface {
-            public function __construct(private readonly ValueFactory $factory) {}
-
-            public function format(AstNode $node, Environment $env): string
-            {
-                return (new ValueSerializer())->serialize($this->factory->fromAst($node));
-            }
-        };
+        $serializer = new ValueSerializer();
 
         $parser = new Parser();
 
         $this->condition = new Condition(
             fn(): ConditionCacheState => $this->cache,
             $parser,
-            new Text($parser, $values, $formatter, new Interpolation($parser, $values, $formatter)),
+            new Text(
+                $parser,
+                $values,
+                $serializer,
+                new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED),
+                Style::EXPANDED,
+            ),
             $values,
-            new ValueComparator($factory, $formatter),
+            new ValueComparator(),
         );
 
         $this->env = new Environment();
@@ -63,18 +62,18 @@ describe('Condition cache isolation', function () {
         $outerParsed = $outer->parsed;
 
         $this->cache = new ConditionCacheState();
-        $this->cache->literalValue['1'] = new NumberNode(3);
+        $this->cache->literalValue['1'] = new SassNumber(3);
 
         expect($this->condition->evaluate('1 < 2', $this->env))->toBeFalse()
             ->and($outer->parsed)->toBe($outerParsed)
-            ->and($outer->literalValue['1'])->toEqual(new NumberNode(1));
+            ->and($outer->literalValue['1'])->toEqual(new SassNumber(1));
 
         $inner = $this->cache;
 
         $this->cache = $outer;
 
         expect($this->condition->evaluate('1 < 2', $this->env))->toBeTrue()
-            ->and($inner->literalValue['1'])->toEqual(new NumberNode(3));
+            ->and($inner->literalValue['1'])->toEqual(new SassNumber(3));
     });
 
     it('resolves operator splits from the active cache on every operation', function () {

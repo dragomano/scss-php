@@ -8,6 +8,7 @@ use Bugo\SCSS\Lexer\TokenStream;
 use Bugo\SCSS\Lexer\TokenType;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\FunctionDeclarationNode;
 use Bugo\SCSS\Nodes\IncludeNode;
 use Bugo\SCSS\Nodes\ListNode;
@@ -97,6 +98,23 @@ final readonly class CallableDirectiveParser
         $body = $this->parsingContext->parseBlock();
 
         return new MixinNode($name, $arguments, $body, $line);
+    }
+
+    public function parseContentDirective(int $line = 0, int $column = 0): ContentNode
+    {
+        $this->stream->skipWhitespaceAndComments();
+
+        $arguments = $this->stream->is(TokenType::LPAREN)
+            ? $this->valueContext->parseArgumentList()
+            : [];
+
+        $this->stream->skipWhitespaceAndComments();
+
+        if (! $this->stream->is(TokenType::RBRACE) && ! $this->stream->isEof()) {
+            $this->stream->expect(TokenType::SEMICOLON);
+        }
+
+        return new ContentNode($arguments, $line, $column);
     }
 
     public function parseFunctionDirective(string $keyword = 'function', int $line = 1, int $column = 1): AstNode

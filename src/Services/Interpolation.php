@@ -5,15 +5,22 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\ExpressionParserInterface;
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NullNode;
+use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\SlashList;
 
+use function count;
 use function implode;
 use function str_contains;
 use function strlen;
@@ -27,7 +34,9 @@ final readonly class Interpolation
     public function __construct(
         private ExpressionParserInterface $parser,
         private AstValueEvaluatorInterface $valueEvaluator,
-        private AstValueFormatterInterface $valueFormatter,
+        private ValueSerializerInterface $valueSerializer,
+        private SlashDivisionEvaluator $slashDivision,
+        private Style $style,
     ) {}
 
     public function interpolateText(string $text, Environment $env): string
@@ -145,7 +154,7 @@ final readonly class Interpolation
             if ($this->isVariableName($name)) {
                 $value = $this->valueEvaluator->evaluate(new VariableReferenceNode($name), $env);
 
-                return $this->formatInterpolationValue($value, $env);
+                return $this->formatInterpolationValue($value);
             }
         }
 
@@ -165,7 +174,14 @@ final readonly class Interpolation
 
         $evaluated = $this->valueEvaluator->evaluate($valueNode, $env);
 
-        return $this->formatInterpolationValue($evaluated, $env);
+        if ($valueNode instanceof ListNode && count($valueNode->items) === 3
+            && SlashList::divisionLeftOperand($valueNode) !== null
+            && (! $valueNode->items[0] instanceof NumberNode || ! $valueNode->items[2] instanceof NumberNode)
+        ) {
+            $evaluated = $this->slashDivision->applySlashArithmetic($evaluated);
+        }
+
+        return $this->formatInterpolationValue($evaluated);
     }
 
     private function interpolateQuotedTemplate(string $expr, Environment $env): string
@@ -379,25 +395,25 @@ final readonly class Interpolation
         return true;
     }
 
-    private function formatInterpolationValue(AstNode $value, Environment $env): string
+    private function formatInterpolationValue(SassValue $value): string
     {
-        if ($value instanceof StringNode) {
+        if ($value instanceof SassString) {
             return $value->value;
         }
 
-        if ($value instanceof ListNode || $value instanceof ArgumentListNode) {
+        if ($value instanceof SassList) {
             $parts = [];
             $kept  = [];
 
             foreach ($value->items as $item) {
-                if ($item instanceof NullNode) {
+                if ($item instanceof SassNull) {
                     continue;
                 }
 
                 $kept[]  = $item;
-                $parts[] = $item instanceof StringNode
+                $parts[] = $item instanceof SassString
                     ? StringEscapeDecoder::encodeUnquotedContent($item->value)
-                    : $this->formatInterpolationValue($item, $env);
+                    : $this->formatInterpolationValue($item);
             }
 
             $separator = match ($value->separator) {
@@ -417,11 +433,11 @@ final readonly class Interpolation
             return $formatted;
         }
 
-        return $this->valueFormatter->format($value, $env);
+        return $value instanceof SassNull ? '' : $this->valueSerializer->serialize($value, $this->style);
     }
 
     /**
-     * @param array<int, AstNode> $items
+     * @param array<int, SassValue> $items
      * @param list<string> $parts
      */
     private function joinInterpolationParts(array $items, array $parts): string
@@ -443,12 +459,9 @@ final readonly class Interpolation
         return $formatted;
     }
 
-    private function isPreservedSlashDivision(?AstNode $node): bool
+    private function isPreservedSlashDivision(?SassValue $node): bool
     {
-        return $node instanceof StringNode
-            && ! $node->quoted
-            && $node->value === '/'
-            && $node->isSlashOperator;
+        return $node instanceof SassSlashOperator;
     }
 
     private function isVariableName(string $name): bool

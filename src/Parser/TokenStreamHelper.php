@@ -7,16 +7,35 @@ namespace Bugo\SCSS\Parser;
 use Bugo\SCSS\Lexer\Token;
 use Bugo\SCSS\Lexer\TokenStream;
 use Bugo\SCSS\Lexer\TokenType;
+use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Closure;
 
 use function in_array;
 use function max;
+use function str_replace;
 use function strtolower;
 use function trim;
 
 final class TokenStreamHelper
 {
+    /** @param array<string, true> $names */
+    public static function registerNamedArgument(
+        string $name,
+        array &$names,
+        Token $token,
+    ): string {
+        $name = str_replace('_', '-', $name);
+
+        if (isset($names[$name])) {
+            throw new SassSyntaxException('Duplicate argument.', $token->line, $token->column);
+        }
+
+        $names[$name] = true;
+
+        return $name;
+    }
+
     public static function consumeIdentifier(TokenStream $stream): string
     {
         if (! $stream->is(TokenType::IDENTIFIER)) {
@@ -70,8 +89,11 @@ final class TokenStreamHelper
         };
     }
 
-    public static function updateNestingDepth(Token $token, int &$parenDepth, int &$bracketDepth): void
-    {
+    public static function updateNestingDepth(
+        Token $token,
+        int &$parenDepth,
+        int &$bracketDepth,
+    ): void {
         if ($token->type === TokenType::LPAREN) {
             $parenDepth++;
 
@@ -107,7 +129,9 @@ final class TokenStreamHelper
         }
 
         if ($quoteStringToken && $token->type === TokenType::STRING) {
-            $buffer .= '"' . ($token->rawValue ?? StringEscapeDecoder::encodeQuotedContent($token->value, '"')) . '"';
+            $buffer .= '"'
+                . ($token->rawValue ?? StringEscapeDecoder::encodeQuotedContent($token->value, '"'))
+                . '"';
 
             return;
         }
@@ -228,7 +252,10 @@ final class TokenStreamHelper
 
     public static function readRawUntilToken(TokenStream $stream, TokenType $stopToken): string
     {
-        return self::readRawUntil($stream, fn(Token $token): bool => $token->type === $stopToken);
+        return self::readRawUntil(
+            $stream,
+            fn(Token $token): bool => $token->type === $stopToken,
+        );
     }
 
     /**
@@ -243,8 +270,11 @@ final class TokenStreamHelper
         );
     }
 
-    public static function consumeKeyword(TokenStream $stream, string $keyword, bool $caseInsensitive = false): bool
-    {
+    public static function consumeKeyword(
+        TokenStream $stream,
+        string $keyword,
+        bool $caseInsensitive = false,
+    ): bool {
         if (! $stream->is(TokenType::IDENTIFIER)) {
             return false;
         }

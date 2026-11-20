@@ -52,7 +52,7 @@ describe('Module resolution', function () {
         ]));
 
         $source = '@use "a/entry" as left; @use "b/entry" as right;';
-        
+
         $expected = /** @lang text */ <<<'CSS'
         .a, .left {
           color: red;

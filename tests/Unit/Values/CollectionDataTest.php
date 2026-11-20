@@ -105,7 +105,7 @@ describe('collection data', function () {
             new SassArgumentList(keywords: ['flag' => SassBoolean::fromBool(true)]),
             new SassList(),
         ])
-            ->and((new ValueSerializer())->serialize($value))->toBe('() ()');
+            ->and((new ValueSerializer())->serialize($value))->toBe('()');
     });
 
     it('keeps slash operators as data until the output boundary', function () {
@@ -145,7 +145,8 @@ describe('collection data', function () {
 
     it('applies style at serialization without changing stored scalar values', function () {
         $value = new SassList(
-            [new SassNumber(0.5, 'px'), new SassCssFunction('custom', [new SassNumber(0.75)])], 'comma',
+            [new SassNumber(0.5, 'px'), new SassCssFunction('custom', [new SassNumber(0.75)])],
+            'comma',
         );
 
         $serializer = new ValueSerializer();

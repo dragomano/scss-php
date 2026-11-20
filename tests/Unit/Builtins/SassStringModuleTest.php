@@ -9,10 +9,13 @@ use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
-use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 
 describe('SassStringModule', function () {
     beforeEach(function () {
@@ -40,60 +43,60 @@ describe('SassStringModule', function () {
     });
 
     it('evaluates index', function () {
-        $result = $this->module->call('index', [new StringNode('hello'), new StringNode('ll')], []);
+        $result = $this->module->call('index', [new SassString('hello'), new SassString('ll')], []);
 
         expect($result->value)->toBe(3);
     });
 
     it('returns position one for an empty substring and counts unicode characters in index', function () {
-        $empty     = $this->module->call('index', [new StringNode('abc'), new StringNode('')], []);
-        $bothEmpty = $this->module->call('index', [new StringNode(''), new StringNode('')], []);
-        $unicode   = $this->module->call('index', [new StringNode('aéb'), new StringNode('é')], []);
-        $missing   = $this->module->call('index', [new StringNode('abc'), new StringNode('z')], []);
+        $empty     = $this->module->call('index', [new SassString('abc'), new SassString('')], []);
+        $bothEmpty = $this->module->call('index', [new SassString(''), new SassString('')], []);
+        $unicode   = $this->module->call('index', [new SassString('aéb'), new SassString('é')], []);
+        $missing   = $this->module->call('index', [new SassString('abc'), new SassString('z')], []);
 
         expect($empty->value)->toBe(1)
             ->and($bothEmpty->value)->toBe(1)
             ->and($unicode->value)->toBe(2)
-            ->and($missing)->toBeInstanceOf(NullNode::class);
+            ->and($missing)->toBeInstanceOf(SassNull::class);
     });
 
     it('evaluates insert', function () {
-        $result = $this->module->call('insert', [new StringNode('abcd'), new StringNode('X'), new NumberNode(3)], []);
+        $result = $this->module->call('insert', [new SassString('abcd'), new SassString('X'), new SassNumber(3)], []);
 
         expect($result->value)->toBe('abXcd');
     });
 
     it('clamps insert offsets to the string boundaries', function () {
-        $beforeStart = $this->module->call('insert', [new StringNode('abcd'), new StringNode('X'), new NumberNode(-10)], []);
-        $afterEnd    = $this->module->call('insert', [new StringNode('abcd'), new StringNode('X'), new NumberNode(99)], []);
+        $beforeStart = $this->module->call('insert', [new SassString('abcd'), new SassString('X'), new SassNumber(-10)], []);
+        $afterEnd    = $this->module->call('insert', [new SassString('abcd'), new SassString('X'), new SassNumber(99)], []);
 
         expect($beforeStart->value)->toBe('Xabcd')
             ->and($afterEnd->value)->toBe('abcdX');
     });
 
     it('evaluates length', function () {
-        $result = $this->module->call('length', [new StringNode('hello')], []);
+        $result = $this->module->call('length', [new SassString('hello')], []);
 
         expect($result->value)->toBe(5);
     });
 
     it('evaluates quote', function () {
-        $result = $this->module->call('quote', [new StringNode('x')], []);
+        $result = $this->module->call('quote', [new SassString('x')], []);
 
         expect($result->value)->toBe('x')
             ->and($result->quoted)->toBeTrue();
     });
 
     it('evaluates slice', function () {
-        $result = $this->module->call('slice', [new StringNode('abcdef'), new NumberNode(2), new NumberNode(4)], []);
+        $result = $this->module->call('slice', [new SassString('abcdef'), new SassNumber(2), new SassNumber(4)], []);
 
         expect($result->value)->toBe('bcd');
     });
 
     it('clamps slice bounds and returns empty strings for inverted ranges', function () {
-        $startBeforeBeginning = $this->module->call('slice', [new StringNode('abcdef'), new NumberNode(-99), new NumberNode(2)], []);
-        $endBeforeBeginning   = $this->module->call('slice', [new StringNode('abcdef'), new NumberNode(2), new NumberNode(-99)], []);
-        $inverted             = $this->module->call('slice', [new StringNode('abcdef', true), new NumberNode(4), new NumberNode(2)], []);
+        $startBeforeBeginning = $this->module->call('slice', [new SassString('abcdef'), new SassNumber(-99), new SassNumber(2)], []);
+        $endBeforeBeginning   = $this->module->call('slice', [new SassString('abcdef'), new SassNumber(2), new SassNumber(-99)], []);
+        $inverted             = $this->module->call('slice', [new SassString('abcdef', true), new SassNumber(4), new SassNumber(2)], []);
 
         expect($startBeforeBeginning->value)->toBe('ab')
             ->and($endBeforeBeginning->value)->toBe('')
@@ -102,40 +105,40 @@ describe('SassStringModule', function () {
     });
 
     it('evaluates split', function () {
-        $result = $this->module->call('split', [new StringNode('a-b-c'), new StringNode('-')], []);
+        $result = $this->module->call('split', [new SassString('a-b-c'), new SassString('-')], []);
 
-        expect($result)->toBeInstanceOf(ListNode::class)
+        expect($result)->toBeInstanceOf(SassList::class)
             ->and($result->separator)->toBe('comma')
             ->and(count($result->items))->toBe(3);
     });
 
     it('validates split limits and keeps empty input as an empty bracketed list', function () {
-        $empty = $this->module->call('split', [new StringNode('', true), new StringNode('-')], []);
+        $empty = $this->module->call('split', [new SassString('', true), new SassString('-')], []);
 
         expect(fn() => $this->module->call('split', [
-            new StringNode('a-b'),
-            new StringNode('-'),
-        ], ['limit' => new StringNode('two')]))
+            new SassString('a-b'),
+            new SassString('-'),
+        ], ['limit' => new SassString('two')]))
             ->toThrow(MissingFunctionArgumentsException::class, 'expects an integer argument')
             ->and(fn() => $this->module->call('split', [
-                new StringNode('a-b'),
-                new StringNode('-'),
-                new NumberNode(0),
+                new SassString('a-b'),
+                new SassString('-'),
+                new SassNumber(0),
             ], []))
             ->toThrow(BuiltinArgumentException::class)
-            ->and($empty)->toBeInstanceOf(ListNode::class)
+            ->and($empty)->toBeInstanceOf(SassList::class)
             ->and($empty->bracketed)->toBeTrue()
             ->and($empty->items)->toBe([]);
     });
 
     it('evaluates to-lower-case', function () {
-        $result = $this->module->call('to-lower-case', [new StringNode('AB')], []);
+        $result = $this->module->call('to-lower-case', [new SassString('AB')], []);
 
         expect($result->value)->toBe('ab');
     });
 
     it('evaluates to-upper-case', function () {
-        $result = $this->module->call('to-upper-case', [new StringNode('ab')], []);
+        $result = $this->module->call('to-upper-case', [new SassString('ab')], []);
 
         expect($result->value)->toBe('AB');
     });
@@ -144,36 +147,36 @@ describe('SassStringModule', function () {
         $first  = $this->module->call('unique-id', [], []);
         $second = $this->module->call('unique-id', [], []);
 
-        expect($first)->toBeInstanceOf(StringNode::class)
-            ->and($second)->toBeInstanceOf(StringNode::class)
+        expect($first)->toBeInstanceOf(SassString::class)
+            ->and($second)->toBeInstanceOf(SassString::class)
             ->and($first->value)->not->toBe($second->value);
     });
 
     it('evaluates unquote', function () {
-        $result = $this->module->call('unquote', [new StringNode('"x"', true)], []);
+        $result = $this->module->call('unquote', [new SassString('"x"', true)], []);
 
         expect($result->value)->toBe('"x"')
             ->and($result->quoted)->toBeFalse();
     });
 
     it('accepts numbers where string coercion is supported and rejects other value types', function () {
-        $length = $this->module->call('length', [new NumberNode(12, 'px')], []);
+        $length = $this->module->call('length', [new SassNumber(12, 'px')], []);
 
         expect($length->value)->toBe(4)
-            ->and(fn() => $this->module->call('length', [new ListNode([])], []))
+            ->and(fn() => $this->module->call('length', [new SassList([])], []))
             ->toThrow(MissingFunctionArgumentsException::class, 'expects a string argument');
     });
 
     it('requires integer indexes for insert and slice', function () {
         expect(fn() => $this->module->call('insert', [
-            new StringNode('abcd'),
-            new StringNode('X'),
-            new StringNode('3'),
+            new SassString('abcd'),
+            new SassString('X'),
+            new SassString('3'),
         ], []))
             ->toThrow(MissingFunctionArgumentsException::class, 'expects an integer argument')
             ->and(fn() => $this->module->call('slice', [
-                new StringNode('abcd'),
-                new NumberNode(1.5),
+                new SassString('abcd'),
+                new SassNumber(1.5),
             ], []))
             ->toThrow(MissingFunctionArgumentsException::class, 'expects an integer argument');
     });
@@ -192,7 +195,7 @@ describe('SassStringModule', function () {
             ],
         );
 
-        $this->module->call('length', [new StringNode('hello')], [], $context);
+        $this->module->call('length', [new SassString('hello')], [], $context);
 
         expect($warnings)->toHaveCount(1)
             ->and($warnings[0])->toContain('string.length(a 2, #112233, )');
@@ -210,7 +213,7 @@ describe('SassStringModule', function () {
             ],
         );
 
-        $this->module->call('length', [new StringNode('hello')], [], $context);
+        $this->module->call('length', [new SassString('hello')], [], $context);
 
         expect($warnings)->toHaveCount(1)
             ->and($warnings[0])->toContain('string.length([a, b])');
@@ -229,10 +232,31 @@ describe('SassStringModule', function () {
             ],
         );
 
-        $this->module->call('length', [new StringNode('hello')], [], $context);
+        $this->module->call('length', [new SassString('hello')], [], $context);
 
         expect($warnings)->toHaveCount(1)
             ->and($warnings[0])->toContain('string.length(raw)')
             ->and($warnings[0])->not->toContain('ignored');
     });
+
+    it('describes ready values in deprecation warnings before reporting an invalid argument', function (
+        \Bugo\SCSS\Values\SassValue $value,
+        string $display,
+    ) {
+        $warnings = [];
+        $context = new \Bugo\SCSS\Runtime\BuiltinCallContext(
+            logWarning: static function (string $message) use (&$warnings): void {
+                $warnings[] = $message;
+            },
+        );
+
+        expect(fn() => $this->module->call('length', [$value], [], $context))
+            ->toThrow(\Bugo\SCSS\Exceptions\MissingFunctionArgumentsException::class)
+            ->and($warnings[0])->toContain('string.length(' . $display . ')');
+    })->with([
+        [new SassList([new SassString('one'), new SassString('two')], 'comma', true), '[one, two]'],
+        [new \Bugo\SCSS\Values\SassColor('rgb', [255.0, 0.0, 0.0], representation: 'red'), 'red'],
+        [fn() => SassNull::instance(), ''],
+    ]);
+
 });

@@ -203,7 +203,7 @@ final readonly class SassNormalizer implements SourceNormalizer
                 $trimmed,
                 $level,
                 $index,
-                $lines, 
+                $lines,
                 $indentSize,
             );
 

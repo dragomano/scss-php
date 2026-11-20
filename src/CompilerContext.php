@@ -10,6 +10,7 @@ use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\SourceMap\SourceMapGenerator;
+use Bugo\SCSS\States\CallableDepth;
 use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\States\OutputState;
@@ -43,6 +44,11 @@ final class CompilerContext
     public function moduleState(): ModuleState
     {
         return $this->currentSession->moduleState;
+    }
+
+    public function callableDepth(): CallableDepth
+    {
+        return $this->currentSession->callableDepth;
     }
 
     public function extendsState(): ExtendsState

@@ -6,7 +6,6 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\IfNode;
-use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Scope;
@@ -21,7 +20,7 @@ final class GlobalVariableSlotInitializer
         foreach ($statements as $statement) {
             if ($statement instanceof VariableDeclarationNode) {
                 if ($statement->global && ! $scope->hasVariable($statement->name)) {
-                    $scope->setVariable($statement->name, new NullNode());
+                    $scope->initializeGlobalVariableSlot($statement->name);
                 }
 
                 continue;

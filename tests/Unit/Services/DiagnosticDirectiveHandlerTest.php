@@ -11,13 +11,15 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\DiagnosticDirectiveHandler;
 use Bugo\SCSS\Services\DiagnosticMessageEvaluator;
 use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\DiagnosticType;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\ValueFactory;
 use Tests\Support\ArrayLogger;
 
 describe('DiagnosticDirectiveHandler', function () {
@@ -27,25 +29,20 @@ describe('DiagnosticDirectiveHandler', function () {
         $this->diagnostics     = new DiagnosticService(static fn(): string => 'input.scss', $compilerOptions->verboseLogging, $this->logger);
         $this->evaluationCalls = [];
 
-        $this->formatter = new class implements AstValueFormatterInterface {
-            public function format(AstNode $node, Environment $env): string
-            {
-                return $node instanceof NumberNode ? (string) $node->value : 'formatted';
-            }
-        };
+        $this->serializer = new ValueSerializer();
 
         $this->messageEvaluator = mock(DiagnosticMessageEvaluator::class);
 
-        $this->messageEvaluator->shouldReceive('evaluate')->andReturnUsing(function (AstNode $message, Environment $env, bool $compressColors): AstNode {
+        $this->messageEvaluator->shouldReceive('evaluate')->andReturnUsing(function (AstNode $message, Environment $env, bool $compressColors): SassValue {
             $this->evaluationCalls[] = [$message, $env, $compressColors];
 
-            return $message;
+            return (new ValueFactory())->fromAst($message);
         });
 
         $this->handler = new DiagnosticDirectiveHandler(
             $compilerOptions->style,
             $this->messageEvaluator,
-            $this->formatter,
+            $this->serializer,
             $this->diagnostics,
         );
 
@@ -85,7 +82,7 @@ describe('DiagnosticDirectiveHandler', function () {
         $expanded = new DiagnosticDirectiveHandler(
             Style::EXPANDED,
             $this->messageEvaluator,
-            $this->formatter,
+            $this->serializer,
             $this->diagnostics,
         );
 

@@ -5,13 +5,16 @@ declare(strict_types=1);
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 use Tests\Support\RuntimeFactory;
 
 describe('Text service', function () {
@@ -46,7 +49,7 @@ describe('Text service', function () {
         });
 
         it('concatenates operands when an expression is not a valid Sass value', function () {
-            $this->env->getCurrentScope()->setVariable('feature', new StringNode('feature2'));
+            $this->env->getCurrentScope()->setVariable('feature', new SassString('feature2'));
 
             expect($this->text->resolveSupportsCondition('($feature + 3: b)', $this->env))
                 ->toBe('(feature23: b)');
@@ -123,7 +126,7 @@ describe('Text service', function () {
 
     describe('replaceVariableReferencesInText()', function () {
         it('replaces $var references with formatted value', function () {
-            $this->env->getCurrentScope()->setVariable('gap', new NumberNode(12, 'px'));
+            $this->env->getCurrentScope()->setVariable('gap', new SassNumber(12, 'px'));
 
             expect($this->text->replaceVariableReferencesInText('gap: $gap', $this->env))->toBe('gap: 12px');
         });
@@ -240,6 +243,10 @@ describe('Text service', function () {
         });
 
         it('keeps the original operand when formatting yields an empty value', function () {
+            $serializer = mock(ValueSerializerInterface::class);
+            $serializer->shouldReceive('serialize')->once()->withArgs(
+                static fn(SassNumber $value, Style $style): bool => $value->value === 1 && $style === Style::EXPANDED,
+            )->andReturn('');
             $text = new Text(
                 new class implements ExpressionParserInterface {
                     public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
@@ -248,18 +255,14 @@ describe('Text service', function () {
                     }
                 },
                 new class implements AstValueEvaluatorInterface {
-                    public function evaluate(AstNode $node, Environment $env): AstNode
+                    public function evaluate(AstNode $node, Environment $env): SassValue
                     {
-                        return $node;
+                        return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
                     }
                 },
-                new class implements AstValueFormatterInterface {
-                    public function format(AstNode $node, Environment $env): string
-                    {
-                        return '';
-                    }
-                },
+                $serializer,
                 mock(Interpolation::class),
+                Style::EXPANDED,
             );
 
             expect($text->evaluateMediaFeatureOperands('(width: 1 + 2)', $this->env))->toBe('(width: 1 + 2)');
@@ -313,7 +316,7 @@ describe('Text service', function () {
         });
 
         it('resolves interpolation in a feature group with an invalid static name', function () {
-            $this->env->getCurrentScope()->setVariable('a', new StringNode('color'));
+            $this->env->getCurrentScope()->setVariable('a', new SassString('color'));
 
             expect($this->text->normalizeCssImportQuery('"x" (#{$a}: b)', $this->env))->toBe('"x" (color: b)');
         });

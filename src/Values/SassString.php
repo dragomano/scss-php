@@ -13,6 +13,7 @@ final readonly class SassString implements SassValue
     public function __construct(
         public string $value,
         public bool $quoted = false,
+        public bool $isSpecialString = false,
     ) {}
 
     public function withQuotes(bool $quoted): self

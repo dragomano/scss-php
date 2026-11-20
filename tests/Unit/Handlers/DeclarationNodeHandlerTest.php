@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Handlers\DeclarationNodeHandler;
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
@@ -19,10 +18,16 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
 use Bugo\SCSS\Services\DeclarationValueEvaluator;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\Values\NamedColorCompressor;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 it('renders declarations with important flag', function () {
@@ -50,26 +55,26 @@ it('replaces declaration value with non-strict arithmetic result when available'
         new StringNode('/'),
         new NumberNode(2),
     ], 'space');
-    $resolved = new NumberNode(5);
+    $resolved = new SassNumber(5);
+    $ready = new SassList([new SassNumber(10), new SassString('/'), new SassNumber(2)]);
 
     $declarationValues = mock(DeclarationValueEvaluator::class);
-    $declarationValues->shouldReceive('evaluateDeclarationValue')->once()->with($list, 'width', $env)->andReturn($list);
+    $declarationValues->shouldReceive('evaluateDeclarationValue')->once()->with($list, 'width', $env)->andReturn($ready);
     $declarationValues->shouldReceive('shouldUseCompactSlashSpacing')->once()->with('width')->andReturn(false);
     $arithmetic = mock(ArithmeticListEvaluatorInterface::class);
-    $arithmetic->shouldReceive('evaluate')->once()->with($list, false, $env)->andReturn($resolved);
+    $arithmetic->shouldReceive('evaluate')->once()->with($ready, false, $env)->andReturn($resolved);
     $declarationValues->shouldReceive('shouldCompressNamedColorForProperty')->once()->with('width')->andReturn(false);
-    $declarationValues->shouldReceive('tryEvaluateFormattedDeclarationExpression')->once()->with('width', $resolved, $env, null)->andReturn(null);
     $declarationValues->shouldReceive('normalizeDeclarationSlashSpacing')->once()->with('width', '5')->andReturn('5');
 
     $render = mock(Render::class);
-    $render->shouldReceive('format')->once()->with($resolved, $env)->andReturn('5');
+    $render->shouldReceive('formatValue')->once()->with($resolved)->andReturn('5');
     $render->shouldReceive('indentPrefix')->once()->with(0)->andReturn('');
     $render->shouldReceive('outputState')->once()->andReturn(new OutputState());
     $render->shouldReceive('collectSourceMappings')->once()->andReturn(false);
 
     $interpolation = mock(Interpolation::class);
 
-    $handler = new DeclarationNodeHandler($declarationValues, $render, $interpolation, $arithmetic, new NamedColorCompressor());
+    $handler = new DeclarationNodeHandler($declarationValues, $render, $interpolation, $arithmetic, new NamedColorCompressor(), new VariableResolver(mock(ValueEvaluatorInterface::class)));
 
     expect($handler->handle(new DeclarationNode('width', $list), $ctx))
         ->toBe('width: 5;');
@@ -77,38 +82,38 @@ it('replaces declaration value with non-strict arithmetic result when available'
     Mockery::close();
 });
 
-it('interpolates formatted declaration values that still contain interpolation markers', function () {
+it('preserves interpolation markers in formatted declaration values', function (string $formatted) {
     $env = RuntimeFactory::context()->env;
     $ctx = RuntimeFactory::context($env);
     $value = new StringNode('placeholder');
-    $evaluated = new StringNode('placeholder');
+    $evaluated = new SassString('placeholder');
 
     $declarationValues = mock(DeclarationValueEvaluator::class);
     $declarationValues->shouldReceive('evaluateDeclarationValue')->once()->with($value, 'color', $env)->andReturn($evaluated);
     $declarationValues->shouldReceive('shouldCompressNamedColorForProperty')->once()->with('color')->andReturn(false);
-    $declarationValues->shouldReceive('normalizeDeclarationSlashSpacing')->once()->with('color', '#{$name}')->andReturn('#{$name}');
+    $declarationValues->shouldReceive('normalizeDeclarationSlashSpacing')->once()->with('color', $formatted)->andReturn($formatted);
 
     $render = mock(Render::class);
-    $render->shouldReceive('format')->once()->with($evaluated, $env)->andReturn('#{$name}');
+    $render->shouldReceive('formatValue')->once()->with($evaluated)->andReturn($formatted);
     $render->shouldReceive('indentPrefix')->once()->with(0)->andReturn('');
     $render->shouldReceive('outputState')->once()->andReturn(new OutputState());
     $render->shouldReceive('collectSourceMappings')->once()->andReturn(false);
 
     $interpolation = mock(Interpolation::class);
-    $interpolation->shouldReceive('interpolateText')->once()->with('#{$name}', $env)->andReturn('blue');
+    $interpolation->shouldNotReceive('interpolateText');
 
-    $handler = new DeclarationNodeHandler($declarationValues, $render, $interpolation, mock(ArithmeticListEvaluatorInterface::class), new NamedColorCompressor());
+    $handler = new DeclarationNodeHandler($declarationValues, $render, $interpolation, mock(ArithmeticListEvaluatorInterface::class), new NamedColorCompressor(), new VariableResolver(mock(ValueEvaluatorInterface::class)));
 
     expect($handler->handle(new DeclarationNode('color', $value), $ctx))
-        ->toBe('color: blue;');
+        ->toBe('color: ' . $formatted . ';');
 
     Mockery::close();
-});
+})->with(['#{literal}', '"#{$missing}"', 'custom("#{1 + 2}")']);
 
 it('does not use Sass variables as a flow-control declaration guard', function () {
     $runtime = RuntimeFactory::createRuntime();
     $ctx     = RuntimeFactory::context();
-    $ctx->env->getCurrentScope()->setVariable('__flow_control_declaration_guard', new BooleanNode(true));
+    $ctx->env->getCurrentScope()->setVariable('__flow_control_declaration_guard', SassBoolean::fromBool(true));
 
     expect($runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toBe('color: red;');
@@ -120,7 +125,7 @@ it('does not use a Sass variable as the at-rule stack for bare declarations', fu
     $scope   = $ctx->env->getCurrentScope();
 
     $scope->ruleExecutionState()->setDeclarationGuard(true);
-    $scope->setVariable('__at_rule_stack', new StringNode('invalid'));
+    $scope->setVariable('__at_rule_stack', new SassString('invalid'));
 
     expect(fn() => $runtime->dispatcher()->compileWithContext(new DeclarationNode('color', new StringNode('red')), $ctx))
         ->toThrow(SassErrorException::class, 'Expected identifier.');

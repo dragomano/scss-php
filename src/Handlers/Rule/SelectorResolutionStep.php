@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Handlers\Rule;
 
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
@@ -63,7 +62,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
                 $selector = $this->normalizeScientificNotation($selector);
             }
 
-            $scopeParentSelector = $scope->ruleExecutionState()->parentSelector()?->value;
+            $scopeParentSelector = $scope->ruleExecutionState()->parentSelector();
             $isAtRootContext     = $scope->ruleExecutionState()->atRootContext() === true;
 
             if (
@@ -119,7 +118,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
 
         $parentSelectorValue = str_replace("\n", ' ', $ruleCtx->parentSelector);
 
-        $scope->ruleExecutionState()->setParentSelector(new StringNode($parentSelectorValue));
+        $scope->ruleExecutionState()->setParentSelector($parentSelectorValue);
 
         return null;
     }

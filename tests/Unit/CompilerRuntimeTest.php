@@ -8,6 +8,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Values\SassNumber;
 use Tests\Support\RuntimeFactory;
 
 describe('CompilerRuntime', function () {
@@ -24,9 +25,9 @@ describe('CompilerRuntime', function () {
         ]), $env);
 
         /* @var $value NumberNode::class */
-        $value = $env->getCurrentScope()->getAstVariable('size');
+        $value = $env->getCurrentScope()->findVariableEntry('size')?->value;
 
-        expect($value)->toBeInstanceOf(NumberNode::class)
+        expect($value)->toBeInstanceOf(SassNumber::class)
             ->and($value->value)->toBe(5.0)
             ->and($value->unit)->toBeNull();
     });

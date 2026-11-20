@@ -32,6 +32,44 @@ it('collects source coordinates from syntax values without a visitor protocol', 
         ->and($context->session()->sourceMapState->mappings[0]->generated->column)->toBe(2);
 });
 
+it('captures and restores the saved source-map owner after the active session changes', function () {
+    $context = new CompilerContext();
+    $render = RuntimeFactory::createRuntime(context: $context)->render();
+    $idle = $context->enterCompilation('outer.scss');
+    $outerSession = $context->session();
+    $outer = $outerSession->sourceMapState;
+    $outer->collectMappings = true;
+    $output = '';
+    $render->appendChunk($output, 'base', new CommentNode('base', false, 1, 1));
+    $saved = $render->savePosition();
+    $render->appendChunk($output, 'mapped', new CommentNode('mapped', false, 2, 1));
+    $mapping = $outer->mappings[1];
+
+    $context->enterCompilation('inner.scss');
+    $inner = $context->session()->sourceMapState;
+    $inner->collectMappings = true;
+    $innerOutput = '';
+    $render->appendChunk($innerOutput, 'inner', new CommentNode('inner', false, 3, 1));
+    $innerSaved = $render->savePosition();
+
+    try {
+        $chunk = $render->createDeferredChunk('mapped', $saved);
+        $render->restorePosition($saved);
+
+        expect($chunk->mappings)->toBe([$mapping])
+            ->and($outer->generatedColumn)->toBe(4)
+            ->and($outer->mappings)->toHaveCount(1)
+            ->and($render->savePosition())->toBe($innerSaved)
+            ->and($inner->mappings)->toHaveCount(1);
+
+        $context->leaveCompilation($outerSession);
+
+        expect($render->savePosition())->toBe($saved);
+    } finally {
+        $context->leaveCompilation($idle);
+    }
+});
+
 it('renders indentation and trims trailing newlines', function () {
     $runtime = RuntimeFactory::createRuntime();
     $render  = $runtime->render();

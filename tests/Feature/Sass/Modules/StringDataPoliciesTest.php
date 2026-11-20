@@ -20,7 +20,7 @@ describe('string content and quoting policies', function () {
           split-empty-separator-limit: meta.inspect(string.split('abc', '', 1));
         }
         SCSS;
-        
+
         $expected = /** @lang text */ <<<'CSS'
         .strings {
           insert: aXb;

@@ -22,26 +22,32 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\WhileNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\RawVariableBinding;
 use Bugo\SCSS\Runtime\VariableDefinition;
 use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\ExtendsResolver;
 use Bugo\SCSS\Services\FunctionConditionEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\LoopIterator;
+use Bugo\SCSS\Services\SlashDivisionEvaluator;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 use Tests\Support\RuntimeFactory;
 
 describe('ExtendsResolver', function () {
     it('restores nested directive contexts after successful collection', function () {
         $env   = new Environment();
         $scope = $env->getCurrentScope();
-        $scope->setVariableLocal('__extend_directive_context', new StringNode('user-context'));
+        $scope->setVariableLocal('__extend_directive_context', new SassString('user-context'));
 
         $this->resolver->collectExtends(new DirectiveNode('media', 'screen', [
             new SupportsNode('(display: grid)', [new RuleNode('.grid', [new ExtendNode('%target')])]),
@@ -53,7 +59,7 @@ describe('ExtendsResolver', function () {
             ->toBe(['@media screen|@supports (display: grid)', '@media screen', ''])
             ->and($env->getCurrentScope())->toBe($scope)
             ->and($scope->ruleExecutionState()->extendDirectiveContext())->toBe('')
-            ->and($scope->getVariable('__extend_directive_context'))->toEqual(new StringNode('user-context'));
+            ->and($scope->getVariable('__extend_directive_context'))->toEqual(new SassString('user-context'));
     });
 
     it('restores scope and rule stack after errors inside nested directive loops', function (string $loop) {
@@ -98,37 +104,20 @@ describe('ExtendsResolver', function () {
 
         $evaluateValue = static fn(AstNode $node, Environment $env): AstNode => $node;
 
-        $format = static function (AstNode $node, Environment $env): string {
-            if ($node instanceof StringNode) {
-                return $node->value;
-            }
-
-            if ($node instanceof NumberNode) {
-                return (string) $node->value;
-            }
-
-            return '';
-        };
-
-        $this->createResolver = function (SelectorTokenizer $tokenizer) use ($parser, $evaluateValue, $format): ExtendsResolver {
+        $this->createResolver = function (SelectorTokenizer $tokenizer) use ($parser, $evaluateValue): ExtendsResolver {
             $interpolation = new Interpolation(
                 $parser,
                 new class ($evaluateValue) implements AstValueEvaluatorInterface {
                     public function __construct(private readonly Closure $evaluateValue) {}
 
-                    public function evaluate(AstNode $node, Environment $env): AstNode
+                    public function evaluate(AstNode $node, Environment $env): SassValue
                     {
-                        return ($this->evaluateValue)($node, $env);
+                        return (new \Bugo\SCSS\Values\ValueFactory())->fromAst(($this->evaluateValue)($node, $env));
                     }
                 },
-                new class ($format) implements AstValueFormatterInterface {
-                    public function __construct(private readonly Closure $format) {}
-
-                    public function format(AstNode $node, Environment $env): string
-                    {
-                        return ($this->format)($node, $env);
-                    }
-                },
+                new ValueSerializer(),
+                mock(SlashDivisionEvaluator::class),
+                Style::EXPANDED,
             );
 
             return new ExtendsResolver(
@@ -138,9 +127,9 @@ describe('ExtendsResolver', function () {
                 new class ($evaluateValue) implements AstValueEvaluatorInterface {
                     public function __construct(private readonly Closure $evaluateValue) {}
 
-                    public function evaluate(AstNode $node, Environment $env): AstNode
+                    public function evaluate(AstNode $node, Environment $env): SassValue
                     {
-                        return ($this->evaluateValue)($node, $env);
+                        return (new \Bugo\SCSS\Values\ValueFactory())->fromAst(($this->evaluateValue)($node, $env));
                     }
                 },
                 new class ($this) implements FunctionConditionEvaluatorInterface {
@@ -160,9 +149,9 @@ describe('ExtendsResolver', function () {
                             return false;
                         }
 
-                        $value = $env->getCurrentScope()->getAstVariable('i');
+                        $value = $env->getCurrentScope()->findVariableEntry('i')?->value;
 
-                        if ($value instanceof NumberNode) {
+                        if ($value instanceof SassNumber) {
                             $this->testCase->iterationValues[] = $value->value;
                         }
 
@@ -170,21 +159,14 @@ describe('ExtendsResolver', function () {
                     }
                 },
                 new class implements EachLoopBinderInterface {
-                    public function items(AstNode $iterableValue): array
+                    public function items(SassValue $iterableValue): array
                     {
                         return [];
                     }
 
-                    public function assign(array $variables, AstNode $item, Environment $env): void {}
+                    public function assign(array $variables, SassValue $item, Environment $env): void {}
                 },
-                new class ($format) implements AstValueFormatterInterface {
-                    public function __construct(private readonly Closure $format) {}
-
-                    public function format(AstNode $node, Environment $env): string
-                    {
-                        return ($this->format)($node, $env);
-                    }
-                },
+                new ValueSerializer(),
                 new LoopIterator(),
             );
         };
@@ -281,7 +263,8 @@ describe('ExtendsResolver', function () {
         /** @var VariableDefinition $definition */
         $definition = $env->getCurrentScope()->findVariableDefinition('theme-color');
 
-        expect($env->getCurrentScope()->getVariable('theme-color'))->toBeInstanceOf(StringNode::class)
+        expect($env->getCurrentScope()->findVariableBinding('theme-color'))->toBeInstanceOf(RawVariableBinding::class)
+            ->and($env->getCurrentScope()->findVariableBinding('theme-color')?->expression)->toEqual(new StringNode('red'))
             ->and($definition)->not->toBeNull()
             ->and($definition->line())->toBe(12)
             ->and($this->ctx->session()->outputState->extends->pendingExtends)->toBe([
@@ -297,7 +280,7 @@ describe('ExtendsResolver', function () {
 
     it('resolves nested selectors against the current parent selector when collecting rule extends', function () {
         $env = new Environment();
-        $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
+        $env->getCurrentScope()->ruleExecutionState()->setParentSelector('.parent');
 
         $this->resolver->collectExtends(
             new RuleNode('&:hover', [new ExtendNode('%hover-target')]),
@@ -372,23 +355,20 @@ describe('ExtendsResolver', function () {
                     }
                 },
                 new class implements AstValueEvaluatorInterface {
-                    public function evaluate(AstNode $node, Environment $env): AstNode
+                    public function evaluate(AstNode $node, Environment $env): SassValue
                     {
-                        return $node;
+                        return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
                     }
                 },
-                new class implements AstValueFormatterInterface {
-                    public function format(AstNode $node, Environment $env): string
-                    {
-                        return $node instanceof StringNode ? $node->value : '';
-                    }
-                },
+                new ValueSerializer(),
+                mock(SlashDivisionEvaluator::class),
+                Style::EXPANDED,
             ),
             new SelectorTokenizer(),
             new class implements AstValueEvaluatorInterface {
-                public function evaluate(AstNode $node, Environment $env): AstNode
+                public function evaluate(AstNode $node, Environment $env): SassValue
                 {
-                    return $node;
+                    return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
                 }
             },
             new class implements FunctionConditionEvaluatorInterface {
@@ -406,25 +386,20 @@ describe('ExtendsResolver', function () {
             new class ($state) implements EachLoopBinderInterface {
                 public function __construct(private readonly object $state) {}
 
-                public function items(AstNode $iterableValue): array
+                public function items(SassValue $iterableValue): array
                 {
-                    return [new StringNode('first'), new StringNode('second')];
+                    return [new SassString('first'), new SassString('second')];
                 }
 
-                public function assign(array $variables, AstNode $item, Environment $env): void
+                public function assign(array $variables, SassValue $item, Environment $env): void
                 {
-                    if ($item instanceof StringNode) {
+                    if ($item instanceof SassString) {
                         $this->state->assigned[] = $item->value;
                         $env->getCurrentScope()->setVariableLocal($variables[0] ?? 'item', $item);
                     }
                 }
             },
-            new class implements AstValueFormatterInterface {
-                public function format(AstNode $node, Environment $env): string
-                {
-                    return $node instanceof StringNode ? $node->value : '';
-                }
-            },
+            new ValueSerializer(),
             new LoopIterator(),
         );
 
@@ -626,23 +601,20 @@ describe('ExtendsResolver', function () {
                     }
                 },
                 new class implements AstValueEvaluatorInterface {
-                    public function evaluate(AstNode $node, Environment $env): AstNode
+                    public function evaluate(AstNode $node, Environment $env): SassValue
                     {
-                        return new NumberNode(2);
+                        return (new \Bugo\SCSS\Values\ValueFactory())->fromAst(new NumberNode(2));
                     }
                 },
-                new class implements AstValueFormatterInterface {
-                    public function format(AstNode $node, Environment $env): string
-                    {
-                        return $node instanceof StringNode ? $node->value : '';
-                    }
-                },
+                new ValueSerializer(),
+                mock(SlashDivisionEvaluator::class),
+                Style::EXPANDED,
             ),
             new SelectorTokenizer(),
             new class implements AstValueEvaluatorInterface {
-                public function evaluate(AstNode $node, Environment $env): AstNode
+                public function evaluate(AstNode $node, Environment $env): SassValue
                 {
-                    return $node;
+                    return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
                 }
             },
             new class implements FunctionConditionEvaluatorInterface {
@@ -666,19 +638,14 @@ describe('ExtendsResolver', function () {
                 }
             },
             new class implements EachLoopBinderInterface {
-                public function items(AstNode $iterableValue): array
+                public function items(SassValue $iterableValue): array
                 {
-                    return [new NumberNode(1), new NumberNode(2)];
+                    return [new SassNumber(1), new SassNumber(2)];
                 }
 
-                public function assign(array $variables, AstNode $item, Environment $env): void {}
+                public function assign(array $variables, SassValue $item, Environment $env): void {}
             },
-            new class implements AstValueFormatterInterface {
-                public function format(AstNode $node, Environment $env): string
-                {
-                    return $node instanceof StringNode ? $node->value : '';
-                }
-            },
+            new ValueSerializer(),
             new LoopIterator(),
         );
 
@@ -886,7 +853,7 @@ describe('ExtendsResolver', function () {
 
     it('keeps the child selector when an empty parent selector cannot be combined', function () {
         $env = new Environment();
-        $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode(''));
+        $env->getCurrentScope()->ruleExecutionState()->setParentSelector('');
 
         $this->resolver->collectExtends(new RuleNode('.foo', [new ExtendNode('%t')]), $env);
 

@@ -7,7 +7,6 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
-use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\CalculationExpressionBuilder;
 use Bugo\SCSS\Values\CalculationOperator;
@@ -87,10 +86,11 @@ describe('Calculation data', function () {
     });
 
     it('keeps nested calculations and resolved css calls as distinct operands', function () {
-        $value = (new ValueFactory())->fromAst(new FunctionNode('max', [
-            new FunctionNode('calc', [new ListNode([new NumberNode(1, 'rem'), new StringNode('+'), new NumberNode(2, '%')])]),
-            new ResolvedCssFunction('min', [new NumberNode(3), new NumberNode(4)]),
-        ]));
+        $nested = new FunctionNode('calc', [new ListNode([new NumberNode(1, 'rem'), new StringNode('+'), new NumberNode(2, '%')])]);
+        $value = new SassCalculation('max', [
+            (new ValueFactory())->fromAst($nested),
+            new SassCssFunction('min', [new SassNumber(3), new SassNumber(4)]),
+        ]);
 
         expect($value)->toBeInstanceOf(SassCalculation::class);
 

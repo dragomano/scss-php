@@ -2,12 +2,7 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
-use Bugo\SCSS\Runtime\ColorFunctionValue;
-use Bugo\SCSS\Values\AstColorComparator;
 use Bugo\SCSS\Values\ColorComparison;
 use Bugo\SCSS\Values\EqualityProfile;
 use Bugo\SCSS\Values\SassColor;
@@ -17,29 +12,20 @@ use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\ValueEquality;
-use Bugo\SCSS\Values\ValueFactory;
 
 describe(ColorComparison::class, function () {
     it('compares computed colors by their complete origin regardless of the output function name', function () {
-        $computed = new ColorFunctionValue(
-            new FunctionNode('color-mix', [new StringNode('display-only')]),
+        $computed = new SassColor(
             'rgb',
             [255.0, 0.0, 0.0],
             0.5,
+            representation: new SassCssFunction('color-mix', [new SassString('display-only')]),
         );
 
-        $equivalent = new FunctionNode(
-            'rgba',
-            [
-                new NumberNode(255),
-                new NumberNode(0),
-                new NumberNode(0),
-                new NumberNode(0.5),
-            ],
-        );
+        $equivalent = new SassColor('rgb', [255.0, 0.0, 0.0], 0.5);
 
-        expect(AstColorComparator::equals($computed, $equivalent))->toBeTrue()
-            ->and(AstColorComparator::equals($equivalent, $computed))->toBeTrue();
+        expect(ColorComparison::equals($computed, $equivalent))->toBeTrue()
+            ->and(ColorComparison::equals($equivalent, $computed))->toBeTrue();
     });
 
     it('compares native channel data consistently in all equality profiles', function (SassColor $left, SassColor $right, bool $expected) {
@@ -113,49 +99,45 @@ describe(ColorComparison::class, function () {
     });
 
     it('converts original native channels while retaining the computed output hint', function () {
-        $node = new ColorFunctionValue(
-            new FunctionNode('hsl', [new NumberNode(180), new NumberNode(0, '%'), new NumberNode(60, '%')]),
+        $value = new SassColor(
             'hwb',
             [120.0, 60.0, 40.0],
-            1.0,
-            [0.6, 0.6, 0.6],
+            originSrgbChannels: [0.6, 0.6, 0.6],
+            representation: new SassCssFunction('hsl', [new SassNumber(180), new SassNumber(0, '%'), new SassNumber(60, '%')]),
         );
-
-        $value = (new ValueFactory())->fromAst($node);
-
-        expect($value)->toBeInstanceOf(SassColor::class);
-
-        /** @var SassColor $value */
-        $copy = $node->withLine(7)->withArguments([new StringNode('changed')]);
 
         expect($value->space)->toBe('hwb')
             ->and($value->channels)->toBe([120.0, 60.0, 40.0])
-            ->and($copy->originChannels)->toBe($node->originChannels)
             ->and($value->representation)->toBeInstanceOf(SassCssFunction::class)
             ->and((new ValueSerializer())->serialize($value))->toBe('hsl(180, 0%, 60%)')
             ->and(ColorComparison::equals($value, new SassColor('hwb', [0.0, 60.0, 40.0])))->toBeFalse();
     });
 
     it('keeps the literal output hint independent of native color equality', function () {
-        $node = new ColorFunctionValue(
-            new FunctionNode('rgb', [new NumberNode(0), new NumberNode(51), new NumberNode(102)]),
+        $value = new SassColor(
             'hwb',
             [210.0, 0.0, 60.0],
-            1.0,
-            [0.0, 0.2, 0.4],
-            '#003366',
+            originSrgbChannels: [0.0, 0.2, 0.4],
+            representation: '#003366',
         );
 
-        $value = (new ValueFactory())->fromAst($node);
-
-        expect($value)->toBeInstanceOf(SassColor::class);
-
-        /** @var SassColor $value */
         expect($value->space)->toBe('hwb')
             ->and($value->channels)->toBe([210.0, 0.0, 60.0])
             ->and($value->representation)->toBe('#003366')
             ->and((new ValueSerializer())->serialize($value))->toBe('#003366')
-            ->and(ColorComparison::equals($value, new SassColor('rgb', [0.0, 51.0, 102.0])))->toBeTrue()
-            ->and($node->withLine(7)->literalRepresentation)->toBe('#003366');
+            ->and(ColorComparison::equals($value, new SassColor('rgb', [0.0, 51.0, 102.0])))->toBeTrue();
     });
+
+    it('reads a slash-separated CSS color without losing its alpha', function () {
+        $call = new SassCssFunction('rgb', [new SassList([
+            new SassList([new SassNumber(20), new SassNumber(40), new SassNumber(60)]),
+            new SassNumber(0.5),
+        ], 'slash')]);
+        $color = (new \Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter())->fromFunction($call);
+
+        expect($color)->toBeInstanceOf(SassColor::class)
+            ->and($color->channels)->toBe([20.0, 40.0, 60.0])
+            ->and($color->alpha)->toBe(0.5);
+    });
+
 });

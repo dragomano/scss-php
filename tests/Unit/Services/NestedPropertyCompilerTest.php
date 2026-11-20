@@ -5,9 +5,9 @@ declare(strict_types=1);
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\ForNode;
@@ -24,11 +24,13 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\ModuleVariableAssigner;
 use Bugo\SCSS\Services\NestedPropertyCompiler;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\NamedColorCompressor;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 use Tests\Support\RuntimeFactory;
 
 describe('NestedPropertyCompiler', function () {
@@ -41,13 +43,13 @@ describe('NestedPropertyCompiler', function () {
     describe('compile()', function () {
         beforeEach(function () {
             $valueEvaluator = new class implements AstValueEvaluatorInterface {
-                public function evaluate(AstNode $node, Environment $env): AstNode
+                public function evaluate(AstNode $node, Environment $env): SassValue
                 {
                     if ($node instanceof StringNode && $node->value === 'nullish') {
-                        return new NullNode();
+                        return (new \Bugo\SCSS\Values\ValueFactory())->fromAst(new NullNode());
                     }
 
-                    return $node;
+                    return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
                 }
             };
 
@@ -59,16 +61,6 @@ describe('NestedPropertyCompiler', function () {
                 new ModuleVariableAssigner($this->ctx->functionRegistry, $this->runtime->evaluation()),
                 new NamedColorCompressor(),
                 $valueEvaluator,
-                new class implements AstValueFormatterInterface {
-                    public function format(AstNode $node, Environment $env): string
-                    {
-                        if ($node instanceof StringNode || $node instanceof ColorNode) {
-                            return $node->value;
-                        }
-
-                        return '';
-                    }
-                },
                 new Parser(),
             );
         });
@@ -76,6 +68,7 @@ describe('NestedPropertyCompiler', function () {
         it('applies variable and module declarations without producing output', function () {
             $env         = new Environment();
             $moduleScope = new Scope();
+            $moduleScope->setVariableLocal('accent', new SassString('initial'));
 
             $env->getCurrentScope()->addModule('theme', $moduleScope);
 
@@ -84,12 +77,12 @@ describe('NestedPropertyCompiler', function () {
                 new ModuleVarDeclarationNode('theme', 'accent', new StringNode('x')),
             ], $env, 0, 'border');
 
-            /** @var StringNode $assignedValue */
-            $assignedValue = $moduleScope->getAstVariable('accent');
+            /** @var SassString $assignedValue */
+            $assignedValue = $moduleScope->findVariableEntry('accent')?->value;
 
             expect($result)->toBe('')
-                ->and($env->getCurrentScope()->getVariable('local-var'))->toBeInstanceOf(StringNode::class)
-                ->and($assignedValue)->toBeInstanceOf(StringNode::class)
+                ->and($env->getCurrentScope()->getVariable('local-var'))->toBeInstanceOf(SassString::class)
+                ->and($assignedValue)->toBeInstanceOf(SassString::class)
                 ->and($assignedValue->value)->toBe('x');
         });
 
@@ -213,12 +206,12 @@ describe('NestedPropertyCompiler', function () {
         it('handles unresolved variable references as for-loop boundaries inside nested property blocks', function () {
             $env = new Environment();
 
-            expect(fn() => $this->testCompiler->compile(
+            expect(fn() => $this->compiler->compile(
                 [new ForNode('i', new VariableReferenceNode('undefined'), new NumberNode(3), true)],
                 $env,
                 0,
                 'border',
-            ))->toThrow(InvalidLoopBoundaryException::class);
+            ))->toThrow(UndefinedSymbolException::class, 'Undefined variable: $undefined');
         });
 
         it('attaches a comment to the previous same-line declaration inside nested property blocks', function () {
@@ -241,8 +234,7 @@ describe('NestedPropertyCompiler', function () {
                 ]),
             ], $env, 0, 'border');
 
-            expect($env->getCurrentScope()->ruleExecutionState()->parentSelector())
-                ->toBeInstanceOf(StringNode::class);
+            expect($env->getCurrentScope()->ruleExecutionState()->parentSelector())->toBe('');
         });
 
         describe('base value evaluation', function () {
@@ -254,29 +246,61 @@ describe('NestedPropertyCompiler', function () {
                 expect($result)->toBe('border: ;');
             });
 
-            it('interpolates interpolation markers in the formatted base value', function () {
+            it('preserves interpolation markers in the formatted base value', function () {
                 $env = new Environment();
-                $env->getCurrentScope()->setVariable('x', new StringNode('1'));
+                $env->getCurrentScope()->setVariable('x', new SassString('1'));
 
                 $result = $this->testCompiler->compile([], $env, 0, 'border', 'a#{$x}b');
 
-                expect($result)->toBe('border: a1b;');
+                expect($result)->toBe('border: a#{$x}b;');
             });
         });
     });
 
-    it('restores the property and lexical scope when a recursive for body throws', function () {
+    it('formats a prepared child value without reinterpreting its text', function () {
+        $env       = new Environment();
+        $source    = new VariableReferenceNode('value');
+        $evaluated = new SassString('#{$must-not-evaluate}', true);
+        $values    = mock(AstValueEvaluatorInterface::class);
+        $values->shouldReceive('evaluate')->once()->with($source, $env)->andReturn($evaluated);
+        $interpolation = mock(Interpolation::class);
+        $interpolation->shouldReceive('interpolateText')->once()->with('family', $env)->andReturn('family');
+
+        $compiler = new NestedPropertyCompiler(
+            Style::EXPANDED,
+            $this->runtime->render(),
+            $interpolation,
+            $this->runtime->dispatcher(),
+            new ModuleVariableAssigner($this->ctx->functionRegistry, $this->runtime->evaluation()),
+            new NamedColorCompressor(),
+            $values,
+            new Parser(),
+        );
+
+        expect($compiler->compile([new DeclarationNode('family', $source)], $env, 0, 'font'))
+            ->toBe('font-family: "#{$must-not-evaluate}";');
+    });
+
+    it('restores the property, lexical scope and mapped position when a recursive for body throws', function (bool $collectMappings) {
         $env = new Environment();
         $scope = $env->getCurrentScope();
         $state = $this->runtime->render()->outputState();
         $state->nestedPropertyName = 'border';
+        $render = $this->runtime->render();
+        $this->ctx->session()->sourceMapState->collectMappings = $collectMappings;
+        $output = '';
+        $render->appendChunk($output, 'before', new CommentNode('before', false, 1, 1));
+        $saved = $render->savePosition();
 
         $dispatcher = mock(NodeDispatcherInterface::class);
         $dispatcher->shouldReceive('compileWithContext')->once()->andReturnUsing(
-            function (AstNode $node, TraversalContext $ctx) use ($scope, $state): never {
+            function (AstNode $node, TraversalContext $ctx) use ($scope, $state, $render): never {
                 expect($node)->toBeInstanceOf(IfNode::class)
                     ->and($ctx->env->getCurrentScope())->not->toBe($scope)
                     ->and($state->nestedPropertyName)->toBe('border-edge');
+
+                $discarded = '';
+                $render->appendChunk($discarded, 'discarded', new CommentNode('discarded', false, 2, 1));
 
                 throw new SassErrorException('nested property failed');
             },
@@ -290,7 +314,6 @@ describe('NestedPropertyCompiler', function () {
             new ModuleVariableAssigner($this->ctx->functionRegistry, $this->runtime->evaluation()),
             new NamedColorCompressor(),
             $this->runtime->evaluation(),
-            mock(AstValueFormatterInterface::class),
             $this->runtime->frontend(),
         );
 
@@ -300,7 +323,11 @@ describe('NestedPropertyCompiler', function () {
 
         expect($env->getCurrentScope())->toBe($scope)
             ->and($state->nestedPropertyName)->toBe('border');
-    });
+
+        if ($collectMappings) {
+            expect($render->savePosition())->toBe($saved);
+        }
+    })->with([false, true]);
 
     it('restores the captured property state when dispatch switches compilation sessions and throws', function () {
         $idle = $this->ctx->enterCompilation('outer.scss');
@@ -329,7 +356,6 @@ describe('NestedPropertyCompiler', function () {
             new ModuleVariableAssigner($this->ctx->functionRegistry, $this->runtime->evaluation()),
             new NamedColorCompressor(),
             $this->runtime->evaluation(),
-            mock(AstValueFormatterInterface::class),
             $this->runtime->frontend(),
         );
 

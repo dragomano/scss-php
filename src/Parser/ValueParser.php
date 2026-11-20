@@ -536,7 +536,8 @@ final readonly class ValueParser implements
     {
         $this->stream->advance();
 
-        $arguments = [];
+        $arguments      = [];
+        $namedArguments = [];
 
         while (! $this->stream->isEof()) {
             $startPosition = $this->stream->getPosition();
@@ -553,12 +554,16 @@ final readonly class ValueParser implements
                 continue;
             }
 
-            if ($this->stream->consume(TokenType::DOLLAR)) {
+            $argumentToken = $this->stream->consume(TokenType::DOLLAR);
+
+            if ($argumentToken !== null) {
                 $name = $this->consumeIdentifier();
 
                 $this->stream->skipWhitespaceAndComments();
 
                 if ($this->stream->consume(TokenType::COLON)) {
+                    $name = TokenStreamHelper::registerNamedArgument($name, $namedArguments, $argumentToken);
+
                     $this->stream->skipWhitespace();
 
                     $value = $this->parseCommaSeparatedValueOrEmptyList();

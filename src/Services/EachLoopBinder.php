@@ -4,32 +4,31 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassValue;
 
 use function count;
 
 final readonly class EachLoopBinder implements EachLoopBinderInterface
 {
     public function __construct(
-        private AstValueEvaluatorInterface $slashDivisionValueEvaluator,
+        private SlashDivisionEvaluator $slashDivision,
     ) {}
 
-    public function items(AstNode $iterableValue): array
+    public function items(SassValue $iterableValue): array
     {
-        if ($iterableValue instanceof ListNode || $iterableValue instanceof ArgumentListNode) {
+        if ($iterableValue instanceof SassList) {
             return $iterableValue->items;
         }
 
-        if ($iterableValue instanceof MapNode) {
+        if ($iterableValue instanceof SassMap) {
             $items = [];
 
             foreach ($iterableValue->pairs as $pair) {
-                $items[] = new ListNode([$pair->key, $pair->value], 'space');
+                $items[] = new SassList([$pair['key'], $pair['value']]);
             }
 
             return $items;
@@ -38,9 +37,9 @@ final readonly class EachLoopBinder implements EachLoopBinderInterface
         return [$iterableValue];
     }
 
-    public function assign(array $variables, AstNode $item, Environment $env): void
+    public function assign(array $variables, SassValue $item, Environment $env): void
     {
-        $item = $this->slashDivisionValueEvaluator->evaluate($item, $env);
+        $item = $this->slashDivision->applySlashArithmetic($item);
 
         if (count($variables) === 1) {
             $env->getCurrentScope()->setVariable($variables[0], $item);
@@ -50,14 +49,14 @@ final readonly class EachLoopBinder implements EachLoopBinderInterface
 
         $values = [$item];
 
-        if ($item instanceof ListNode || $item instanceof ArgumentListNode) {
+        if ($item instanceof SassList) {
             $values = $item->items;
         }
 
         foreach ($variables as $index => $name) {
             $env->getCurrentScope()->setVariable(
                 $name,
-                $values[$index] ?? new NullNode(),
+                $values[$index] ?? SassNull::instance(),
             );
         }
     }

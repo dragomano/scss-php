@@ -210,7 +210,7 @@ describe('Calculation argument preparation', function () {
                 return 'operand';
             }
         };
-        
+
         $input = new SassCalculation('min', [new SassCssFunction('foo', [new SassNumber(1)]), new SassString('invalid', true)]);
 
         expect(fn() => (new CssFunctionResultBuilder($serializer))->prepareCalculation($input))->toThrow(Bugo\SCSS\Exceptions\InvalidCssValueException::class)

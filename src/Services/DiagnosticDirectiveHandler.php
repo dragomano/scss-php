@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 use function get_object_vars;
 use function is_int;
@@ -19,7 +20,7 @@ final readonly class DiagnosticDirectiveHandler implements DiagnosticDirectiveHa
     public function __construct(
         private Style $style,
         private DiagnosticMessageEvaluator $messageEvaluator,
-        private AstValueFormatterInterface $formatter,
+        private ValueSerializerInterface $serializer,
         private DiagnosticService $diagnostics,
     ) {}
 
@@ -52,25 +53,22 @@ final readonly class DiagnosticDirectiveHandler implements DiagnosticDirectiveHa
     ): array {
         $compressColors = $type === DiagnosticType::DEBUG && $this->style === Style::COMPRESSED;
         $evaluated      = $this->messageEvaluator->evaluate($message, $env, $compressColors);
-        $formatted      = $this->formatter->format($evaluated, $env);
-        $text           = $this->extractMessage($type, $evaluated, $formatted);
+        $text           = $this->extractMessage($type, $evaluated);
 
         [$line, $column] = $this->extractLocation($statement);
 
         return [$text, $line, $column];
     }
 
-    private function extractMessage(DiagnosticType $type, AstNode $evaluated, string $formatted): string
+    private function extractMessage(DiagnosticType $type, SassValue $evaluated): string
     {
-        if ($evaluated instanceof NullNode) {
+        if ($evaluated instanceof SassNull) {
             return $type === DiagnosticType::WARNING ? '' : 'null';
         }
 
-        if ($evaluated instanceof BooleanNode) {
-            return (string) $evaluated;
-        }
-
-        return $evaluated instanceof StringNode ? $evaluated->value : $formatted;
+        return $evaluated instanceof SassString
+            ? $evaluated->value
+            : $this->serializer->serialize($evaluated, $this->style);
     }
 
     /**

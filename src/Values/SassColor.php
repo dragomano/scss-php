@@ -187,6 +187,14 @@ final readonly class SassColor implements SassValue
             $this->originSrgbChannels,
         );
 
-        return new self($this->space, $result, $alpha);
+        $sameChannels = $result === $this->channels;
+
+        return new self(
+            $this->space,
+            $result,
+            $alpha,
+            $sameChannels ? $this->originColorSpace : null,
+            $sameChannels ? $this->originSrgbChannels : null,
+        );
     }
 }

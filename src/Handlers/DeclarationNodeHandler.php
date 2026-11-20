@@ -23,8 +23,13 @@ use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
 use Bugo\SCSS\Services\DeclarationValueEvaluator;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Values\NamedColorCompressor;
-use Bugo\SCSS\Values\SlashList;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
 
 use function array_key_last;
 use function array_map;
@@ -51,6 +56,7 @@ final readonly class DeclarationNodeHandler
         private Interpolation $interpolation,
         private ArithmeticListEvaluatorInterface $arithmeticLists,
         private NamedColorCompressor $colors,
+        private VariableResolver $variables,
     ) {}
 
     public function handle(DeclarationNode $node, TraversalContext $ctx): string
@@ -81,7 +87,7 @@ final readonly class DeclarationNodeHandler
                     $ctx->env,
                 );
 
-                $value = $this->render->format($evaluatedValue, $ctx->env);
+                $value = $this->render->formatValue($evaluatedValue);
 
                 return $prefix . $property . ': ' . $value . ';';
             }
@@ -115,30 +121,14 @@ final readonly class DeclarationNodeHandler
 
         $evaluatedValue = $this->declarationValues->evaluateDeclarationValue($node->value, $property, $ctx->env);
 
-        $valueOrigin = null;
-        if ($this->render->collectSourceMappings()
-            && $node->value instanceof VariableReferenceNode
-            && ($evaluatedValue instanceof StringNode || $evaluatedValue instanceof ColorNode)
-            && $evaluatedValue->line > 0
+        if ($evaluatedValue instanceof SassList
+            && (! $this->declarationValues->shouldUseCompactSlashSpacing($property)
+                || ! $this->containsReadySlash($evaluatedValue))
         ) {
-            $valueOrigin = $evaluatedValue;
+            $evaluatedValue = $this->arithmeticLists->evaluate($evaluatedValue, false, $ctx->env) ?? $evaluatedValue;
         }
 
-        if (
-            $evaluatedValue instanceof ListNode
-            && ! (
-                $this->declarationValues->shouldUseCompactSlashSpacing($property)
-                && SlashList::containsToken($evaluatedValue)
-            )
-        ) {
-            $strictArithmetic = $this->arithmeticLists->evaluate($evaluatedValue, false, $ctx->env);
-
-            if ($strictArithmetic instanceof AstNode) {
-                $evaluatedValue = $strictArithmetic;
-            }
-        }
-
-        if ($evaluatedValue instanceof NullNode) {
+        if ($evaluatedValue instanceof SassNull) {
             return '';
         }
 
@@ -146,52 +136,44 @@ final readonly class DeclarationNodeHandler
             $evaluatedValue = $this->colors->compress($evaluatedValue);
         }
 
-        $formattedValue = null;
-
-        $reparsedValue = ! $evaluatedValue instanceof StringNode
-            ? $this->declarationValues->tryEvaluateFormattedDeclarationExpression(
-                $property,
-                $evaluatedValue,
-                $ctx->env,
-                $formattedValue,
-            )
-            : null;
-
-        if ($reparsedValue instanceof AstNode) {
-            $evaluatedValue = $reparsedValue;
-        }
-
-        $val = $reparsedValue === null && $formattedValue !== null
-            ? $formattedValue
-            : $this->render->format($evaluatedValue, $ctx->env);
+        $val = $this->render->formatValue($evaluatedValue);
         $val = $this->declarationValues->normalizeDeclarationSlashSpacing($property, $val);
-
-        if (str_contains($val, '#{')) {
-            $val = $this->interpolation->interpolateText($val, $ctx->env);
-        }
 
         $important = $node->important ? ' !important' : '';
 
-        if ($valueOrigin !== null) {
-            $this->render->addPendingValueMapping(
-                strlen($prefix . $property . ': '),
-                $valueOrigin->line,
-                $valueOrigin->column,
-                $node,
-            );
+        if ($this->render->collectSourceMappings() && $node->value instanceof VariableReferenceNode
+            && ($evaluatedValue instanceof SassString || $evaluatedValue instanceof SassColor)
+        ) {
+            $position = $this->variables->sourcePosition($node->value->name, $ctx->env);
+            if ($position !== null) {
+                $this->render->addPendingValueMapping(strlen($prefix . $property . ': '), $position->line, $position->column, $node);
+            }
         }
 
         if (
             $important === ''
             && (
                 $val === ''
-                || ($val === '()' && $evaluatedValue instanceof ListNode)
+                || ($val === '()' && $evaluatedValue instanceof SassList)
             )
         ) {
             return '';
         }
 
         return $prefix . $property . ': ' . $val . $important . ';';
+    }
+
+    private function containsReadySlash(SassList $list): bool
+    {
+        foreach ($list->items as $item) {
+            if ($item instanceof SassSlashOperator
+                || ($item instanceof SassString && ! $item->quoted && trim($item->value) === '/')
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function reindentCustomPropertyValue(string $value, int $propertyColumn, string $prefix): string

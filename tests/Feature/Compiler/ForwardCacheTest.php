@@ -18,7 +18,7 @@ describe('Forward module cache', function () {
 
         $source = '@use "' . $configured . '" as config; @use "plain"; @use "' . $configured . '" as again;'
             . ' .result { a: config.$gap; b: plain.$gap; c: again.$gap; }';
-            
+
         $expected = /** @lang text */ <<<'CSS'
         .tokens {
           gap: 3px;

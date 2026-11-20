@@ -39,7 +39,7 @@ final class CssCommentRemover
             }
 
             $result .= $text[$i];
-            
+
             $i++;
         }
 

@@ -2,44 +2,22 @@
 
 declare(strict_types=1);
 
-use Bugo\Iris\Serializers\Serializer;
 use Bugo\SCSS\Exceptions\UndefinedOperationException;
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NamedArgumentNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\ArithmeticListEvaluator;
-use Bugo\SCSS\Services\AstValueEvaluatorInterface;
-use Bugo\SCSS\Services\AstValueFormatter;
-use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
-use Bugo\SCSS\Values\ValueFactory;
+use Bugo\SCSS\Values\SassArgumentList;
+use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 
 function createArithmeticListEvaluator(): ArithmeticListEvaluator
 {
-    $evaluation = new class implements AstValueEvaluatorInterface {
-        public function evaluate(AstNode $node, Environment $env): AstNode
-        {
-            return $node;
-        }
-    };
-
-    $formatter = new AstValueFormatter(
-        new ValueFactory(),
-        new Serializer(),
-        Style::EXPANDED,
-        $evaluation,
-        new VariableResolver(),
-        new ValueSerializer(),
-    );
-
-    return new ArithmeticListEvaluator(new ArithmeticEvaluator(), $formatter);
+    return new ArithmeticListEvaluator(new ArithmeticEvaluator(), new ValueSerializer(), Style::EXPANDED);
 }
 
 describe('ArithmeticListEvaluator', function () {
@@ -47,60 +25,67 @@ describe('ArithmeticListEvaluator', function () {
         $this->env = new Environment();
     });
 
-    it('detects nested calculations inside function, list, argument list and named arguments', function () {
+    it('detects nested calculations inside functions and lists', function () {
         $evaluator = createArithmeticListEvaluator();
 
-        $nestedNamed = new FunctionNode('rgb', [
-            new NamedArgumentNode('channel', new FunctionNode('min', [new NumberNode(1), new NumberNode(2)])),
+        $nestedNamed = new SassCssFunction('rgb', [
+            new SassCalculation('min', [new SassNumber(1), new SassNumber(2)]),
         ]);
 
-        $nestedList = new ListNode([
-            new StringNode('solid'),
-            new FunctionNode('calc', [new NumberNode(1, 'px')]),
+        $nestedList = new SassList([
+            new SassString('solid'),
+            new SassCalculation('calc', [new SassNumber(1, 'px')]),
         ]);
 
-        $nestedArgumentList = new ArgumentListNode([
-            new StringNode('alpha'),
-            new FunctionNode('calc', [new NumberNode(50, '%')]),
+        $nestedArgumentList = new SassArgumentList([
+            new SassString('alpha'),
+            new SassCalculation('calc', [new SassNumber(50, '%')]),
         ]);
 
-        $plainFunction = new FunctionNode(
+        $plainFunction = new SassCssFunction(
             'rgb',
-            [new NumberNode(1), new NumberNode(2), new NumberNode(3)],
+            [new SassNumber(1), new SassNumber(2), new SassNumber(3)],
         );
 
-        expect($evaluator->detectUnsupportedOperation([$nestedNamed, new StringNode('+'), new NumberNode(1)], $this->env))
+        expect($evaluator->detectUnsupportedOperation([$nestedNamed, new SassString('+'), new SassNumber(1)], $this->env))
             ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedList, new StringNode('+'), new NumberNode(1)], $this->env))
+            ->and($evaluator->detectUnsupportedOperation([$nestedList, new SassString('+'), new SassNumber(1)], $this->env))
             ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedArgumentList, new StringNode('+'), new NumberNode(1)], $this->env))
+            ->and($evaluator->detectUnsupportedOperation([$nestedArgumentList, new SassString('+'), new SassNumber(1)], $this->env))
             ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$plainFunction, new StringNode('+'), new NumberNode(1)], $this->env))
+            ->and($evaluator->detectUnsupportedOperation([$plainFunction, new SassString('+'), new SassNumber(1)], $this->env))
             ->toBeNull();
     });
 
     it('evaluates arithmetic and reports unsupported calculation operations in non-strict mode', function () {
         $evaluator = createArithmeticListEvaluator();
 
-        $addition = new ListNode(
+        $addition = new SassList(
             [
-                new NumberNode(1),
-                new StringNode('+'),
-                new NumberNode(2),
+                new SassNumber(1),
+                new SassString('+'),
+                new SassNumber(2),
             ],
             'space',
         );
 
-        $unsupported = new ListNode(
+        $unsupported = new SassList(
             [
-                new FunctionNode('calc', [new NumberNode(1, 'px')]),
-                new StringNode('+'),
-                new NumberNode(2),
+                new SassCalculation('calc', [new SassNumber(1, 'px')]),
+                new SassString('+'),
+                new SassNumber(2),
             ],
             'space',
         );
 
-        expect($evaluator->evaluate($addition, true, $this->env))->toEqual(new NumberNode(3, isLiteral: false))
+        expect($evaluator->evaluate($addition, true, $this->env))->toEqual(new SassNumber(3, isLiteral: false))
             ->and(fn() => $evaluator->evaluate($unsupported, false, $this->env))->toThrow(UndefinedOperationException::class);
     });
+
+    it('leaves slash division around a calculation for slash handling', function () {
+        $items = [new SassCalculation('calc', [new SassNumber(1, 'px')]), new SassString('/'), new SassNumber(2)];
+
+        expect(createArithmeticListEvaluator()->detectUnsupportedOperation($items, $this->env))->toBeNull();
+    });
+
 });

@@ -5,11 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Builtins\SassMetaModule;
 use Bugo\SCSS\Nodes\ArgumentNode;
-use Bugo\SCSS\Nodes\DirectiveNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\ReturnNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\CallableDefinition;
@@ -26,10 +23,9 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\ValueEquality;
-use Bugo\SCSS\Values\ValueFactory;
 
 describe('Binding introspection data boundaries', function () {
-    it('converts direct and exported functions without evaluating raw defaults or bodies', function () {
+    it('returns direct and exported function references without evaluating raw defaults or bodies', function () {
         $moduleScope = new Scope();
         $default     = new VariableReferenceNode('seed');
         $parameter   = new ArgumentNode('value', $default);
@@ -43,12 +39,10 @@ describe('Binding introspection data boundaries', function () {
 
         $meta    = new SassMetaModule();
         $context = new BuiltinCallContext($env, new FunctionRegistry());
-        $factory = new ValueFactory();
-        $format  = static fn(): never => throw new LogicException('Binding conversion must not format syntax');
-        $direct  = $factory->fromAst($meta->call('get-function', [new StringNode('read_value')], [
-            'module' => new StringNode('one'),
-        ], $context), $format);
-        $exports = $factory->fromAst($meta->call('module-functions', [new StringNode('two')], [], $context), $format);
+        $direct  = $meta->call('get-function', [new SassString('read_value')], [
+            'module' => new SassString('one'),
+        ], $context);
+        $exports = $meta->call('module-functions', [new SassString('two')], [], $context);
 
         expect($direct)->toBeInstanceOf(SassFunctionRef::class)
             ->and($exports)->toBeInstanceOf(SassMap::class);
@@ -61,7 +55,7 @@ describe('Binding introspection data boundaries', function () {
 
         /** @var SassFunctionRef $exported */
         $moduleScope->setFunction('read-value', new CallableDefinition([], [], $moduleScope, 90));
-        $seed = new NumberNode(9);
+        $seed = new SassNumber(9);
         $moduleScope->setVariableLocal('seed', $seed);
 
         expect($direct->lockedDefinition)->toBe($definition)
@@ -78,7 +72,7 @@ describe('Binding introspection data boundaries', function () {
 
     it('keeps exported mixins locked when the module definition and namespace change', function () {
         $moduleScope = new Scope();
-        $content     = new DirectiveNode('content');
+        $content     = new ContentNode();
         $definition  = new CallableDefinition([], [$content], $moduleScope, 7);
         $moduleScope->setMixin('wrap', $definition);
 
@@ -88,11 +82,10 @@ describe('Binding introspection data boundaries', function () {
 
         $meta    = new SassMetaModule();
         $context = new BuiltinCallContext($env, new FunctionRegistry());
-        $factory = new ValueFactory();
-        $direct  = $factory->fromAst($meta->call('get-mixin', [new StringNode('wrap')], [
-            'module' => new StringNode('one'),
-        ], $context));
-        $exports = $factory->fromAst($meta->call('module-mixins', [new StringNode('two')], [], $context));
+        $direct  = $meta->call('get-mixin', [new SassString('wrap')], [
+            'module' => new SassString('one'),
+        ], $context);
+        $exports = $meta->call('module-mixins', [new SassString('two')], [], $context);
 
         expect($direct)->toBeInstanceOf(SassMixin::class)
             ->and($exports)->toBeInstanceOf(SassMap::class);
@@ -118,19 +111,18 @@ describe('Binding introspection data boundaries', function () {
 
     it('separates export snapshots from the live module handle and preserves stored null', function () {
         $moduleScope = new Scope();
-        $moduleScope->setVariableLocal('size', new NumberNode(1));
-        $moduleScope->setVariableLocal('nothing', new NullNode());
+        $moduleScope->setVariableLocal('size', new SassNumber(1));
+        $moduleScope->setVariableLocal('nothing', SassNull::instance());
         $env = new Environment();
         $env->getCurrentScope()->addModule('tools', $moduleScope);
 
         $meta    = new SassMetaModule();
         $context = new BuiltinCallContext($env, new FunctionRegistry());
-        $factory = new ValueFactory();
-        $handle  = $factory->fromAst($meta->call('get-module', [new StringNode('tools')], [], $context));
-        $before  = $factory->fromAst($meta->call('module-variables', [new StringNode('tools')], [], $context));
-        $latest  = new NumberNode(9);
+        $handle  = $meta->call('get-module', [new SassString('tools')], [], $context);
+        $before  = $meta->call('module-variables', [new SassString('tools')], [], $context);
+        $latest  = new SassNumber(9);
         $moduleScope->setVariableLocal('size', $latest);
-        $after = $factory->fromAst($meta->call('module-variables', [new StringNode('tools')], [], $context));
+        $after = $meta->call('module-variables', [new SassString('tools')], [], $context);
         $env->getCurrentScope()->addModule('tools', new Scope());
 
         expect($handle)->toBeInstanceOf(SassModule::class)
@@ -155,11 +147,10 @@ describe('Binding introspection data boundaries', function () {
         $registry->registerUse('sass:math', 'two');
         $context = new BuiltinCallContext(new Environment(), $registry);
         $meta    = new SassMetaModule();
-        $factory = new ValueFactory();
-        $direct  = $factory->fromAst($meta->call('get-function', [new StringNode('is_unitless')], [
-            'module' => new StringNode('one'),
-        ], $context));
-        $exports = $factory->fromAst($meta->call('module-functions', [new StringNode('two')], [], $context));
+        $direct  = $meta->call('get-function', [new SassString('is_unitless')], [
+            'module' => new SassString('one'),
+        ], $context);
+        $exports = $meta->call('module-functions', [new SassString('two')], [], $context);
 
         expect($direct)->toBeInstanceOf(SassFunctionRef::class)
             ->and($exports)->toBeInstanceOf(SassMap::class);
@@ -186,7 +177,7 @@ describe('Binding introspection data boundaries', function () {
 
     it('reads the nearest content binding through meta without changing caller state', function () {
         $caller = new Scope();
-        $caller->setVariableLocal('captured', new NumberNode(1));
+        $caller->setVariableLocal('captured', new SassNumber(1));
         $outer = new ContentBlock(true, [], [new ArgumentNode('value')], $caller);
         $scope = new Scope();
         $scope->setContentBlock($outer);
@@ -203,7 +194,7 @@ describe('Binding introspection data boundaries', function () {
         expect($meta->call('content-exists', [], [], $context)->value)->toBeFalse();
 
         $env->exitScope();
-        $updated = new NumberNode(9);
+        $updated = new SassNumber(9);
         $caller->setVariableLocal('captured', $updated);
 
         expect($meta->call('content-exists', [], [], $context)->value)->toBeTrue()

@@ -21,18 +21,22 @@ use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\AtRootCompiler;
+use Bugo\SCSS\Services\CallableParameterBinder;
+use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\DiagnosticService;
-use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\ImportedCssQualifier;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Module;
-use Bugo\SCSS\Services\ModulePathResolver;
 use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Services\VariableAssignment;
+use Bugo\SCSS\States\CallableDepth;
 use Bugo\SCSS\Style;
+use Closure;
 
 use function implode;
 use function str_starts_with;
@@ -48,13 +52,16 @@ final readonly class BlockNodeHandler
 
     private OutputFormattingStep $outputFormattingStep;
 
+    /** @param Closure(): CallableDepth $callableDepth */
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
         private Style $style,
-        private Evaluator $evaluation,
+        CallableParameterBinder $parameterBinder,
+        AstValueEvaluatorInterface $defaultValues,
+        CallArgumentResolver $callArguments,
         FunctionRegistry $registry,
         private Module $module,
-        ModulePathResolver $modulePaths,
+        Closure $callableDepth,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
@@ -64,12 +71,15 @@ final readonly class BlockNodeHandler
         ImportedCssQualifier $importedCss,
         private Text $text,
         private AtRootCompiler $atRoot,
+        private VariableAssignment $variables,
     ) {
         $this->mixin = new MixinHandler(
-            $this->evaluation,
+            $parameterBinder,
+            $defaultValues,
+            $callArguments,
             $registry,
             $this->module,
-            $modulePaths,
+            $callableDepth,
             $this->selector,
             $this->chunks,
             $importedCss,
@@ -155,10 +165,13 @@ final readonly class BlockNodeHandler
         try {
             foreach ($node->body as $child) {
                 if ($child instanceof VariableDeclarationNode) {
-                    $ctx->env->getCurrentScope()->setVariable(
+                    $scope = $ctx->env->getCurrentScope();
+
+                    $this->variables->assign(
                         $child->name,
-                        $this->evaluation->evaluateValue($child->value, $ctx->env),
-                        $child->global,
+                        $child->value,
+                        $child->global ? $scope->getGlobalScope() : $scope,
+                        $ctx->env,
                         $child->default,
                         $child->line,
                     );

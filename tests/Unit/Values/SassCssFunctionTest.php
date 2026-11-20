@@ -7,7 +7,6 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Output\FunctionSerializer;
 use Bugo\SCSS\Output\ValueSerializer;
-use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassList;
@@ -21,7 +20,7 @@ describe(SassCssFunction::class, function () {
     it('distinguishes calculations and ready css calls with the same name', function () {
         $factory = new ValueFactory();
         $syntax  = $factory->fromAst(new FunctionNode('MIN', [new NumberNode(1, 'px')]));
-        $ready   = $factory->fromAst(new ResolvedCssFunction('MIN', [new NumberNode(1, 'px')]));
+        $ready   = new SassCssFunction('min', [new SassNumber(1, 'px')]);
 
         expect($syntax)->toBeInstanceOf(SassCalculation::class)
             ->and($ready)->toBeInstanceOf(SassCssFunction::class);
@@ -65,10 +64,10 @@ describe(SassCssFunction::class, function () {
     });
 
     it('preserves nested call and calculation types', function () {
-        $value = (new ValueFactory())->fromAst(new ResolvedCssFunction('custom', [
-            new FunctionNode('calc', [new FunctionNode('var', [])]),
-            new ResolvedCssFunction('calc', [new NumberNode(2)]),
-        ]));
+        $value = new SassCssFunction('custom', [
+            new SassCalculation('calc', [new SassCssFunction('var')]),
+            new SassCssFunction('calc', [new SassNumber(2)]),
+        ]);
 
         expect($value)->toBeInstanceOf(SassCssFunction::class);
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS;
 
-use Bugo\SCSS\Builtins\Color\Conversion\HexColorConverter;
 use Bugo\SCSS\Handlers\AtRuleNodeHandler;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\Handlers\BlockNodeHandler;
@@ -15,12 +14,10 @@ use Bugo\SCSS\Handlers\DiagnosticNodeHandler;
 use Bugo\SCSS\Handlers\FlowControlNodeHandler;
 use Bugo\SCSS\Handlers\ModuleNodeHandler;
 use Bugo\SCSS\Handlers\RootNodeHandler;
-use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\RootNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
@@ -29,9 +26,7 @@ use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\ArithmeticListEvaluator;
 use Bugo\SCSS\Services\AstValueFormatter;
-use Bugo\SCSS\Services\AstValueTruthiness;
 use Bugo\SCSS\Services\AtRootCompiler;
-use Bugo\SCSS\Services\CalculationArgumentNormalizer;
 use Bugo\SCSS\Services\CalculationEvaluator;
 use Bugo\SCSS\Services\CallableParameterBinder;
 use Bugo\SCSS\Services\CallArgumentResolver;
@@ -54,11 +49,9 @@ use Bugo\SCSS\Services\Evaluation\Strategy\DeprecatedExpressionStrategy;
 use Bugo\SCSS\Services\Evaluation\Strategy\FunctionNodeStrategy;
 use Bugo\SCSS\Services\Evaluation\Strategy\ListNodeStrategy;
 use Bugo\SCSS\Services\Evaluation\Strategy\MapNodeStrategy;
-use Bugo\SCSS\Services\Evaluation\Strategy\NamedArgumentNodeStrategy;
 use Bugo\SCSS\Services\Evaluation\Strategy\PassthroughNodeStrategy;
 use Bugo\SCSS\Services\Evaluation\Strategy\StringNodeStrategy;
 use Bugo\SCSS\Services\Evaluation\Strategy\VariableReferenceStrategy;
-use Bugo\SCSS\Services\Evaluator;
 use Bugo\SCSS\Services\ExtendsGraphResolver;
 use Bugo\SCSS\Services\ExtendsResolver;
 use Bugo\SCSS\Services\ForwardCacheKeyBuilder;
@@ -71,6 +64,7 @@ use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\MediaQueryMerger;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\ModuleExportMerger;
+use Bugo\SCSS\Services\ModuleForwardValidator;
 use Bugo\SCSS\Services\ModulePathResolver;
 use Bugo\SCSS\Services\ModuleVariableAssigner;
 use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
@@ -83,10 +77,14 @@ use Bugo\SCSS\Services\StringConcatenationEvaluator;
 use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\UserFunctionExecutor;
 use Bugo\SCSS\Services\ValueComparator;
+use Bugo\SCSS\Services\VariableAssignment;
 use Bugo\SCSS\Services\VariableDeclarationApplier;
 use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\Values\NamedColorCompressor;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\Truthiness;
 use Psr\Log\LoggerInterface;
 
 final class CompilerRuntimeFactory
@@ -97,13 +95,13 @@ final class CompilerRuntimeFactory
 
     private readonly AstValueFormatter $valueFormatter;
 
+    private readonly ValueSerializerInterface $valueSerializer;
+
     private readonly ValueComparator $comparator;
 
     private readonly Interpolation $interpolation;
 
     private readonly VariableResolver $variables;
-
-    private readonly CalculationArgumentNormalizer $calculationArgumentNormalizer;
 
     private readonly CompilerDispatcher $dispatcher;
 
@@ -113,6 +111,18 @@ final class CompilerRuntimeFactory
 
     private readonly SlashDivisionEvaluator $slashDivision;
 
+    private readonly EachLoopBinder $eachLoopBinder;
+
+    private readonly VariableAssignment $variableAssignment;
+
+    private readonly VariableDeclarationApplier $variableDeclarationApplier;
+
+    private readonly CallArgumentResolver $callArguments;
+
+    private readonly CssArgumentEvaluator $cssArguments;
+
+    private readonly CallableParameterBinder $parameterBinder;
+
     private readonly NamedColorCompressor $colors;
 
     private readonly DiagnosticDirectiveHandler $diagnosticDirectives;
@@ -120,8 +130,6 @@ final class CompilerRuntimeFactory
     private ?DiagnosticService $diagnostics = null;
 
     private ?Condition $condition = null;
-
-    private readonly Evaluator $evaluation;
 
     private ?ExtendsResolver $extends = null;
 
@@ -188,7 +196,7 @@ final class CompilerRuntimeFactory
             $factory->frontend,
             $factory->dispatcher,
             $factory->module,
-            $factory->evaluation,
+            $factory->recursiveEvaluation,
             $factory->condition(),
             $factory->extends(),
             $extendsGraph,
@@ -210,38 +218,28 @@ final class CompilerRuntimeFactory
     ) {
         $this->frontend                      = new CompilerFrontend($parser);
         $this->recursiveEvaluation           = new RecursiveValueEvaluator();
-        $this->variables                     = new VariableResolver();
-        $this->calculationArgumentNormalizer = new CalculationArgumentNormalizer();
-
-        $valueSerializer = new ValueSerializer($this->ctx->colorSerializer);
+        $this->variables                     = new VariableResolver($this->recursiveEvaluation);
+        $this->valueSerializer               = new ValueSerializer($this->ctx->colorSerializer);
 
         $this->valueFormatter = new AstValueFormatter(
             $this->ctx->valueFactory,
             $this->ctx->colorSerializer,
             $this->options->style,
-            $this->recursiveEvaluation,
             $this->variables,
-            $valueSerializer,
+            $this->valueSerializer,
         );
 
         $this->comparator = new ValueComparator(
-            $this->ctx->valueFactory,
-            $this->valueFormatter,
-            $valueSerializer,
+            $this->valueSerializer,
             $this->options->style,
-        );
-
-        $this->interpolation = new Interpolation(
-            $this->frontend,
-            $this->recursiveEvaluation,
-            $this->valueFormatter,
         );
 
         $this->arithmetic = new ArithmeticEvaluator();
 
         $this->arithmeticLists = new ArithmeticListEvaluator(
             $this->arithmetic,
-            $this->valueFormatter,
+            $this->valueSerializer,
+            $this->options->style,
         );
 
         $this->slashDivision = new SlashDivisionEvaluator(
@@ -249,6 +247,17 @@ final class CompilerRuntimeFactory
             $this->arithmetic,
         );
 
+        $this->eachLoopBinder = new EachLoopBinder($this->slashDivision);
+
+        $this->interpolation = new Interpolation(
+            $this->frontend,
+            $this->recursiveEvaluation,
+            $this->valueSerializer,
+            $this->slashDivision,
+            $this->options->style,
+        );
+
+        $this->variableAssignment   = new VariableAssignment($this->slashDivision, $this->variables);
         $this->colors               = new NamedColorCompressor();
         $this->nestedSelectors      = new NestedSelectorCombiner($this->selectorTokenizer());
         $this->bubblingNodes        = new BubblingNodeNormalizer($this->nestedSelectors);
@@ -263,8 +272,34 @@ final class CompilerRuntimeFactory
         );
 
         $this->dispatcher = new CompilerDispatcher();
-        $this->module     = $this->createModule();
-        $this->evaluation = $this->createEvaluator();
+        $this->variableDeclarationApplier = new VariableDeclarationApplier(
+            $this->createModuleVariableAssigner(),
+            $this->variableAssignment,
+        );
+
+        $this->module = $this->createModule();
+
+        $skipConcatenation = new SlashDivisionEvaluator(
+            $this->recursiveEvaluation,
+            $this->arithmetic,
+            EvaluationOptions::default()->withSkipConcatenation(),
+        );
+
+        $this->cssArguments = new CssArgumentEvaluator(
+            $this->slashDivision,
+            $skipConcatenation,
+            $this->ctx->valueFactory,
+        );
+
+        $this->callArguments = new CallArgumentResolver(
+            $this->slashDivision,
+            $this->slashDivision,
+            $skipConcatenation,
+        );
+
+        $this->parameterBinder = new CallableParameterBinder();
+
+        $this->bindEvaluationStrategies();
     }
 
     private function condition(): Condition
@@ -337,11 +372,12 @@ final class CompilerRuntimeFactory
             ): string => $syntax === Syntax::CSS
                 ? $plainCssRenderer->render($ast, $env)
                 : $dispatcher->compile($ast, $env),
-            new ForwardCacheKeyBuilder($this->valueFormatter),
+            new ForwardCacheKeyBuilder($this->valueSerializer, $this->options->style),
             $this->slashDivision,
             new ForwardConfigurationResolver($this->slashDivision),
             $this->moduleExports,
             new ConfigurableVariableCollector($this->loader, $this->frontend),
+            new ModuleForwardValidator($this->ctx->functionRegistry),
         );
     }
 
@@ -355,44 +391,36 @@ final class CompilerRuntimeFactory
         );
     }
 
-    private function createEvaluator(): Evaluator
+    private function bindEvaluationStrategies(): void
     {
         $condition       = $this->condition();
         $text            = $this->text();
         $diagnostics     = $this->diagnosticDirectives;
-        $parameterBinder = new CallableParameterBinder();
 
         $concatenation = new StringConcatenationEvaluator(
-            $this->valueFormatter,
+            $this->valueSerializer,
             $this->arithmetic,
-            AstValueTruthiness::isTruthy(...),
-        );
-
-        $variableDeclarationApplier = new VariableDeclarationApplier(
-            $this->createModuleVariableAssigner(),
-            $this->slashDivision,
-        );
-
-        $eachLoopBinder = new EachLoopBinder(
-            $this->slashDivision,
+            Truthiness::isTruthy(...),
+            $this->options->style,
         );
 
         $userFunction = new UserFunctionExecutor(
+            $this->ctx->callableDepth(...),
             $condition,
-            $parameterBinder,
+            $this->parameterBinder,
             $this->recursiveEvaluation,
-            $variableDeclarationApplier,
-            $eachLoopBinder,
+            $this->variableDeclarationApplier,
+            $this->eachLoopBinder,
             $this->slashDivision,
             $diagnostics,
             new LoopIterator(),
         );
 
-        $calculation = new CalculationEvaluator($this->arithmeticLists);
+        $calculation = new CalculationEvaluator($this->valueSerializer);
 
         $comparison = new ComparisonListEvaluator(
             $this->comparator,
-            $this->recursiveEvaluation,
+            $this->arithmetic,
             $this->slashDivision,
         );
 
@@ -404,40 +432,24 @@ final class CompilerRuntimeFactory
             $this->slashDivision,
             $this->valueFormatter,
             $comparison,
-        );
-
-        $cssArgument = new CssArgumentEvaluator(
-            $this->slashDivision,
-            $this->calculationArgumentNormalizer,
-            new SlashDivisionEvaluator(
-                $this->recursiveEvaluation,
-                $this->arithmetic,
-                EvaluationOptions::default()->withSkipConcatenation(),
-            ),
-        );
-
-        $callArguments = new CallArgumentResolver(
-            $this->frontend,
-            $cssArgument,
-            $this->slashDivision,
+            $this->valueSerializer,
+            $concatenation,
         );
 
         $functionCalls = new FunctionCallEvaluator(
             $this->ctx->functionRegistry,
-            $this->ctx->moduleState(...),
             $this->options->style,
             $userFunction,
-            $callArguments,
+            $this->callArguments,
+            $this->cssArguments,
             $calculation,
-            $this->calculationArgumentNormalizer,
             $conditional,
-            new HexColorConverter(),
             $diagnostics,
             $this->recursiveEvaluation,
-            $this->valueFormatter,
             $this->slashDivision,
             $this->logger,
             $this->module,
+            $this->valueSerializer,
         );
 
         $arithmeticLists = $this->arithmeticLists;
@@ -445,38 +457,24 @@ final class CompilerRuntimeFactory
         $registry = new EvaluationStrategyRegistry([
             new PassthroughNodeStrategy(),
             new FunctionNodeStrategy($functionCalls),
-            new VariableReferenceStrategy(
-                $this->recursiveEvaluation,
-                $this->variables->resolve(...),
-            ),
+            new VariableReferenceStrategy($this->variables),
             new StringNodeStrategy(
-                static fn(Environment $env): ?StringNode => $env->getCurrentScope()->ruleExecutionState()->parentSelector(),
-                static fn(): NullNode => new NullNode(),
+                static fn(Environment $env): ?string => $env->getCurrentScope()->ruleExecutionState()->parentSelector(),
                 $this->interpolation,
             ),
             new ListNodeStrategy(
                 $this->recursiveEvaluation,
-                static fn(ListNode $list, Environment $env): ?AstNode => $conditional->evaluateLogicalList($list, $env),
+                static fn(ListNode $list, Environment $env): ?SassValue => $conditional->evaluateLogicalList($list, $env),
                 $comparison,
-                static fn(ListNode $list, bool $strict, Environment $env): ?AstNode => $arithmeticLists->evaluate($list, $strict, $env),
-                static fn(ListNode $list, ?Environment $env, EvaluationOptions $options): ?AstNode => $concatenation->evaluate($list, $env, $options),
+                static fn(SassList $list, bool $strict, Environment $env): ?SassValue => $arithmeticLists->evaluate($list, $strict, $env),
+                static fn(SassList $list, ?Environment $env, EvaluationOptions $options): ?SassValue => $concatenation->evaluate($list, $env, $options),
             ),
             new ArgumentListNodeStrategy($this->recursiveEvaluation),
             new MapNodeStrategy($this->recursiveEvaluation),
-            new NamedArgumentNodeStrategy($this->recursiveEvaluation),
             new DeprecatedExpressionStrategy($this->recursiveEvaluation, $diagnostics),
         ]);
 
         $this->recursiveEvaluation->bind($registry);
-
-        return new Evaluator(
-            $condition,
-            $userFunction,
-            $variableDeclarationApplier,
-            $eachLoopBinder,
-            $callArguments,
-            $registry,
-        );
     }
 
     private function createCondition(): Condition
@@ -500,14 +498,9 @@ final class CompilerRuntimeFactory
             $this->selectorTokenizer(),
             $this->recursiveEvaluation,
             new FunctionConditionEvaluator($this->condition()),
-            new VariableDeclarationApplier(
-                $this->createModuleVariableAssigner(),
-                $this->slashDivision,
-            ),
-            new EachLoopBinder(
-                $this->slashDivision,
-            ),
-            $this->valueFormatter,
+            $this->variableDeclarationApplier,
+            $this->eachLoopBinder,
+            $this->valueSerializer,
             new LoopIterator(),
         );
     }
@@ -563,8 +556,9 @@ final class CompilerRuntimeFactory
         return new Text(
             $this->frontend,
             $this->recursiveEvaluation,
-            $this->valueFormatter,
+            $this->valueSerializer,
             $this->interpolation,
+            $this->options->style,
         );
     }
 
@@ -595,7 +589,10 @@ final class CompilerRuntimeFactory
     {
         return new AtRuleNodeHandler(
             $this->dispatcher,
-            $this->evaluation,
+            $this->parameterBinder,
+            $this->slashDivision,
+            $this->callArguments,
+            $this->variableDeclarationApplier,
             $this->render(),
             $this->selector(),
             $this->deferredChunks(),
@@ -611,10 +608,12 @@ final class CompilerRuntimeFactory
         return new BlockNodeHandler(
             $this->dispatcher,
             $this->options->style,
-            $this->evaluation,
+            $this->parameterBinder,
+            $this->slashDivision,
+            $this->callArguments,
             $this->ctx->functionRegistry,
             $this->module,
-            $this->modulePaths,
+            $this->ctx->callableDepth(...),
             $this->render(),
             $this->selector(),
             $this->deferredChunks(),
@@ -624,6 +623,7 @@ final class CompilerRuntimeFactory
             $this->importedCss,
             $this->text(),
             $this->atRoot(),
+            new VariableAssignment($this->recursiveEvaluation, $this->variables),
         );
     }
 
@@ -632,7 +632,7 @@ final class CompilerRuntimeFactory
         return new DeferredChunkManager(
             $this->dispatcher,
             $this->options->style,
-            $this->evaluation,
+            $this->variableDeclarationApplier,
             $this->render(),
             $this->selector(),
             $this->interpolation,
@@ -647,7 +647,6 @@ final class CompilerRuntimeFactory
                 $this->createModuleVariableAssigner(),
                 $this->colors,
                 $this->recursiveEvaluation,
-                $this->valueFormatter,
                 $this->frontend,
             ),
             $this->bubblingNodes,
@@ -660,23 +659,22 @@ final class CompilerRuntimeFactory
         return new DeclarationNodeHandler(
             new DeclarationValueEvaluator(
                 $this->options->style,
-                $this->frontend,
                 $this->recursiveEvaluation,
                 $this->arithmetic,
                 $this->slashDivision,
-                $this->valueFormatter,
             ),
             $this->render(),
             $this->interpolation,
             $this->arithmeticLists,
             $this->colors,
+            $this->variables,
         );
     }
 
     private function createDefinitionHandler(): DefinitionNodeHandler
     {
         return new DefinitionNodeHandler(
-            $this->slashDivision,
+            $this->variableAssignment,
             $this->createModuleVariableAssigner(),
             $this->diagnostics(),
         );
@@ -691,7 +689,10 @@ final class CompilerRuntimeFactory
     {
         return new FlowControlNodeHandler(
             $this->dispatcher,
-            $this->evaluation,
+            $this->recursiveEvaluation,
+            $this->variableDeclarationApplier,
+            $this->condition(),
+            $this->eachLoopBinder,
             $this->render(),
             new LoopIterator(),
             $this->deferredChunks(),
@@ -704,6 +705,7 @@ final class CompilerRuntimeFactory
             $this->interpolation,
             $this->module,
             $this->moduleExports,
+            $this->ctx->functionRegistry,
             $this->render(),
             $this->selector(),
             $this->deferredChunks(),
@@ -734,7 +736,7 @@ final class CompilerRuntimeFactory
                 $this->arithmeticLists,
                 $this->colors,
             ),
-            $this->valueFormatter,
+            $this->valueSerializer,
             $this->diagnostics(),
         );
     }

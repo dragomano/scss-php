@@ -32,6 +32,24 @@ describe('NameNormalizer', function () {
     });
 
     describe('isPrivate()', function () {
+        it('only considers a leading Sass privacy marker', function (string $name, bool $expected) {
+            expect(NameNormalizer::isPrivate($name))->toBe($expected);
+        })->with([
+            ['_', true],
+            ['-', true],
+            ['__', true],
+            ['--', true],
+            ['x_y', false],
+            [' _x', false],
+            ["\0_x", false],
+            ['0_private', false],
+            ['é_private', false],
+            ['_é', true],
+            ['-é', true],
+            ["\x80_private", false],
+            ["\xff_private", false],
+        ]);
+
         it('returns true for names starting with hyphen', function () {
             expect(NameNormalizer::isPrivate('-private'))->toBeTrue();
         });

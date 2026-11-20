@@ -10,7 +10,6 @@ use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Utils\NameNormalizer;
 
 final readonly class ModuleVariableAssigner implements ModuleVariableAssignerInterface
 {
@@ -31,38 +30,30 @@ final readonly class ModuleVariableAssigner implements ModuleVariableAssignerInt
             throw ModuleResolutionException::notFound($node->module);
         }
 
-        if (NameNormalizer::isPrivate($node->name)) {
+        $entry = $moduleScope->findModuleVariableEntry($node->name);
+
+        if ($entry === null) {
             throw UndefinedSymbolException::variableInModule($node->module, $node->name);
+        }
+
+        $origin    = $moduleScope->findModuleVariableAssignmentTarget($node->name);
+        $target    = $origin['scope'] ?? $moduleScope;
+        $isBuiltin = $target->isBuiltinModuleScope();
+
+        if ($isBuiltin && $node->default && ! $entry->isNull()) {
+            return;
         }
 
         $value = $this->evaluation->evaluate($node->value, $env);
 
-        if ($moduleScope->findImportedVariableOrigin($node->name) !== null) {
-            $moduleScope->setVariableLocal($node->name, $value, $node->default);
-
-            return;
+        if ($isBuiltin) {
+            throw new CannotModifyBuiltInVariableException();
         }
 
-        $origin = $moduleScope->findForwardedVariableOrigin($node->name);
-
-        if ($origin !== null) {
-            $originScope = $origin['scope'];
-            $originName  = $origin['name'];
-
-            while (true) {
-                $originScope->setVariableLocal($originName, $value, $node->default);
-
-                $forwarded = $originScope->findForwardedVariableOrigin($originName);
-
-                if ($forwarded === null) {
-                    break;
-                }
-
-                $originScope = $forwarded['scope'];
-                $originName  = $forwarded['name'];
-            }
-        } else {
-            $moduleScope->setVariableLocal($node->name, $value, $node->default);
-        }
+        $target->setVariableLocal(
+            $origin['name'] ?? $node->name,
+            $value,
+            $node->default,
+        );
     }
 }

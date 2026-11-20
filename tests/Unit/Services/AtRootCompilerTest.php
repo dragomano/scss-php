@@ -32,7 +32,7 @@ describe('AtRootCompiler', function () {
         $env            = new Environment();
         $scope          = $env->getCurrentScope();
         $state          = $scope->ruleExecutionState();
-        $parentSelector = new StringNode('  .parent  ');
+        $parentSelector = '  .parent  ';
         $stack          = [AtRuleContextEntry::supports('(display: grid)')];
 
         $state->setParentSelector($parentSelector);
@@ -170,7 +170,7 @@ describe('AtRootCompiler', function () {
 
         it('keeps rule context only for matching at-root query modes and rules', function () {
             $env = new Environment();
-            $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
+            $env->getCurrentScope()->ruleExecutionState()->setParentSelector('.parent');
             $env->getCurrentScope()->ruleExecutionState()->setAtRuleStack([
                 AtRuleContextEntry::supports('(display: grid)'),
             ]);
@@ -240,7 +240,7 @@ describe('AtRootCompiler', function () {
 
         it('resolves parent references in kept rules inside at-root bodies', function () {
             $env = new Environment();
-            $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
+            $env->getCurrentScope()->ruleExecutionState()->setParentSelector('.parent');
 
             $result = $this->atRoot->compile(
                 new AtRootNode([
@@ -256,7 +256,7 @@ describe('AtRootCompiler', function () {
 
         it('wraps declarations with the parent selector but leaves rules and nested at-root nodes unchanged', function () {
             $env = new Environment();
-            $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.parent'));
+            $env->getCurrentScope()->ruleExecutionState()->setParentSelector('.parent');
 
             $result = $this->atRoot->compile(
                 new AtRootNode([

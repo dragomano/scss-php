@@ -7,6 +7,7 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\RecursiveValueEvaluator;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
+use Bugo\SCSS\Values\SassNumber;
 
 describe('RecursiveValueEvaluator', function () {
     it('rejects evaluation before assembly binds the port', function () {
@@ -19,7 +20,7 @@ describe('RecursiveValueEvaluator', function () {
     it('passes the node environment and evaluation options to its bound evaluator', function () {
         $port    = new RecursiveValueEvaluator();
         $node    = new NumberNode(1);
-        $result  = new NumberNode(2);
+        $result  = new SassNumber(2);
         $env     = new Environment();
         $options = EvaluationOptions::default()->withSkipSlashArithmetic();
 
@@ -37,9 +38,10 @@ describe('RecursiveValueEvaluator', function () {
         $port = new RecursiveValueEvaluator();
         $node = new NumberNode(1);
         $env  = new Environment();
+        $result = new SassNumber(1);
 
         $evaluator = mock(ValueEvaluatorInterface::class);
-        $evaluator->shouldReceive('evaluate')->once()->with($node, $env, EvaluationOptions::default())->andReturn($node);
+        $evaluator->shouldReceive('evaluate')->once()->with($node, $env, EvaluationOptions::default())->andReturn($result);
 
         $replacement = mock(ValueEvaluatorInterface::class);
         $replacement->shouldNotReceive('evaluate');
@@ -48,6 +50,6 @@ describe('RecursiveValueEvaluator', function () {
 
         expect(fn() => $port->bind($replacement))
             ->toThrow(LogicException::class, 'Recursive value evaluator is already bound.')
-            ->and($port->evaluate($node, $env))->toBe($node);
+            ->and($port->evaluate($node, $env))->toBe($result);
     });
 });

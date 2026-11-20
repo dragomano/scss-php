@@ -80,6 +80,17 @@ describe(ValueEquality::class, function () {
         ],
     ]);
 
+    it('compares ready CSS function names and their nested arguments in each profile', function (EqualityProfile $profile) {
+        $left = new SassCssFunction('custom', [new SassList([new SassNumber(1, 'px')])]);
+        $same = new SassCssFunction('custom', [new SassList([new SassNumber(1, 'px')])]);
+        $differentValue = new SassCssFunction('custom', [new SassList([new SassNumber(2, 'px')])]);
+        $differentName = new SassCssFunction('other', $left->arguments);
+
+        expect(ValueEquality::equals($left, $same, $profile))->toBeTrue()
+            ->and(ValueEquality::equals($left, $differentValue, $profile))->toBeFalse()
+            ->and(ValueEquality::equals($left, $differentName, $profile))->toBeFalse();
+    })->with(EqualityProfile::cases());
+
     it('does not guess equality from incomplete semantic metadata', function (SassValue $value) {
         expect(fn() => ValueEquality::equals($value, $value, EqualityProfile::Comparison))
             ->toThrow(LogicException::class, 'Unsupported Sass equality value:')
@@ -90,7 +101,6 @@ describe(ValueEquality::class, function () {
         'calculation group'     => [new SassCalculationGroup(new SassNumber(1))],
         'calculation sequence'  => [new SassCalculationSequence()],
         'calculation operator'  => [CalculationOperator::Add],
-        'css call'              => [new SassCssFunction('custom')],
         'slash token'           => [new SassSlashOperator()],
         'unknown'               => [new class implements SassValue {}],
     ]);

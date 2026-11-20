@@ -106,7 +106,7 @@ describe('Canonical CSS color arguments', function () {
         $color      = new SassColor('oklab', [0.5, 0.1, 0.2]);
         $builder    = new CssFunctionResultBuilder($serializer);
 
-        expect($serializer->serialize($color, Style::COMPRESSED))->toBe('oklab(.5 .1 .2)')
+        expect($serializer->serialize($color, Style::COMPRESSED))->toBe('oklab(50% .1 .2)')
             ->and($builder->build('foo', [$color])->value)->toBe('foo(oklab(50% 0.1 0.2))')
             ->and($color->channels)->toBe([0.5, 0.1, 0.2]);
     });

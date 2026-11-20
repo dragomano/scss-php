@@ -70,7 +70,7 @@ describe('Module path resolution', function () {
             };
         } else {
             $loader->shouldReceive('load')->twice()->with('theme')->andThrow($error);
-            
+
             $prefetch = static fn(string $path): ?LoadedFile => null;
         }
 

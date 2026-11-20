@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Builtins\FunctionRegistry;
-use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\LoaderInterface;
 use Bugo\SCSS\Nodes\AstNode;
@@ -14,18 +13,24 @@ use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\ModuleReference;
+use Bugo\SCSS\Runtime\ForwardedBuiltinModule;
+use Bugo\SCSS\Runtime\ModuleForwardRule;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\States\LoadedModule;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\Utils\NameNormalizer;
+use Bugo\SCSS\Values\SassModule;
+use Bugo\SCSS\Values\SassValue;
 use Closure;
 use Throwable;
 
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_pop;
+use function array_slice;
+use function count;
 use function dirname;
 use function str_starts_with;
 use function substr;
@@ -50,27 +55,12 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         private ForwardConfigurationResolver $forwardConfiguration,
         private ModuleExportMerger $exports,
         private ConfigurableVariableCollector $configurableVariables,
+        private ModuleForwardValidator $forwardValidator,
     ) {}
 
     public function state(): ModuleState
     {
         return ($this->moduleState)();
-    }
-
-    public function incrementCallDepth(): void
-    {
-        $state = $this->state();
-
-        if ($state->callDepth >= 100) {
-            throw new MaxIterationsExceededException('@include');
-        }
-
-        $state->callDepth++;
-    }
-
-    public function decrementCallDepth(): void
-    {
-        $this->state()->callDepth--;
     }
 
     public function handleUse(UseNode $node, Environment $env): string
@@ -86,21 +76,28 @@ final readonly class Module implements ModuleReferenceLoaderInterface
                 throw ModuleResolutionException::builtInModuleConfiguration($node->path);
             }
 
-            $this->functionRegistry->registerUse($node->path, $node->namespace);
-
             $moduleName = substr($node->path, 5);
             $alias      = $node->namespace ?? $moduleName;
 
             if ($alias === '*') {
+                $moduleScope = $this->builtinModuleScope($moduleName);
+
+                $this->importModuleVariables($moduleScope, $env->getCurrentScope());
+
+                foreach ($this->functionRegistry->moduleFunctionBindings($moduleName) as $name => $binding) {
+                    $env->getCurrentScope()->importModuleFunction($name, $binding);
+                }
+
+                foreach (BuiltinMixinResolver::exports(null, $moduleName) as $name => $binding) {
+                    $env->getCurrentScope()->importModuleMixin($name, $binding);
+                }
+
                 return '';
             }
 
-            $variables   = $this->functionRegistry->moduleVariablesByAlias($alias) ?? [];
-            $moduleScope = new Scope();
+            $this->functionRegistry->registerUse($node->path, $node->namespace);
 
-            foreach ($variables as $name => $value) {
-                $moduleScope->setVariable($name, $value);
-            }
+            $moduleScope = $this->builtinModuleScope($moduleName);
 
             $env->getCurrentScope()->addModule($alias, $moduleScope);
             $env->getGlobalScope()->addModule($alias, $moduleScope);
@@ -109,7 +106,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         }
 
         $namespace = $node->namespace ?? ModuleUrl::deriveNamespace($node->path);
-        $loaded    = $state->getByNamespace($namespace);
+        $loaded    = $namespace === '*' ? null : $state->getByNamespace($namespace);
 
         if ($node->configuration === [] && $loaded !== null) {
             $env->getCurrentScope()->addModule($namespace, $loaded->scope);
@@ -128,13 +125,27 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $moduleId = $file->path;
 
-        if ($namespace === '*' && $node->configuration === [] && isset($state->anonymousUseModules[$moduleId])) {
+        if (
+            $namespace === '*'
+            && $node->configuration === []
+            && isset($state->anonymousUseModules[$moduleId])
+        ) {
+            $this->importModuleMembers($state->anonymousUseModules[$moduleId]->scope, $env);
+
             return '';
         }
 
         $loadedById = $state->getById($moduleId);
 
         if ($node->configuration === [] && $loadedById !== null) {
+            if ($namespace === '*') {
+                $this->importModuleMembers($loadedById->scope, $env);
+
+                $state->anonymousUseModules[$moduleId] = $loadedById;
+
+                return '';
+            }
+
             $state->addByNamespace($namespace, $loadedById);
 
             $env->getCurrentScope()->addModule($namespace, $loadedById->scope);
@@ -143,13 +154,16 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             return '';
         }
 
-        if ($node->configuration === []) {
-            $forwardKey = $this->forwardKeys->build($node->path, [], $env);
+        if ($namespace !== '*' && $node->configuration === []) {
+            $forwardKey = $this->forwardKeys->build($node->path, []);
 
             if (isset($state->forwardedModules[$forwardKey])) {
                 $moduleData = $state->forwardedModules[$forwardKey];
 
-                $state->addByNamespace($namespace, new LoadedModule($moduleId, $moduleData['scope'], $moduleData['css']));
+                $state->addByNamespace(
+                    $namespace,
+                    new LoadedModule($moduleId, $moduleData['scope'], $moduleData['css']),
+                );
 
                 $state->emittedUseCss[$moduleId] = true;
 
@@ -172,7 +186,10 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
             foreach (array_keys($node->configuration) as $configName) {
                 if (! isset($defaultVars[NameNormalizer::normalize($configName)])) {
-                    throw ModuleResolutionException::nonConfigurableVariable($configName, $moduleId);
+                    throw ModuleResolutionException::nonConfigurableVariable(
+                        $configName,
+                        $moduleId,
+                    );
                 }
             }
         }
@@ -180,7 +197,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $moduleEnv = new Environment();
 
         $incomingConfig = array_map(
-            fn($valueNode): AstNode => $this->slashDivision->evaluate($valueNode, $env),
+            fn($valueNode): SassValue => $this->slashDivision->evaluate($valueNode, $env),
             $node->configuration,
         );
 
@@ -189,7 +206,10 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $moduleEnv->getCurrentScope()->setIncomingConfiguration($incomingConfig);
         }
 
-        GlobalVariableSlotInitializer::initialize($moduleAst->children, $moduleEnv->getCurrentScope());
+        GlobalVariableSlotInitializer::initialize(
+            $moduleAst->children,
+            $moduleEnv->getCurrentScope(),
+        );
 
         $state->loadingFiles[$moduleId] = true;
 
@@ -210,49 +230,18 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         }
 
         if ($namespace === '*') {
-            foreach (array_keys($moduleEnv->getCurrentScope()->getVariables()) as $name) {
-                if (NameNormalizer::isPrivate($name)) {
-                    continue;
-                }
+            $this->importModuleMembers($moduleEnv->getCurrentScope(), $env);
 
-                if ($moduleEnv->getCurrentScope()->isImportedMember($name)) {
-                    continue;
-                }
+            $state->anonymousUseModules[$moduleId] = new LoadedModule(
+                $moduleId,
+                $moduleEnv->getCurrentScope(),
+                $compiledCss,
+            );
 
-                $env->getCurrentScope()->setVariableLocal($name, $moduleEnv->getCurrentScope()->getVariable($name));
-                $env->getCurrentScope()->markImportedMember($name);
-                $env->getCurrentScope()->trackImportedVariable($name, $moduleEnv->getCurrentScope(), $name);
-            }
-
-            foreach ($moduleEnv->getCurrentScope()->getMixins() as $name => $mixin) {
-                if (NameNormalizer::isPrivate($name)) {
-                    continue;
-                }
-
-                if ($moduleEnv->getCurrentScope()->isImportedMember($name)) {
-                    continue;
-                }
-
-                $env->getCurrentScope()->setMixin($name, $mixin);
-                $env->getCurrentScope()->markImportedMember($name);
-            }
-
-            foreach ($moduleEnv->getCurrentScope()->getFunctions() as $name => $function) {
-                if (NameNormalizer::isPrivate($name)) {
-                    continue;
-                }
-
-                if ($moduleEnv->getCurrentScope()->isImportedMember($name)) {
-                    continue;
-                }
-
-                $env->getCurrentScope()->setFunction($name, $function);
-                $env->getCurrentScope()->markImportedMember($name);
-            }
-
-            $state->anonymousUseModules[$moduleId] = new LoadedModule($moduleId, $moduleEnv->getCurrentScope(), $compiledCss);
-
-            if (isset($state->emittedUseCss[$moduleId]) || isset($state->emittedModuleCss[$moduleId])) {
+            if (
+                isset($state->emittedUseCss[$moduleId])
+                || isset($state->emittedModuleCss[$moduleId])
+            ) {
                 return '';
             }
 
@@ -263,9 +252,17 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         }
 
         if ($node->configuration === []) {
-            $state->registerModule($namespace, $moduleId, $moduleEnv->getCurrentScope(), $compiledCss);
+            $state->registerModule(
+                $namespace,
+                $moduleId,
+                $moduleEnv->getCurrentScope(),
+                $compiledCss,
+            );
         } else {
-            $state->addByNamespace($namespace, new LoadedModule($moduleId, $moduleEnv->getCurrentScope(), $compiledCss));
+            $state->addByNamespace(
+                $namespace,
+                new LoadedModule($moduleId, $moduleEnv->getCurrentScope(), $compiledCss),
+            );
         }
 
         $env->getCurrentScope()->addModule($namespace, $moduleEnv->getCurrentScope());
@@ -276,10 +273,11 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
     public function handleForward(ForwardNode $node, Environment $env): string
     {
-        $path  = $node->path;
-        $state = $this->state();
+        $path      = $node->path;
+        $state     = $this->state();
+        $isBuiltin = str_starts_with($path, 'sass:');
 
-        if (! str_starts_with($path, 'sass:')) {
+        if (! $isBuiltin) {
             $resolvedPath = $this->paths->resolve($path);
 
             if ($resolvedPath !== null) {
@@ -289,17 +287,21 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $resolvedConfiguration = $this->forwardConfiguration->resolve($node, $env);
 
-        if (str_starts_with($path, 'sass:')) {
-            $env->getCurrentScope()->addForwardedBuiltin(substr($path, 5), $node->prefix);
-        }
-
-        if ($this->importEvaluationDepth() > 0) {
-            $resolvedConfiguration = $this->forwardConfiguration->applyImportVariables($node, $env, $resolvedConfiguration);
+        if ($this->importEvaluationDepth() > 0 && ! $isBuiltin) {
+            $resolvedConfiguration = $this->forwardConfiguration->applyImportVariables(
+                $node,
+                $env,
+                $resolvedConfiguration,
+            );
 
             $prefix = $node->prefix ?? '';
 
-            if ($prefix === '' && $resolvedConfiguration === [] && ! $env->getCurrentScope()->isModuleRootScope()) {
-                $defaultKey = $this->forwardKeys->build($path, [], $env);
+            if (
+                $prefix === ''
+                && $resolvedConfiguration === []
+                && ! $env->getCurrentScope()->isModuleRootScope()
+            ) {
+                $defaultKey = $this->forwardKeys->build($path, []);
 
                 if (! isset($state->forwardedModules[$defaultKey])) {
                     $resolvedConfiguration = $env->getCurrentScope()->getVariables();
@@ -307,7 +309,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             }
         }
 
-        $forwardKey = $this->forwardKeys->build($path, $resolvedConfiguration, $env);
+        $forwardKey = $this->forwardKeys->build($path, $resolvedConfiguration);
 
         if ($resolvedConfiguration === [] && ! isset($state->forwardedModules[$forwardKey])) {
             foreach (array_keys($state->forwardedModules) as $cachedKey) {
@@ -340,63 +342,119 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
             $state->forwardedModules[$forwardKey] = $moduleData;
 
-            $namespace = ModuleUrl::deriveNamespace($path);
-            $moduleId  = $this->loader->load($path)->path;
+            $namespace    = ModuleUrl::deriveNamespace($path);
+            $moduleId     = $this->loader->load($path)->path;
+            $loadedModule = new LoadedModule($moduleId, $moduleData['scope'], $moduleData['css']);
 
             if ($node->configuration !== [] || ! $state->hasNamespace($namespace)) {
-                $state->addByNamespace($namespace, new LoadedModule($moduleId, $moduleData['scope'], $moduleData['css']));
+                $state->addByNamespace($namespace, $loadedModule);
+            } else {
+                $state->addById($loadedModule);
             }
         }
 
         $moduleData = $state->forwardedModules[$forwardKey];
+        $target     = $env->getCurrentScope();
 
-        if (! ($this->importEvaluationDepth() === 0 && $state->currentModuleId === '')) {
+        $rule = new ModuleForwardRule(
+            $node->prefix,
+            $node->visibility,
+            $node->members,
+        );
+
+        $context       = array_pop($state->inlineForwardContexts);
+        $forwardTarget = $target;
+
+        if ($context !== null) {
+            if ($context['target'] === $target) {
+                $forwardTarget = $context['exports'] ??= new Scope();
+            }
+
+            $state->inlineForwardContexts[] = $context;
+        }
+
+        $this->forwardValidator->validate($moduleData['scope'], $forwardTarget, $rule);
+
+        if ($forwardTarget !== $target) {
             $this->exports->merge(
                 $moduleData['scope'],
-                $env->getCurrentScope(),
+                $forwardTarget,
                 $node->prefix,
                 $node->visibility,
                 $node->members,
-                $this->importEvaluationDepth() > 0,
             );
         }
+
+        $this->exports->merge(
+            $moduleData['scope'],
+            $target,
+            $node->prefix,
+            $node->visibility,
+            $node->members,
+            $this->importEvaluationDepth() > 0,
+        );
 
         return $forwardKey;
     }
 
     /**
-     * @param array<string, AstNode> $configuration
+     * @param array<string, SassValue> $configuration
      */
-    public function loadModuleReference(string $path, array $configuration = []): ModuleReference
-    {
+    public function loadModuleReference(
+        string $path,
+        array $configuration = [],
+    ): SassModule {
         $resolvedPath = $this->paths->resolve($path) ?? $path;
         $loaded       = $this->state()->getById($resolvedPath);
 
         if ($loaded !== null) {
-            return new ModuleReference(scope: $loaded->scope);
+            return new SassModule(scope: $loaded->scope);
         }
 
-        $state              = $this->state();
-        $previousImportRoot = $state->currentImportRoot;
-
-        $state->currentImportRoot = $resolvedPath;
-
-        try {
-            $result = $this->loadAndEvaluateModule($resolvedPath, $configuration);
-        } finally {
-            $state->currentImportRoot = $previousImportRoot;
-        }
-
+        $state     = $this->state();
+        $result    = $this->evaluateAtImportRoot($resolvedPath, $configuration, $state);
         $namespace = ModuleUrl::deriveNamespace($path);
 
         $state->registerModule($namespace, $resolvedPath, $result['scope'], $result['css']);
 
-        return new ModuleReference(scope: $result['scope']);
+        return new SassModule(scope: $result['scope']);
+    }
+
+    /** @param array<string, SassValue> $configuration */
+    public function loadIncludedCss(string $url, array $configuration): string
+    {
+        $path = str_starts_with($url, 'sass:') ? $url : ($this->paths->resolve($url) ?? $url);
+
+        $result = $this->evaluateAtImportRoot($path, $configuration, $this->state());
+        $css    = $result['css'];
+
+        if ($configuration !== []) {
+            $state     = $this->state();
+            $namespace = ModuleUrl::deriveNamespace($url);
+
+            if (! $state->hasNamespace($namespace)) {
+                $state->registerModule($namespace, $path, $result['scope'], $css);
+            }
+        }
+
+        return $css;
+    }
+
+    public function loadedCss(SassModule|string $module): string
+    {
+        if ($module instanceof SassModule) {
+            $scope  = $module->scope;
+            $loaded = $scope !== null ? $this->state()->findByScope($scope) : null;
+        } else {
+            $loaded = $this->state()->getByNamespace(ModuleUrl::deriveNamespace($module));
+        }
+
+        return $loaded !== null ? $loaded->css : '';
     }
 
     /**
-     * @param array<string, AstNode> $configuration
-     * @param array<string, AstNode> $initialVariables
+     * @param array<string, SassValue> $configuration
+     * @param array<string, SassValue> $initialVariables
      * @return array{scope: Scope, css: string, cached?: bool}
      */
     public function loadAndEvaluateModule(
@@ -406,6 +464,14 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         bool $compileCss = true,
         array $initialVariables = [],
     ): array {
+        if (str_starts_with($path, 'sass:')) {
+            if ($configuration !== []) {
+                throw ModuleResolutionException::builtInModuleConfiguration($path);
+            }
+
+            return ['scope' => $this->builtinModuleScope(substr($path, 5)), 'css' => ''];
+        }
+
         $file = $fromImport ? $this->loader->load($path, true) : $this->paths->load($path);
 
         $this->loader->addPath(dirname($file->path));
@@ -420,9 +486,9 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             }
         }
 
-        $syntax       = SyntaxDetector::detect($file->path, $file->content);
-        $moduleAst    = $this->frontend->parse($file->content, $syntax)->ast;
-        $moduleEnv    = new Environment();
+        $syntax    = SyntaxDetector::detect($file->path, $file->content);
+        $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
+        $moduleEnv = new Environment();
 
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
 
@@ -434,7 +500,9 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $moduleEnv->getCurrentScope()->setConfiguredVariables($configuration);
         }
 
-        $moduleEnv->getCurrentScope()->setIncomingConfiguration(array_merge($initialVariables, $configuration));
+        $moduleEnv->getCurrentScope()->setIncomingConfiguration(
+            array_merge($initialVariables, $configuration),
+        );
 
         $emittedCss              = null;
         $previousImportRoot      = '';
@@ -453,16 +521,14 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $emittedCss         = $state->takeEmittedCssState();
             $previousImportRoot = $state->currentImportRoot;
 
-            $state->currentImportRoot = $file->path;
-
-            $previousEmittedSnapshot = $state->importEmittedSnapshot;
-
+            $state->currentImportRoot     = $file->path;
+            $previousEmittedSnapshot      = $state->importEmittedSnapshot;
             $state->importEmittedSnapshot = $emittedCss;
         }
 
-        $extends          = ($this->extendsState)();
-        $importRoot       = $state->currentImportRoot;
-        $hasBranchScope   = $importRoot === $file->path
+        $extends        = ($this->extendsState)();
+        $importRoot     = $state->currentImportRoot;
+        $hasBranchScope = $importRoot === $file->path
             && isset($extends->moduleScopesImport[$importRoot][$file->path]);
 
         $previousExtends = $fromImport
@@ -479,10 +545,15 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $state->currentModuleId = $file->path;
         }
 
-        GlobalVariableSlotInitializer::initialize($moduleAst->children, $moduleEnv->getCurrentScope());
+        GlobalVariableSlotInitializer::initialize(
+            $moduleAst->children,
+            $moduleEnv->getCurrentScope(),
+        );
 
         try {
-            $css = $compileCss ? ($this->compileModuleBody)($moduleAst, $moduleEnv, $syntax) : '';
+            $css = $compileCss
+                ? ($this->compileModuleBody)($moduleAst, $moduleEnv, $syntax)
+                : '';
         } finally {
             $state->currentModuleId = $previousModuleId;
 
@@ -490,12 +561,12 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
             if ($emittedCss !== null) {
                 $state->importEvaluationDepth--;
+
                 unset($state->loadingFiles[$file->path]);
 
                 $state->restoreEmittedCssState($emittedCss);
 
-                $state->currentImportRoot = $previousImportRoot;
-
+                $state->currentImportRoot     = $previousImportRoot;
                 $state->importEmittedSnapshot = $previousEmittedSnapshot;
             }
         }
@@ -541,7 +612,6 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $ast    = $this->parseModuleAst($file->path, $file->content, $syntax);
 
         $moduleEnv = new Environment();
-
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
 
         $extends            = ($this->extendsState)();
@@ -568,8 +638,11 @@ final readonly class Module implements ModuleReferenceLoaderInterface
     /**
      * @param callable(array<int, AstNode>): string $compileChildren
      */
-    public function inlineImportedFile(string $path, callable $compileChildren): ?string
-    {
+    public function inlineImportedFile(
+        string $path,
+        Scope $targetScope,
+        callable $compileChildren,
+    ): ?string {
         $file = $this->loader->load($path, true);
 
         $this->loader->addPath(dirname($file->path));
@@ -592,9 +665,26 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $state->loadingFiles[$resolvedPath] = true;
         $state->importEvaluationDepth++;
 
+        $forwardCount = count($targetScope->getForwardedBuiltins());
+
+        $state->inlineForwardContexts[] = ['target' => $targetScope, 'exports' => null];
+
         try {
-            return $compileChildren($ast->children);
+            $css      = $compileChildren($ast->children);
+            $forwards = array_slice($targetScope->getForwardedBuiltins(), $forwardCount);
+
+            foreach ($this->functionRegistry->forwardedFunctionBindings($targetScope, $forwards) as $name => $binding) {
+                $targetScope->importBuiltinFunction($name, $binding);
+            }
+
+            foreach (BuiltinMixinResolver::exports($targetScope, forwards: $forwards) as $name => $binding) {
+                $targetScope->importBuiltinMixin($name, $binding);
+            }
+
+            return $css;
         } finally {
+            array_pop($state->inlineForwardContexts);
+
             $state->importEvaluationDepth--;
 
             unset($state->loadingFiles[$resolvedPath]);
@@ -604,6 +694,71 @@ final readonly class Module implements ModuleReferenceLoaderInterface
     public function importEvaluationDepth(): int
     {
         return $this->state()->importEvaluationDepth;
+    }
+
+    /**
+     * @param array<string, SassValue> $configuration
+     * @return array{scope: Scope, css: string, cached?: bool}
+     */
+    private function evaluateAtImportRoot(string $path, array $configuration, ModuleState $state): array
+    {
+        $previousImportRoot = $state->currentImportRoot;
+
+        $state->currentImportRoot = $path;
+
+        try {
+            return $this->loadAndEvaluateModule($path, $configuration);
+        } finally {
+            $state->currentImportRoot = $previousImportRoot;
+        }
+    }
+
+    private function builtinModuleScope(string $moduleName): Scope
+    {
+        $path   = 'sass:' . $moduleName;
+        $state  = $this->state();
+        $loaded = $state->getById($path);
+
+        if ($loaded !== null) {
+            return $loaded->scope;
+        }
+
+        $scope = new Scope();
+        $scope->markAsModuleRootScope();
+        $scope->markAsBuiltinModuleScope();
+        $scope->addForwardedBuiltin(new ForwardedBuiltinModule($moduleName));
+
+        foreach ($this->functionRegistry->moduleVariables($moduleName) as $name => $value) {
+            $scope->setVariableLocal($name, $value);
+        }
+
+        $state->addById(new LoadedModule($path, $scope, ''));
+
+        return $scope;
+    }
+
+    private function importModuleVariables(Scope $source, Scope $target): void
+    {
+        foreach ($source->getModuleVariableOrigins() as $name => $_origin) {
+            $target->importModuleVariable($name, $source, $name);
+        }
+    }
+
+    private function importModuleMembers(Scope $scope, Environment $env): void
+    {
+        $this->importModuleVariables($scope, $env->getCurrentScope());
+
+        foreach ($scope->getModuleMixins() as $name => $mixin) {
+            $env->getCurrentScope()->importModuleMixin($name, $mixin);
+        }
+
+        foreach (BuiltinMixinResolver::exports($scope) as $name => $binding) {
+            $env->getCurrentScope()->importModuleMixin($name, $binding);
+        }
+
+        foreach ($this->functionRegistry->moduleFunctionExports($scope) as $name => $function) {
+            $env->getCurrentScope()->importModuleFunction($name, $function);
+        }
     }
 
     private function findLoadedByPath(string $path): ?LoadedModule
@@ -627,5 +782,4 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         return $this->frontend->parse($source, $syntax)->ast;
     }
-
 }

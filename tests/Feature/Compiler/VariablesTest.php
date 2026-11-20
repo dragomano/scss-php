@@ -27,7 +27,7 @@ describe('Compiler', function () {
           local: $_local;
         }
         SCSS;
-        
+
         $expected = /** @lang text */ <<<'CSS'
         .test {
           target: flow;

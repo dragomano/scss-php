@@ -8,68 +8,10 @@ use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Runtime\ColorFunctionValue;
 
 describe('CssColorFunctionConverter', function () {
     beforeEach(function () {
         $this->converter = new CssColorFunctionConverter();
-    });
-
-    it('converts computed native fields without decoding their displayed function', function () {
-        $value = new ColorFunctionValue(new FunctionNode('calc', [new StringNode('display-only')]), 'rgb', [255.0, 128.0, null], 0.9999995);
-        $rgb   = $this->converter->tryConvertToRgba($value);
-
-        expect($rgb)->toBeInstanceOf(RgbColor::class)
-            ->and($rgb?->r)->toBe(1.0)
-            ->and($rgb?->g)->toBe(128.0 / 255.0)
-            ->and($rgb?->b)->toBe(0.0)
-            ->and($rgb?->a)->toBe(0.9999995);
-    });
-
-    it('uses precise computed srgb channels and missing alpha at numeric boundaries', function () {
-        $value = new ColorFunctionValue(new FunctionNode('hsl', []), 'hwb', [210.0, 20.0, 40.0], null, [1.2, -0.1, 0.5]);
-        $rgb   = $this->converter->tryConvertToRgba($value);
-
-        expect($rgb?->r)->toBe(1.2)
-            ->and($rgb?->g)->toBe(-0.1)
-            ->and($rgb?->b)->toBe(0.5)
-            ->and($rgb?->a)->toBe(0.0);
-    });
-
-    it('fills missing source channels before numeric rgba and xyz conversion', function () {
-        $missing = new ColorFunctionValue(new FunctionNode('calc', []), 'display-p3', [0.1, 0.3, null], null);
-        $zero    = new ColorFunctionValue(new FunctionNode('color-mix', []), 'display-p3', [0.1, 0.3, 0.0], 0.0);
-
-        expect($this->converter->tryConvertToRgba($missing))->toEqual($this->converter->tryConvertToRgba($zero))
-            ->and($this->converter->tryConvertToXyzD50($missing))->toEqual($this->converter->tryConvertToXyzD50($zero))
-            ->and($this->converter->tryConvertToXyzD65($missing))->toEqual($this->converter->tryConvertToXyzD65($zero))
-            ->and($missing->originChannels)->toBe([0.1, 0.3, null])
-            ->and($missing->originAlpha)->toBeNull();
-    });
-
-    it('converts computed colors directly to both xyz white points', function () {
-        $value = new ColorFunctionValue(new FunctionNode('color-mix', []), 'rgb', [51.0, 102.0, 153.0], 0.9999995);
-        $d65   = $this->converter->tryConvertToXyzD65($value);
-        $d50   = $this->converter->tryConvertToXyzD50($value);
-
-        expect($d65)->not->toBeNull()
-            ->and($d50)->not->toBeNull()
-            ->and($d65[0]->x)->toBeCloseTo(0.1186553058, 1e-10)
-            ->and($d65[0]->y)->toBeCloseTo(0.1250592561, 1e-10)
-            ->and($d65[0]->z)->toBeCloseTo(0.3192661072, 1e-10)
-            ->and($d50[0]->x)->toBeCloseTo(0.1111874591, 1e-10)
-            ->and($d50[0]->y)->toBeCloseTo(0.1219274040, 1e-10)
-            ->and($d50[0]->z)->toBeCloseTo(0.2408340301, 1e-10)
-            ->and($d65[1])->toBe(0.9999995)
-            ->and($d50[1])->toBe(0.9999995);
-
-        $missing = new ColorFunctionValue(new FunctionNode('hsl', []), 'srgb', [null, null, null], null);
-        $xyz     = $this->converter->tryConvertToXyzD65($missing);
-
-        expect($xyz[0]->x)->toBe(0.0)
-            ->and($xyz[0]->y)->toBe(0.0)
-            ->and($xyz[0]->z)->toBe(0.0)
-            ->and($xyz[1])->toBe(0.0);
     });
 
     it('converts rgb functions to rgba', function () {
@@ -90,7 +32,7 @@ describe('CssColorFunctionConverter', function () {
         $xyz = $this->converter->tryConvertToXyzD50(new FunctionNode('rgb', [
             new NumberNode(51), new NumberNode(102), new NumberNode(153),
         ]));
-        
+
         $polar = $this->converter->tryConvertToRgba(new FunctionNode('oklch', [
             new NumberNode(50, '%'), new NumberNode(0), new NumberNode(30, 'deg'),
         ]));
@@ -350,4 +292,42 @@ describe('CssColorFunctionConverter', function () {
             ->and($translucent?->a)->toBe(0.5)
             ->and($translucent?->r)->not->toBe(0.4);
     });
+
+    it('decodes raw HWB and oklab color functions with their alpha', function () {
+        $hwb = $this->converter->tryConvertToRgba(new FunctionNode('hwb', [
+            new NumberNode(0, 'deg'), new NumberNode(0, '%'), new NumberNode(0, '%'), new NumberNode(0.5),
+        ]));
+        $oklab = $this->converter->tryConvertToRgba(new FunctionNode('oklab', [
+            new NumberNode(0, '%'), new StringNode('none'), new NumberNode(0, '%'), new NumberNode(0.25),
+        ]));
+
+        expect($hwb)->toBeInstanceOf(RgbColor::class)
+            ->and($hwb->r)->toBeCloseTo(1.0)
+            ->and($hwb->g)->toBeCloseTo(0.0)
+            ->and($hwb->b)->toBeCloseTo(0.0)
+            ->and($hwb->a)->toBeCloseTo(0.5)
+            ->and($oklab)->toBeInstanceOf(RgbColor::class)
+            ->and($oklab->r)->toBeCloseTo(0.0)
+            ->and($oklab->g)->toBeCloseTo(0.0)
+            ->and($oklab->b)->toBeCloseTo(0.0)
+            ->and($oklab->a)->toBeCloseTo(0.25);
+    });
+
+    it('adapts the white point of a raw Lab color without losing its alpha', function () {
+        $lab = new FunctionNode('lab', [
+            new NumberNode(100, '%'), new NumberNode(0), new NumberNode(0), new NumberNode(0.5),
+        ]);
+        $d50 = $this->converter->tryConvertToXyzD50($lab);
+        $d65 = $this->converter->tryConvertToXyzD65($lab);
+
+        expect($d50)->not->toBeNull()
+            ->and($d65)->not->toBeNull()
+            ->and($d50[0]->y)->toBeCloseTo(1.0, 0.0001)
+            ->and($d65[0]->y)->toBeCloseTo(1.0, 0.0001)
+            ->and($d50[0]->z)->toBeCloseTo(0.825, 0.01)
+            ->and($d65[0]->z)->toBeCloseTo(1.089, 0.01)
+            ->and($d50[1])->toBe(0.5)
+            ->and($d65[1])->toBe(0.5);
+    });
+
 });

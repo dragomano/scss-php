@@ -13,6 +13,37 @@ use Bugo\SCSS\Values\SassValue;
 
 final class CssArgumentSerializer
 {
+    /**
+     * @param list<SassValue> $arguments
+     * @return list<string>
+     */
+    public static function serializeRestArguments(
+        array $arguments,
+        ValueSerializerInterface $serializer,
+    ): array {
+        $texts = [];
+
+        $serializeValue = static fn(
+            SassValue $value,
+            Style $style,
+        ): string => $serializer->serialize($value, $style);
+
+        foreach ($arguments as $argument) {
+            $text = self::serialize(
+                $argument,
+                Style::EXPANDED,
+                $serializeValue,
+                isListItem: true,
+            );
+
+            if ($text !== '') {
+                $texts[] = $text;
+            }
+        }
+
+        return $texts;
+    }
+
     /** @param callable(SassValue, Style, bool): string $serializeValue */
     public static function serialize(
         SassValue $value,

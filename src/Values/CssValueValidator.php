@@ -5,23 +5,13 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Values;
 
 use Bugo\SCSS\Exceptions\InvalidCssValueException;
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\NamedArgumentNode;
-use Bugo\SCSS\Runtime\FunctionInvocation;
-use Bugo\SCSS\Runtime\FunctionReference;
-use Bugo\SCSS\Runtime\MixinReference;
-use Bugo\SCSS\Runtime\ModuleReference;
 
-use function array_values;
 use function count;
+use function in_array;
 
 final class CssValueValidator
 {
-    /** @param array<int, AstNode> $arguments */
+    /** @param list<SassValue> $arguments */
     public static function validateArguments(array $arguments): void
     {
         foreach ($arguments as $argument) {
@@ -29,44 +19,35 @@ final class CssValueValidator
         }
     }
 
-    private static function validateArgument(
-        AstNode $argument,
-        bool $allowEmptyList = false,
-    ): void {
-        if (
-            $argument instanceof FunctionReference
-            || $argument instanceof MixinReference
-            || $argument instanceof ModuleReference
-            || $argument instanceof FunctionInvocation
-        ) {
-            throw new InvalidCssValueException(
-                'Callable and module values are not valid CSS values.',
-            );
+    /** @param list<SassValue> $arguments */
+    public static function validateRestArguments(array $arguments): void
+    {
+        if ($arguments === []) {
+            throw new InvalidCssValueException("() isn't a valid CSS value.");
         }
 
-        if ($argument instanceof MapNode) {
-            if ($allowEmptyList && $argument->isEmptyList) {
-                return;
-            }
+        foreach ($arguments as $argument) {
+            self::validateArgument($argument, true);
+        }
+    }
 
-            throw new InvalidCssValueException($argument->isEmptyList
-                ? "() isn't a valid CSS value."
-                : 'Maps are not valid CSS values.');
+    private static function validateArgument(SassValue $argument, bool $allowEmptyList = false): void
+    {
+        if ($argument instanceof SassFunctionRef || $argument instanceof SassMixin || $argument instanceof SassModule) {
+            throw new InvalidCssValueException('Callable and module values are not valid CSS values.');
         }
 
-        if ($argument instanceof NamedArgumentNode) {
-            self::validateArgument($argument->value, $allowEmptyList);
-
-            return;
+        if ($argument instanceof SassMap) {
+            throw new InvalidCssValueException('Maps are not valid CSS values.');
         }
 
-        if ($argument instanceof FunctionNode) {
+        if ($argument instanceof SassCssFunction || $argument instanceof SassCalculation) {
             self::validateArguments($argument->arguments);
 
             return;
         }
 
-        if (! $argument instanceof ListNode && ! $argument instanceof ArgumentListNode) {
+        if (! $argument instanceof SassList) {
             return;
         }
 
@@ -74,18 +55,13 @@ final class CssValueValidator
             throw new InvalidCssValueException("() isn't a valid CSS value.");
         }
 
-        if (SlashList::divisionLeftOperand($argument) !== null) {
-            $items = array_values($argument->items);
-
-            for ($index = 0; $index < count($items); $index += 2) {
-                self::validateArgument($items[$index]);
-            }
-
-            return;
-        }
+        $strict = count($argument->items) === 3
+            && in_array($argument->separator, ['space', '/'], true)
+            && ($argument->items[1] instanceof SassSlashOperator
+                || ($argument->items[1] instanceof SassString && $argument->items[1]->value === '/'));
 
         foreach ($argument->items as $item) {
-            self::validateArgument($item, true);
+            self::validateArgument($item, ! $strict);
         }
     }
 }

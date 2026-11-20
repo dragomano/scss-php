@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
-use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorTokenizer;
+use Bugo\SCSS\Values\AstValueDescriber;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\SassValueType;
 
 use function array_filter;
 use function array_flip;
@@ -25,7 +30,6 @@ use function explode;
 use function implode;
 use function in_array;
 use function lcfirst;
-use function method_exists;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
@@ -71,13 +75,14 @@ final class SassSelectorModule extends AbstractModule
         'selector-unify'   => 'unify',
     ];
 
-    private const PARAMETER_NAMES = [
-        'extend'           => ['selector', 'extendee', 'extender'],
-        'is-superselector' => ['super', 'sub'],
-        'parse'            => ['selector'],
-        'replace'          => ['selector', 'original', 'replacement'],
-        'simple-selectors' => ['selector'],
-        'unify'            => ['selector1', 'selector2'],
+    /** @var array<string, array<string, bool>> */
+    private const PARAMETERS = [
+        'extend'           => ['selector' => true, 'extendee' => true, 'extender' => true],
+        'is-superselector' => ['super' => true, 'sub' => true],
+        'parse'            => ['selector' => true],
+        'replace'          => ['selector' => true, 'original' => true, 'replacement' => true],
+        'simple-selectors' => ['selector' => true],
+        'unify'            => ['selector1' => true, 'selector2' => true],
     ];
 
     public function __construct(
@@ -100,17 +105,33 @@ final class SassSelectorModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
      */
-    public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context = null): AstNode
-    {
+    public function call(
+        string $name,
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context = null,
+    ): SassValue {
         $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
-            if ($named !== []) {
-                $positional = $this->mergeNamedArguments($positional, $named, self::PARAMETER_NAMES[$name] ?? []);
+            if (in_array($name, ['append', 'nest'], true) && $positional === []) {
+                throw new BuiltinArgumentException(
+                    '$selectors: At least one selector must be passed.',
+                );
             }
+
+            $parameters = self::PARAMETERS[$name] ?? null;
+            $positional = BuiltinArgumentBinder::bind(
+                $positional,
+                $named,
+                $parameters ?? [],
+                $parameters === null
+                    ? null
+                    : count($parameters),
+            )->validatedPositional();
 
             return match ($name) {
                 'append'           => $this->append($positional, $context),
@@ -121,7 +142,10 @@ final class SassSelectorModule extends AbstractModule
                 'replace'          => $this->replace($positional, $context),
                 'simple-selectors' => $this->simpleSelectors($positional, $context),
                 'unify'            => $this->unify($positional, $context),
-                default            => throw new UnknownSassFunctionException('selector', $name),
+                default            => throw new UnknownSassFunctionException(
+                    'selector',
+                    $name,
+                ),
             };
         } finally {
             $this->endBuiltinCall($previousContext);
@@ -129,18 +153,10 @@ final class SassSelectorModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function append(array $positional, ?BuiltinCallContext $context): AstNode
+    private function append(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 1) {
-            throw MissingFunctionArgumentsException::count(
-                $this->builtinErrorContext('selector.append'),
-                1,
-                true,
-            );
-        }
-
         $this->warnAboutDeprecatedSelectorFunction($context, 'append', $positional);
 
         $parent = $this->assertSelector($positional[0]);
@@ -154,17 +170,10 @@ final class SassSelectorModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function extend(array $positional, ?BuiltinCallContext $context): AstNode
+    private function extend(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 3) {
-            throw MissingFunctionArgumentsException::count(
-                $this->builtinErrorContext('selector.extend'),
-                3,
-            );
-        }
-
         $this->warnAboutDeprecatedSelectorFunction($context, 'extend', $positional);
 
         $selector = $this->selectorTextArgument($positional[0]);
@@ -231,43 +240,32 @@ final class SassSelectorModule extends AbstractModule
         }
 
         return $this->selectorListNode(
-            $this->tokenizer->parseSelectorList(implode(', ', array_values(array_unique($result)))),
+            $this->tokenizer->parseSelectorList(
+                implode(', ', array_values(array_unique($result))),
+            ),
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function isSuperselector(array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        if (count($positional) < 2) {
-            throw MissingFunctionArgumentsException::count(
-                $this->builtinErrorContext('selector.is-superselector'),
-                2,
-            );
-        }
-
+    private function isSuperselector(
+        array $positional,
+        ?BuiltinCallContext $context,
+    ): SassValue {
         $this->warnAboutDeprecatedSelectorFunction($context, 'is-superselector', $positional);
 
         $super = $this->assertSelector($positional[0]);
         $sub   = $this->assertSelector($positional[1]);
 
-        return $this->boolNode($this->tokenizer->listsAreSuperselectors($super, $sub));
+        return SassBoolean::fromBool($this->tokenizer->listsAreSuperselectors($super, $sub));
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function nest(array $positional, ?BuiltinCallContext $context): AstNode
+    private function nest(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 1) {
-            throw MissingFunctionArgumentsException::count(
-                $this->builtinErrorContext('selector.nest'),
-                1,
-                true,
-            );
-        }
-
         $this->warnAboutDeprecatedSelectorFunction($context, 'nest', $positional);
 
         $parent = $this->assertSelector($positional[0], true);
@@ -285,34 +283,20 @@ final class SassSelectorModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function parse(array $positional, ?BuiltinCallContext $context): AstNode
+    private function parse(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 1) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('selector.parse'),
-                'a string selector argument',
-            );
-        }
-
         $this->warnAboutDeprecatedSelectorFunction($context, 'parse', $positional);
 
         return $this->selectorListNode($this->assertSelector($positional[0]));
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function replace(array $positional, ?BuiltinCallContext $context): AstNode
+    private function replace(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 3) {
-            throw MissingFunctionArgumentsException::count(
-                $this->builtinErrorContext('selector.replace'),
-                3,
-            );
-        }
-
         $this->warnAboutDeprecatedSelectorFunction($context, 'replace', $positional);
 
         $selector    = $this->selectorTextArgument($positional[0]);
@@ -338,22 +322,19 @@ final class SassSelectorModule extends AbstractModule
         }
 
         return $this->selectorListNode(
-            $this->tokenizer->parseSelectorList(implode(', ', array_values(array_unique($complexes)))),
+            $this->tokenizer->parseSelectorList(
+                implode(', ', array_values(array_unique($complexes))),
+            ),
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function simpleSelectors(array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        if (count($positional) < 1) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('selector.simple-selectors'),
-                'a string selector argument',
-            );
-        }
-
+    private function simpleSelectors(
+        array $positional,
+        ?BuiltinCallContext $context,
+    ): SassValue {
         $this->warnAboutDeprecatedSelectorFunction($context, 'simple-selectors', $positional);
 
         $complexes = $this->assertSelector($positional[0]);
@@ -373,24 +354,20 @@ final class SassSelectorModule extends AbstractModule
             throw new SassErrorException('expected selector.');
         }
 
-        return new ListNode(
-            array_map(fn(string $token): AstNode => new StringNode($token, isSelectorValue: true), $tokens),
+        return new SassList(
+            array_map(
+                fn(string $token): SassValue => new SassString($token),
+                array_values($tokens),
+            ),
             'comma',
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function unify(array $positional, ?BuiltinCallContext $context): AstNode
+    private function unify(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 2) {
-            throw MissingFunctionArgumentsException::count(
-                $this->builtinErrorContext('selector.unify'),
-                2,
-            );
-        }
-
         $this->warnAboutDeprecatedSelectorFunction($context, 'unify', $positional);
 
         $first  = $this->assertSelector($positional[0]);
@@ -409,50 +386,50 @@ final class SassSelectorModule extends AbstractModule
         }
 
         if ($result === []) {
-            return $this->nullNode();
+            return SassNull::instance();
         }
 
         return $this->selectorListNode($this->uniqueComplexes($result));
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function warnAboutDeprecatedSelectorFunction(
         ?BuiltinCallContext $context,
         string $name,
         array $positional,
     ): void {
-        if (! $this->isGlobalBuiltinCall()) {
+        if (! ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true)) {
             return;
         }
 
-        $this->warnAboutDeprecatedBuiltinFunctionWithSingleSuggestion(
-            $context,
-            $this->deprecatedSelectorSuggestion($name, $positional),
-            'selector.' . $name,
+        $suggestions = $this->deprecatedSelectorSuggestion($name, $positional);
+
+        $context?->warnAboutDeprecatedBuiltinFunction(
+            $this->activeBuiltinContext->builtinDisplayName ?? 'selector.' . $name,
+            $suggestions,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function deprecatedSelectorSuggestion(string $name, array $positional): string
     {
-        $arguments = $positional;
-        $rawArguments = $this->activeBuiltinContext?->rawArguments;
+        $rawArguments = $this->activeBuiltinContext?->rawPositionalArguments();
 
-        if ($rawArguments !== null) {
-            $arguments = $this->rawPositionalArguments($rawArguments);
-        }
+        $arguments = $rawArguments === null
+            ? array_map((new ValueSerializer())->serialize(...), $positional)
+            : AstValueDescriber::describeArguments($rawArguments);
 
-        return 'selector.' . $name . '(' . implode(', ', $this->describeBuiltinArguments($arguments)) . ')';
+        return 'selector.' . $name . '(' . implode(', ', $arguments) . ')';
     }
 
     /**
      * @return SelectorList
      */
-    private function assertSelector(AstNode $value, bool $allowParent = false): array
+    private function assertSelector(SassValue $value, bool $allowParent = false): array
     {
         $text = $this->selectorTextArgument($value);
 
@@ -469,7 +446,7 @@ final class SassSelectorModule extends AbstractModule
         );
     }
 
-    private function selectorTextArgument(AstNode $value): string
+    private function selectorTextArgument(SassValue $value): string
     {
         return $this->normalizeSelector($this->selectorValueToText($value));
     }
@@ -481,13 +458,13 @@ final class SassSelectorModule extends AbstractModule
         }
     }
 
-    private function selectorValueToText(AstNode $value): string
+    private function selectorValueToText(SassValue $value): string
     {
-        if ($value instanceof StringNode) {
+        if ($value instanceof SassString) {
             return $value->value;
         }
 
-        if ($value instanceof ListNode && ! $value->bracketed) {
+        if ($value instanceof SassList && ! $value->bracketed) {
             $separator = $value->separator === 'comma' ? ', ' : ' ';
             $parts     = [];
 
@@ -499,28 +476,28 @@ final class SassSelectorModule extends AbstractModule
         }
 
         throw new SassErrorException(
-            $this->displayAstValue($value)
+            $this->displayValue($value)
             . " is not a valid selector: it must be a string,\na list of strings, or a list of lists of strings.",
         );
     }
 
-    private function displayAstValue(AstNode $value): string
+    private function displayValue(SassValue $value): string
     {
-        if ($value instanceof ListNode) {
+        if ($value instanceof SassList) {
             $parts = [];
 
             foreach ($value->items as $item) {
-                $parts[] = $this->displayAstValue($item);
+                $parts[] = $this->displayValue($item);
             }
 
             return implode($value->separator === 'comma' ? ', ' : ' ', $parts);
         }
 
-        if (method_exists($value, '__toString')) {
-            return (string) $value;
+        if ($value instanceof SassString) {
+            return (new ValueSerializer())->serialize($value);
         }
 
-        $classParts = explode('\\', $value::class);
+        $classParts = explode('\\', SassValueType::diagnosticName($value));
 
         return lcfirst($classParts[count($classParts) - 1]);
     }
@@ -528,7 +505,7 @@ final class SassSelectorModule extends AbstractModule
     /**
      * @param SelectorList $complexes
      */
-    private function selectorListNode(array $complexes): ListNode
+    private function selectorListNode(array $complexes): SassList
     {
         $items = [];
 
@@ -539,33 +516,31 @@ final class SassSelectorModule extends AbstractModule
             if ($lead !== '') {
                 foreach (explode(' ', $lead) as $piece) {
                     if ($piece !== '') {
-                        $parts[] = new StringNode($piece, isSelectorValue: true);
+                        $parts[] = new SassString($piece);
                     }
                 }
             }
 
             foreach ($components as $component) {
                 if ($component->sel !== '') {
-                    $parts[] = new StringNode($component->sel, isSelectorValue: true);
+                    $parts[] = new SassString($component->sel);
                 }
 
                 if ($component->comb !== '') {
                     foreach (explode(' ', $component->comb) as $piece) {
                         if ($piece !== '') {
-                            $parts[] = new StringNode($piece, isSelectorValue: true);
+                            $parts[] = new SassString($piece);
                         }
                     }
                 }
             }
 
-            $inner = new ListNode($parts, 'space');
-            $inner->isComputed = true;
+            $inner = new SassList($parts, 'space');
 
             $items[] = $inner;
         }
 
-        $listNode = new ListNode($items, 'comma');
-        $listNode->isComputed = true;
+        $listNode = new SassList($items, 'comma');
 
         return $listNode;
     }
@@ -581,6 +556,7 @@ final class SassSelectorModule extends AbstractModule
 
         foreach ($child as $childComplex) {
             $firstChildComponent = $childComplex[0];
+
             $childLead = $firstChildComponent->lead ?? '';
 
             if ($childLead !== '') {
@@ -653,20 +629,31 @@ final class SassSelectorModule extends AbstractModule
 
                 if ($resolvedSelectors === null) {
                     if ($newComplexes === []) {
-                        $newComplexes = [[new SelectorComponent($component->sel, $component->comb)]];
+                        $newComplexes = [
+                            [new SelectorComponent($component->sel, $component->comb)],
+                        ];
                     } else {
-                        $newComplexes = $this->appendComponentToGroups($newComplexes, $component);
+                        $newComplexes = $this->appendComponentToGroups(
+                            $newComplexes,
+                            $component,
+                        );
                     }
 
                     continue;
                 }
 
-                $withCombinators = $this->applyCombinatorToVariants($resolvedSelectors, $component->comb);
+                $withCombinators = $this->applyCombinatorToVariants(
+                    $resolvedSelectors,
+                    $component->comb,
+                );
 
                 if ($newComplexes === []) {
                     $newComplexes = $withCombinators;
                 } else {
-                    $newComplexes = $this->combineComplexGroups($newComplexes, $withCombinators);
+                    $newComplexes = $this->combineComplexGroups(
+                        $newComplexes,
+                        $withCombinators,
+                    );
                 }
             }
 
@@ -687,8 +674,10 @@ final class SassSelectorModule extends AbstractModule
      * @param SelectorComponent $component
      * @return SelectorList
      */
-    private function appendComponentToGroups(array $groups, SelectorComponent $component): array
-    {
+    private function appendComponentToGroups(
+        array $groups,
+        SelectorComponent $component,
+    ): array {
         foreach ($groups as $index => $group) {
             $groups[$index] = [...$group, $component];
         }
@@ -707,7 +696,10 @@ final class SassSelectorModule extends AbstractModule
         foreach ($variants as $variant) {
             $last = $variant[count($variant) - 1];
 
-            $result[] = [...array_slice($variant, 0, -1), new SelectorComponent($last->sel, $combinator, $last->lead)];
+            $result[] = [
+                ...array_slice($variant, 0, -1),
+                new SelectorComponent($last->sel, $combinator, $last->lead),
+            ];
         }
 
         return $result;
@@ -856,13 +848,20 @@ final class SassSelectorModule extends AbstractModule
             foreach ($variants as $variantTokens) {
                 $resolved = [
                     ...array_slice($parentComplex, 0, -1),
-                    new SelectorComponent(implode('', [...$prefixTokens, $lastToken, ...$variantTokens]), ''),
+                    new SelectorComponent(
+                        implode('', [...$prefixTokens, $lastToken, ...$variantTokens]),
+                        '',
+                    ),
                 ];
 
                 $parentLead = $parentComplex[0]->lead ?? '';
 
                 if ($parentLead !== '') {
-                    $resolved[0] = new SelectorComponent($resolved[0]->sel, $resolved[0]->comb, $parentLead);
+                    $resolved[0] = new SelectorComponent(
+                        $resolved[0]->sel,
+                        $resolved[0]->comb,
+                        $parentLead,
+                    );
                 }
 
                 $results[] = $resolved;
@@ -972,7 +971,10 @@ final class SassSelectorModule extends AbstractModule
             $last->lead,
         );
 
-        $stripped = [new SelectorComponent($child[0]->sel, $child[0]->comb), ...array_slice($child, 1)];
+        $stripped = [
+            new SelectorComponent($child[0]->sel, $child[0]->comb),
+            ...array_slice($child, 1),
+        ];
 
         return [...array_slice($parent, 0, -1), $last, ...$stripped];
     }
@@ -1043,6 +1045,7 @@ final class SassSelectorModule extends AbstractModule
 
                 while ($i + 1 < $length && $depth > 0) {
                     $i++;
+
                     $inner = $text[$i];
 
                     if ($innerQuote !== '') {

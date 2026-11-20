@@ -20,6 +20,7 @@ readonly class SassList implements SassValue
         public array $items = [],
         public string $separator = 'space',
         public bool $bracketed = false,
+        public int $parenthesized = 0,
     ) {}
 
     public static function fromValue(SassValue $value): self

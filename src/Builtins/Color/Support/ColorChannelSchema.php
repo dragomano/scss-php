@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Builtins\Color\Support;
 
 use function array_keys;
 use function array_slice;
+use function in_array;
 use function str_starts_with;
 use function strtolower;
 
@@ -72,6 +73,11 @@ final readonly class ColorChannelSchema
         };
     }
 
+    public static function isLegacySpace(string $space): bool
+    {
+        return in_array($space, ['rgb', 'hsl', 'hwb'], true);
+    }
+
     public static function canonicalSpace(string $space): string
     {
         $space = strtolower($space);
@@ -83,11 +89,6 @@ final readonly class ColorChannelSchema
     public function indexForChannel(string $functionName, string $channelName): ?int
     {
         return self::FUNCTION_CHANNELS[$functionName][$channelName] ?? null;
-    }
-
-    public function lightnessIndexForFunction(string $functionName): ?int
-    {
-        return $this->indexForChannel($functionName, 'lightness');
     }
 
     /** @return array{string, string, string} */

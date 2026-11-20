@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\AtRuleContextEntry;
+use Bugo\SCSS\Runtime\RuleExecutionState;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Values\SassString;
 
 describe('Rule execution state', function () {
     it('inherits extend context dynamically and allows an empty local override', function () {
@@ -14,7 +15,7 @@ describe('Rule execution state', function () {
         expect($child->ruleExecutionState()->extendDirectiveContext())->toBe('');
 
         $parent->ruleExecutionState()->setExtendDirectiveContext('@media screen');
-        $child->setVariableLocal('__extend_directive_context', new StringNode('user-context'));
+        $child->setVariableLocal('__extend_directive_context', new SassString('user-context'));
 
         expect($child->ruleExecutionState()->extendDirectiveContext())->toBe('@media screen')
             ->and($parent->getVariables())->toBe([]);
@@ -96,7 +97,7 @@ describe('Rule execution state', function () {
         expect($childState->parentSelector())->toBeNull()
             ->and($childState->atRuleStack())->toBeNull();
 
-        $selector = new StringNode('.parent');
+        $selector = '.parent';
         $stack    = [AtRuleContextEntry::directive('media', 'screen')];
 
         $parentState->setParentSelector($selector);
@@ -105,12 +106,12 @@ describe('Rule execution state', function () {
         expect($childState->parentSelector())->toBe($selector)
             ->and($childState->atRuleStack())->toBe($stack);
 
-        $empty = new StringNode('');
+        $empty = '';
 
         $childState->setParentSelector($empty);
         $childState->setAtRuleStack([]);
 
-        $parentState->setParentSelector(new StringNode('.changed'));
+        $parentState->setParentSelector('.changed');
         $parentState->setAtRuleStack([AtRuleContextEntry::supports('(display: grid)')]);
 
         expect($childState->parentSelector())->toBe($empty)
@@ -118,6 +119,40 @@ describe('Rule execution state', function () {
             ->and($parent->getVariables())->toBe([])
             ->and($child->getVariables())->toBe([]);
     });
+
+    it('preserves raw selector text and inherits later parent changes', function (string $selector) {
+        $parent = new RuleExecutionState();
+        $child  = new RuleExecutionState(new RuleExecutionState($parent));
+        $other  = new RuleExecutionState();
+
+        $parent->setParentSelector($selector);
+        $snapshot = $child->parentSelector();
+
+        expect($snapshot)->toBe($selector)
+            ->and($other->parentSelector())->toBeNull();
+
+        $parent->setParentSelector('.next');
+
+        expect($child->parentSelector())->toBe('.next')
+            ->and($snapshot)->toBe($selector);
+
+        $child->setParentSelector('');
+        $parent->setParentSelector('.later');
+
+        expect($child->parentSelector())->toBe('')
+            ->and($parent->parentSelector())->toBe('.later');
+    })->with([
+        '',
+        '0',
+        '  .parent  ',
+        ".one,\n.two",
+        '.привет 😀',
+        '.a\\+b',
+        '[data-x="a,b"]',
+        ':is(.a,.b) > .c',
+        '%shared',
+        '@function --custom()',
+    ]);
 
     it('keeps the relative scope origins of rules and directives', function () {
         $root      = new Scope();
@@ -127,7 +162,7 @@ describe('Rule execution state', function () {
 
         expect($root->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeFalse();
 
-        $rule->ruleExecutionState()->setParentSelector(new StringNode('.rule'));
+        $rule->ruleExecutionState()->setParentSelector('.rule');
 
         expect($rule->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeFalse();
 
@@ -139,7 +174,7 @@ describe('Rule execution state', function () {
 
         expect($directive->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeFalse();
 
-        $innerRule->ruleExecutionState()->setParentSelector(new StringNode('.rule .inner'));
+        $innerRule->ruleExecutionState()->setParentSelector('.rule .inner');
 
         expect((new Scope($innerRule))->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeTrue();
 
@@ -156,14 +191,14 @@ describe('Rule execution state', function () {
         expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeFalse()
             ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeFalse();
 
-        $root->ruleExecutionState()->setParentSelector(new StringNode('.outer'));
+        $root->ruleExecutionState()->setParentSelector('.outer');
 
         $atRoot->ruleExecutionState()->markAtRootWithoutRule();
 
         expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeTrue()
             ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeTrue();
 
-        $innerRule->ruleExecutionState()->setParentSelector(new StringNode(''));
+        $innerRule->ruleExecutionState()->setParentSelector('');
 
         expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeFalse()
             ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeTrue();

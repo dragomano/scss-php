@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Handlers\ModuleNodeHandler;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\ImportNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Selector\NestedSelectorCombiner;
@@ -25,7 +25,7 @@ it('qualifies used and forwarded CSS before emitting or deferring it', function 
 
     $ctx = RuntimeFactory::context();
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(
-        new StringNode('.host, .panel'),
+        '.host, .panel',
     );
 
     $deferral = $runtime->render()->outputState()->deferral;
@@ -122,7 +122,7 @@ it('qualifies imported sass css with the current parent selector', function () {
     $runtime = RuntimeFactory::createRuntime([__DIR__ . '/../../fixtures']);
     $ctx     = RuntimeFactory::context();
 
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.wrapper'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.wrapper');
 
     $result = $runtime->dispatcher()->compileWithContext(new ImportNode(['"_imported.scss"']), $ctx);
 
@@ -133,7 +133,7 @@ it('qualifies imported plain css with the current parent selector', function () 
     $runtime = RuntimeFactory::createRuntime([__DIR__ . '/../../fixtures']);
     $ctx     = RuntimeFactory::context();
 
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.wrapper'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.wrapper');
 
     $result = $runtime->dispatcher()->compileWithContext(new ImportNode(['"plain_import"']), $ctx);
 
@@ -169,6 +169,7 @@ it('returns empty string when namespace is absent from loaded modules state', fu
         RuntimeFactory::createInterpolation($runtime),
         $module,
         new ModuleExportMerger(),
+        new FunctionRegistry(),
         $runtime->render(),
         $runtime->selector(),
         $runtime->deferredChunks(),
@@ -192,6 +193,7 @@ it('skips sass imports that resolve to an empty path', function () {
         RuntimeFactory::createInterpolation($runtime),
         $module,
         $exports,
+        new FunctionRegistry(),
         $runtime->render(),
         $runtime->selector(),
         $runtime->deferredChunks(),

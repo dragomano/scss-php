@@ -8,21 +8,26 @@ use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\CommentNode;
+use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\IfNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\Condition;
+use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\NestedPropertyParser;
 use Bugo\SCSS\Services\Render;
+use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
 use Bugo\SCSS\Utils\UnitConverter;
+use Bugo\SCSS\Values\SassNumber;
 
 use function is_numeric;
 use function round;
@@ -32,7 +37,10 @@ final readonly class FlowControlNodeHandler
 {
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
-        private Evaluator $evaluation,
+        private AstValueEvaluatorInterface $evaluation,
+        private VariableDeclarationApplierInterface $variableDeclarationApplier,
+        private Condition $condition,
+        private EachLoopBinderInterface $eachLoopBinder,
         private Render $render,
         private LoopIterator $loopIterator,
         private DeferredChunkManager $chunks,
@@ -44,14 +52,14 @@ final readonly class FlowControlNodeHandler
         $first  = true;
         $branch = null;
 
-        if ($this->evaluation->evaluateFunctionCondition($node->condition, $ctx->env, $node->line)) {
+        if ($this->condition->evaluate($node->condition, $ctx->env, $node->line)) {
             $branch = $node->body;
         } else {
             foreach ($node->elseIfBranches as $elseIfBranch) {
                 $condition = $elseIfBranch->condition;
                 $body      = $elseIfBranch->body;
 
-                if ($this->evaluation->evaluateFunctionCondition($condition, $ctx->env, $elseIfBranch->line)) {
+                if ($this->condition->evaluate($condition, $ctx->env, $elseIfBranch->line)) {
                     $branch = $body;
 
                     break;
@@ -81,10 +89,9 @@ final readonly class FlowControlNodeHandler
         $output = '';
         $first  = true;
 
-        $iterableValue = $this->evaluation->evaluateValue($node->list, $ctx->env);
+        $iterableValue = $this->evaluation->evaluate($node->list, $ctx->env);
 
-        /** @var array<int, AstNode> $items */
-        $items = $this->evaluation->eachIterableItems($iterableValue);
+        $items = $this->eachLoopBinder->items($iterableValue);
 
         $ctx->env->enterScope();
 
@@ -94,7 +101,7 @@ final readonly class FlowControlNodeHandler
             $bodyCtx = new TraversalContext($ctx->env, $ctx->indent);
 
             foreach ($items as $item) {
-                $this->evaluation->assignEachVariables($node->variables, $item, $ctx->env);
+                $this->eachLoopBinder->assign($node->variables, $item, $ctx->env);
 
                 $this->compileBody($node->body, $bodyCtx, $output, $first);
             }
@@ -113,7 +120,11 @@ final readonly class FlowControlNodeHandler
         $toNode   = $this->toLoopNumber($node->to, $ctx->env);
         $unit     = $fromNode->unit;
         $from     = (int) $fromNode->value;
-        $to       = (int) round(UnitConverter::convert((float) $toNode->value, $toNode->unit, $unit));
+        $to       = (int) round(UnitConverter::convert(
+            (float) $toNode->value,
+            $toNode->unit,
+            $unit,
+        ));
 
         $ctx->env->enterScope();
 
@@ -127,7 +138,10 @@ final readonly class FlowControlNodeHandler
                 $to,
                 $node->inclusive,
                 function (int $i) use ($node, $unit, $ctx, $bodyCtx, &$output, &$first) {
-                    $ctx->env->getCurrentScope()->setVariable($node->variable, new NumberNode($i, $unit));
+                    $ctx->env->getCurrentScope()->setVariable(
+                        $node->variable,
+                        new SassNumber($i, $unit),
+                    );
 
                     $this->compileBody($node->body, $bodyCtx, $output, $first);
 
@@ -154,7 +168,11 @@ final readonly class FlowControlNodeHandler
             $bodyCtx = new TraversalContext($ctx->env, $ctx->indent);
 
             $this->loopIterator->whileLoop(
-                fn(): bool => $this->evaluation->evaluateFunctionCondition($node->condition, $ctx->env, $node->line),
+                fn(): bool => $this->condition->evaluate(
+                    $node->condition,
+                    $ctx->env,
+                    $node->line,
+                ),
                 function () use ($node, $bodyCtx, &$output, &$first): bool {
                     $this->compileBody($node->body, $bodyCtx, $output, $first);
 
@@ -171,8 +189,12 @@ final readonly class FlowControlNodeHandler
     /**
      * @param array<int, AstNode> $body
      */
-    private function compileBody(array $body, TraversalContext $ctx, string &$output, bool &$first): void
-    {
+    private function compileBody(
+        array $body,
+        TraversalContext $ctx,
+        string &$output,
+        bool &$first,
+    ): void {
         $ruleState        = $ctx->env->getCurrentScope()->ruleExecutionState();
         $previousGuardSet = $ruleState->declarationsAreGuarded();
 
@@ -180,7 +202,7 @@ final readonly class FlowControlNodeHandler
 
         try {
             foreach ($body as $child) {
-                if ($this->evaluation->applyVariableDeclaration($child, $ctx->env)) {
+                if ($this->variableDeclarationApplier->apply($child, $ctx->env)) {
                     continue;
                 }
 
@@ -199,7 +221,7 @@ final readonly class FlowControlNodeHandler
 
                     if (
                         $parentSelector !== null
-                        && $parentSelector->value !== ''
+                        && $parentSelector !== ''
                         && ! $ruleState->atRootExcludesRule()
                     ) {
                         $childSelector   = $this->chunks->resolveRuleSelector($child, $ctx);
@@ -208,14 +230,39 @@ final readonly class FlowControlNodeHandler
                         if (! $isPropertyBlock) {
                             $dummyOutput = '';
 
-                            $this->chunks->appendIncludedRuleChunk($dummyOutput, $first, $child, $ctx);
+                            $this->chunks->appendIncludedRuleChunk(
+                                $dummyOutput,
+                                $first,
+                                $child,
+                                $ctx,
+                            );
 
                             continue;
                         }
                     }
                 }
 
-                $compiled = $this->dispatcher->compileWithContext($child, $ctx);
+                $collectMappings = $this->render->collectSourceMappings();
+
+                $saved = $collectMappings
+                    && ! $child instanceof DeclarationNode
+                    && ! $child instanceof CommentNode
+                        ? $this->render->savePosition()
+                        : null;
+
+                $mappedChunk = null;
+
+                try {
+                    $compiled = $this->dispatcher->compileWithContext($child, $ctx);
+
+                    if ($saved !== null) {
+                        $mappedChunk = $this->render->createDeferredChunk($compiled, $saved);
+                    }
+                } finally {
+                    if ($saved !== null) {
+                        $this->render->restorePosition($saved);
+                    }
+                }
 
                 if ($compiled === '') {
                     continue;
@@ -225,7 +272,14 @@ final readonly class FlowControlNodeHandler
                     $this->render->appendChunk($output, "\n");
                 }
 
-                $output .= $compiled;
+                if ($mappedChunk !== null) {
+                    $this->render->appendDeferredChunk($output, $mappedChunk);
+                } elseif ($collectMappings) {
+                    $this->render->appendChunk($output, $compiled, $child);
+                } else {
+                    $output .= $compiled;
+                }
+
                 $first   = false;
             }
         } finally {
@@ -233,20 +287,20 @@ final readonly class FlowControlNodeHandler
         }
     }
 
-    private function toLoopNumber(AstNode $node, Environment $env): NumberNode
+    private function toLoopNumber(AstNode $node, Environment $env): SassNumber
     {
-        $resolved = $this->evaluation->evaluateValue($node, $env);
+        $resolved = $this->evaluation->evaluate($node, $env);
 
-        if ($resolved instanceof NumberNode) {
+        if ($resolved instanceof SassNumber) {
             return $resolved;
         }
 
-        $formatted = $this->render->format($resolved, $env);
+        $formatted = $this->render->formatValue($resolved);
 
         if (! is_numeric($formatted)) {
             throw new InvalidLoopBoundaryException($formatted);
         }
 
-        return new NumberNode((float) $formatted);
+        return new SassNumber((float) $formatted);
     }
 }

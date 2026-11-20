@@ -517,7 +517,8 @@ describe('Sass Meta Module Feature', function () {
         it('returns named argument map', function () {
             $scss = <<<'SCSS'
             @use "sass:meta";
-            .meta-keywords { value: meta.keywords((a: 1)); }
+            @function read-keywords($args...) { @return meta.keywords($args); }
+            .meta-keywords { value: read-keywords($a: 1); }
             SCSS;
 
             $css = $this->compiler->compileString($scss);
@@ -1007,7 +1008,8 @@ describe('Sass Meta Module Feature', function () {
         describe('keywords()', function () {
             it('returns named argument map', function () {
                 $scss = <<<'SCSS'
-                .meta-global-keywords { value: keywords((a: 1)); }
+                @function read-global-keywords($args...) { @return keywords($args); }
+                .meta-global-keywords { value: read-global-keywords($a: 1); }
                 SCSS;
 
                 $css = $this->compiler->compileString($scss);

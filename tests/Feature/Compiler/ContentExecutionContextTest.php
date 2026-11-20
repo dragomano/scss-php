@@ -21,7 +21,7 @@ describe('Content execution context', function () {
           parameter-after: $_parameter_name;
         }
         SCSS;
-        
+
         $expected = /** @lang text */ <<<'CSS'
         .test {
           parameter: argument;

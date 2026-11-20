@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Runtime;
 
-use Bugo\SCSS\Nodes\StringNode;
-
 use function str_ends_with;
 
 final class RuleExecutionState
@@ -16,7 +14,7 @@ final class RuleExecutionState
 
     private ?bool $includeBlockWasSplit = null;
 
-    private ?StringNode $parentSelector = null;
+    private ?string $parentSelector = null;
 
     /** @var list<AtRuleContextEntry>|null */
     private ?array $atRuleStack = null;
@@ -71,12 +69,12 @@ final class RuleExecutionState
         $this->includeBlockWasSplit = $wasSplit;
     }
 
-    public function parentSelector(): ?StringNode
+    public function parentSelector(): ?string
     {
         return $this->parentSelector ?? $this->parent?->parentSelector();
     }
 
-    public function setParentSelector(StringNode $selector): void
+    public function setParentSelector(string $selector): void
     {
         $this->parentSelector = $selector;
     }

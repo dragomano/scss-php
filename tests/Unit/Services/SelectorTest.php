@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 describe('Selector', function () {
@@ -122,7 +122,7 @@ describe('Selector', function () {
     describe('getCurrentParentSelector()', function () {
         it('does not use a Sass variable as the parent selector', function () {
             $env = new Environment();
-            $env->getCurrentScope()->setVariable('__parent_selector', new StringNode('.fake'));
+            $env->getCurrentScope()->setVariable('__parent_selector', new SassString('.fake'));
 
             expect($this->selector->getCurrentParentSelector($env))->toBeNull();
         });

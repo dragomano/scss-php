@@ -29,6 +29,7 @@ use Throwable;
 use function array_keys;
 use function array_reverse;
 use function array_shift;
+use function dirname;
 use function str_contains;
 use function str_starts_with;
 
@@ -295,6 +296,10 @@ final readonly class ExtendsGraphResolver
         }
 
         foreach ($this->moduleDependencies($ast) as [$path, $fromImport, $isLoadCss]) {
+            if ($moduleId !== self::ROOT_ID) {
+                $this->loader->addPath(dirname($moduleId));
+            }
+
             $file = $this->tryLoad($path, $fromImport);
 
             if ($file === null) {

@@ -174,4 +174,11 @@ describe('Color conversion', function () {
         expect(fn() => $color->toSpace('unknown'))->toThrow(UnsupportedColorSpaceException::class)
             ->and(fn() => (new SassColor('unknown', [1.0, 2.0, 3.0]))->toSpace('rgb'))->toThrow(UnsupportedColorSpaceException::class);
     });
+
+    it('preserves missing components and alpha in a same-space component conversion', function () {
+        $result = \Bugo\SCSS\Values\ColorConversion::convertComponents('xyz-d65', [null, 0.25, 0.75], null, 'xyz');
+
+        expect($result)->toBe([[null, 0.25, 0.75], null]);
+    });
+
 });

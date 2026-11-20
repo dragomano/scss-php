@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Output\CssFunctionResultBuilder;
 use Bugo\SCSS\Runtime\BuiltinFunctionBinding;
 use Bugo\SCSS\Runtime\CallableDefinition;
@@ -88,7 +87,7 @@ describe('Sass value types', function () {
         $scope      = new Scope();
         $definition = new CallableDefinition([], [], $scope, 1);
         $function   = new SassFunctionRef('saved', capturedScope: $scope, lockedDefinition: $definition);
-        $scope->setVariable('later', new NumberNode(2));
+        $scope->setVariable('later', new SassNumber(2));
 
         expect(SassValueType::fromValue(new SassList([$opaque])))->toBe(SassValueType::List)
             ->and(SassValueType::fromValue(new SassMap([['key' => $opaque, 'value' => $opaque]])))->toBe(SassValueType::Map)

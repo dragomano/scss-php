@@ -13,6 +13,47 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
+        it('preserves comparisons of computed calls and argument lists', function () {
+            $css = $this->compiler->compileString(<<<'SCSS'
+            $call: custom(1in);
+            $converted: custom(96px);
+            $calculation: calc(var(--size) + 1in);
+            $converted-calculation: calc(var(--size) + 96px);
+            $deferred: custom(calc(NaN));
+            $left: (call: $deferred);
+            $right: (call: $deferred);
+
+            @function compare-rest($args...) {
+              @return $args == $args;
+            }
+
+            .comparison {
+              equivalent-units: $call == $converted;
+              string: $call == "custom(1in)";
+              nested: (call: $call) == (call: $converted);
+              calculation: $calculation == $converted-calculation;
+              argument-list: compare-rest(1, 2);
+            }
+
+            @if $deferred == $deferred and $left == $right {
+              .shared-call { equal: true; }
+            }
+            SCSS);
+
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .comparison {
+              equivalent-units: true;
+              string: false;
+              nested: true;
+              calculation: true;
+              argument-list: false;
+            }
+
+            .shared-call {
+              equal: true;
+            }
+            CSS);
+        });
 
         it('falls back to css output for a namespaced call with an empty member name', function () {
             $css = $this->compiler->compileString('.a { b: math.(); }');
@@ -51,29 +92,17 @@ describe('Compiler', function () {
 
                 $missCompiler = new Compiler(loader: new Loader([$tmpDir]));
 
-                $missedCss = $missCompiler->compileString(<<<'SCSS'
+                expect(fn() => $missCompiler->compileString(<<<'SCSS'
                 @use "fw" as f;
                 .a { b: f.rgb(1, 2, 3); }
-                SCSS);
-
-                expect($missedCss)->toEqualCss(/** @lang text */ <<<'CSS'
-                .a {
-                  b: rgb(1, 2, 3);
-                }
-                CSS);
+                SCSS))->toThrow(UndefinedSymbolException::class, 'Undefined function: f.rgb');
 
                 $emptyCandidateCompiler = new Compiler(loader: new Loader([$tmpDir]));
 
-                $emptyCss = $emptyCandidateCompiler->compileString(<<<'SCSS'
+                expect(fn() => $emptyCandidateCompiler->compileString(<<<'SCSS'
                 @use "fw" as f;
                 .a { b: f.s-("abc"); }
-                SCSS);
-
-                expect($emptyCss)->toEqualCss(/** @lang text */ <<<'CSS'
-                .a {
-                  b: s-("abc");
-                }
-                CSS);
+                SCSS))->toThrow(UndefinedSymbolException::class, 'Undefined function: f.s-');
             } finally {
                 unlink($modulePath);
                 rmdir($tmpDir);
@@ -151,7 +180,7 @@ describe('Compiler', function () {
 
         it('compares two insensitive function refs', function () {
             $css = $this->compiler->compileString(
-                ".a { content: meta.get-function('quote', \$css: true) == meta.get-function('quote', \$css: true); }",
+                "@use 'sass:meta'; .a { content: meta.get-function('quote', \$css: true) == meta.get-function('quote', \$css: true); }",
             );
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
@@ -163,7 +192,7 @@ describe('Compiler', function () {
 
         it('compares a missing missing function ref against another css function ref', function () {
             $css = $this->compiler->compileString(
-                ".a { content: meta.get-function('quote', \$css: true) == meta.get-function('unquote', \$css: true); }",
+                "@use 'sass:meta'; .a { content: meta.get-function('quote', \$css: true) == meta.get-function('unquote', \$css: true); }",
             );
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'

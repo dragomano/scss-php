@@ -77,13 +77,16 @@ final readonly class ColorValueConverter
         $items = $function->arguments;
         $first = $items[0] ?? null;
 
-        if (
-            count($items) === 1
-            && $first instanceof SassList
-            && ! $first->bracketed
-            && $first->separator === 'space'
-        ) {
-            $items = $first->items;
+        if (count($items) === 1 && $first instanceof SassList && ! $first->bracketed) {
+            if ($first->separator === 'space') {
+                $items = $first->items;
+            } elseif ($first->separator === 'slash' && count($first->items) === 2) {
+                [$channels, $alpha] = $first->items;
+
+                if ($channels instanceof SassList && ! $channels->bracketed && $channels->separator === 'space') {
+                    $items = [...$channels->items, new SassSlashOperator(), $alpha];
+                }
+            }
         }
 
         if ($space === 'color') {

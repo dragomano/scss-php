@@ -34,7 +34,7 @@ describe('SlashList', function () {
         expect(SlashList::divisionLeftOperand($input))->toBe($operand)
             ->and(serialize($input))->toBe($snapshot);
     });
-    
+
     it('keeps non-division lists outside symbolic number detection', function () {
         $number = new NumberNode(1);
 

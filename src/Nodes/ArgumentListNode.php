@@ -6,13 +6,12 @@ namespace Bugo\SCSS\Nodes;
 
 /**
  * @psalm-import-type NodeList from AstNode
- * @psalm-import-type NodeMap from AstNode
  */
 final class ArgumentListNode extends AstNode
 {
     /**
      * @param NodeList $items
-     * @param NodeMap $keywords
+     * @param array<array-key, AstNode> $keywords
      */
     public function __construct(
         public array $items = [],

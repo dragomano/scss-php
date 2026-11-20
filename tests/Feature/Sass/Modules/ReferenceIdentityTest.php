@@ -317,7 +317,7 @@ describe('Sass reference identity', function () {
           legacy-unitless: meta.get-function("unitless") == meta.get-function("is-unitless", $module: "math");
         }
         SCSS;
-        
+
         $expected = /** @lang text */ <<<'CSS'
         .bindings {
           equal: true;

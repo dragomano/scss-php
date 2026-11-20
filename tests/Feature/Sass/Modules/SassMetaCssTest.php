@@ -57,17 +57,17 @@ describe('Sass Meta css Feature', function () {
     });
 
     describe('string module reference', function () {
-        it('emits the CSS twice for an @used module referenced by name', function () {
+        it('emits the CSS twice for an @used module referenced by name or path', function (string $module) {
             $loader = new MemoryLoader([
                 '/_other.scss' => 'a {b: c}',
             ], '/');
 
             $compiler = new Compiler(loader: $loader);
 
-            $scss = <<<'SCSS'
+            $scss = <<<SCSS
             @use "sass:meta";
             @use "other";
-            @include meta.css("other");
+            @include meta.css("$module");
             SCSS;
 
             // The module CSS is emitted once by @use and once by meta.css().
@@ -82,6 +82,20 @@ describe('Sass Meta css Feature', function () {
             CSS;
 
             expect($compiler->compileString($scss))->toEqualCss($expected);
+        })->with(['other', 'directory/_other.scss']);
+
+        it('does not load a stylesheet when its name has not been registered', function () {
+            $loader = new MemoryLoader([
+                '/_other.scss' => 'a {b: c}',
+            ], '/');
+
+            $compiler = new Compiler(loader: $loader);
+            $scss     = <<<'SCSS'
+            @use "sass:meta";
+            @include meta.css("other");
+            SCSS;
+
+            expect($compiler->compileString($scss))->toEqualCss('');
         });
     });
 

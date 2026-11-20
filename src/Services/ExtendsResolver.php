@@ -13,19 +13,19 @@ use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\IfNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\WhileNode;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\Utils\NameNormalizer;
+use Bugo\SCSS\Values\SassNumber;
 use Closure;
 
 use function array_flip;
@@ -87,7 +87,7 @@ final readonly class ExtendsResolver
         private FunctionConditionEvaluatorInterface $conditionEvaluator,
         private VariableDeclarationApplierInterface $variableDeclarationApplier,
         private EachLoopBinderInterface $eachLoopBinder,
-        private AstValueFormatterInterface $valueFormatter,
+        private ValueSerializerInterface $valueSerializer,
         private LoopIterator $loopIterator,
     ) {}
 
@@ -1952,10 +1952,11 @@ final readonly class ExtendsResolver
     {
         foreach ($node->children as $child) {
             if ($child instanceof VariableDeclarationNode) {
-                $env->getCurrentScope()->setVariable(
+                $scope = $child->global ? $env->getGlobalScope() : $env->getCurrentScope();
+
+                $scope->setVariableExpression(
                     $child->name,
                     $child->value,
-                    $child->global,
                     $child->default,
                     $child->line,
                 );
@@ -1972,8 +1973,7 @@ final readonly class ExtendsResolver
         $rawSelector = $this->interpolation->interpolateText($node->selector, $env);
         $selector    = $rawSelector;
 
-        $parentSelectorNode = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
-        $parentSelector     = $parentSelectorNode?->value;
+        $parentSelector = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
 
         if ($parentSelector !== null) {
             $selector = str_contains($selector, '&')
@@ -2022,7 +2022,7 @@ final readonly class ExtendsResolver
         ];
 
         $env->enterScope();
-        $env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode($selector));
+        $env->getCurrentScope()->ruleExecutionState()->setParentSelector($selector);
 
         $state->ruleStack[] = $state->ruleCount - 1;
 
@@ -2097,7 +2097,7 @@ final readonly class ExtendsResolver
                 $to,
                 $node->inclusive,
                 function (int $i) use ($node, $env, $selector, $currentContext): bool {
-                    $env->getCurrentScope()->setVariable($node->variable, new NumberNode($i));
+                    $env->getCurrentScope()->setVariable($node->variable, new SassNumber($i));
 
                     $this->collectChildren($node->body, $env, $selector, $currentContext, applyDeclarations: true);
 
@@ -2468,11 +2468,11 @@ final readonly class ExtendsResolver
     {
         $resolved = $this->valueEvaluator->evaluate($node, $env);
 
-        if ($resolved instanceof NumberNode) {
+        if ($resolved instanceof SassNumber) {
             return (float) $resolved->value;
         }
 
-        $formatted = $this->valueFormatter->format($resolved, $env);
+        $formatted = $this->valueSerializer->serialize($resolved);
 
         if (! is_numeric($formatted)) {
             throw new InvalidLoopBoundaryException($formatted);

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 use function array_slice;
 use function count;
@@ -20,11 +20,11 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
 {
     public function __construct(
         private ValueComparator $comparator,
-        private AstValueEvaluatorInterface $evaluation,
-        private AstValueEvaluatorInterface $slashDivision,
+        private ArithmeticEvaluator $arithmetic,
+        private SlashDivisionEvaluator $slashDivision,
     ) {}
 
-    public function evaluate(ListNode $list, Environment $env): ?AstNode
+    public function evaluate(SassList $list, Environment $env): ?SassValue
     {
         if ($list->separator !== 'space' || count($list->items) < 3) {
             return null;
@@ -35,7 +35,7 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
 
         foreach ($list->items as $index => $item) {
             if (
-                $item instanceof StringNode
+                $item instanceof SassString
                 && ! $item->quoted
                 && in_array(trim($item->value), ['==', '!=', '>=', '<=', '>', '<'], true)
             ) {
@@ -70,7 +70,7 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
         $rightEnd = $comparisonIndex + 2;
 
         while ($rightEnd + 1 < $count
-            && $list->items[$rightEnd] instanceof StringNode
+            && $list->items[$rightEnd] instanceof SassString
             && ! $list->items[$rightEnd]->quoted
             && in_array(trim($list->items[$rightEnd]->value), ['+', '-', '*', '/', '%'], true)
         ) {
@@ -82,7 +82,7 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
             $env,
         );
 
-        $result = new BooleanNode($this->comparator->compare($left, $operator, $right, $env));
+        $result = SassBoolean::fromBool($this->comparator->compare($left, $operator, $right));
 
         $leading   = [];
         $remaining = [];
@@ -100,34 +100,34 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
                 return $result;
             }
 
-            $chained = $this->evaluate(new ListNode([$result, ...$remaining], 'space'), $env);
+            $chained = $this->evaluate(new SassList([$result, ...$remaining], 'space'), $env);
 
-            return $chained ?? new ListNode([$result, ...$remaining], 'space');
+            return $chained ?? new SassList([$result, ...$remaining], 'space');
         }
 
         $tail = $remaining === [] ? [$result] : [$result, ...$remaining];
 
-        return new ListNode([...$leading, ...$tail], 'space');
+        return new SassList([...$leading, ...$tail], 'space');
     }
 
-    private function isArithmeticOperatorItem(AstNode $node): bool
+    private function isArithmeticOperatorItem(SassValue $node): bool
     {
-        return $node instanceof StringNode
+        return $node instanceof SassString
             && ! $node->quoted
             && in_array(trim($node->value), ['+', '-', '*', '/', '%'], true);
     }
 
     /**
-     * @param array<int, AstNode> $items
+     * @param list<SassValue> $items
      */
-    private function evaluateSpaceSeparatedItems(array $items, Environment $env): AstNode
+    private function evaluateSpaceSeparatedItems(array $items, Environment $env): SassValue
     {
         if (count($items) === 1) {
-            return $items[0] instanceof ListNode
-                ? $this->slashDivision->evaluate($items[0], $env)
-                : $this->evaluation->evaluate($items[0], $env);
+            return $this->slashDivision->applySlashArithmetic($items[0]);
         }
 
-        return $this->slashDivision->evaluate(new ListNode($items, 'space'), $env);
+        $list = new SassList($items);
+
+        return $this->slashDivision->applySlashArithmetic($this->arithmetic->evaluate($list, true) ?? $list);
     }
 }

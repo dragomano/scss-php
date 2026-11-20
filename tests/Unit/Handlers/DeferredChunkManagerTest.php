@@ -7,7 +7,6 @@ use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AtRootNode;
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\NumberNode;
@@ -24,19 +23,20 @@ use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\MediaQueryMerger;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassBoolean;
 use Tests\Support\RuntimeFactory;
 
 describe('DeferredChunkManager', function () {
     beforeEach(function () {
         $this->compilerContext = new CompilerContext();
-        
+
         $this->runtime = RuntimeFactory::createRuntime(context: $this->compilerContext);
         $this->ctx     = RuntimeFactory::context();
 
         $this->manager = new DeferredChunkManager(
             $this->runtime->dispatcher(),
             Style::EXPANDED,
-            $this->runtime->evaluation(),
+            RuntimeFactory::createVariableDeclarationApplier($this->runtime, $this->compilerContext->functionRegistry),
             $this->runtime->render(),
             $this->runtime->selector(),
             RuntimeFactory::createInterpolation($this->runtime),
@@ -69,7 +69,7 @@ describe('DeferredChunkManager', function () {
         $manager = new DeferredChunkManager(
             $dispatcher,
             Style::EXPANDED,
-            $this->runtime->evaluation(),
+            RuntimeFactory::createVariableDeclarationApplier($this->runtime, $this->compilerContext->functionRegistry),
             $this->runtime->render(),
             $this->runtime->selector(),
             RuntimeFactory::createInterpolation($this->runtime),
@@ -710,7 +710,7 @@ describe('DeferredChunkManager', function () {
 
     it('splits the parent rule block around a bubbling directive with a renderable sibling', function () {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->ruleExecutionState()->setParentSelector(new StringNode('.host'));
+        $scope->ruleExecutionState()->setParentSelector('.host');
 
         $body = [
             new DeclarationNode('color', new StringNode('red')),
@@ -734,9 +734,9 @@ describe('DeferredChunkManager', function () {
 
     it('strips implicit included parents while preserving explicit references', function (bool $stripParent, string $selector, string $expected) {
         $scope = $this->ctx->env->getCurrentScope();
-        $scope->ruleExecutionState()->setParentSelector(new StringNode('.host'));
+        $scope->ruleExecutionState()->setParentSelector('.host');
         $scope->ruleExecutionState()->setStripIncludedRuleParent($stripParent);
-        $scope->setVariableLocal('__at_root_strip_parent', new BooleanNode(! $stripParent));
+        $scope->setVariableLocal('__at_root_strip_parent', SassBoolean::fromBool(! $stripParent));
 
         $body = [new RuleNode($selector, [new DeclarationNode('color', new StringNode('red'))])];
 

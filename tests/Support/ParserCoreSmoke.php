@@ -58,6 +58,7 @@ try {
 } catch (Bugo\SCSS\Parser\Exceptions\SassSyntaxException $error) {
     $sassError = $error->sourceLine === 2 && $error->sourceColumn === 1 && $error->getPrevious() === null;
 }
+
 $check($sassError, 'Independent Sass error boundary failed');
 $check($parser->parseInlineExpression('173px')->value === 173, 'Sass failure leaked mode into expressions');
 $css = $parser->parse('.a { width: calc(1px + 2px); }', new Bugo\SCSS\Parser\ParseOptions(syntax: Bugo\SCSS\Parser\Syntax::CSS))->ast;
@@ -107,6 +108,21 @@ try {
 }
 
 $check($syntaxError, 'Independent syntax error coordinates failed');
+
+$content = $parser->parse('@mixin unused { @content($value, $tone: custom($color)); }')->ast->children[0]->body[0];
+$check($content instanceof Bugo\SCSS\Nodes\ContentNode, 'Content syntax is not typed');
+$check($content->arguments[0] instanceof Bugo\SCSS\Nodes\VariableReferenceNode, 'Content value was evaluated');
+$check($content->arguments[1]->value instanceof Bugo\SCSS\Nodes\FunctionNode, 'Content named expression was lost');
+$check($content->getChildren() === [], 'Content expressions became statement children');
+$contentError = false;
+
+try {
+    $parser->parse('@mixin unused { @content($value: 1, $value: 2); }');
+} catch (Bugo\SCSS\Parser\Exceptions\SyntaxException $error) {
+    $contentError = $error->getMessage() === 'Duplicate argument.';
+}
+
+$check($contentError, 'Unused content syntax was not checked');
 
 $outside = [];
 

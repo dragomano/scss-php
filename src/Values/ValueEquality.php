@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
+use Bugo\SCSS\Output\ValueSerializer;
 use LogicException;
 
 use function count;
@@ -15,6 +16,11 @@ final class ValueEquality
         SassValue $right,
         EqualityProfile $profile,
     ): bool {
+        if ($profile !== EqualityProfile::Comparison) {
+            $left  = self::unwrapSingleParenthesizedList($left);
+            $right = self::unwrapSingleParenthesizedList($right);
+        }
+
         self::requireComparable($left);
         self::requireComparable($right);
 
@@ -42,6 +48,25 @@ final class ValueEquality
             return $left->value === $right->value;
         }
 
+        if ($left instanceof SassCssFunction || $right instanceof SassCssFunction) {
+            if ($left instanceof SassCssFunction && $right instanceof SassCssFunction) {
+                return $left->name === $right->name
+                    && self::listsEqual(new SassList($left->arguments, 'comma'), new SassList($right->arguments, 'comma'), $profile);
+            }
+
+            if ($profile !== EqualityProfile::Comparison) {
+                if ($left instanceof SassCssFunction && $right instanceof SassString) {
+                    return (new ValueSerializer())->serialize($left) === $right->value;
+                }
+
+                if ($left instanceof SassString && $right instanceof SassCssFunction) {
+                    return $left->value === (new ValueSerializer())->serialize($right);
+                }
+            }
+
+            return false;
+        }
+
         if ($left instanceof SassMap && $right instanceof SassList) {
             return $left->pairs === [] && $right->items === [];
         }
@@ -64,11 +89,13 @@ final class ValueEquality
             }
 
             if ($left->lockedDefinition !== null || $right->lockedDefinition !== null) {
-                return $left->lockedDefinition !== null && $left->lockedDefinition === $right->lockedDefinition;
+                return $left->lockedDefinition !== null
+                    && $left->lockedDefinition === $right->lockedDefinition;
             }
 
             if ($left->builtinBinding !== null || $right->builtinBinding !== null) {
-                return $left->builtinBinding !== null && $left->builtinBinding === $right->builtinBinding;
+                return $left->builtinBinding !== null
+                    && $left->builtinBinding === $right->builtinBinding;
             }
 
             return $left->name === $right->name && $left->module === $right->module;
@@ -76,7 +103,13 @@ final class ValueEquality
 
         if ($left instanceof SassMixin && $right instanceof SassMixin) {
             if ($left->lockedDefinition !== null || $right->lockedDefinition !== null) {
-                return $left->lockedDefinition !== null && $left->lockedDefinition === $right->lockedDefinition;
+                return $left->lockedDefinition !== null
+                    && $left->lockedDefinition === $right->lockedDefinition;
+            }
+
+            if ($left->builtinBinding !== null || $right->builtinBinding !== null) {
+                return $left->builtinBinding !== null
+                    && $left->builtinBinding === $right->builtinBinding;
             }
 
             return $left->name === $right->name;
@@ -97,7 +130,7 @@ final class ValueEquality
     {
         if ($value instanceof SassBoolean || $value instanceof SassNull
             || $value instanceof SassNumber || $value instanceof SassString || $value instanceof SassColor
-            || $value instanceof SassCalculation
+            || $value instanceof SassCalculation || $value instanceof SassCssFunction
             || $value instanceof SassMap || $value instanceof SassList
             || $value instanceof SassFunctionRef || $value instanceof SassMixin || $value instanceof SassModule
         ) {
@@ -105,6 +138,14 @@ final class ValueEquality
         }
 
         throw new LogicException('Unsupported Sass equality value: ' . $value::class);
+    }
+
+    private static function unwrapSingleParenthesizedList(SassValue $value): SassValue
+    {
+        return $value instanceof SassList && $value->parenthesized > 0
+            && ! $value->bracketed && count($value->items) === 1
+            ? $value->items[0]
+            : $value;
     }
 
     private static function listsEqual(
@@ -118,11 +159,16 @@ final class ValueEquality
             return false;
         }
 
-        if ($left->separator !== $right->separator && ($profile === EqualityProfile::Comparison || $count > 1)) {
+        if (
+            $left->separator !== $right->separator
+            && ($profile === EqualityProfile::Comparison || $count > 1)
+        ) {
             return false;
         }
 
-        $elementProfile = $profile === EqualityProfile::ListIndex ? EqualityProfile::MapKey : $profile;
+        $elementProfile = $profile === EqualityProfile::ListIndex
+            ? EqualityProfile::MapKey
+            : $profile;
 
         foreach ($left->items as $index => $item) {
             if (! self::equals($item, $right->items[$index], $elementProfile)) {
@@ -144,7 +190,8 @@ final class ValueEquality
 
         if ($profile !== EqualityProfile::Comparison) {
             foreach ($left->pairs as $index => $pair) {
-                if (! self::equals($pair['key'], $right->pairs[$index]['key'], EqualityProfile::MapKey)
+                if (
+                    ! self::equals($pair['key'], $right->pairs[$index]['key'], EqualityProfile::MapKey)
                     || ! self::equals($pair['value'], $right->pairs[$index]['value'], EqualityProfile::MapKey)
                 ) {
                     return false;

@@ -11,7 +11,6 @@ use function atan2;
 use function cos;
 use function fmod;
 use function in_array;
-use function is_finite;
 use function is_nan;
 use function max;
 use function min;
@@ -719,7 +718,7 @@ final readonly class DartColorMath
         $a = ($chroma ?? 0.0) * cos($hueRadians);
         $b = ($chroma ?? 0.0) * sin($hueRadians);
 
-        if ($to === 'lab' && (! is_finite($lightness ?? 0.0) || ! is_finite($chroma ?? 0.0))) {
+        if ($to === 'lab') {
             return [$lightness, $a, $b];
         }
 

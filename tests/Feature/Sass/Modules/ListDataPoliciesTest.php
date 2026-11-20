@@ -21,7 +21,7 @@ describe('list separator policies', function () {
           join-empty-comma: meta.inspect(list.join($empty-comma, (2 3)));
         }
         SCSS;
-        
+
         $expected = /** @lang text */ <<<'CSS'
         .lists {
           append-comma: (x,);

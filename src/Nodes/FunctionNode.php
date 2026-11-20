@@ -7,7 +7,7 @@ namespace Bugo\SCSS\Nodes;
 /**
  * @psalm-import-type NodeList from AstNode
  */
-class FunctionNode extends AstNode
+final class FunctionNode extends AstNode
 {
     /**
      * @param NodeList $arguments
@@ -25,15 +25,6 @@ class FunctionNode extends AstNode
     {
         $node       = clone $this;
         $node->line = $line;
-
-        return $node;
-    }
-
-    /** @param NodeList $arguments */
-    public function withArguments(array $arguments): static
-    {
-        $node            = clone $this;
-        $node->arguments = $arguments;
 
         return $node;
     }

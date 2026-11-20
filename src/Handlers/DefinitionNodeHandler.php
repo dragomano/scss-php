@@ -10,9 +10,9 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
+use Bugo\SCSS\Services\VariableAssignment;
 
 use function in_array;
 use function str_replace;
@@ -23,7 +23,7 @@ final readonly class DefinitionNodeHandler
     private const DEPRECATED_FUNCTION_NAMES = ['url', 'expression', 'element'];
 
     public function __construct(
-        private AstValueEvaluatorInterface $slashDivision,
+        private VariableAssignment $variables,
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
         private DiagnosticService $diagnostics,
     ) {}
@@ -60,47 +60,46 @@ final readonly class DefinitionNodeHandler
         return '';
     }
 
-    public function handleModuleVarDeclaration(ModuleVarDeclarationNode $node, TraversalContext $ctx): string
-    {
+    public function handleModuleVarDeclaration(
+        ModuleVarDeclarationNode $node,
+        TraversalContext $ctx,
+    ): string {
         $this->moduleVariableAssigner->assign($node, $ctx->env);
 
         return '';
     }
 
-    public function handleVariableDeclaration(VariableDeclarationNode $node, TraversalContext $ctx): string
-    {
+    public function handleVariableDeclaration(
+        VariableDeclarationNode $node,
+        TraversalContext $ctx,
+    ): string {
         $scope = $ctx->env->getCurrentScope();
 
-        $value = $this->slashDivision->evaluate($node->value, $ctx->env);
-
-        if ($node->global) {
-            $scope->setVariable($node->name, $value, true, $node->default, $node->line);
-        } else {
-            $scope->setVariableLocal($node->name, $value, $node->default, $node->line);
+        if (! $this->variables->assign(
+            $node->name,
+            $node->value,
+            $node->global ? $scope->getGlobalScope() : $scope,
+            $ctx->env,
+            $node->default,
+            $node->line,
+        )) {
+            return '';
         }
 
-        $origin = $scope->findImportedVariableOrigin($node->name);
+        $origin = $scope->findLegacyImportedVariableOrigin($node->name);
 
         $isForwardedOrigin = $origin !== null
             && $scope->findForwardedVariableOrigin($node->name) !== null;
 
-        if ($origin !== null && ($this->isGlobalAssignment($node, $scope) || $isForwardedOrigin)) {
-            $value       = $scope->getVariable($node->name);
-            $originScope = $origin['scope'];
-            $originName  = $origin['name'];
+        if (
+            $origin !== null
+            && ($this->isGlobalAssignment($node, $scope) || $isForwardedOrigin)
+        ) {
+            $value    = $scope->getVariable($node->name);
+            $target   = $origin['scope']->findModuleVariableAssignmentTarget($origin['name']);
+            $target ??= $origin;
 
-            while (true) {
-                $originScope->setVariableLocal($originName, $value);
-
-                $forwarded = $originScope->findForwardedVariableOrigin($originName);
-
-                if ($forwarded === null) {
-                    break;
-                }
-
-                $originScope = $forwarded['scope'];
-                $originName  = $forwarded['name'];
-            }
+            $target['scope']->setVariableLocal($target['name'], $value);
         }
 
         return '';

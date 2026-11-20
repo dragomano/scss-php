@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Exceptions\SassArgumentException;
-use Bugo\SCSS\Exceptions\SassException;
-use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
@@ -14,13 +11,12 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SlashList;
 
 use function count;
-use function in_array;
-use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strtolower;
@@ -29,14 +25,12 @@ final readonly class DeclarationValueEvaluator
 {
     public function __construct(
         private Style $style,
-        private ExpressionParserInterface $parser,
         private AstValueEvaluatorInterface $evaluation,
         private ArithmeticEvaluator $arithmetic,
         private AstValueEvaluatorInterface $slashDivision,
-        private AstValueFormatterInterface $valueFormatter,
     ) {}
 
-    public function evaluateDeclarationValue(AstNode $value, string $property, Environment $env): AstNode
+    public function evaluateDeclarationValue(AstNode $value, string $property, Environment $env): SassValue
     {
         if ($this->shouldUseCompactSlashSpacing($property)) {
             return $this->evaluation->evaluate($value, $env);
@@ -56,7 +50,7 @@ final readonly class DeclarationValueEvaluator
         ) {
             $evaluatedChain = $this->evaluateMultiSlashChain($value, $env);
 
-            if ($evaluatedChain instanceof NumberNode) {
+            if ($evaluatedChain !== null) {
                 return $evaluatedChain;
             }
         }
@@ -90,57 +84,6 @@ final readonly class DeclarationValueEvaluator
     {
         return $this->style === Style::COMPRESSED
             && ! str_starts_with($property, '--');
-    }
-
-    public function tryEvaluateFormattedDeclarationExpression(
-        string $property,
-        AstNode $value,
-        Environment $env,
-        ?string &$formattedValue = null,
-    ): ?AstNode {
-        if ($value instanceof ResolvedCssFunction) {
-            return null;
-        }
-
-        if ($value instanceof FunctionNode && strtolower($value->name) === 'calc') {
-            return null;
-        }
-
-        if ($value instanceof FunctionNode && in_array(strtolower($value->name), [
-            'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'color', 'lab', 'lch', 'oklab', 'oklch',
-        ], true)) {
-            return null;
-        }
-
-        if ($this->shouldUseCompactSlashSpacing($property)) {
-            return null;
-        }
-
-        $formattedValue = $this->valueFormatter->format($value, $env);
-
-        if (! str_contains($formattedValue, '(') || ! str_contains($formattedValue, '/')) {
-            return null;
-        }
-
-        if (str_contains($formattedValue, 'url(')) {
-            return null;
-        }
-
-        try {
-            $valueNode = $this->parser->parseInlineExpression($formattedValue);
-
-            if ($valueNode instanceof StringNode && $valueNode->value === $formattedValue) {
-                return null;
-            }
-
-            $evaluatedValue = $this->evaluation->evaluate($valueNode, $env);
-
-            return $evaluatedValue !== $value ? $evaluatedValue : null;
-        } catch (SassException|SassArgumentException) {
-            // Reparsing the formatted value failed (e.g. invalid slash expression).
-            // Return null to signal "no rewrite needed" — the caller keeps the original value.
-            return null;
-        }
     }
 
     public function normalizeDeclarationSlashSpacing(string $property, string $value): string
@@ -214,7 +157,7 @@ final readonly class DeclarationValueEvaluator
         return false;
     }
 
-    private function evaluateMultiSlashChain(ListNode $value, Environment $env): ?AstNode
+    private function evaluateMultiSlashChain(ListNode $value, Environment $env): ?SassNumber
     {
         $operands = [];
 
@@ -222,7 +165,7 @@ final readonly class DeclarationValueEvaluator
             if ($index % 2 === 0) {
                 $operand = $this->evaluation->evaluate($item, $env);
 
-                if (! $operand instanceof NumberNode) {
+                if (! $operand instanceof SassNumber) {
                     return null;
                 }
 

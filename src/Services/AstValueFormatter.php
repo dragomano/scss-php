@@ -22,14 +22,12 @@ use Bugo\SCSS\Output\FunctionSerializer;
 use Bugo\SCSS\Output\ListSerializer;
 use Bugo\SCSS\Output\SlashOperatorCompactor;
 use Bugo\SCSS\Output\ValueSerializerInterface;
-use Bugo\SCSS\Runtime\ColorFunctionValue;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\FunctionReference;
-use Bugo\SCSS\Runtime\MixinReference;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\CalculationOperator;
 use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\ValueFactory;
@@ -48,18 +46,14 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
 {
     private HexColorConverter $hexColorConverter;
 
-    private AstToSassValueConverterInterface $sassValueConverter;
-
     public function __construct(
         private ValueFactory $valueFactory,
         private Serializer $colorSerializer,
         private Style $style,
-        private AstValueEvaluatorInterface $evaluation,
         private VariableResolver $variables,
         private ValueSerializerInterface $valueSerializer,
     ) {
-        $this->hexColorConverter  = new HexColorConverter();
-        $this->sassValueConverter = new AstToSassValueConverter($valueFactory, $this);
+        $this->hexColorConverter = new HexColorConverter();
     }
 
     public function format(AstNode $node, Environment $env): string
@@ -67,7 +61,7 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         if ($node instanceof VariableReferenceNode) {
             $valueNode = $this->variables->resolve($node->name, $env);
 
-            return $this->format($this->evaluation->evaluate($valueNode, $env), $env);
+            return $valueNode instanceof SassNull ? '' : $this->valueSerializer->serialize($valueNode, $this->style);
         }
 
         if ($node instanceof BooleanNode) {
@@ -78,18 +72,16 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
             return '';
         }
 
-        if ($node instanceof NumberNode || $node instanceof ColorNode || $node instanceof FunctionReference
-            || ($node instanceof ColorFunctionValue && $node->literalRepresentation !== null && $this->style !== Style::COMPRESSED)
-        ) {
+        if ($node instanceof NumberNode || $node instanceof ColorNode) {
             return $this->valueSerializer->serialize($this->valueFactory->fromAst($node), $this->style);
         }
 
         if ($node instanceof StringNode) {
             if ($node->value === '&' && ! $node->isSelectorValue) {
-                $selectorNode = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
+                $selector = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
 
-                if ($selectorNode !== null) {
-                    return $selectorNode->value;
+                if ($selector !== null) {
+                    return $selector;
                 }
             }
 
@@ -144,10 +136,6 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
             }
 
             return $formatted;
-        }
-
-        if ($node instanceof MixinReference) {
-            return $node->name;
         }
 
         if ($node instanceof NamedArgumentNode) {
@@ -224,7 +212,7 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         $name = strtolower($node->name);
 
         if ($name !== 'calc' || count($node->arguments) !== 1) {
-            return $this->valueSerializer->serialize($this->sassValueConverter->convert($node, $env), $this->style);
+            return $this->valueSerializer->serialize($this->toSassValue($node, $env), $this->style);
         }
 
         $argument = $node->arguments[0];
@@ -276,12 +264,12 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
             ]);
         }
 
-        return $this->valueSerializer->serialize($this->sassValueConverter->convert($node, $env), $this->style);
+        return $this->valueSerializer->serialize($this->toSassValue($node, $env), $this->style);
     }
 
     private function toSassValue(AstNode $node, Environment $env): SassValue
     {
-        return $this->sassValueConverter->convert($node, $env);
+        return $this->valueFactory->fromAst($node, fn(AstNode $inner): string => $this->format($inner, $env));
     }
 
     private function containsGroupingMarker(ListNode $list): bool

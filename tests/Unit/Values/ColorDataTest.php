@@ -7,12 +7,7 @@ use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
 use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
-use Bugo\SCSS\Runtime\ColorFunctionValue;
-use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassColor;
 use Bugo\SCSS\Values\SassCssFunction;
@@ -175,7 +170,7 @@ describe('Color data', function () {
 
     it('normalizes ordinary modern color inputs without clamping raw color data', function (string $space, array $channels, array $expected) {
         $arguments = array_map(static fn(?float $value): SassNumber|SassString => $value === null ? new SassString('none') : new SassNumber($value), $channels);
-        
+
         $name = $space === 'display-p3' ? 'color' : $space;
 
         if ($name === 'color') {
@@ -202,22 +197,20 @@ describe('Color data', function () {
     ]);
 
     it('keeps resolved css functions as css values even with numeric color arguments', function () {
-        $value = (new ValueFactory())->fromAst(new ResolvedCssFunction('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]));
+        $value = new SassCssFunction('rgb', [new SassNumber(255), new SassNumber(0), new SassNumber(0)]);
 
         expect($value)->toBeInstanceOf(SassCssFunction::class);
     });
 
-    it('preserves computed origin metadata and owns a snapshot of its arguments', function () {
-        $number = new NumberNode(200.1234567890123);
-        $syntax = new FunctionNode('hsl', [$number, new NumberNode(50, '%'), new NumberNode(40, '%')]);
-        $node   = new ColorFunctionValue($syntax, 'hwb', [210.0, 20.0, 40.0], 0.9999999, [0.1234567890123, -0.2, 1.5]);
-        $value  = (new ValueFactory())->fromAst($node);
-
-        expect($value)->toBeInstanceOf(SassColor::class);
-
-        /** @var SassColor $value */
-        $number->value   = 0;
-        $node->arguments = [];
+    it('preserves origin metadata and representation in the ready color', function () {
+        $value = new SassColor(
+            'hwb',
+            [210.0, 20.0, 40.0],
+            0.9999999,
+            originColorSpace: 'hwb',
+            originSrgbChannels: [0.1234567890123, -0.2, 1.5],
+            representation: new SassCssFunction('hsl', [new SassNumber(200.1234567890123), new SassNumber(50, '%'), new SassNumber(40, '%')]),
+        );
 
         expect($value->space)->toBe('hwb')
             ->and($value->originColorSpace)->toBe('hwb')
@@ -228,18 +221,8 @@ describe('Color data', function () {
     });
 
     it('reads complete computed metadata without decoding the output arguments', function (string $outputName) {
-        $node = new ColorFunctionValue(
-            new FunctionNode($outputName, [new StringNode('display-only')]),
-            'oklch',
-            [0.5, null, 30.0],
-            null,
-        );
+        $value = new SassColor('oklch', [0.5, null, 30.0], null, representation: new SassCssFunction($outputName, [new SassString('display-only')]));
 
-        $value = (new ValueFactory())->fromAst($node);
-
-        expect($value)->toBeInstanceOf(SassColor::class);
-
-        /** @var SassColor $value */
         expect($value->space)->toBe('oklch')
             ->and($value->channels)->toBe([0.5, null, 30.0])
             ->and($value->alpha)->toBeNull()
@@ -314,14 +297,14 @@ describe('Color data', function () {
 
         expect((new ValueSerializer())->serialize($value))->toBe($expected);
     })->with([
-        ['rgb', [255.0, 0.0, 0.0], 1.0, 'rgb(255 0 0)'],
+        ['rgb', [255.0, 0.0, 0.0], 1.0, 'red'],
         ['rgb', [null, 0.0, 0.0], null, 'rgb(none 0 0 / none)'],
-        ['hsl', [200.0, 50.0, 40.0], 0.5, 'hsl(200 50% 40% / 0.5)'],
-        ['hwb', [200.0, 20.0, 30.0], 1.0, 'hwb(200 20% 30%)'],
+        ['hsl', [200.0, 50.0, 40.0], 0.5, 'hsla(200, 50%, 40%, 0.5)'],
+        ['hwb', [200.0, 20.0, 30.0], 1.0, 'hsl(200, 55.5555555556%, 45%)'],
         ['lab', [50.0, 12.5, -25.0], 1.0, 'lab(50% 12.5 -25)'],
         ['lch', [50.0, 20.0, null], 1.0, 'lch(50% 20 none)'],
-        ['oklab', [0.5, 0.04, -0.08], 1.0, 'oklab(0.5 0.04 -0.08)'],
-        ['oklch', [0.5, null, 90.0], null, 'oklch(0.5 none 90 / none)'],
+        ['oklab', [0.5, 0.04, -0.08], 1.0, 'oklab(50% 0.04 -0.08)'],
+        ['oklch', [0.5, null, 90.0], null, 'oklch(50% none 90deg / none)'],
         ['display-p3', [1.1, -0.2, 0.3], 0.25, 'color(display-p3 1.1 -0.2 0.3 / 0.25)'],
     ]);
 });

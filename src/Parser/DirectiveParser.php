@@ -97,6 +97,7 @@ final readonly class DirectiveParser
             'forward'   => $this->parseForwardDirective(),
             'font-face' => $this->parsingContext->parseRuleFromSelector('@font-face', $atToken->line, $atToken->column),
             'include'   => $this->parseIncludeDirective(),
+            'content'   => $this->callable->parseContentDirective($atToken->line, $atToken->column),
             'mixin'     => $this->parseMixinDirective($atToken->line),
             'extend'    => $this->parseExtendDirective(),
             'at-root'   => $this->parseAtRootDirective(),

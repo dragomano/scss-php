@@ -11,11 +11,15 @@ use Bugo\SCSS\Output\GroupStartChunk;
 use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
+use Bugo\SCSS\Output\ValueSerializer;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
 use Bugo\SCSS\SourceMap\SourceMapPosition;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassValue;
 use Closure;
 
 use function array_slice;
@@ -47,6 +51,7 @@ final readonly class Render
         private Closure $outputState,
         private Closure $sourceMapState,
         private SourceMapBuilder $sourceMapping = new SourceMapBuilder(),
+        private ValueSerializerInterface $values = new ValueSerializer(),
     ) {}
 
     public function indentPrefix(int $indent): string
@@ -57,6 +62,11 @@ final readonly class Render
     public function format(AstNode $node, Environment $env): string
     {
         return $this->valueFormatter->format($node, $env);
+    }
+
+    public function formatValue(SassValue $value): string
+    {
+        return $value instanceof SassNull ? '' : $this->values->serialize($value, $this->options->style);
     }
 
     public function optimizeBody(string $compiled): string
@@ -258,21 +268,21 @@ final readonly class Render
     }
 
     /**
-     * @return array{0: int, 1: int, 2: int}
+     * @return array{0: int, 1: int, 2: int, 3: SourceMapState}
      */
     public function savePosition(): array
     {
         $state = ($this->sourceMapState)();
 
-        return [$state->generatedLine, $state->generatedColumn, count($state->mappings)];
+        return [$state->generatedLine, $state->generatedColumn, count($state->mappings), $state];
     }
 
     /**
-     * @param array{0: int, 1: int, 2: int} $saved
+     * @param array{0: int, 1: int, 2: int, 3: SourceMapState} $saved
      */
     public function restorePosition(array $saved): void
     {
-        $state = ($this->sourceMapState)();
+        $state = $saved[3];
 
         $state->generatedLine   = $saved[0];
         $state->generatedColumn = $saved[1];
@@ -299,7 +309,7 @@ final readonly class Render
     }
 
     /**
-     * @param array{0: int, 1: int, 2: int} $saved
+     * @param array{0: int, 1: int, 2: int, 3: SourceMapState} $saved
      */
     public function createDeferredChunk(string $chunk, array $saved): DeferredChunk
     {
@@ -307,7 +317,7 @@ final readonly class Render
             $chunk,
             $saved[0],
             $saved[1],
-            array_slice(($this->sourceMapState)()->mappings, $saved[2]),
+            array_slice($saved[3]->mappings, $saved[2]),
         );
     }
 

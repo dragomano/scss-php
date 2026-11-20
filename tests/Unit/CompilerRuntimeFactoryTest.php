@@ -5,9 +5,9 @@ declare(strict_types=1);
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\CompilerRuntimeFactory;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Values\SassNumber;
 use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Tests\Support\MemoryLoader;
@@ -89,15 +89,15 @@ describe('CompilerRuntimeFactory', function () {
         $firstValue  = $first->evaluation()->evaluate($first->frontend()->parseInlineExpression('calc.div(12px, 3)'), $firstEnvironment);
         $secondValue = $second->evaluation()->evaluate($second->frontend()->parseInlineExpression('calc.length(1 2)'), $secondEnvironment);
 
-        expect($firstValue)->toBeInstanceOf(NumberNode::class)
-            ->and($secondValue)->toBeInstanceOf(NumberNode::class);
+        expect($firstValue)->toBeInstanceOf(SassNumber::class)
+            ->and($secondValue)->toBeInstanceOf(SassNumber::class);
 
-        /** @var NumberNode $firstValue */
-        /** @var NumberNode $secondValue */
+        /** @var SassNumber $firstValue */
+        /** @var SassNumber $secondValue */
         expect($firstValue->value)->toBe(4.0)
             ->and($firstValue->unit)->toBe('px')
             ->and($secondValue->value)->toBe(2)
-            ->and($firstContext->moduleState()->callDepth)->toBe(0)
-            ->and($secondContext->moduleState()->callDepth)->toBe(0);
+            ->and($firstContext->callableDepth()->depth())->toBe(0)
+            ->and($secondContext->callableDepth()->depth())->toBe(0);
     });
 });

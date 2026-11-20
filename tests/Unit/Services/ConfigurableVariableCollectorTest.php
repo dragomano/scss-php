@@ -185,7 +185,7 @@ describe('Configurable variable collection', function () {
         $loader->shouldReceive('load')->times(11)->with('cycle', false)
             ->andReturn(new LoadedFile('/modules/_cycle.scss', '$gap: 1px !default; @forward "cycle";'));
         $loader->shouldReceive('addPath')->times(11)->with('/modules');
-        
+
         $collector = new ConfigurableVariableCollector($loader, $this->frontend);
 
         expect($collector->collect(new RootNode([new ForwardNode('cycle')])))->toBe(['gap' => true])

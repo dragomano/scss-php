@@ -40,6 +40,23 @@ final class NameHelper
         return str_contains($name, '.');
     }
 
+    public static function cssFunctionName(string $name): string
+    {
+        if (
+            ! self::hasNamespace($name)
+            || str_contains($name, ':')
+            || str_contains($name, '(')
+            || str_contains($name, ')')
+            || str_contains($name, '"')
+            || str_contains($name, "'")
+            || str_contains($name, '/')
+        ) {
+            return $name;
+        }
+
+        return self::splitNamespacedName($name)['member'];
+    }
+
     public static function isSpecialCssFunctionName(string $name): bool
     {
         $name = strtolower($name);

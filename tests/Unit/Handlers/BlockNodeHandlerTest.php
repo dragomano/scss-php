@@ -18,6 +18,7 @@ use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 it('handles local mixin includes', function () {
@@ -34,7 +35,11 @@ it('handles local mixin includes', function () {
 it('handles nested property blocks after applying local and module declarations', function () {
     $runtime = RuntimeFactory::createRuntime();
     $context = RuntimeFactory::context();
-    $context->env->getCurrentScope()->addModule('theme', new Scope());
+
+    $moduleScope = new Scope();
+    $moduleScope->setVariableLocal('accent', new SassString('initial'));
+
+    $context->env->getCurrentScope()->addModule('theme', $moduleScope);
 
     $result = $runtime->dispatcher()->compileWithContext(new RuleNode('font:', [
         new VariableDeclarationNode('size', new NumberNode(12, 'px')),
@@ -42,11 +47,11 @@ it('handles nested property blocks after applying local and module declarations'
         new DeclarationNode('size', new VariableReferenceNode('size')),
     ]), $context);
 
-    /** @var StringNode $moduleVariable */
-    $moduleVariable = $context->env->getCurrentScope()->getModule('theme')?->getAstVariable('accent');
+    /** @var SassString $moduleVariable */
+    $moduleVariable = $context->env->getCurrentScope()->getModule('theme')?->findVariableEntry('accent')?->value;
 
     expect($result)->toBe('font-size: 12px;')
-        ->and($moduleVariable)->toBeInstanceOf(StringNode::class)
+        ->and($moduleVariable)->toBeInstanceOf(SassString::class)
         ->and($moduleVariable->value)->toBe('blue');
 });
 
@@ -184,7 +189,9 @@ it('handles supports bodies with local and module declarations while collecting 
         context: $compilerContext,
     );
     $context = RuntimeFactory::context();
+
     $moduleScope = new Scope();
+    $moduleScope->setVariableLocal('accent', new SassString('initial'));
 
     $context->env->getCurrentScope()->addModule('theme', $moduleScope);
 
@@ -196,8 +203,8 @@ it('handles supports bodies with local and module declarations while collecting 
         ]),
     ]), $context);
 
-    /** @var StringNode $moduleVariable */
-    $moduleVariable = $moduleScope->getAstVariable('accent');
+    /** @var SassString $moduleVariable */
+    $moduleVariable = $moduleScope->findVariableEntry('accent')?->value;
 
     $expected = /** @lang text */ <<<'CSS'
     @supports (display: grid) {
@@ -209,7 +216,7 @@ it('handles supports bodies with local and module declarations while collecting 
     CSS;
 
     expect($result)->toBe($expected)
-        ->and($moduleVariable)->toBeInstanceOf(StringNode::class)
+        ->and($moduleVariable)->toBeInstanceOf(SassString::class)
         ->and($moduleVariable->value)->toBe('blue');
 });
 

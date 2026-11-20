@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Runtime;
 
 use Bugo\SCSS\States\BuiltinModuleBindings;
+use Bugo\SCSS\States\CallableDepth;
 use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\States\OutputState;
@@ -19,5 +20,6 @@ final readonly class CompilationSession
         public SourceMapState $sourceMapState = new SourceMapState(),
         public BuiltinModuleBindings $builtinModuleBindings = new BuiltinModuleBindings(),
         public string $currentSourceFile = 'input.scss',
+        public CallableDepth $callableDepth = new CallableDepth(),
     ) {}
 }

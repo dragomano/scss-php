@@ -7,12 +7,14 @@ namespace Bugo\SCSS\Services;
 use Bugo\SCSS\Exceptions\DivisionByZeroException;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 use function count;
 
@@ -24,20 +26,25 @@ final readonly class SlashDivisionEvaluator implements AstValueEvaluatorInterfac
         private ?EvaluationOptions $options = null,
     ) {}
 
-    public function evaluate(AstNode $node, Environment $env): AstNode
+    public function evaluate(AstNode $node, Environment $env): SassValue
     {
-        $evaluated = $this->evaluation->evaluate($node, $env, $this->options ?? EvaluationOptions::default());
+        return $this->applySlashArithmetic(
+            $this->evaluation->evaluate($node, $env, $this->options ?? EvaluationOptions::default()),
+        );
+    }
 
-        if ($evaluated instanceof ListNode
+    public function applySlashArithmetic(SassValue $evaluated): SassValue
+    {
+        if ($evaluated instanceof SassList
             && ($evaluated->separator === 'space' || $evaluated->separator === '/')
             && count($evaluated->items) === 3
         ) {
             [$evalFirst, $evalMid, $evalLast] = $evaluated->items;
 
-            if ($evalFirst instanceof NumberNode
-                && $evalMid instanceof StringNode
-                && $evalMid->value === '/'
-                && $evalLast instanceof NumberNode
+            if ($evalFirst instanceof SassNumber
+                && ($evalMid instanceof SassSlashOperator
+                    || ($evalMid instanceof SassString && $evalMid->value === '/'))
+                && $evalLast instanceof SassNumber
             ) {
                 try {
                     return $this->arithmetic->applyOperator($evalFirst, '/', $evalLast);
@@ -46,10 +53,10 @@ final readonly class SlashDivisionEvaluator implements AstValueEvaluatorInterfac
                 }
             }
 
-            if ($evalFirst instanceof NumberNode
-                && $evalMid instanceof StringNode
+            if ($evalFirst instanceof SassNumber
+                && $evalMid instanceof SassString
                 && $evalMid->value === '%'
-                && $evalLast instanceof NumberNode
+                && $evalLast instanceof SassNumber
             ) {
                 try {
                     return $this->arithmetic->applyOperator($evalFirst, '%', $evalLast);

@@ -6,13 +6,13 @@ namespace Bugo\SCSS\Services\Evaluation\Strategy;
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MapPair;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
-
-use function array_slice;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassValue;
 
 final readonly class MapNodeStrategy implements EvaluationStrategyInterface
 {
@@ -23,31 +23,26 @@ final readonly class MapNodeStrategy implements EvaluationStrategyInterface
         return $node instanceof MapNode;
     }
 
-    public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        EvaluationOptions $options,
+    ): SassValue {
         /** @var MapNode $node */
-        $pairs   = null;
-        $pairIdx = 0;
+        if ($node->isEmptyList && $node->pairs === []) {
+            return new SassList();
+        }
+
+        $pairs   = [];
         $default = EvaluationOptions::default();
 
         foreach ($node->pairs as $pair) {
-            $evaluatedKey   = $this->evaluateValue->evaluate($pair->key, $env, $default);
-            $evaluatedValue = $this->evaluateValue->evaluate($pair->value, $env, $default);
-
-            if ($pairs !== null) {
-                $pairs[] = new MapPair($evaluatedKey, $evaluatedValue);
-            } elseif ($evaluatedKey !== $pair->key || $evaluatedValue !== $pair->value) {
-                $pairs   = $pairIdx > 0 ? array_slice($node->pairs, 0, $pairIdx) : [];
-                $pairs[] = new MapPair($evaluatedKey, $evaluatedValue);
-            }
-
-            $pairIdx++;
+            $pairs[] = [
+                'key'   => $this->evaluateValue->evaluate($pair->key, $env, $default),
+                'value' => $this->evaluateValue->evaluate($pair->value, $env, $default),
+            ];
         }
 
-        if ($pairs === null) {
-            return $node;
-        }
-
-        return new MapNode($pairs);
+        return new SassMap($pairs);
     }
 }

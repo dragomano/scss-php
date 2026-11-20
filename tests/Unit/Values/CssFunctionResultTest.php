@@ -88,11 +88,12 @@ describe(CssFunctionResult::class, function () {
         }
     });
 
-    it('keeps a structural call behind its semantic readiness guard', function () {
+    it('compares a structural call with its serialized result according to the equality profile', function () {
         $call   = new SassCssFunction('foo', [new SassNumber(1)]);
         $result = CssFunctionResult::fromArgumentTexts('foo', ['1']);
 
-        expect(fn() => ValueEquality::equals($call, $result, EqualityProfile::Comparison))
-            ->toThrow(LogicException::class, 'Unsupported Sass equality value:');
+        expect(ValueEquality::equals($call, $result, EqualityProfile::Comparison))->toBeFalse()
+            ->and(ValueEquality::equals($call, $result, EqualityProfile::MapKey))->toBeTrue()
+            ->and(ValueEquality::equals($result, $call, EqualityProfile::ListIndex))->toBeTrue();
     });
 });

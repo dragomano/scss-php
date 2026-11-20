@@ -5,14 +5,15 @@ declare(strict_types=1);
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\StylesheetParserInterface;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 describe('Condition', function () {
@@ -74,8 +75,8 @@ describe('Condition', function () {
         $this->ctx->session()->conditionCacheState->comparison['foo >= bar'] = ['foo', '>=', 'bar'];
 
         expect($this->condition->evaluate('#AbCd', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue['#AbCd'])->toBeInstanceOf(ColorNode::class)
-            ->and($this->ctx->session()->conditionCacheState->literalValue['#AbCd']->value)->toBe('#AbCd')
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#AbCd'])->toBeInstanceOf(SassColor::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#AbCd']->representation)->toBe('#AbCd')
             ->and($this->condition->evaluate('foo >= bar', $this->env))->toBeTrue()
             ->and($this->condition->evaluate('foo >= bar', $this->env))->toBeTrue()
             ->and($this->ctx->session()->conditionCacheState->comparison['foo >= bar'])->toBe(['foo', '>=', 'bar']);
@@ -93,22 +94,22 @@ describe('Condition', function () {
         ];
 
         expect($this->condition->evaluate('+', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue['+'])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['+'])->toBeInstanceOf(SassString::class)
             ->and($this->condition->evaluate('1.25em', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue['1.25em'])->toBeInstanceOf(NumberNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['1.25em'])->toBeInstanceOf(SassNumber::class)
             ->and($this->ctx->session()->conditionCacheState->literalValue['1.25em']->value)->toBe(1.25)
             ->and($this->ctx->session()->conditionCacheState->literalValue['1.25em']->unit)->toBe('em')
             ->and($this->condition->evaluate('cached-empty', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue[''])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue[''])->toBeInstanceOf(SassString::class)
             ->and($this->ctx->session()->conditionCacheState->literalValue['']->value)->toBe('')
             ->and($this->condition->evaluate('1px2', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue['1px2'])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['1px2'])->toBeInstanceOf(SassString::class)
             ->and($this->condition->evaluate('#abcd', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue['#abcd'])->toBeInstanceOf(ColorNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#abcd'])->toBeInstanceOf(SassColor::class)
             ->and($this->condition->evaluate('#12', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue['#12'])->toBeInstanceOf(StringNode::class)
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#12'])->toBeInstanceOf(SassString::class)
             ->and($this->condition->evaluate('#xyz', $this->env))->toBeTrue()
-            ->and($this->ctx->session()->conditionCacheState->literalValue['#xyz'])->toBeInstanceOf(StringNode::class);
+            ->and($this->ctx->session()->conditionCacheState->literalValue['#xyz'])->toBeInstanceOf(SassString::class);
     });
 
     it('resolves parsed function-like values and falls back when reparsing does not yield a declaration', function () {
@@ -132,7 +133,7 @@ describe('Condition', function () {
         $env       = new Environment();
 
         expect($condition->evaluate('func(test)', $env))->toBeTrue()
-            ->and($ctx->session()->conditionCacheState->literalValue['func(test)'])->toBeInstanceOf(StringNode::class)
+            ->and($ctx->session()->conditionCacheState->literalValue['func(test)'])->toBeInstanceOf(SassString::class)
             ->and($ctx->session()->conditionCacheState->literalValue['func(test)']->value)->toBe('func(test)');
     });
 });

@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Bugo\SCSS;
 
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CompilerFrontend;
 use Bugo\SCSS\Services\Condition;
 use Bugo\SCSS\Services\DiagnosticService;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\ExtendsGraphResolver;
 use Bugo\SCSS\Services\ExtendsResolver;
 use Bugo\SCSS\Services\Module;
@@ -23,7 +24,7 @@ final readonly class CompilerRuntime
         private CompilerFrontend $frontend,
         private NodeDispatcherInterface $dispatcher,
         private Module $module,
-        private Evaluator $evaluation,
+        private AstValueEvaluatorInterface&ValueEvaluatorInterface $evaluation,
         private Condition $condition,
         private ExtendsResolver $extends,
         private ExtendsGraphResolver $extendsGraph,
@@ -50,7 +51,7 @@ final readonly class CompilerRuntime
         return $this->module;
     }
 
-    public function evaluation(): Evaluator
+    public function evaluation(): AstValueEvaluatorInterface&ValueEvaluatorInterface
     {
         return $this->evaluation;
     }

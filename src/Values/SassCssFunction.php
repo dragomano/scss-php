@@ -12,5 +12,7 @@ final readonly class SassCssFunction implements SassValue
     public function __construct(
         public string $name,
         public array $arguments = [],
+        public int $parenthesized = 0,
+        public bool $compressColor = false,
     ) {}
 }

@@ -12,8 +12,8 @@ use Bugo\SCSS\CompilerRuntimeFactory;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Loader;
 use Bugo\SCSS\LoaderInterface;
-use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\RootNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
@@ -21,14 +21,18 @@ use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Selector\NestedSelectorCombiner;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\AtRootCompiler;
+use Bugo\SCSS\Services\CallArgumentResolver;
+use Bugo\SCSS\Services\CssArgumentEvaluator;
 use Bugo\SCSS\Services\DeclarationValueEvaluator;
+use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\ModuleVariableAssigner;
 use Bugo\SCSS\Services\NestedPropertyCompiler;
-use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
+use Bugo\SCSS\Services\VariableAssignment;
+use Bugo\SCSS\Services\VariableDeclarationApplier;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\StylesheetParserInterface;
 use Bugo\SCSS\Values\NamedColorCompressor;
@@ -54,28 +58,75 @@ final class RuntimeFactory
         );
     }
 
-    public static function createInterpolation(?CompilerRuntime $runtime = null): Interpolation
-    {
+    public static function createInterpolation(
+        ?CompilerRuntime $runtime = null,
+        Style $style = Style::EXPANDED,
+    ): Interpolation {
         $runtime ??= self::createRuntime();
 
         return new Interpolation(
             $runtime->frontend(),
             $runtime->evaluation(),
-            self::formatter($runtime),
+            new ValueSerializer(),
+            new SlashDivisionEvaluator($runtime->evaluation(), new ArithmeticEvaluator()),
+            $style,
         );
     }
 
-    public static function createDeclarationValues(CompilerRuntime $runtime, Style $style = Style::EXPANDED): DeclarationValueEvaluator
-    {
+    public static function createDeclarationValues(
+        CompilerRuntime $runtime,
+        Style $style = Style::EXPANDED,
+    ): DeclarationValueEvaluator {
         $arithmetic = new ArithmeticEvaluator();
 
         return new DeclarationValueEvaluator(
             $style,
-            $runtime->frontend(),
             $runtime->evaluation(),
             $arithmetic,
             new SlashDivisionEvaluator($runtime->evaluation(), $arithmetic),
-            self::formatter($runtime),
+        );
+    }
+
+    public static function createCallArgumentResolver(
+        CompilerRuntime $runtime,
+    ): CallArgumentResolver {
+        $arithmetic = new ArithmeticEvaluator();
+        $values     = new SlashDivisionEvaluator($runtime->evaluation(), $arithmetic);
+
+        return new CallArgumentResolver(
+            $values,
+            $values,
+            new SlashDivisionEvaluator(
+                $runtime->evaluation(),
+                $arithmetic,
+                EvaluationOptions::default()->withSkipConcatenation(),
+            ),
+        );
+    }
+
+    public static function createCssArgumentEvaluator(
+        CompilerRuntime $runtime,
+    ): CssArgumentEvaluator {
+        $arithmetic = new ArithmeticEvaluator();
+        $values     = new SlashDivisionEvaluator($runtime->evaluation(), $arithmetic);
+
+        return new CssArgumentEvaluator(
+            $values,
+            new SlashDivisionEvaluator(
+                $runtime->evaluation(),
+                $arithmetic,
+                EvaluationOptions::default()->withSkipConcatenation(),
+            ),
+        );
+    }
+
+    public static function createVariableDeclarationApplier(
+        CompilerRuntime $runtime,
+        FunctionRegistry $registry,
+    ): VariableDeclarationApplier {
+        return new VariableDeclarationApplier(
+            new ModuleVariableAssigner($registry, $runtime->evaluation()),
+            new VariableAssignment($runtime->evaluation(), new VariableResolver($runtime->evaluation())),
         );
     }
 
@@ -87,12 +138,11 @@ final class RuntimeFactory
         return new NestedPropertyCompiler(
             $style,
             $runtime->render(),
-            self::createInterpolation($runtime),
+            self::createInterpolation($runtime, $style),
             $runtime->dispatcher(),
             new ModuleVariableAssigner($registry, $runtime->evaluation()),
             new NamedColorCompressor(),
             $runtime->evaluation(),
-            self::formatter($runtime),
             $runtime->frontend(),
         );
     }
@@ -108,23 +158,11 @@ final class RuntimeFactory
 
     public static function parse(string $scss): RootNode
     {
-        return (new Parser())->parse($scss);
+        return (new Parser())->parse($scss)->ast;
     }
 
     public static function context(?Environment $env = null, int $indent = 0): TraversalContext
     {
         return new TraversalContext($env ?? new Environment(), $indent);
-    }
-
-    private static function formatter(CompilerRuntime $runtime): AstValueFormatterInterface
-    {
-        return new class ($runtime->render()) implements AstValueFormatterInterface {
-            public function __construct(private readonly Render $render) {}
-
-            public function format(AstNode $node, Environment $env): string
-            {
-                return $this->render->format($node, $env);
-            }
-        };
     }
 }

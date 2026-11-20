@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\NumberNode;
@@ -53,6 +54,23 @@ describe('BubblingNodeNormalizer', function () {
         'selector lists'  => ['.child, .other', '.parent, .alternate', '.parent .child, .parent .other, .alternate .child, .alternate .other'],
     ]);
 
+    it('keeps content calls outside surrounding declaration groups', function () {
+        $declaration = new DeclarationNode('width', new NumberNode(1, 'px'));
+        $argument    = new NumberNode(2);
+        $content     = new ContentNode([$argument]);
+        $node        = new DirectiveNode('media', 'screen', [$declaration, $content, $declaration], true);
+        $normalized  = $this->normalizer->normalize($node, '.parent');
+
+        expect($normalized)->toBeInstanceOf(DirectiveNode::class);
+        /** @var DirectiveNode $normalized */
+        expect($normalized->body)->toHaveCount(3)
+            ->and($normalized->body[0])->toBeInstanceOf(RuleNode::class)
+            ->and($normalized->body[1])->toBe($content)
+            ->and($normalized->body[2])->toBeInstanceOf(RuleNode::class)
+            ->and($content->arguments)->toBe([$argument])
+            ->and(BubblingNodeNormalizer::isBubbling($content))->toBeFalse();
+    });
+
     it('preserves directive identity for font-face and keyframes bodies', function (string $name) {
         $node = new DirectiveNode($name, 'value', [new RuleNode('.child', [])], true);
 
@@ -74,15 +92,14 @@ describe('BubblingNodeNormalizer', function () {
     });
 
     it('keeps declaration runs, nested rules, supports and at-root boundaries in order', function () {
-        $first    = new DeclarationNode('width', new NumberNode(1, 'px'));
-        $middle   = new DeclarationNode('height', new NumberNode(2, 'px'));
-        $last     = new DeclarationNode('opacity', new NumberNode(1));
-        $rule     = new RuleNode('.child', [], 9, 3);
-        $supports = new SupportsNode('(display: grid)', [new DeclarationNode('display', new StringNode('grid'))]);
-        $atRoot   = new AtRootNode([]);
-        $body     = [$first, $rule, $middle, $supports, $atRoot, $last];
-        $node     = new DirectiveNode('media', 'screen', $body, true);
-
+        $first      = new DeclarationNode('width', new NumberNode(1, 'px'));
+        $middle     = new DeclarationNode('height', new NumberNode(2, 'px'));
+        $last       = new DeclarationNode('opacity', new NumberNode(1));
+        $rule       = new RuleNode('.child', [], 9, 3);
+        $supports   = new SupportsNode('(display: grid)', [new DeclarationNode('display', new StringNode('grid'))]);
+        $atRoot     = new AtRootNode([]);
+        $body       = [$first, $rule, $middle, $supports, $atRoot, $last];
+        $node       = new DirectiveNode('media', 'screen', $body, true);
         $normalized = $this->normalizer->normalize($node, '.parent');
 
         expect($normalized)->toBeInstanceOf(DirectiveNode::class);

@@ -4,26 +4,26 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
+use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\ExpressionParserInterface;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Parser\Support\CssNamedColors;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\States\ConditionCacheState;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\Truthiness;
 use Closure;
 
 use function array_key_exists;
 use function array_map;
 use function count;
 use function ctype_alpha;
-use function ctype_xdigit;
 use function in_array;
 use function is_array;
 use function is_numeric;
@@ -44,6 +44,7 @@ final readonly class Condition
         private Text $text,
         private AstValueEvaluatorInterface $valueEvaluator,
         private ValueComparator $comparator,
+        private ColorValueConverter $colors = new ColorValueConverter(),
     ) {}
 
     public function evaluate(string $condition, Environment $env, ?int $line = null): bool
@@ -277,7 +278,7 @@ final readonly class Condition
             $left  = $this->resolveValue($leftRaw, $env, $line);
             $right = $this->resolveValue($rightRaw, $env, $line);
 
-            return $this->comparator->compare($left, $operator, $right, $env);
+            return $this->comparator->compare($left, $operator, $right);
         }
 
         $rawValue = '';
@@ -288,34 +289,24 @@ final readonly class Condition
 
         $value = $this->resolveValue($rawValue, $env, $line);
 
-        return AstValueTruthiness::isTruthy($value);
+        return Truthiness::isTruthy($value);
     }
 
-    private function resolveLiteralValue(string $value): AstNode
+    private function resolveLiteralValue(string $value): SassValue
     {
         $cache = ($this->cache)();
 
-        if (
-            array_key_exists($value, $cache->literalValue)
-            && $cache->literalValue[$value] instanceof AstNode
-        ) {
-            return $cache->literalValue[$value];
-        }
+        return $cache->literalValue[$value] ??= $this->parseLiteralValue($value);
+    }
 
+    private function parseLiteralValue(string $value): SassValue
+    {
         if ($value === 'true' || $value === 'false') {
-            $literal = new BooleanNode($value === 'true');
-
-            $cache->literalValue[$value] = $literal;
-
-            return $literal;
+            return SassBoolean::fromBool($value === 'true');
         }
 
         if ($value === 'null') {
-            $literal = new NullNode();
-
-            $cache->literalValue[$value] = $literal;
-
-            return $literal;
+            return SassNull::instance();
         }
 
         $numberLiteral = $this->parseNumberLiteral($value);
@@ -323,48 +314,23 @@ final readonly class Condition
         if ($numberLiteral !== null) {
             [$numberRaw, $unit] = $numberLiteral;
 
-            $number  = is_numeric($numberRaw) ? (float) $numberRaw : 0.0;
-            $literal = new NumberNode($number, $unit !== '' ? $unit : null);
+            $number = is_numeric($numberRaw) ? (float) $numberRaw : 0.0;
 
-            $cache->literalValue[$value] = $literal;
-
-            return $literal;
-        }
-
-        if ($this->isHexColorLiteral($value)) {
-            $literal = new ColorNode($value);
-
-            $cache->literalValue[$value] = $literal;
-
-            return $literal;
+            return new SassNumber($number, $unit !== '' ? $unit : null);
         }
 
         if (StringHelper::isQuoted($value)) {
-            $unquoted = StringHelper::unquote($value);
-            $literal  = new StringNode($unquoted, true);
-
-            $cache->literalValue[$value] = $literal;
-
-            return $literal;
+            return new SassString(StringHelper::unquote($value), true);
         }
 
-        if (isset(CssNamedColors::NAMED_HEX[strtolower($value)])) {
-            $literal = new ColorNode($value);
-
-            $cache->literalValue[$value] = $literal;
-
-            return $literal;
-        }
-
-        $literal = new StringNode($value);
-
-        $cache->literalValue[$value] = $literal;
-
-        return $literal;
+        return $this->colors->fromLiteral($value) ?? new SassString($value);
     }
 
-    private function resolveValue(string $raw, Environment $env, ?int $line = null): AstNode
-    {
+    private function resolveValue(
+        string $raw,
+        Environment $env,
+        ?int $line,
+    ): SassValue {
         $value = trim($raw);
 
         if ($value === '&') {
@@ -456,28 +422,12 @@ final readonly class Condition
             $unitLength = strlen($unit);
 
             for ($i = 0; $i < $unitLength; $i++) {
-                if (! ctype_alpha($unit[$i]) && $unit[$i] !== '%') {
+                if ($unit[$i] >= "\x80" || (! ctype_alpha($unit[$i]) && $unit[$i] !== '%')) {
                     return null;
                 }
             }
         }
 
         return [$numberRaw, $unit];
-    }
-
-    private function isHexColorLiteral(string $value): bool
-    {
-        if (! str_starts_with($value, '#')) {
-            return false;
-        }
-
-        $hex    = substr($value, 1);
-        $length = strlen($hex);
-
-        if (! in_array($length, [3, 4, 6, 8], true)) {
-            return false;
-        }
-
-        return ctype_xdigit($hex);
     }
 }

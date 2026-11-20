@@ -8,6 +8,7 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Values\SassNumber;
 use Tests\Support\RuntimeFactory;
 
 it('registers functions mixins and variables in scope', function () {
@@ -15,7 +16,7 @@ it('registers functions mixins and variables in scope', function () {
     $ctx     = RuntimeFactory::context();
 
     $moduleScope = new Scope();
-    $moduleScope->setVariable('tone', new NumberNode(1));
+    $moduleScope->setVariable('tone', new SassNumber(1));
 
     $ctx->env->getCurrentScope()->addModule('theme', $moduleScope);
 
@@ -32,6 +33,6 @@ it('registers functions mixins and variables in scope', function () {
 
     expect($ctx->env->getCurrentScope()->hasFunction('size'))->toBeTrue()
         ->and($ctx->env->getCurrentScope()->hasMixin('box'))->toBeTrue()
-        ->and($ctx->env->getCurrentScope()->getVariable('gap'))->toBeInstanceOf(NumberNode::class)
+        ->and($ctx->env->getCurrentScope()->getVariable('gap'))->toBeInstanceOf(SassNumber::class)
         ->and($moduleScope->getVariable('tone')->value)->toBe(3);
 });

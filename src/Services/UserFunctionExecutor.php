@@ -5,25 +5,27 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\FunctionReturnValueException;
-use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
-use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\DebugNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ErrorNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\IfNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\WarnNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Runtime\CallableDefinition;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\States\CallableDepth;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassValue;
+use Closure;
 
 final readonly class UserFunctionExecutor
 {
+    /** @param Closure(): CallableDepth $callableDepth */
     public function __construct(
+        private Closure $callableDepth,
         private Condition $condition,
         private CallableParameterBinder $parameterBinder,
         private AstValueEvaluatorInterface $valueEvaluator,
@@ -35,8 +37,8 @@ final readonly class UserFunctionExecutor
     ) {}
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
      */
     public function executeDefinition(
         string $name,
@@ -45,82 +47,55 @@ final readonly class UserFunctionExecutor
         array $named,
         Environment $env,
         string $restSeparator = 'comma',
-    ): AstNode {
-        $callScope = $env->getCurrentScope();
+    ): SassValue {
+        $depth = ($this->callableDepth)();
 
-        $env->enterScope($function->closureScope);
-
-        $env->getCurrentScope()->markAsCallableBody();
-
-        $currentScope = $env->getCurrentScope();
-
-        $parentSelector = $callScope->ruleExecutionState()->parentSelector();
-
-        if ($parentSelector !== null) {
-            $currentScope->ruleExecutionState()->setParentSelector($parentSelector);
-        }
+        $depth->enter('@function');
 
         try {
-            $this->parameterBinder->bind(
-                $function->arguments,
-                $positional,
-                $named,
-                $currentScope,
-                function (string $argName, ?AstNode $defaultValue) use ($currentScope, $env, $name): void {
-                    if ($defaultValue !== null) {
-                        $currentScope->setVariableLocal($argName, $this->valueEvaluator->evaluate($defaultValue, $env));
+            $callScope = $env->getCurrentScope();
 
-                        return;
-                    }
+            $env->enterScope($function->closureScope);
 
-                    throw MissingFunctionArgumentsException::required($name, $argName);
-                },
-                $restSeparator,
-            );
+            $env->getCurrentScope()->markAsCallableBody();
 
-            $result = $this->runStatements($function->body, $env);
+            $currentScope = $env->getCurrentScope();
 
-            if ($result !== null) {
-                return $result;
+            $parentSelector = $callScope->ruleExecutionState()->parentSelector();
+
+            if ($parentSelector !== null) {
+                $currentScope->ruleExecutionState()->setParentSelector($parentSelector);
             }
-        } finally {
-            $env->exitScope();
-        }
 
-        throw new FunctionReturnValueException($name);
-    }
+            try {
+                $this->parameterBinder->bind(
+                    $function->arguments,
+                    $positional,
+                    $named,
+                    $currentScope,
+                    fn(AstNode $defaultValue): SassValue => $this->valueEvaluator->evaluate($defaultValue, $env),
+                    $restSeparator,
+                );
 
-    /**
-     * @param array<int, ArgumentNode> $parameters
-     * @param array<int, AstNode> $resolvedPositional
-     * @param array<string, AstNode> $resolvedNamed
-     */
-    public function bindParametersToCurrentScope(
-        array $parameters,
-        array $resolvedPositional,
-        array $resolvedNamed,
-        Scope $scope,
-        Environment $env,
-        string $restSeparator = 'comma',
-    ): void {
-        $this->parameterBinder->bind(
-            $parameters,
-            $resolvedPositional,
-            $resolvedNamed,
-            $scope,
-            function (string $name, ?AstNode $defaultValue) use ($scope, $env): void {
-                if ($defaultValue !== null) {
-                    $scope->setVariableLocal($name, $this->slashDivisionValueEvaluator->evaluate($defaultValue, $env));
+                $result = $this->runStatements($function->body, $env);
+
+                if ($result !== null) {
+                    return $result;
                 }
-            },
-            $restSeparator,
-        );
+            } finally {
+                $env->exitScope();
+            }
+
+            throw new FunctionReturnValueException($name);
+        } finally {
+            $depth->leave();
+        }
     }
 
     /**
      * @param array<int, AstNode> $statements
      */
-    private function runStatements(array $statements, Environment $env): ?AstNode
+    private function runStatements(array $statements, Environment $env): ?SassValue
     {
         foreach ($statements as $statement) {
             if ($this->variableDeclarationApplier->apply($statement, $env)) {
@@ -171,7 +146,7 @@ final readonly class UserFunctionExecutor
                         $to,
                         $statement->inclusive,
                         function (int $i) use ($statement, $unit, $env, &$result) {
-                            $env->getCurrentScope()->setVariable($statement->variable, new NumberNode($i, $unit));
+                            $env->getCurrentScope()->setVariable($statement->variable, new SassNumber($i, $unit));
 
                             $result = $this->runStatements($statement->body, $env);
 
@@ -284,7 +259,7 @@ final readonly class UserFunctionExecutor
     /**
      * @param array<int, AstNode> $body
      */
-    private function runIfBody(array $body, Environment $env): ?AstNode
+    private function runIfBody(array $body, Environment $env): ?SassValue
     {
         $env->enterScope();
 
@@ -297,14 +272,14 @@ final readonly class UserFunctionExecutor
         }
     }
 
-    private function loopBoundary(AstNode $node, Environment $env): NumberNode
+    private function loopBoundary(AstNode $node, Environment $env): SassNumber
     {
         $resolved = $this->valueEvaluator->evaluate($node, $env);
 
-        if ($resolved instanceof NumberNode) {
+        if ($resolved instanceof SassNumber) {
             return $resolved;
         }
 
-        return new NumberNode(0);
+        return new SassNumber(0);
     }
 }

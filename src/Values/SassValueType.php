@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
+use Bugo\SCSS\Nodes\ArgumentListNode;
+use Bugo\SCSS\Nodes\BooleanNode;
+use Bugo\SCSS\Nodes\ListNode;
+use Bugo\SCSS\Nodes\NullNode;
+use Bugo\SCSS\Nodes\NumberNode;
+use Bugo\SCSS\Nodes\StringNode;
 use LogicException;
 
 enum SassValueType: string
@@ -20,6 +26,19 @@ enum SassValueType: string
     case Null        = 'null';
     case Number      = 'number';
     case String      = 'string';
+
+    public static function diagnosticName(SassValue $value): string
+    {
+        return match (true) {
+            $value instanceof SassBoolean      => BooleanNode::class,
+            $value instanceof SassNull         => NullNode::class,
+            $value instanceof SassNumber       => NumberNode::class,
+            $value instanceof SassString       => StringNode::class,
+            $value instanceof SassArgumentList => ArgumentListNode::class,
+            $value instanceof SassList         => ListNode::class,
+            default                            => $value::class,
+        };
+    }
 
     public static function fromValue(SassValue $value): self
     {

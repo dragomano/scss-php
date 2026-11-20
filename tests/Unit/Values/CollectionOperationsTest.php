@@ -233,7 +233,7 @@ describe('ready nested map operations', function () {
         $map    = (new ValueFactory())->fromAst(new MapNode([new MapPair(new StringNode('root'), $child)]));
 
         expect($map)->toBeInstanceOf(SassMap::class);
-        
+
         /** @var SassMap $map */
         $child->pairs  = [];
         $number->value = 9;

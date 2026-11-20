@@ -7,36 +7,26 @@ namespace Bugo\SCSS\Services\Evaluation\Strategy;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\ResolvedCssFunction;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
-use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
-use Closure;
+use Bugo\SCSS\Services\VariableResolver;
+use Bugo\SCSS\Values\SassValue;
 
 final readonly class VariableReferenceStrategy implements EvaluationStrategyInterface
 {
-    /**
-     * @param Closure(string, Environment): AstNode $resolveVariable
-     */
-    public function __construct(
-        private ValueEvaluatorInterface $evaluateValue,
-        private Closure $resolveVariable,
-    ) {}
+    public function __construct(private VariableResolver $variables) {}
 
     public function supports(AstNode $node): bool
     {
         return $node instanceof VariableReferenceNode;
     }
 
-    public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        EvaluationOptions $options,
+    ): SassValue {
         /** @var VariableReferenceNode $node */
-        $value = ($this->resolveVariable)($node->name, $env);
-
-        if ($value instanceof ResolvedCssFunction) {
-            return $value;
-        }
-
-        return $this->evaluateValue->evaluate($value, $env, $options);
+        return $this->variables->resolve($node->name, $env, $options);
     }
 }

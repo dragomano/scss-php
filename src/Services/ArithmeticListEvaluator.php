@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NamedArgumentNode;
-use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 use function count;
 use function in_array;
@@ -20,13 +21,18 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
 {
     public function __construct(
         private ArithmeticEvaluator $arithmetic,
-        private AstValueFormatterInterface $valueFormatter,
+        private ValueSerializerInterface $serializer,
+        private Style $style,
     ) {}
 
-    public function evaluate(ListNode $list, bool $strict, Environment $env, bool $insideCalc = false): ?AstNode
-    {
+    public function evaluate(
+        SassList $list,
+        bool $strict,
+        Environment $env,
+        bool $insideCalc = false,
+    ): ?SassValue {
         $callback = $strict ? null : function (array $items) use ($env): ?string {
-            /** @var array<int, AstNode> $items */
+            /** @var array<int, SassValue> $items */
             return $this->detectUnsupportedOperation($items, $env);
         };
 
@@ -34,7 +40,7 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
     }
 
     /**
-     * @param array<int, AstNode> $items
+     * @param array<int, SassValue> $items
      */
     public function detectUnsupportedOperation(array $items, Environment $env): ?string
     {
@@ -46,7 +52,7 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
             $operator = $items[$i];
 
             if (
-                ! ($operator instanceof StringNode)
+                ! ($operator instanceof SassString)
                 || ! in_array($operator->value, ['+', '-', '*', '/'], true)
             ) {
                 continue;
@@ -55,7 +61,10 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
             $left  = $items[$i - 1];
             $right = $items[$i + 1];
 
-            if (! $this->containsCalculationValue($left) && ! $this->containsCalculationValue($right)) {
+            if (
+                ! $this->containsCalculationValue($left)
+                && ! $this->containsCalculationValue($right)
+            ) {
                 continue;
             }
 
@@ -63,19 +72,19 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
                 continue;
             }
 
-            return $this->valueFormatter->format($left, $env)
+            return $this->serializer->serialize($left, $this->style)
                 . ' '
                 . $operator->value
                 . ' '
-                . $this->valueFormatter->format($right, $env);
+                . $this->serializer->serialize($right, $this->style);
         }
 
         return null;
     }
 
-    private function containsCalculationValue(AstNode $node): bool
+    private function containsCalculationValue(SassValue $node): bool
     {
-        if ($node instanceof FunctionNode) {
+        if ($node instanceof SassCssFunction || $node instanceof SassCalculation) {
             if (in_array(strtolower($node->name), ['calc', 'min', 'max', 'clamp'], true)) {
                 return true;
             }
@@ -89,16 +98,12 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
             return false;
         }
 
-        if ($node instanceof ListNode || $node instanceof ArgumentListNode) {
+        if ($node instanceof SassList) {
             foreach ($node->items as $item) {
                 if ($this->containsCalculationValue($item)) {
                     return true;
                 }
             }
-        }
-
-        if ($node instanceof NamedArgumentNode) {
-            return $this->containsCalculationValue($node->value);
         }
 
         return false;

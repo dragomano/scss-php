@@ -4,404 +4,214 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Exceptions\InvalidCssValueException;
+use Bugo\SCSS\Exceptions\TooManyArgumentsException;
+use Bugo\SCSS\Output\CssFunctionResultBuilder;
+use Bugo\SCSS\Output\ValueSerializerInterface;
+use Bugo\SCSS\Values\CalculationExpressionBuilder;
 use Bugo\SCSS\Values\CalculationNumberOperations;
+use Bugo\SCSS\Values\CalculationOperator;
+use Bugo\SCSS\Values\CalculationSimplifier;
 use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassCalculationGroup;
+use Bugo\SCSS\Values\SassCalculationSequence;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
-use function array_unshift;
+use function array_map;
 use function count;
-use function exp;
 use function in_array;
-use function is_finite;
 use function strtolower;
 use function trim;
 
 final readonly class CalculationEvaluator
 {
-    public function __construct(
-        private ArithmeticListEvaluatorInterface $arithmeticListEvaluator,
-    ) {}
+    public function __construct(private ValueSerializerInterface $serializer) {}
 
-    /**
-     * @param array<int, AstNode> $arguments
-     */
-    public function simplifyFunction(string $name, array $arguments, Environment $env): ?AstNode
+    /** @param list<SassValue> $arguments */
+    public function simplifyFunction(string $name, array $arguments): ?SassValue
     {
-        $lowerName = strtolower($name);
+        if ($name === 'round') {
+            return $this->round($arguments);
+        }
 
-        if ($lowerName === 'calc') {
-            if (count($arguments) !== 1) {
-                return null;
-            }
-
-            $argument = $arguments[0];
-
-            if ($argument instanceof NumberNode) {
-                return $argument;
-            }
-
-            if ($argument instanceof FunctionNode && SassCalculation::isCalculationFunctionName($argument->name)) {
-                return $argument;
-            }
-
-            $constant = $this->resolveConstant($argument);
-
-            if ($constant instanceof NumberNode) {
-                return $constant;
-            }
-
-            if ($argument instanceof ListNode) {
-                $resolved = $this->resolveConstantsInList($argument);
-                $resolved = $this->evaluateCalcSubLists($resolved, $env);
-                $division = $this->simplifyCalcDivision($resolved);
-
-                if ($division instanceof NumberNode) {
-                    return $division;
-                }
-
-                $collapsed = $this->arithmeticListEvaluator->evaluate($resolved, true, $env, true);
-
-                if ($collapsed instanceof NumberNode) {
-                    return $collapsed;
-                }
-
-                if ($collapsed instanceof ListNode && $this->listChanged($resolved, $collapsed)) {
-                    return new FunctionNode('calc', [$collapsed]);
-                }
-
-                if ($this->listChanged($argument, $resolved) && $this->onlyFiniteConstantsResolved($argument, $resolved)) {
-                    return new FunctionNode('calc', [$resolved]);
-                }
-            }
-
+        if (($name === 'abs' && count($arguments) !== 1)
+            || ($name === 'clamp' && count($arguments) !== 3)
+            || (in_array($name, ['min', 'max'], true) && $arguments === [])
+        ) {
             return null;
         }
 
-        if ($lowerName === 'round') {
-            return $this->simplifyRound($arguments);
+        if (
+            $name === 'abs'
+            && $arguments[0] instanceof SassCalculation
+            && $arguments[0]->name === 'calc'
+        ) {
+            return new SassCssFunction($name, $arguments);
         }
 
-        if ($lowerName === 'sign' || $lowerName === 'exp') {
-            return count($arguments) === 1
-                ? ($lowerName === 'sign'
-                    ? $this->simplifySign($arguments[0])
-                    : $this->simplifyExp($arguments[0]))
-                : null;
-        }
+        $calculation = new SassCalculation($name, array_map($this->operand(...), $arguments));
+        $result      = (new CalculationSimplifier())->simplify($calculation);
 
-        if ($lowerName === 'mod' || $lowerName === 'rem') {
-            return count($arguments) === 2
-                ? $this->simplifyModuloRemainder($lowerName, $arguments[0], $arguments[1])
-                : null;
-        }
-
-        if ($lowerName === 'hypot') {
-            return count($arguments) >= 2 ? $this->simplifyHypot($arguments) : null;
-        }
-
-        if (! in_array($lowerName, ['max', 'min'], true) || count($arguments) < 2) {
-            return null;
-        }
-
-        $numbers = [];
-
-        foreach ($arguments as $argument) {
-            if (! $argument instanceof NumberNode) {
-                return null;
-            }
-
-            $numbers[] = [$argument->value, $argument->unit];
-        }
-
-        $result = CalculationNumberOperations::extreme($numbers, $lowerName === 'max');
-
-        return $result === null ? null : new NumberNode(...$result);
+        return $result instanceof SassCalculation
+            ? (new CssFunctionResultBuilder($this->serializer))->prepareCalculation($result)
+            : $result;
     }
 
-    private function onlyFiniteConstantsResolved(ListNode $original, ListNode $resolved): bool
+    /** @param list<SassValue> $arguments */
+    private function round(array $arguments): ?SassValue
     {
-        foreach ($resolved->items as $index => $item) {
-            if (! $item instanceof NumberNode) {
+        if ($arguments === []) {
+            return null;
+        }
+
+        foreach ($arguments as $argument) {
+            if (
+                $argument instanceof SassNumber
+                || $argument instanceof SassCssFunction
+                || $argument instanceof SassCalculation
+                || $argument instanceof SassList
+                || ($argument instanceof SassString && ! $argument->quoted)
+            ) {
                 continue;
             }
 
-            if (isset($original->items[$index]) && $original->items[$index] instanceof StringNode) {
-                if (! is_finite($item->value)) {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @param array<int, AstNode> $arguments
-     */
-    private function simplifyRound(array $arguments): ?AstNode
-    {
-        if ($arguments === [] || count($arguments) > 3) {
             return null;
         }
 
-        $strategy    = 'nearest';
-        $numberIndex = 0;
-
-        if (
-            count($arguments) >= 2
-            && $arguments[0] instanceof StringNode
-            && in_array(strtolower(trim($arguments[0]->value)), CalculationNumberOperations::ROUNDING_STRATEGIES, true)
-        ) {
-            $strategy    = strtolower(trim($arguments[0]->value));
-            $numberIndex = 1;
-            $stepIndex   = count($arguments) === 3 ? 2 : null;
-        } else {
-            $stepIndex = count($arguments) === 2 ? 1 : null;
+        $count = count($arguments);
+        if ($count > 3) {
+            throw new TooManyArgumentsException(3, $count);
         }
 
-        if (! ($arguments[$numberIndex] instanceof NumberNode)) {
-            $resolvedNumber = $this->resolveConstant($arguments[$numberIndex]);
+        $first = $arguments[0];
 
-            if ($resolvedNumber === null) {
-                return null;
-            }
+        $strategy = $first instanceof SassString && $count >= 2
+            ? strtolower(trim($first->value))
+            : '';
 
-            $number = $resolvedNumber;
-        } else {
-            $number = $arguments[$numberIndex];
-        }
-
-        $step   = $stepIndex !== null && isset($arguments[$stepIndex]) ? $arguments[$stepIndex] : null;
-
-        if ($step !== null && ! ($step instanceof NumberNode)) {
-            $resolvedStep = $this->resolveConstant($step);
-
-            if ($resolvedStep !== null) {
-                $step = $resolvedStep;
-            } else {
-                return new FunctionNode(
-                    'round',
-                    $numberIndex === 1
-                        ? [new StringNode($strategy), $number, $step]
-                        : [$number, $step],
-                );
-            }
-        }
-
-        $result = CalculationNumberOperations::round(
-            $number->value,
-            $number->unit,
-            $step instanceof NumberNode ? [$step->value, $step->unit] : null,
+        $hasStrategy = in_array(
             $strategy,
+            CalculationNumberOperations::ROUNDING_STRATEGIES,
+            true,
         );
 
-        if ($result === null) {
-            $deferredArguments = [$number];
+        $numberIndex = $hasStrategy ? 1 : 0;
+        $number      = $this->number($arguments[$numberIndex]);
 
-            if ($step !== null) {
-                $deferredArguments[] = $step;
+        if ($number === null) {
+            return new SassCssFunction('round', $arguments);
+        }
+
+        $step = match (true) {
+            $hasStrategy && $count === 3 => $arguments[2],
+            ! $hasStrategy && $count === 2 => $arguments[1],
+            default => null,
+        };
+
+        $stepNumber = $step === null ? null : $this->number($step);
+
+        $result = $step === null || $stepNumber !== null
+            ? CalculationNumberOperations::round(
+                $number->value,
+                $number->unit,
+                $stepNumber === null ? null : [$stepNumber->value, $stepNumber->unit],
+                $hasStrategy ? $strategy : 'nearest',
+            )
+            : null;
+
+        if ($result !== null) {
+            return new SassNumber(...$result);
+        }
+
+        $operands = $hasStrategy ? [new SassString($strategy), $number] : [$number];
+        if ($step !== null) {
+            $operands[] = $stepNumber ?? $step;
+        }
+
+        return new SassCssFunction('round', $operands);
+    }
+
+    private function number(SassValue $value): ?SassNumber
+    {
+        if ($value instanceof SassNumber) {
+            return $value;
+        }
+
+        if ($value instanceof SassString && ! $value->quoted) {
+            $constant = CalculationNumberOperations::constant($value->value);
+
+            return $constant === null ? null : new SassNumber($constant);
+        }
+
+        if (
+            $value instanceof SassList
+            && ! $value->bracketed
+            && $value->separator === 'space'
+            && count($value->items) === 2
+        ) {
+            [$sign, $operand] = $value->items;
+
+            if (
+                $sign instanceof SassString
+                && $sign->value === '-'
+                && $operand instanceof SassString
+            ) {
+                $constant = CalculationNumberOperations::constant('-' . $operand->value);
+
+                return $constant === null ? null : new SassNumber($constant);
             }
-
-            if ($numberIndex === 1) {
-                array_unshift($deferredArguments, new StringNode($strategy));
-            }
-
-            return new FunctionNode('round', $deferredArguments);
-        }
-
-        return new NumberNode(...$result);
-    }
-
-    /**
-     * @param non-empty-array<int, AstNode> $arguments
-     */
-    private function simplifyHypot(array $arguments): ?AstNode
-    {
-        $numbers = [];
-
-        foreach ($arguments as $argument) {
-            $number = $this->resolveNumberArgument($argument);
-
-            if ($number === null) {
-                return null;
-            }
-
-            $numbers[] = [$number->value, $number->unit];
-        }
-
-        $result = CalculationNumberOperations::hypot($numbers);
-
-        return $result === null ? null : new NumberNode(...$result);
-    }
-
-    private function resolveNumberArgument(AstNode $argument): ?NumberNode
-    {
-        if ($argument instanceof NumberNode) {
-            return $argument;
-        }
-
-        return $this->resolveConstant($argument);
-    }
-
-    private function simplifySign(AstNode $argument): ?AstNode
-    {
-        $number = $this->resolveNumberArgument($argument);
-
-        if (! $number instanceof NumberNode) {
-            return null;
-        }
-
-        return new NumberNode(CalculationNumberOperations::sign($number->value), $number->unit);
-    }
-
-    private function simplifyExp(AstNode $argument): ?AstNode
-    {
-        $number = $this->resolveNumberArgument($argument);
-
-        if (! $number instanceof NumberNode) {
-            return null;
-        }
-
-        return new NumberNode(exp((float) $number->value));
-    }
-
-    private function simplifyModuloRemainder(string $name, AstNode $left, AstNode $right): ?AstNode
-    {
-        $x = $this->resolveNumberArgument($left);
-        $y = $this->resolveNumberArgument($right);
-
-        if (! $x instanceof NumberNode || ! $y instanceof NumberNode) {
-            return null;
-        }
-
-        $result = CalculationNumberOperations::moduloRemainder($x->value, $x->unit, $y->value, $y->unit, $name === 'mod');
-
-        return $result === null ? null : new NumberNode(...$result);
-    }
-
-    private function resolveConstant(AstNode $argument): ?NumberNode
-    {
-        if ($argument instanceof StringNode) {
-            $value = CalculationNumberOperations::constant($argument->value);
-
-            return $value === null ? null : new NumberNode($value);
-        }
-
-        if (! ($argument instanceof ListNode)) {
-            return null;
-        }
-
-        if ($argument->separator !== 'space' || count($argument->items) !== 2) {
-            return null;
-        }
-
-        $firstItem  = $argument->items[0] ?? null;
-        $secondItem = $argument->items[1] ?? null;
-
-        if (! ($firstItem instanceof StringNode) || ! ($secondItem instanceof StringNode)) {
-            return null;
-        }
-
-        if (trim($firstItem->value) === '-') {
-            $value = CalculationNumberOperations::constant('-' . $secondItem->value);
-
-            return $value === null ? null : new NumberNode($value);
         }
 
         return null;
     }
 
-    private function simplifyCalcDivision(ListNode $argument): ?NumberNode
+    private function operand(SassValue $value): SassValue
     {
-        if (
-            $argument->separator !== 'space'
-            || $argument->bracketed
-            || count($argument->items) !== 3
-        ) {
-            return null;
+        $number = $this->number($value);
+        if ($number !== null) {
+            return $number->parenthesized > 0
+                ? new SassCalculationGroup($number, $number->parenthesized)
+                : $number;
         }
 
-        $left     = $argument->items[0] ?? null;
-        $operator = $argument->items[1] ?? null;
-        $right    = $argument->items[2] ?? null;
-
-        if (
-            ! $left instanceof NumberNode
-            || ! $right instanceof NumberNode
-            || ! $operator instanceof StringNode
-            || $operator->value !== '/'
-        ) {
-            return null;
+        if ($value instanceof SassCssFunction && $value->parenthesized > 0) {
+            return new SassCalculationGroup($value, $value->parenthesized);
         }
 
-        $simplified = $this->arithmeticListEvaluator->evaluate(
-            new ListNode($argument->items, 'space', true),
-            true,
-            new Environment(),
+        if (! $value instanceof SassList) {
+            return $value;
+        }
+
+        $items = [];
+        foreach ($value->items as $item) {
+            $operator = $item instanceof SassSlashOperator
+                ? CalculationOperator::Divide
+                : ($item instanceof SassString && ! $item->quoted ? CalculationOperator::tryFrom($item->value) : null);
+
+            $items[] = $operator ?? $this->operand($item);
+        }
+
+        $result = (new CalculationExpressionBuilder())->build(
+            $items,
+            $value->separator,
+            $value->bracketed && $value->parenthesized === 0,
         );
 
-        return $simplified instanceof NumberNode ? $simplified : null;
-    }
-
-    private function listChanged(ListNode $original, ListNode $updated): bool
-    {
-        if (count($original->items) !== count($updated->items)) {
-            return true;
-        }
-
-        foreach ($original->items as $index => $item) {
-            if ($item !== ($updated->items[$index] ?? null)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function resolveConstantsInList(ListNode $list): ListNode
-    {
-        $items   = [];
-        $changed = false;
-
-        foreach ($list->items as $item) {
-            $resolved = $this->resolveConstant($item);
-
-            if ($resolved instanceof NumberNode) {
-                $items[]  = $resolved;
-                $changed  = true;
-            } else {
-                $items[] = $item;
-            }
-        }
-
-        return $changed ? new ListNode($items, $list->separator, $list->bracketed) : $list;
-    }
-
-    private function evaluateCalcSubLists(ListNode $list, Environment $env): ListNode
-    {
-        $items   = [];
-        $changed = false;
-
-        foreach ($list->items as $item) {
-            if ($item instanceof ListNode && $item->separator === 'space') {
-                $evaluated = $this->arithmeticListEvaluator->evaluate($item, true, $env, true);
-
-                if ($evaluated instanceof NumberNode) {
-                    $items[] = $evaluated;
-                    $changed = true;
-
-                    continue;
+        if ($result instanceof SassCalculationSequence) {
+            foreach ($result->items as $item) {
+                if ($item instanceof CalculationOperator) {
+                    throw new InvalidCssValueException("This expression can't be used in a calculation.");
                 }
             }
-
-            $items[] = $item;
         }
 
-        return $changed ? new ListNode($items, $list->separator, $list->bracketed) : $list;
+        return $value->parenthesized > 0
+            ? new SassCalculationGroup($result, $value->parenthesized)
+            : $result;
     }
 }

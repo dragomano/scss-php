@@ -16,6 +16,7 @@ use Bugo\SCSS\Handlers\RootNodeHandler;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\CommentNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\DebugNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
@@ -64,6 +65,7 @@ final readonly class CompilerVisitor
             $node instanceof EachNode                 => $this->flow->handleEach($node, $ctx),
             $node instanceof WhileNode                => $this->flow->handleWhile($node, $ctx),
             $node instanceof IncludeNode              => $this->block->handleInclude($node, $ctx),
+            $node instanceof ContentNode              => $this->atRule->handleContent($node, $ctx),
             $node instanceof DirectiveNode            => $this->atRule->handleDirective($node, $ctx),
             $node instanceof SupportsNode             => $this->block->handleSupports($node, $ctx),
             $node instanceof UseNode                  => $this->moduleLoad->handleUse($node, $ctx),

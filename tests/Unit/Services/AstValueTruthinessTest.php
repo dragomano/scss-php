@@ -14,10 +14,6 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Runtime\FunctionInvocation;
-use Bugo\SCSS\Runtime\FunctionReference;
-use Bugo\SCSS\Runtime\MixinReference;
-use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Services\AstValueTruthiness;
 
 describe('AST truthiness boundary', function () {
@@ -40,11 +36,8 @@ describe('AST truthiness boundary', function () {
         'empty map'              => [new MapNode(), true],
         'map containing false'   => [new MapNode([new MapPair(new StringNode('key'), new BooleanNode(false))]), true],
         'calculation'            => [new FunctionNode('calc', [new NumberNode(0)]), true],
-        'function reference'     => [new FunctionReference('sample'), true],
-        'mixin reference'        => [new MixinReference('sample'), true],
-        'module reference'       => [new ModuleReference(), true],
         'unresolved syntax'      => [new VariableReferenceNode('name'), true],
-        'deferred syntax'        => [new FunctionInvocation(new FunctionReference('sample'), [new VariableReferenceNode('missing')]), true],
-        'nested deferred syntax' => [new ListNode([new FunctionInvocation(new FunctionReference('sample'), [])]), true],
+        'unresolved call syntax' => [new FunctionNode('unresolved', [new VariableReferenceNode('missing')]), true],
+        'nested unresolved call' => [new ListNode([new FunctionNode('unresolved', [new VariableReferenceNode('missing')])]), true],
     ]);
 });

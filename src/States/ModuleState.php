@@ -10,11 +10,14 @@ use Bugo\SCSS\Runtime\Scope;
 
 final class ModuleState
 {
+    /** @var list<array{target: Scope, exports: Scope|null}> */
+    public array $inlineForwardContexts = [];
+
     /** @var array<string, LoadedModule> */
     private array $loadedModules = [];
 
-    /** @var array<string, string> */
-    private array $idToNamespace = [];
+    /** @var array<string, LoadedModule> */
+    private array $modulesById = [];
 
     /** @var array<string, LoadedModule> */
     public array $importedModules = [];
@@ -35,8 +38,6 @@ final class ModuleState
     public array $anonymousUseModules = [];
 
     public int $importEvaluationDepth = 0;
-
-    public int $callDepth = 0;
 
     public bool $hasUseDirective = false;
 
@@ -71,12 +72,13 @@ final class ModuleState
 
     public int $branchSessionDepth = 0;
 
-    public function registerModule(string $namespace, string $id, Scope $scope, string $css): void
-    {
-        $module = new LoadedModule($id, $scope, $css);
-
-        $this->loadedModules[$namespace] = $module;
-        $this->idToNamespace[$id]        = $namespace;
+    public function registerModule(
+        string $namespace,
+        string $id,
+        Scope $scope,
+        string $css,
+    ): void {
+        $this->addByNamespace($namespace, new LoadedModule($id, $scope, $css));
     }
 
     public function getByNamespace(string $namespace): ?LoadedModule
@@ -86,14 +88,12 @@ final class ModuleState
 
     public function getById(string $id): ?LoadedModule
     {
-        $namespace = $this->idToNamespace[$id] ?? null;
-
-        return $namespace !== null ? ($this->loadedModules[$namespace] ?? null) : null;
+        return $this->modulesById[$id] ?? null;
     }
 
     public function findByScope(Scope $scope): ?LoadedModule
     {
-        foreach ($this->loadedModules as $module) {
+        foreach ($this->modulesById as $module) {
             if ($module->scope === $scope) {
                 return $module;
             }
@@ -109,12 +109,22 @@ final class ModuleState
 
     public function addByNamespace(string $namespace, LoadedModule $module): void
     {
-        $this->loadedModules[$namespace]  = $module;
-        $this->idToNamespace[$module->id] = $namespace;
+        $this->loadedModules[$namespace] = $module;
+        $this->addById($module);
     }
 
-    public function prefetchModule(string $parentId, string $url, string $path, string $content, RootNode $ast): void
+    public function addById(LoadedModule $module): void
     {
+        $this->modulesById[$module->id] = $module;
+    }
+
+    public function prefetchModule(
+        string $parentId,
+        string $url,
+        string $path,
+        string $content,
+        RootNode $ast,
+    ): void {
         $this->prefetchedFiles[$parentId . "\0" . $url] = new LoadedFile($path, $content);
 
         $this->prefetchedAsts[$path] = $ast;

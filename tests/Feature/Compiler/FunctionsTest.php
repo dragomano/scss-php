@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\FunctionReturnValueException;
-use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Parser\Syntax;
 use Tests\Support\ArrayLogger;
@@ -203,7 +203,7 @@ describe('Compiler', function () {
               @return $name;
             }
             .x { content: greet(); }
-        SCSS))->toThrow(MissingFunctionArgumentsException::class);
+        SCSS))->toThrow(MissingArgumentException::class, 'Missing argument $name.');
     });
 
     it('throws when function has no @return statement', function () {

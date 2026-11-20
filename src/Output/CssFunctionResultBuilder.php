@@ -71,7 +71,8 @@ final readonly class CssFunctionResultBuilder
             $prepared = $this->prepareCalculationOperand($argument);
 
             $normalized = CalculationExpressionNormalizer::normalizeArgument(
-                $prepared,$value->name,
+                $prepared,
+                $value->name,
             );
 
             $arguments[] = $normalized === $prepared

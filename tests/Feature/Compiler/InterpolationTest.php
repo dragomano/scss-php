@@ -70,7 +70,7 @@ describe('Sass interpolation across compiler consumers', function () {
           content: "5";
         }
         CSS;
-        
+
         $compiler = new Compiler();
 
         expect($compiler->compileString($source))->toEqualCss($expected)

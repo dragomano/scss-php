@@ -13,20 +13,18 @@ use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StatementNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\NamedColorCompressor;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
 
 use function is_numeric;
 use function ltrim;
-use function str_contains;
 use function str_starts_with;
 
 final readonly class NestedPropertyCompiler
@@ -39,7 +37,6 @@ final readonly class NestedPropertyCompiler
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
         private NamedColorCompressor $colors,
         private AstValueEvaluatorInterface $valueEvaluator,
-        private AstValueFormatterInterface $valueFormatter,
         private ExpressionParserInterface $parser,
     ) {}
 
@@ -52,12 +49,20 @@ final readonly class NestedPropertyCompiler
         int $indent,
         string $baseProperty,
         ?string $baseValue = null,
+        ?RuleNode $origin = null,
     ): string {
         $outputState    = $this->render->outputState();
         $activeProperty = $outputState->nestedPropertyName;
 
         if ($activeProperty === null) {
-            return $this->renderNestedPropertyBlock($children, $env, $indent, $baseProperty, $baseValue);
+            return $this->renderNestedPropertyBlock(
+                $children,
+                $env,
+                $indent,
+                $baseProperty,
+                $baseValue,
+                $origin,
+            );
         }
 
         $outputState->nestedPropertyName = null;
@@ -69,6 +74,7 @@ final readonly class NestedPropertyCompiler
                 $indent,
                 $activeProperty . '-' . $baseProperty,
                 $baseValue,
+                $origin,
             );
         } finally {
             $outputState->nestedPropertyName = $activeProperty;
@@ -84,6 +90,7 @@ final readonly class NestedPropertyCompiler
         int $indent,
         string $baseProperty,
         ?string $baseValue,
+        ?RuleNode $origin,
     ): string {
         $output           = '';
         $prefix           = $this->render->indentPrefix($indent);
@@ -92,7 +99,7 @@ final readonly class NestedPropertyCompiler
 
         $s = $env->getCurrentScope();
         if ($s->ruleExecutionState()->parentSelector() === null) {
-            $s->ruleExecutionState()->setParentSelector(new StringNode(''));
+            $s->ruleExecutionState()->setParentSelector('');
         }
 
         $s->ruleExecutionState()->setDeclarationGuard(true);
@@ -100,7 +107,11 @@ final readonly class NestedPropertyCompiler
         if ($baseValue !== null) {
             $evaluatedBaseValue = $this->evaluateNestedPropertyBaseValue($baseValue, $env);
 
-            $this->render->appendChunk($output, $prefix . $baseProperty . ': ' . $evaluatedBaseValue . ';');
+            $this->render->appendChunk(
+                $output,
+                $prefix . $baseProperty . ': ' . $evaluatedBaseValue . ';',
+                $origin,
+            );
 
             $hasOutput = true;
         }
@@ -128,16 +139,18 @@ final readonly class NestedPropertyCompiler
                 $fullProperty   = $baseProperty . '-' . $property;
                 $evaluatedValue = $this->valueEvaluator->evaluate($child->value, $env);
 
-                if ($evaluatedValue instanceof NullNode) {
+                if ($evaluatedValue instanceof SassNull) {
                     continue;
                 }
 
-                if ($this->style === Style::COMPRESSED && ! str_starts_with($fullProperty, '--')) {
+                if (
+                    $this->style === Style::COMPRESSED
+                    && ! str_starts_with($fullProperty, '--')
+                ) {
                     $evaluatedValue = $this->colors->compress($evaluatedValue);
                 }
 
-                $value     = $this->valueFormatter->format($evaluatedValue, $env);
-                $value     = $this->interpolation->interpolateText($value, $env);
+                $value     = $this->render->formatValue($evaluatedValue);
                 $important = $child->important ? ' !important' : '';
                 $line      = $prefix . $fullProperty . ': ' . $value . $important . ';';
 
@@ -147,7 +160,7 @@ final readonly class NestedPropertyCompiler
 
                 $this->render->appendChunk($output, $line, $child);
 
-                $hasOutput         = true;
+                $hasOutput        = true;
                 $lastRenderedLine = $child->line;
 
                 continue;
@@ -156,26 +169,26 @@ final readonly class NestedPropertyCompiler
             if ($child instanceof ForNode) {
                 $fromNode = $this->valueEvaluator->evaluate($child->from, $env);
 
-                if (! $fromNode instanceof NumberNode) {
-                    $formatted = $this->valueFormatter->format($fromNode, $env);
+                if (! $fromNode instanceof SassNumber) {
+                    $formatted = $this->render->formatValue($fromNode);
 
                     if (! is_numeric($formatted)) {
                         throw new InvalidLoopBoundaryException($formatted);
                     }
 
-                    $fromNode = new NumberNode((float) $formatted);
+                    $fromNode = new SassNumber((float) $formatted);
                 }
 
                 $toNode = $this->valueEvaluator->evaluate($child->to, $env);
 
-                if (! $toNode instanceof NumberNode) {
-                    $formatted = $this->valueFormatter->format($toNode, $env);
+                if (! $toNode instanceof SassNumber) {
+                    $formatted = $this->render->formatValue($toNode);
 
                     if (! is_numeric($formatted)) {
                         throw new InvalidLoopBoundaryException($formatted);
                     }
 
-                    $toNode = new NumberNode((float) $formatted);
+                    $toNode = new SassNumber((float) $formatted);
                 }
 
                 $unit = $fromNode->unit;
@@ -191,21 +204,44 @@ final readonly class NestedPropertyCompiler
 
                 try {
                     for ($i = $from; $step > 0 ? $i <= $to : $i >= $to; $i += $step) {
-                        $env->getCurrentScope()->setVariable($child->variable, new NumberNode($i, $unit));
-
-                        $chunk = $this->compile(
-                            $child->body,
-                            $env,
-                            $indent,
-                            $baseProperty,
+                        $env->getCurrentScope()->setVariable(
+                            $child->variable,
+                            new SassNumber($i, $unit),
                         );
+
+                        $saved = $this->render->collectSourceMappings()
+                            ? $this->render->savePosition()
+                            : null;
+
+                        $mappedChunk = null;
+
+                        try {
+                            $chunk = $this->compile(
+                                $child->body,
+                                $env,
+                                $indent,
+                                $baseProperty,
+                            );
+
+                            if ($saved !== null) {
+                                $mappedChunk = $this->render->createDeferredChunk($chunk, $saved);
+                            }
+                        } finally {
+                            if ($saved !== null) {
+                                $this->render->restorePosition($saved);
+                            }
+                        }
 
                         if ($chunk !== '') {
                             if ($hasOutput) {
                                 $this->render->appendChunk($output, "\n");
                             }
 
-                            $this->render->appendChunk($output, $chunk, $child);
+                            if ($mappedChunk !== null) {
+                                $this->render->appendDeferredChunk($output, $mappedChunk);
+                            } else {
+                                $this->render->appendChunk($output, $chunk, $child);
+                            }
 
                             $hasOutput = true;
                         }
@@ -217,32 +253,64 @@ final readonly class NestedPropertyCompiler
                 continue;
             }
 
-            if ($child instanceof RuleNode) {
-                $childSelector  = $this->interpolation->interpolateText($child->selector, $env);
-                $nestedProperty = NestedPropertyParser::parse($childSelector);
+            if (! $child instanceof StatementNode) {
+                continue;
+            }
 
-                if ($nestedProperty === null) {
-                    continue;
+            $saved = $this->render->collectSourceMappings()
+                ? $this->render->savePosition()
+                : null;
+
+            $mappedChunk = null;
+
+            try {
+                if ($child instanceof RuleNode) {
+                    $childSelector  = $this->interpolation->interpolateText(
+                        $child->selector,
+                        $env,
+                    );
+
+                    $nestedProperty = NestedPropertyParser::parse($childSelector);
+
+                    if ($nestedProperty === null) {
+                        continue;
+                    }
+
+                    $chunk = $this->compile(
+                        $child->children,
+                        $env,
+                        $indent,
+                        $baseProperty . '-' . $nestedProperty['property'],
+                        $nestedProperty['value'],
+                        $child,
+                    );
+                } else {
+                    $chunk = $this->compileNestedPropertyBlockChild(
+                        $child,
+                        $env,
+                        $indent,
+                        $baseProperty,
+                    );
                 }
 
-                $chunk = $this->compile(
-                    $child->children,
-                    $env,
-                    $indent,
-                    $baseProperty . '-' . $nestedProperty['property'],
-                    $nestedProperty['value'],
-                );
-            } elseif ($child instanceof StatementNode) {
-                $chunk = $this->compileNestedPropertyBlockChild($child, $env, $indent, $baseProperty);
-            } else {
-                continue;
+                if ($saved !== null) {
+                    $mappedChunk = $this->render->createDeferredChunk($chunk, $saved);
+                }
+            } finally {
+                if ($saved !== null) {
+                    $this->render->restorePosition($saved);
+                }
             }
 
             if ($chunk === '') {
                 continue;
             }
 
-            if ($child instanceof CommentNode && $lastRenderedLine !== null && $child->line === $lastRenderedLine) {
+            if (
+                $child instanceof CommentNode
+                && $lastRenderedLine !== null
+                && $child->line === $lastRenderedLine
+            ) {
                 $this->render->appendChunk($output, ' ' . ltrim($chunk), $child);
 
                 continue;
@@ -252,7 +320,11 @@ final readonly class NestedPropertyCompiler
                 $this->render->appendChunk($output, "\n");
             }
 
-            $this->render->appendChunk($output, $chunk, $child);
+            if ($mappedChunk !== null) {
+                $this->render->appendDeferredChunk($output, $mappedChunk);
+            } else {
+                $this->render->appendChunk($output, $chunk, $child);
+            }
 
             $hasOutput = true;
         }
@@ -273,7 +345,10 @@ final readonly class NestedPropertyCompiler
 
         try {
             return $this->render->trimAndAdjustState(
-                $this->dispatcher->compileWithContext($child, new TraversalContext($env, $indent)),
+                $this->dispatcher->compileWithContext(
+                    $child,
+                    new TraversalContext($env, $indent),
+                ),
             );
         } finally {
             $outputState->nestedPropertyName = $previousProperty;
@@ -288,16 +363,10 @@ final readonly class NestedPropertyCompiler
             return $value;
         }
 
-        if ($evaluated instanceof NullNode) {
+        if ($evaluated instanceof SassNull) {
             return '';
         }
 
-        $formatted = $this->valueFormatter->format($evaluated, $env);
-
-        if (str_contains($formatted, '#{')) {
-            $formatted = $this->interpolation->interpolateText($formatted, $env);
-        }
-
-        return $formatted;
+        return $this->render->formatValue($evaluated);
     }
 }

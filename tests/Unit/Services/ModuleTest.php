@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\LoadedFile;
@@ -56,13 +55,6 @@ describe('Module service', function () {
 
         $this->module = $this->runtime->module();
         $this->state  = $this->module->state();
-    });
-
-    it('incrementCallDepth() throws when include recursion limit is reached', function () {
-        $this->state->callDepth = 100;
-
-        expect(fn() => $this->module->incrementCallDepth())
-            ->toThrow(MaxIterationsExceededException::class);
     });
 
     it('handleUse() returns early for built-in wildcard namespaces', function () {

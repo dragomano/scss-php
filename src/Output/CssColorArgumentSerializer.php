@@ -20,6 +20,7 @@ use Bugo\SCSS\Values\SassColor;
 use Bugo\SCSS\Values\SassNumber;
 use LogicException;
 
+use function abs;
 use function in_array;
 use function is_finite;
 use function is_nan;
@@ -64,9 +65,6 @@ final readonly class CssColorArgumentSerializer
     ): string {
         $this->validate($color);
 
-        $space              = ColorChannelSchema::canonicalSpace($color->space);
-        $originSrgbChannels = $this->finitePrecisionOrigin($color->originSrgbChannels);
-
         if (
             is_string($color->representation)
             && ColorValueConverter::isLiteral($color->representation)
@@ -79,15 +77,23 @@ final readonly class CssColorArgumentSerializer
                 && in_array(strlen($literal), [5, 9], true)
             ) {
                 return $this->serializeRgbLiteral(ColorConversion::numericChannels(
-                    $space,
+                    ColorChannelSchema::canonicalSpace($color->space),
                     $color->channels,
                     'rgb',
-                    $originSrgbChannels,
+                    $this->finitePrecisionOrigin($color->originSrgbChannels),
                 ));
             }
 
             return trim($literalSerializer->serialize($color, Style::EXPANDED));
         }
+
+        return $this->serializeNative($color);
+    }
+
+    public function serializeNative(SassColor $color, Style $style = Style::EXPANDED): string
+    {
+        $space              = ColorChannelSchema::canonicalSpace($color->space);
+        $originSrgbChannels = $this->finitePrecisionOrigin($color->originSrgbChannels);
 
         $channels = $space === 'rgb'
             ? $color->channels
@@ -106,18 +112,21 @@ final readonly class CssColorArgumentSerializer
                 $channels,
                 $color->alpha,
                 $color->representation === null,
+                $style,
             ),
-            'hsl'   => $this->serializeHsl($channels, $color->alpha),
+            'hsl'   => $this->serializeHsl($channels, $color->alpha, $style),
             'hwb'   => $this->serializeHwb(
                 $channels,
                 $color->alpha,
                 $originSrgbChannels,
+                $style,
             ),
             default => $this->serializeModernSpace(
                 $space,
                 $channels,
                 $color->alpha,
                 $originSrgbChannels,
+                $style,
             ),
         };
     }
@@ -138,12 +147,16 @@ final readonly class CssColorArgumentSerializer
     }
 
     /** @param array{0: ?float, 1: ?float, 2: ?float} $channels */
-    private function serializeRgb(array $channels, ?float $alpha, bool $allowLiteral): string
-    {
+    private function serializeRgb(
+        array $channels,
+        ?float $alpha,
+        bool $allowLiteral,
+        Style $style,
+    ): string {
         [$red, $green, $blue] = $channels;
 
         if ($red === null || $green === null || $blue === null || $alpha === null) {
-            return $this->serializeModern('rgb', $channels, [null, null, null], $alpha);
+            return $this->serializeModern('rgb', $channels, [null, null, null], $alpha, $style);
         }
 
         if (
@@ -159,7 +172,7 @@ final readonly class CssColorArgumentSerializer
                 'hsl',
             );
 
-            return $this->serializeHsl($hsl, $convertedAlpha);
+            return $this->serializeHsl($hsl, $convertedAlpha, $style);
         }
 
         if (
@@ -177,7 +190,7 @@ final readonly class CssColorArgumentSerializer
             $unit     = '%';
         }
 
-        return $this->serializeLegacy('rgb', $channels, [$unit, $unit, $unit], $alpha);
+        return $this->serializeLegacy('rgb', $channels, [$unit, $unit, $unit], $alpha, $style);
     }
 
     /** @param array{0: float, 1: float, 2: float} $channels */
@@ -191,13 +204,13 @@ final readonly class CssColorArgumentSerializer
     }
 
     /** @param array{0: ?float, 1: ?float, 2: ?float} $channels */
-    private function serializeHsl(array $channels, ?float $alpha): string
+    private function serializeHsl(array $channels, ?float $alpha, Style $style): string
     {
         if (in_array(null, $channels, true) || $alpha === null) {
-            return $this->serializeModern('hsl', $channels, ['deg', '%', '%'], $alpha);
+            return $this->serializeModern('hsl', $channels, ['deg', '%', '%'], $alpha, $style);
         }
 
-        return $this->serializeLegacy('hsl', $channels, [null, '%', '%'], $alpha);
+        return $this->serializeLegacy('hsl', $channels, [null, '%', '%'], $alpha, $style);
     }
 
     /**
@@ -208,11 +221,12 @@ final readonly class CssColorArgumentSerializer
         array $channels,
         ?float $alpha,
         ?array $originSrgbChannels,
+        Style $style,
     ): string {
         [$hue, $whiteness, $blackness] = $channels;
 
         if ($hue === null || $whiteness === null || $blackness === null || $alpha === null) {
-            return $this->serializeModern('hwb', $channels, ['deg', '%', '%'], $alpha);
+            return $this->serializeModern('hwb', $channels, ['deg', '%', '%'], $alpha, $style);
         }
 
         $srgb = ColorConversion::numericChannels(
@@ -242,7 +256,7 @@ final readonly class CssColorArgumentSerializer
             $originSrgbChannels,
         );
 
-        return $this->serializeHsl($hsl, $convertedAlpha);
+        return $this->serializeHsl($hsl, $convertedAlpha, $style);
     }
 
     /**
@@ -254,6 +268,7 @@ final readonly class CssColorArgumentSerializer
         array $channels,
         ?float $alpha,
         ?array $originSrgbChannels,
+        Style $style,
     ): string {
         if (in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true)) {
             $lightness = $channels[0];
@@ -261,6 +276,10 @@ final readonly class CssColorArgumentSerializer
 
             if (($space === 'oklab' || $space === 'oklch') && $lightness !== null) {
                 $lightness *= 100.0;
+            }
+
+            if ($lightness !== null && abs(100.0 - $lightness) < 1e-10) {
+                $lightness = 100.0;
             }
 
             if (
@@ -275,6 +294,7 @@ final readonly class CssColorArgumentSerializer
                         $channels,
                         $units,
                         $alpha,
+                        $style,
                         'from black',
                     );
                 }
@@ -289,17 +309,31 @@ final readonly class CssColorArgumentSerializer
 
                 return CssFunctionResult::compose('color-mix', [
                     'in ' . $space,
-                    $this->serializeModern('color', $xyz, [null, null, null], $convertedAlpha, 'xyz') . ' 100%',
+                    $this->serializeModern(
+                        'color',
+                        $xyz,
+                        [null, null, null],
+                        $convertedAlpha,
+                        $style,
+                        'xyz',
+                    ) . ' 100%',
                     'black',
                 ]);
             }
 
             $channels[0] = $lightness;
 
-            return $this->serializeModern($space, $channels, $units, $alpha);
+            return $this->serializeModern($space, $channels, $units, $alpha, $style);
         }
 
-        return $this->serializeModern('color', $channels, [null, null, null], $alpha, $space);
+        return $this->serializeModern(
+            'color',
+            $channels,
+            [null, null, null],
+            $alpha,
+            $style,
+            $space,
+        );
     }
 
     /**
@@ -311,16 +345,17 @@ final readonly class CssColorArgumentSerializer
         array $channels,
         array $units,
         float $alpha,
+        Style $style,
     ): string {
         $parts = [];
 
         foreach ($channels as $index => $channel) {
-            $parts[] = $this->channelText($channel, $units[$index]);
+            $parts[] = $this->channelText($channel, $units[$index], $style);
         }
 
         if ($alpha !== 1.0) {
             $name   .= 'a';
-            $parts[] = $this->channelText($alpha);
+            $parts[] = $this->channelText($alpha, null, $style);
         }
 
         return FunctionSerializer::serialize($name, $parts);
@@ -335,29 +370,30 @@ final readonly class CssColorArgumentSerializer
         array $channels,
         array $units,
         ?float $alpha,
+        Style $style,
         ?string $space = null,
     ): string {
         $parts = $space === null ? [] : [$space];
 
         foreach ($channels as $index => $channel) {
-            $parts[] = $this->channelText($channel, $units[$index]);
+            $parts[] = $this->channelText($channel, $units[$index], $style);
         }
 
         return FunctionSerializer::serializeModernColor(
             $name,
             $parts,
-            $alpha === 1.0 ? null : $this->channelText($alpha),
+            $alpha === 1.0 ? null : $this->channelText($alpha, null, $style),
         );
     }
 
-    private function channelText(?float $channel, ?string $unit = null): string
+    private function channelText(?float $channel, ?string $unit, Style $style): string
     {
         return $channel === null
             ? 'none'
             : $this->numbers->serialize(new SassNumber(
                 $channel === 0.0 ? 0.0 : $channel,
                 $unit,
-            ));
+            ), $style);
     }
 
     private function isFunctionHint(string $representation): bool

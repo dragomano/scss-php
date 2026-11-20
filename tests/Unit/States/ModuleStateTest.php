@@ -9,6 +9,32 @@ use Bugo\SCSS\States\LoadedModule;
 use Bugo\SCSS\States\ModuleState;
 
 describe('ModuleState', function () {
+    it('keeps module identity independent of reused namespace aliases', function () {
+        $state = new ModuleState();
+        $first = new LoadedModule('/first/variables.scss', new Scope(), 'first');
+        $second = new LoadedModule('/second/variables.scss', new Scope(), 'second');
+
+        $state->addByNamespace('variables', $first);
+        $state->addByNamespace('variables', $second);
+
+        expect($state->getByNamespace('variables'))->toBe($second)
+            ->and($state->getById($first->id))->toBe($first)
+            ->and($state->getById($second->id))->toBe($second)
+            ->and($state->findByScope($first->scope))->toBe($first)
+            ->and($state->findByScope(new Scope()))->toBeNull();
+    });
+
+    it('stores a forwarded module by id without creating a namespace alias', function () {
+        $state = new ModuleState();
+        $module = new LoadedModule('/forwarded.scss', new Scope(), 'forwarded');
+
+        $state->addById($module);
+
+        expect($state->getById($module->id))->toBe($module)
+            ->and($state->hasNamespace('forwarded'))->toBeFalse()
+            ->and($state->findByScope($module->scope))->toBe($module);
+    });
+
     it('initializes with default values', function () {
         $state = new ModuleState();
 
@@ -19,7 +45,6 @@ describe('ModuleState', function () {
             ->and($state->emittedForwardCss)->toBe([])
             ->and($state->emittedUseCss)->toBe([])
             ->and($state->importEvaluationDepth)->toBe(0)
-            ->and($state->callDepth)->toBe(0)
             ->and($state->hasUseDirective)->toBeFalse()
             ->and($state->loadingFiles)->toBe([]);
     });
@@ -30,7 +55,6 @@ describe('ModuleState', function () {
 
         $state->registerModule('mod', 'x', $scope, '');
         $state->importEvaluationDepth = 3;
-        $state->callDepth = 5;
         $state->hasUseDirective = true;
         $state->loadingFiles['file.scss'] = true;
         $state->emittedForwardCss['x'] = true;
@@ -50,7 +74,6 @@ describe('ModuleState', function () {
             ->and($state->emittedForwardCss)->toBe([])
             ->and($state->emittedUseCss)->toBe([])
             ->and($state->importEvaluationDepth)->toBe(0)
-            ->and($state->callDepth)->toBe(0)
             ->and($state->hasUseDirective)->toBeFalse()
             ->and($state->loadingFiles)->toBe([]);
 
@@ -58,14 +81,6 @@ describe('ModuleState', function () {
 
         expect($ctx->session()->moduleState)->toBe($previous->moduleState)
             ->and($ctx->session()->moduleState->getByNamespace('mod'))->toBeInstanceOf(LoadedModule::class);
-    });
-
-    it('can track call depth', function () {
-        $state = new ModuleState();
-        $state->callDepth++;
-        $state->callDepth++;
-
-        expect($state->callDepth)->toBe(2);
     });
 
     it('can track loading files', function () {

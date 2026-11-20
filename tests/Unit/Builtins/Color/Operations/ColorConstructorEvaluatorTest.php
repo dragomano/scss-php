@@ -2,73 +2,61 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Builtins\Color\ColorModuleFactory;
-use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
+use Bugo\SCSS\Builtins\SassColorModule;
 use Bugo\SCSS\Compiler;
-use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\InvalidColorChannelsException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
-use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Runtime\ColorFunctionValue;
-use Bugo\SCSS\Runtime\ResolvedCssFunction;
+use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
 
 use const INF as FLOAT_INFINITY;
 
-describe('ColorConstructorEvaluator', function () {
+describe('Color constructor evaluation', function () {
     beforeEach(function () {
-        $context = new ColorModuleContext(
-            errorCtx: static fn(string $function): string => $function,
-            isGlobalBuiltinCall: static fn(): bool => false,
-            warn: static function (?BuiltinCallContext $callContext, string $message): void {},
-        );
-
-        $this->constructors = (new ColorModuleFactory())->create($context)->constructors;
+        $this->module = new SassColorModule();
+        $this->serializer = new ValueSerializer();
+        $this->hwbContext = new BuiltinCallContext(builtinDisplayName: 'color.hwb');
     });
 
-    it('retains native fields in missing legacy constructor results', function (
-        string $method,
-        array $nodes,
-        string $space,
-        array $expected,
-    ) {
-        $input    = new ListNode([...$nodes, new StringNode('/'), new StringNode('none')], 'space');
+    it('retains native fields for legacy colors with missing channels', function (string $space, array $channels, array $expected) {
+        $input = new SassList([...$channels, new SassSlashOperator(), new SassString('none')]);
         $snapshot = serialize($input);
-        $result   = $this->constructors->$method([$input]);
 
-        expect($result)->toBeInstanceOf(ColorFunctionValue::class);
-        /** @var ColorFunctionValue $result */
-        expect($result->originColorSpace)->toBe($space)
-            ->and($result->originChannels)->toBe($expected)
-            ->and($result->originAlpha)->toBeNull()
+        $value = $this->module->call($space, [$input], []);
+
+        expect($value)->toBeInstanceOf(SassColor::class)
+            ->and($value->space)->toBe($space)
+            ->and($value->channels)->toBe($expected)
+            ->and($value->alpha)->toBeNull()
             ->and(serialize($input))->toBe($snapshot);
     })->with([
-        ['rgbFunction', [new StringNode('none'), new NumberNode(300), new NumberNode(-20)], 'rgb', [null, 255.0, 0.0]],
-        ['hslFunction', [new StringNode('none'), new NumberNode(-50, '%'), new NumberNode(150, '%')], 'hsl', [null, 0.0, 150.0]],
-        ['hwbFunction', [new StringNode('none'), new NumberNode(80, '%'), new NumberNode(80, '%')], 'hwb', [null, 50.0, 50.0]],
-        ['hwbFunction', [new NumberNode(380), new StringNode('none'), new NumberNode(120, '%')], 'hwb', [20.0, null, 120.0]],
+        ['rgb', [new SassString('none'), new SassNumber(300), new SassNumber(-20)], [null, 255.0, 0.0]],
+        ['hsl', [new SassString('none'), new SassNumber(-50, '%'), new SassNumber(150, '%')], [null, 0.0, 150.0]],
+        ['hwb', [new SassString('none'), new SassNumber(80, '%'), new SassNumber(80, '%')], [null, 50.0, 50.0]],
+        ['hwb', [new SassNumber(380), new SassString('none'), new SassNumber(120, '%')], [20.0, null, 120.0]],
     ]);
 
-    it('retains hwb metadata when its output collapses for non-finite channels', function () {
-        $result = $this->constructors->hwbFunction([
-            new NumberNode(210), new NumberNode(-FLOAT_INFINITY, '%'), new NumberNode(40, '%'), new NumberNode(0.7),
-        ]);
+    it('retains non-finite HWB data after construction', function () {
+        $color = $this->module->call('hwb', [
+            new SassNumber(210), new SassNumber(-FLOAT_INFINITY, '%'), new SassNumber(40, '%'), new SassNumber(0.7),
+        ], [], $this->hwbContext);
 
-        expect($result)->toBeInstanceOf(ColorFunctionValue::class);
-        /** @var ColorFunctionValue $result */
-        expect($result->originColorSpace)->toBe('hwb')
-            ->and($result->originChannels)->toBe([210.0, -FLOAT_INFINITY, 40.0])
-            ->and($result->originAlpha)->toBe(0.7);
+        expect($color)->toBeInstanceOf(SassColor::class)
+            ->and($color->space)->toBe('hwb')
+            ->and($color->channels)->toBe([210.0, -FLOAT_INFINITY, 40.0])
+            ->and($color->alpha)->toBe(0.7);
     });
 
-    it('keeps hwb channel queries available for non-finite constructor inputs', function () {
-        /** @lang text */
+    it('keeps HWB channel queries available for non-finite constructor inputs', function () {
         $source = <<<'SCSS'
         @use "sass:color";
         $c: hwb(210 calc(-infinity * 1%) 40% / .7);
@@ -81,7 +69,6 @@ describe('ColorConstructorEvaluator', function () {
         }
         SCSS;
 
-        /** @lang text */
         $expected = <<<'CSS'
         .x {
           space: hwb;
@@ -95,267 +82,144 @@ describe('ColorConstructorEvaluator', function () {
         expect((new Compiler())->compileString($source))->toEqualCss($expected);
     });
 
-    it('preserves a calculation alpha when a native color becomes a CSS call', function () {
-        $color    = new ColorFunctionValue(new FunctionNode('round', []), 'rgb', [12.0, 34.0, 56.0], 0.7);
-        $alpha    = new FunctionNode('round', [new StringNode('var(--a)')]);
+    it('preserves a deferred calculation alpha by identity', function () {
+        $color = new SassColor('rgb', [12.0, 34.0, 56.0], 0.7);
+        $alpha = new SassCalculation('round', [new SassString('var(--a)')]);
         $snapshot = serialize([$color, $alpha]);
-        $result   = $this->constructors->rgbFunction([$color, $alpha]);
 
-        expect($result)->toBeInstanceOf(FunctionNode::class);
-        /** @var FunctionNode $result */
-        expect($result->arguments[3])->toBe($alpha)
+        $call = $this->module->call('rgb', [$color, $alpha], []);
+
+        expect($call)->toBeInstanceOf(SassCssFunction::class)
+            ->and($call->arguments[3])->toBe($alpha)
             ->and(serialize([$color, $alpha]))->toBe($snapshot);
     });
 
-    it('preserves separate hwb calculation argument semantics', function () {
-        $calculation = new FunctionNode('round', [new StringNode('var(--a)')]);
+    it('retains separate arguments and symbolic alpha for module HWB', function () {
+        $alpha = new SassCalculation('round', [new SassString('var(--a)')]);
+        $arguments = [new SassNumber(10), new SassNumber(20, '%'), new SassNumber(30, '%'), $alpha];
 
-        expect(fn() => $this->constructors->hwbFunction([new NumberNode(10), new NumberNode(20), new NumberNode(30), $calculation]))
-            ->toThrow(DeferToCssFunctionException::class);
+        $result = $this->module->call('hwb', $arguments, [], $this->hwbContext);
+
+        expect($result)->toBeInstanceOf(SassCssFunction::class)
+            ->and($result->arguments)->toBe($arguments);
     });
 
-    it('defers ambiguous modern alpha strings without discarding them', function () {
-        $input = new ListNode([new NumberNode(50, '%'), new NumberNode(10), new StringNode('20/var(--a)/var(--b)')], 'space');
+    it('preserves nested substitution text in deferred modern output', function () {
+        $input = new SassList([new SassNumber(50, '%'), new SassNumber(10), new SassString('20/var(--a)/var(--b)')]);
 
-        expect(fn() => $this->constructors->labFunction([$input]))->toThrow(DeferToCssFunctionException::class);
+        $result = $this->module->call('lab', [$input], []);
+
+        expect($result)->toBeInstanceOf(SassCssFunction::class)
+            ->and($this->serializer->serialize($result))->toContain('20/var(--a)/var(--b)');
     });
 
-    it('rejects bracketed components inside a slash list', function () {
-        $components = new ListNode([new NumberNode(50, '%'), new NumberNode(10), new NumberNode(20)], 'space', bracketed: true);
+    it('rejects bracketed channels and a missing operand in numeric division', function () {
+        $channels = new SassList([new SassNumber(50, '%'), new SassNumber(10), new SassNumber(20)], bracketed: true);
+        $input = new SassList([$channels, new SassNumber(0.5)], 'slash');
 
-        $input = new ListNode([$components, new NumberNode(0.5)], 'slash');
-
-        expect(fn() => $this->constructors->labFunction([$input]))->toThrow(InvalidColorChannelsException::class);
+        expect(fn() => $this->module->call('lab', [$input], []))
+            ->toThrow(InvalidColorChannelsException::class)
+            ->and(fn() => $this->module->call('lab', [new SassList([
+                new SassNumber(50, '%'), new SassNumber(10), new SassString('none'),
+                new SassSlashOperator(), new SassNumber(0.5), new SassSlashOperator(), new SassNumber(0.2),
+            ])], []))->toThrow(MissingFunctionArgumentsException::class, 'lab() (color module) expects number arguments.');
     });
 
-    it('keeps a missing channel out of numeric division', function () {
-        $input = new ListNode([
-            new NumberNode(50, '%'), new NumberNode(10), new StringNode('none'),
-            new StringNode('/'), new NumberNode(0.5), new StringNode('/'), new NumberNode(0.2),
-        ], 'space');
+    it('checks native input color space independently of its CSS representation', function () {
+        $color = new SassColor('oklch', [0.5, 0.1, 20.0], 0.7, representation: new SassCssFunction('rgb'));
+        $alpha = new SassCssFunction('var', [new SassString('--a')]);
 
-        expect(fn() => $this->constructors->labFunction([$input]))
-            ->toThrow(MissingFunctionArgumentsException::class, 'lab() expects number arguments.');
+        expect(fn() => $this->module->call('rgba', [$color, $alpha], []))
+            ->toThrow(UnsupportedColorSpaceException::class);
     });
 
-    describe('rgbaFunction', function () {
-        it('checks the native color space independently of presentation', function () {
-            $color = new ColorFunctionValue(new FunctionNode('rgb', []), 'oklch', [0.5, 0.1, 20.0], 0.7);
+    it('keeps an unresolved CSS color and its alpha operand by identity', function (bool $rgb, bool $symbolicAlpha) {
+        $color = $rgb
+            ? new SassCssFunction('rgb', [new SassNumber(1), new SassNumber(2), new SassNumber(3)])
+            : new SassCssFunction('var', [new SassString('--x')]);
+        $alpha = $symbolicAlpha ? new SassCssFunction('var', [new SassString('--a')]) : new SassNumber(0.5);
+        $result = $this->module->call('rgba', [$color, $alpha], []);
 
-            expect(fn() => $this->constructors->rgbaFunction([$color, new FunctionNode('var', [new StringNode('--a')])]))
-                ->toThrow(UnsupportedColorSpaceException::class);
-        });
+        expect($result)->toBeInstanceOf(SassCssFunction::class)
+            ->and($result->name)->toBe('rgba')
+            ->and($result->arguments)->toBe([$color, $alpha]);
+    })->with([[true, true], [false, true], [false, false]]);
 
-        it('does not convert a resolved CSS call when alpha expands channels', function () {
-            $color  = new ResolvedCssFunction('rgb', [new NumberNode(1), new NumberNode(2), new NumberNode(3)]);
-            $alpha  = new FunctionNode('var', [new StringNode('--a')]);
-            $result = $this->constructors->rgbaFunction([$color, $alpha]);
+    it('retains named RGB and RGBA channels in native units', function (bool $withAlpha) {
+        $arguments = ['red' => new SassNumber(255), 'green' => new SassNumber(0), 'blue' => new SassNumber(0)];
 
-            expect($result)->toBeInstanceOf(FunctionNode::class);
-            /** @var FunctionNode $result */
-            expect($result->arguments)->toBe([$color, $alpha]);
-        });
+        if ($withAlpha) {
+            $arguments['alpha'] = new SassNumber(0.5);
+        }
 
-        it('builds rgb from named red, green and blue channels', function () {
-            /** @var FunctionNode $result */
-            $result = $this->constructors->rgbaFunction([], [
-                'red'   => new NumberNode(255),
-                'green' => new NumberNode(0),
-                'blue'  => new NumberNode(0),
-            ]);
+        $result = $this->module->call('rgba', [], $arguments);
 
-            expect($result)->toBeInstanceOf(FunctionNode::class)
-                ->and($result->name)->toBe('rgb')
-                ->and($result->arguments)->toHaveCount(3)
-                ->and($result->arguments[0])->toBeInstanceOf(NumberNode::class)
-                ->and($result->arguments[0]->value)->toBe(255.0)
-                ->and($result->arguments[1]->value)->toBe(0.0)
-                ->and($result->arguments[2]->value)->toBe(0.0);
-        });
+        expect($result)->toBeInstanceOf(SassColor::class)
+            ->and($result->space)->toBe('rgb')
+            ->and($result->channels)->toBe([255.0, 0.0, 0.0])
+            ->and($result->alpha)->toBe($withAlpha ? 0.5 : 1.0);
+    })->with([false, true]);
 
-        it('keeps a named alpha alongside named rgb channels', function () {
-            /** @var FunctionNode $result */
-            $result = $this->constructors->rgbaFunction([], [
-                'red'   => new NumberNode(255),
-                'green' => new NumberNode(0),
-                'blue'  => new NumberNode(0),
-                'alpha' => new NumberNode(0.5),
-            ]);
+    it('keeps symbolic alpha when expanding a native RGB color', function () {
+        $color = new SassColor('rgb', [255.0, 0.0, 0.0]);
+        $alpha = new SassCssFunction('var', [new SassString('--a')]);
 
-            expect($result)->toBeInstanceOf(FunctionNode::class)
-                ->and($result->name)->toBe('rgba')
-                ->and($result->arguments)->toHaveCount(4)
-                ->and($result->arguments[3])->toBeInstanceOf(NumberNode::class)
-                ->and($result->arguments[3]->value)->toBe(0.5);
-        });
+        $result = $this->module->call('rgba', [$color, $alpha], []);
 
-        it('defers rgba with an unresolvable color and numeric alpha to CSS', function () {
-            $var = new FunctionNode('var', [new StringNode('--x')]);
-
-            /** @var FunctionNode $result */
-            $result = $this->constructors->rgbaFunction([$var, new NumberNode(0.5)]);
-
-            expect($result)->toBeInstanceOf(FunctionNode::class)
-                ->and($result->name)->toBe('rgba')
-                ->and($result->arguments)->toHaveCount(2)
-                ->and($result->arguments[0])->toBe($var)
-                ->and($result->arguments[1])->toBeInstanceOf(NumberNode::class)
-                ->and($result->arguments[1]->value)->toBe(0.5);
-        });
-
-        it('keeps a non-numeric alpha node when rebuilding a two-argument rgba', function () {
-            $alpha = new FunctionNode('var', [new StringNode('--a')]);
-
-            /** @var FunctionNode $result */
-            $result = $this->constructors->rgbaFunction([new ColorNode('red'), $alpha]);
-
-            expect($result)->toBeInstanceOf(FunctionNode::class)
-                ->and($result->name)->toBe('rgba')
-                ->and($result->arguments)->toHaveCount(4)
-                ->and($result->arguments[0])->toBeInstanceOf(NumberNode::class)
-                ->and($result->arguments[0]->value)->toBe(255.0)
-                ->and($result->arguments[1]->value)->toBe(0.0)
-                ->and($result->arguments[2]->value)->toBe(0.0)
-                ->and($result->arguments[3])->toBe($alpha);
-        });
-
-        it('keeps channel expansion with an unresolved color and a non-numeric operand', function () {
-            $var    = new FunctionNode('var', [new StringNode('--x')]);
-            $alpha  = new StringNode('q');
-            $result = $this->constructors->rgbaFunction([$var, $alpha]);
-
-            expect($result)->toBeInstanceOf(FunctionNode::class);
-            /** @var FunctionNode $result */
-            expect($result->name)->toBe('rgba')->and($result->arguments)->toBe([$var, $alpha]);
-        });
-
-        it('rethrows when the color argument cannot be resolved at all', function () {
-            expect(fn() => $this->constructors->rgbaFunction([new NumberNode(1, 'px'), new NumberNode(0.5)]))
-                ->toThrow(MissingFunctionArgumentsException::class, 'rgba() expects color arguments.');
-        });
+        expect($result)->toBeInstanceOf(SassCssFunction::class)
+            ->and($result->arguments[3])->toBe($alpha)
+            ->and($this->serializer->serialize($result))->toBe('rgba(255, 0, 0, var(--a))');
     });
 
-    it('defers unquoted CSS number text in modern constructor channels', function () {
-        $input = new ListNode([new StringNode('var(--lightness)'), new NumberNode(2), new NumberNode(3)], 'space');
-
-        expect(fn() => $this->constructors->labFunction([$input]))->toThrow(DeferToCssFunctionException::class);
+    it('rejects an input that cannot be resolved as a color', function () {
+        expect(fn() => $this->module->call('rgba', [new SassNumber(1, 'px'), new SassNumber(0.5)], []))
+            ->toThrow(MissingFunctionArgumentsException::class, 'rgba() (color module) expects color arguments.');
     });
 
-    it('defers a relative rgba channel list', function () {
-        $input = new ListNode([
-            new StringNode('from'), new ColorNode('red'), new StringNode('r'), new StringNode('g'), new StringNode('b'),
-        ], 'space');
+    it('keeps CSS channel substitutions and relative color input', function () {
+        $symbolic = new SassString('var(--lightness)');
+        $lab = $this->module->call('lab', [new SassList([$symbolic, new SassNumber(2), new SassNumber(3)])], []);
+        $relative = $this->module->call('rgba', [new SassList([
+            new SassString('from'), new SassColor('rgb', [255.0, 0.0, 0.0], representation: 'red'),
+            new SassString('r'), new SassString('g'), new SassString('b'),
+        ])], []);
 
-        expect(fn() => $this->constructors->rgbaFunction([$input]))->toThrow(DeferToCssFunctionException::class);
+        expect($lab)->toBeInstanceOf(SassCssFunction::class)
+            ->and($this->serializer->serialize($lab))->toBe('lab(var(--lightness) 2 3)')
+            ->and($relative)->toBeInstanceOf(SassCssFunction::class)
+            ->and($this->serializer->serialize($relative))->toBe('rgba(from red r g b)');
     });
 
-    describe('hwbFunction', function () {
-        it('emits a modern hwb function when the alpha is missing', function () {
-            /** @var FunctionNode $hueZero */
-            $hueZero = $this->constructors->hwbFunction([
-                new NumberNode(0),
-                new NumberNode(30, '%'),
-                new ListNode([new NumberNode(50, '%'), new StringNode('/'), new StringNode('none')], 'space'),
-            ]);
+    it('serializes missing HWB alpha and channels while preserving hue', function (array $items, array $expected, ?float $alpha, string $css) {
+        $result = $this->module->call('hwb', [new SassList($items)], []);
 
-            expect($hueZero)->toBeInstanceOf(FunctionNode::class)
-                ->and($hueZero->name)->toBe('hwb')
-                ->and($hueZero->arguments)->toHaveCount(1)
-                ->and($hueZero->arguments[0])->toBeInstanceOf(ListNode::class);
+        expect($result)->toBeInstanceOf(SassColor::class)
+            ->and($result->channels)->toBe($expected)
+            ->and($result->alpha)->toBe($alpha)
+            ->and($this->serializer->serialize($result))->toBe($css);
+    })->with([
+        [[new SassNumber(0), new SassNumber(30, '%'), new SassNumber(50, '%'), new SassSlashOperator(), new SassString('none')], [0.0, 30.0, 50.0], null, 'hwb(0deg 30% 50% / none)'],
+        [[new SassNumber(120), new SassNumber(30, '%'), new SassNumber(50, '%'), new SassSlashOperator(), new SassString('none')], [120.0, 30.0, 50.0], null, 'hwb(120deg 30% 50% / none)'],
+        [[new SassNumber(30, '%'), new SassString('none'), new SassNumber(40, '%'), new SassSlashOperator(), new SassNumber(0.5)], [30.0, null, 40.0], 0.5, 'hwb(30deg none 40% / 0.5)'],
+        [[new SassNumber(0), new SassString('none'), new SassNumber(40, '%'), new SassSlashOperator(), new SassNumber(0.5)], [0.0, null, 40.0], 0.5, 'hwb(0deg none 40% / 0.5)'],
+    ]);
 
-            /** @var ListNode $list */
-            $list = $hueZero->arguments[0];
-
-            expect($list->separator)->toBe('space')
-                ->and($list->items[0])->toBeInstanceOf(NumberNode::class)
-                ->and($list->items[0]->value)->toBe(0)
-                ->and($list->items[0]->unit)->toBe('deg')
-                ->and($list->items[1]->value)->toBe(30)
-                ->and($list->items[2]->value)->toBe(50)
-                ->and($list->items[3]->value)->toBe('/')
-                ->and($list->items[4]->value)->toBe('none');
-
-            /** @var FunctionNode $hueKept */
-            $hueKept = $this->constructors->hwbFunction([
-                new NumberNode(120),
-                new NumberNode(30, '%'),
-                new ListNode([new NumberNode(50, '%'), new StringNode('/'), new StringNode('none')], 'space'),
-            ]);
-
-            expect($hueKept)->toBeInstanceOf(FunctionNode::class)
-                ->and($hueKept->name)->toBe('hwb')
-                ->and($hueKept->arguments[0])->toBeInstanceOf(ListNode::class);
-
-            /** @var ListNode $keptList */
-            $keptList = $hueKept->arguments[0];
-
-            expect($keptList->items[0])->toBeInstanceOf(NumberNode::class)
-                ->and($keptList->items[0]->value)->toBe(120)
-                ->and($keptList->items[4]->value)->toBe('none');
-        });
-
-        it('emits a modern hwb function when a channel is missing and alpha is present', function () {
-            /** @var FunctionNode $result */
-            $result = $this->constructors->hwbFunction([
-                new NumberNode(30, '%'),
-                new StringNode('none'),
-                new NumberNode(40, '%'),
-                new NumberNode(0.5),
-            ]);
-
-            expect($result)->toBeInstanceOf(FunctionNode::class)
-                ->and($result->name)->toBe('hwb')
-                ->and($result->arguments)->toHaveCount(1)
-                ->and($result->arguments[0])->toBeInstanceOf(ListNode::class);
-
-            /** @var ListNode $list */
-            $list = $result->arguments[0];
-
-            expect($list->separator)->toBe('space')
-                ->and($list->items)->toHaveCount(5)
-                ->and($list->items[0]->value)->toBe(30)
-                ->and($list->items[1]->value)->toBe('none')
-                ->and($list->items[2]->value)->toBe(40)
-                ->and($list->items[3]->value)->toBe('/')
-                ->and($list->items[4]->value)->toBe(0.5);
-        });
-
-        it('replaces a zero hue with 0deg when a channel is missing', function () {
-            /** @var FunctionNode $result */
-            $result = $this->constructors->hwbFunction([
-                new NumberNode(0),
-                new StringNode('none'),
-                new NumberNode(40, '%'),
-                new NumberNode(0.5),
-            ]);
-
-            expect($result)->toBeInstanceOf(FunctionNode::class)
-                ->and($result->arguments[0])->toBeInstanceOf(ListNode::class);
-
-            /** @var ListNode $list */
-            $list = $result->arguments[0];
-
-            expect($list->items[0])->toBeInstanceOf(NumberNode::class)
-                ->and($list->items[0]->value)->toBe(0)
-                ->and($list->items[0]->unit)->toBe('deg')
-                ->and($list->items[1]->value)->toBe('none');
-        });
-
-        it('rejects a channel list embedded as a comma-separated hue argument', function () {
-            expect(fn() => $this->constructors->hwbFunction([
-                new ListNode([new StringNode('none'), new StringNode('/'), new NumberNode(0, 'deg')], 'comma'),
-                new NumberNode(30, '%'), new NumberNode(50, '%'),
-            ]))->toThrow(InvalidColorChannelsException::class);
-        });
+    it('rejects a comma list used as the hue of module HWB', function () {
+        expect(fn() => $this->module->call('hwb', [
+            new SassList([new SassString('none'), new SassSlashOperator(), new SassNumber(0, 'deg')], 'comma'),
+            new SassNumber(30, '%'), new SassNumber(50, '%'),
+        ], [], $this->hwbContext))->toThrow(InvalidColorChannelsException::class);
     });
 
-    it('keeps raw numeric slash chains opaque for positional and named modern calls', function (string $name, string $parameter) {
-        $input    = new ListNode([new NumberNode(1), new StringNode('/'), new NumberNode(0.5), new StringNode('/'), new NullNode()]);
+    it('keeps numeric slash chains opaque for positional and named modern colors', function (string $name, string $parameter) {
+        $input = new SassList([new SassNumber(1), new SassSlashOperator(), new SassNumber(0.5), new SassSlashOperator(), SassNull::instance()]);
         $snapshot = serialize($input);
-        $method   = $name . 'Function';
 
-        expect(fn() => $this->constructors->$method([$input]))->toThrow(DeferToCssFunctionException::class)
-            ->and(fn() => $this->constructors->$method([], [$parameter => $input]))->toThrow(DeferToCssFunctionException::class)
+        $positional = $this->module->call($name, [$input], []);
+        $named = $this->module->call($name, [], [$parameter => $input]);
+
+        expect($positional)->toBeInstanceOf(SassCssFunction::class)
+            ->and($named)->toEqual($positional)
             ->and(serialize($input))->toBe($snapshot);
     })->with([
         ['lab', 'channels'], ['lch', 'channels'], ['oklab', 'channels'], ['oklch', 'channels'], ['color', 'description'],

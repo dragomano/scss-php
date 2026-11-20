@@ -2,45 +2,24 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\AstValueEvaluatorInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
+use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\ComparisonListEvaluator;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
+use Bugo\SCSS\Services\SlashDivisionEvaluator;
 use Bugo\SCSS\Services\ValueComparator;
-use Bugo\SCSS\Values\ValueFactory;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 
 describe('ComparisonListEvaluator', function () {
     beforeEach(function () {
-        $values = new class implements AstValueEvaluatorInterface {
-            public function evaluate(AstNode $node, Environment $env): AstNode
-            {
-                return $node;
-            }
-        };
-
-        $factory = new ValueFactory();
-
-        $formatter = new class ($factory) implements AstValueFormatterInterface {
-            public function __construct(private readonly ValueFactory $factory) {}
-
-            public function format(AstNode $node, Environment $env): string
-            {
-                return (new ValueSerializer())->serialize($this->factory->fromAst($node));
-            }
-        };
-
-        $comparator = new ValueComparator($factory, $formatter);
-
+        $arithmetic = new ArithmeticEvaluator();
         $this->comparisons = new ComparisonListEvaluator(
-            $comparator,
-            $values,
-            $values,
+            new ValueComparator(),
+            $arithmetic,
+            new SlashDivisionEvaluator(mock(ValueEvaluatorInterface::class), $arithmetic),
         );
 
         $this->env = new Environment();
@@ -49,39 +28,39 @@ describe('ComparisonListEvaluator', function () {
     it('returns null for malformed comparison lists', function () {
         $env = new Environment();
 
-        expect($this->comparisons->evaluate(new ListNode([
-            new StringNode('<'),
-            new NumberNode(2.0),
+        expect($this->comparisons->evaluate(new SassList([
+            new SassString('<'),
+            new SassNumber(2.0),
         ], 'space'), $env))->toBeNull()
-            ->and($this->comparisons->evaluate(new ListNode([
-                new NumberNode(1.0),
-                new NumberNode(2.0),
-                new StringNode('<'),
+            ->and($this->comparisons->evaluate(new SassList([
+                new SassNumber(1.0),
+                new SassNumber(2.0),
+                new SassString('<'),
             ], 'space'), $env))->toBeNull()
-            ->and($this->comparisons->evaluate(new ListNode([
-                new NumberNode(1.0),
-                new StringNode('between'),
-                new NumberNode(2.0),
+            ->and($this->comparisons->evaluate(new SassList([
+                new SassNumber(1.0),
+                new SassString('between'),
+                new SassNumber(2.0),
             ], 'space'), $env))->toBeNull()
-            ->and($this->comparisons->evaluate(new ListNode([
-                new NumberNode(1.0),
-                new StringNode('<'),
-                new NumberNode(2.0),
+            ->and($this->comparisons->evaluate(new SassList([
+                new SassNumber(1.0),
+                new SassString('<'),
+                new SassNumber(2.0),
             ], 'comma'), $env))->toBeNull();
     });
 
     it('compares scalar operands and continues chained comparisons', function () {
-        $list = new ListNode(
+        $list = new SassList(
             [
-                new NumberNode(1),
-                new StringNode('<'),
-                new NumberNode(2),
-                new StringNode('=='),
-                new BooleanNode(true),
+                new SassNumber(1),
+                new SassString('<'),
+                new SassNumber(2),
+                new SassString('=='),
+                SassBoolean::fromBool(true),
             ],
             'space',
         );
 
-        expect($this->comparisons->evaluate($list, $this->env))->toEqual(new BooleanNode(true));
+        expect($this->comparisons->evaluate($list, $this->env))->toEqual(SassBoolean::fromBool(true));
     });
 });

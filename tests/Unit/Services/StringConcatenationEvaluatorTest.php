@@ -2,208 +2,206 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\StringConcatenationEvaluator;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 
 describe('StringConcatenationEvaluator', function () {
     beforeEach(function () {
         $this->evaluator = new StringConcatenationEvaluator(
-            new class implements AstValueFormatterInterface {
-                public function format(AstNode $node, Environment $env): string
-                {
-                    return match (true) {
-                        $node instanceof NumberNode => "$node->value" . ($node->unit ?? ''),
-                        $node instanceof StringNode => $node->value,
-                        default                     => '',
-                    };
-                }
-            },
+            new ValueSerializer(),
             new ArithmeticEvaluator(),
         );
     });
 
     describe('evaluate()', function () {
         it('preserves a list when concatenation is disabled for the current expression', function () {
-            $list = new ListNode([new StringNode('sans'), new StringNode('+'), new StringNode('serif')], 'space');
+            $list = new SassList([new SassString('sans'), new SassString('+'), new SassString('serif')], 'space');
 
             expect($this->evaluator->evaluate($list, null, EvaluationOptions::default()->withSkipConcatenation()))->toBeNull()
-                ->and($this->evaluator->evaluate($list))->toEqual(new StringNode('sansserif'));
+                ->and($this->evaluator->evaluate($list))->toEqual(new SassString('sansserif'));
         });
         it('returns null for non-space-separated list', function () {
-            $list = new ListNode([new StringNode('a'), new StringNode('b')], 'comma');
+            $list = new SassList([new SassString('a'), new SassString('b')], 'comma');
 
             expect($this->evaluator->evaluate($list))->toBeNull();
         });
 
         it('handles unary minus prefix', function () {
-            $list = new ListNode([new StringNode('-'), new StringNode('moz')], 'space');
+            $list = new SassList([new SassString('-'), new SassString('moz')], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(StringNode::class)
+            expect($result)->toBeInstanceOf(SassString::class)
                 ->and($result->value)->toBe('-moz');
         });
 
         it('handles unary slash prefix', function () {
-            $list = new ListNode([new StringNode('/'), new StringNode('15px')], 'space');
+            $list = new SassList([new SassString('/'), new SassString('15px')], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(StringNode::class)
+            expect($result)->toBeInstanceOf(SassString::class)
                 ->and($result->value)->toBe('/15px');
         });
 
         it('returns null when the leading unary chain operand is not foldable', function () {
-            $list = new ListNode([new StringNode('-'), new StringNode('+'), new StringNode('-')], 'space');
+            $list = new SassList([new SassString('-'), new SassString('+'), new SassString('-')], 'space');
 
             expect($this->evaluator->evaluate($list))->toBeNull();
         });
 
         it('folds a leading unary operator chain with a foldable operand', function () {
-            $list = new ListNode([new StringNode('-'), new StringNode('+'), new StringNode('moz')], 'space');
+            $list = new SassList([new SassString('-'), new SassString('+'), new SassString('moz')], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(StringNode::class)
+            expect($result)->toBeInstanceOf(SassString::class)
                 ->and($result->value)->toBe('-+moz');
         });
 
         it('collapses number plus unit suffix into dimension', function () {
-            $list = new ListNode([new NumberNode(42), new StringNode('+'), new StringNode('px')], 'space');
+            $list = new SassList([new SassNumber(42), new SassString('+'), new SassString('px')], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(NumberNode::class)
+            expect($result)->toBeInstanceOf(SassNumber::class)
                 ->and($result->value)->toBe(42)
                 ->and($result->unit)->toBe('px');
         });
 
         it('concatenates unquoted identifier strings with plus operator', function () {
-            $list = new ListNode([
-                new StringNode('sans'),
-                new StringNode('+'),
-                new StringNode('serif'),
+            $list = new SassList([
+                new SassString('sans'),
+                new SassString('+'),
+                new SassString('serif'),
             ], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(StringNode::class)
+            expect($result)->toBeInstanceOf(SassString::class)
                 ->and($result->value)->toBe('sansserif')
                 ->and($result->quoted)->toBeFalse();
         });
 
         it('concatenates quoted strings with plus operator', function () {
-            $list = new ListNode([
-                new StringNode('hello', quoted: true),
-                new StringNode('+'),
-                new StringNode(' world', quoted: true),
+            $list = new SassList([
+                new SassString('hello', quoted: true),
+                new SassString('+'),
+                new SassString(' world', quoted: true),
             ], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(StringNode::class)
+            expect($result)->toBeInstanceOf(SassString::class)
                 ->and($result->value)->toBe('hello world')
                 ->and($result->quoted)->toBeTrue();
         });
 
         it('concatenates with minus operator inserting hyphen', function () {
-            $list = new ListNode([
-                new StringNode('sans'),
-                new StringNode('-'),
-                new StringNode('serif'),
+            $list = new SassList([
+                new SassString('sans'),
+                new SassString('-'),
+                new SassString('serif'),
             ], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(StringNode::class)
+            expect($result)->toBeInstanceOf(SassString::class)
                 ->and($result->value)->toBe('sans-serif');
         });
 
         it('returns null when operand count is even', function () {
-            $list = new ListNode([
-                new StringNode('a'),
-                new StringNode('+'),
-                new StringNode('b'),
-                new StringNode('+'),
+            $list = new SassList([
+                new SassString('a'),
+                new SassString('+'),
+                new SassString('b'),
+                new SassString('+'),
             ], 'space');
 
             expect($this->evaluator->evaluate($list))->toBeNull();
         });
 
         it('returns null when operator is not plus or minus', function () {
-            $list = new ListNode([
-                new StringNode('a'),
-                new StringNode('*'),
-                new StringNode('b'),
+            $list = new SassList([
+                new SassString('a'),
+                new SassString('*'),
+                new SassString('b'),
             ], 'space');
 
             expect($this->evaluator->evaluate($list))->toBeNull();
         });
 
         it('returns null when no quoted strings and operands are not all strings', function () {
-            $list = new ListNode([
-                new NumberNode(10, 'px'),
-                new StringNode('+'),
-                new NumberNode(5, 'px'),
+            $list = new SassList([
+                new SassNumber(10, 'px'),
+                new SassString('+'),
+                new SassNumber(5, 'px'),
             ], 'space');
 
             expect($this->evaluator->evaluate($list))->toBeNull();
         });
 
         it('collapses number plus percent suffix into a dimension', function () {
-            $list = new ListNode([new NumberNode(42), new StringNode('+'), new StringNode('%')], 'space');
+            $list = new SassList([new SassNumber(42), new SassString('+'), new SassString('%')], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(NumberNode::class)
+            expect($result)->toBeInstanceOf(SassNumber::class)
                 ->and($result->value)->toBe(42)
                 ->and($result->unit)->toBe('%');
         });
 
         it('concatenates numbers with non-unit string suffixes like the reference compiler', function () {
-            $invalidUnit = new ListNode([new NumberNode(42), new StringNode('+'), new StringNode('p2')], 'space');
-            $emptyUnit   = new ListNode([new NumberNode(42), new StringNode('+'), new StringNode('')], 'space');
+            $invalidUnit = new SassList([new SassNumber(42), new SassString('+'), new SassString('p2')], 'space');
+            $emptyUnit   = new SassList([new SassNumber(42), new SassString('+'), new SassString('')], 'space');
 
             $invalidResult = $this->evaluator->evaluate($invalidUnit);
             $emptyResult   = $this->evaluator->evaluate($emptyUnit);
 
-            expect($invalidResult)->toBeInstanceOf(StringNode::class)
+            expect($invalidResult)->toBeInstanceOf(SassString::class)
                 ->and($invalidResult->value)->toBe('42p2')
-                ->and($emptyResult)->toBeInstanceOf(StringNode::class)
+                ->and($emptyResult)->toBeInstanceOf(SassString::class)
                 ->and($emptyResult->value)->toBe('42');
         });
 
         it('concatenates numeric-like unquoted string operands like the reference compiler', function () {
-            $leadingDigits = new ListNode([new StringNode('12px'), new StringNode('+'), new StringNode('solid')], 'space');
-            $leadingDot    = new ListNode([new StringNode('.5rem'), new StringNode('+'), new StringNode('solid')], 'space');
-            $signedDot     = new ListNode([new StringNode('-.5rem'), new StringNode('+'), new StringNode('solid')], 'space');
+            $leadingDigits = new SassList([new SassString('12px'), new SassString('+'), new SassString('solid')], 'space');
+            $leadingDot    = new SassList([new SassString('.5rem'), new SassString('+'), new SassString('solid')], 'space');
+            $signedDot     = new SassList([new SassString('-.5rem'), new SassString('+'), new SassString('solid')], 'space');
 
             $digitsResult = $this->evaluator->evaluate($leadingDigits);
             $dotResult    = $this->evaluator->evaluate($leadingDot);
             $signedResult = $this->evaluator->evaluate($signedDot);
 
-            expect($digitsResult)->toBeInstanceOf(StringNode::class)
+            expect($digitsResult)->toBeInstanceOf(SassString::class)
                 ->and($digitsResult->value)->toBe('12pxsolid')
-                ->and($dotResult)->toBeInstanceOf(StringNode::class)
+                ->and($dotResult)->toBeInstanceOf(SassString::class)
                 ->and($dotResult->value)->toBe('.5remsolid')
-                ->and($signedResult)->toBeInstanceOf(StringNode::class)
+                ->and($signedResult)->toBeInstanceOf(SassString::class)
                 ->and($signedResult->value)->toBe('-.5remsolid');
         });
 
         it('does not treat empty unquoted strings as numeric-like operands', function () {
-            $list = new ListNode([new StringNode(''), new StringNode('+'), new StringNode('solid')], 'space');
+            $list = new SassList([new SassString(''), new SassString('+'), new SassString('solid')], 'space');
 
             $result = $this->evaluator->evaluate($list);
 
-            expect($result)->toBeInstanceOf(StringNode::class)
+            expect($result)->toBeInstanceOf(SassString::class)
                 ->and($result->value)->toBe('solid');
         });
     });
+
+    it('leaves an expression with an open slash separator for its caller', function () {
+        $list = new SassList([
+            new SassString('before'), new SassString('+'), new SassString('after'), new \Bugo\SCSS\Values\SassSlashOperator(),
+        ]);
+
+        expect($this->evaluator->evaluate($list))->toBeNull();
+    });
+
 });

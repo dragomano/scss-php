@@ -5,23 +5,28 @@ declare(strict_types=1);
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\LoadedFile;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\NullNode;
+use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\CompilerFrontend;
 use Bugo\SCSS\Services\ConfigurableVariableCollector;
 use Bugo\SCSS\Services\ForwardCacheKeyBuilder;
 use Bugo\SCSS\Services\ForwardConfigurationResolver;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\ModuleExportMerger;
+use Bugo\SCSS\Services\ModuleForwardValidator;
 use Bugo\SCSS\Services\ModulePathResolver;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\MemoryLoader;
 
 describe('Module body execution', function () {
@@ -52,12 +57,70 @@ describe('Module body execution', function () {
             $this->paths,
             new CompilerFrontend(new Parser()),
             $compileBody,
-            new ForwardCacheKeyBuilder(mock(AstValueFormatterInterface::class)),
+            new ForwardCacheKeyBuilder(new ValueSerializer(), Style::EXPANDED),
             $this->slashDivision,
             new ForwardConfigurationResolver($this->slashDivision),
             new ModuleExportMerger(),
             new ConfigurableVariableCollector($this->loader, new CompilerFrontend(new Parser())),
+            new ModuleForwardValidator($this->context->functionRegistry),
         );
+    });
+
+    it('shares builtin export bindings within the current compilation without executing a body', function () {
+        $module = ($this->makeModule)(static function (): never {
+            throw new LogicException('A builtin module has no stylesheet body.');
+        });
+        $env = new Environment();
+        $module->handleUse(new UseNode('sass:math', 'numbers'), $env);
+        $first = $env->getCurrentScope()->getModule('numbers');
+        $module->handleUse(new UseNode('sass:math', 'other'), $env);
+        $loaded = $module->loadAndEvaluateModule('sass:math');
+        $module->handleForward(new ForwardNode('sass:math', 'x-', 'show', ['$x-pi']), $env);
+
+        expect($first)->toBeInstanceOf(Scope::class);
+        /** @var Scope $first */
+        expect($env->getCurrentScope()->isBuiltinModuleScope())->toBeFalse()
+            ->and($first->isBuiltinModuleScope())->toBeTrue()
+            ->and($first->isModuleRootScope())->toBeTrue()
+            ->and($env->getCurrentScope()->getModule('other'))->toBe($first)
+            ->and($loaded)->toBe(['scope' => $first, 'css' => ''])
+            ->and($env->getCurrentScope()->findModuleVariableOrigin('x-pi'))->toBe(['scope' => $first, 'name' => 'pi'])
+            ->and($env->getCurrentScope()->findModuleVariableEntry('x-pi'))
+            ->toBe($first->findVariableEntry('pi'));
+
+        $previous = $this->context->enterCompilation('nested.scss');
+
+        try {
+            expect($module->loadAndEvaluateModule('sass:math')['scope'])->not->toBe($first);
+        } finally {
+            $this->context->leaveCompilation($previous);
+        }
+
+        expect($module->loadAndEvaluateModule('sass:math')['scope'])->toBe($first);
+    });
+
+    it('restores nested inline forward contexts when compilation fails', function () {
+        $module = ($this->makeModule)(static fn(): string => '');
+        $first = new Scope();
+        $second = new Scope();
+
+        expect(fn() => $module->inlineImportedFile('outer', $first, function () use ($module, $first, $second): string {
+            expect($module->state()->inlineForwardContexts)->toHaveCount(1)
+                ->and($module->state()->inlineForwardContexts[0])->toBe(['target' => $first, 'exports' => null]);
+            $module->inlineImportedFile('inner', $second, function () use ($module): string {
+                expect($module->state()->inlineForwardContexts)->toHaveCount(2);
+
+                return '';
+            });
+            expect($module->state()->inlineForwardContexts)->toHaveCount(1);
+
+            throw new RuntimeException('stop inline compilation');
+        }))->toThrow(RuntimeException::class, 'stop inline compilation');
+
+        expect($module->state()->inlineForwardContexts)->toBe([])
+            ->and($module->importEvaluationDepth())->toBe(0)
+            ->and($module->inlineImportedFile('inner', $second, static fn(): string => 'recovered'))->toBe('recovered')
+            ->and($module->state()->inlineForwardContexts)->toBe([]);
     });
 
     it('prepares global slots before use or load execution, including disabled css compilation', function (string $operation) {
@@ -77,7 +140,7 @@ describe('Module body execution', function () {
 
         $verify = static function (Environment $env): void {
             foreach (['from-mixin', 'body-slot', 'else-slot', 'branch-slot'] as $name) {
-                expect($env->getCurrentScope()->getAstVariable($name))->toBeInstanceOf(NullNode::class);
+                expect($env->getCurrentScope()->findVariableEntry($name)?->value)->toBeInstanceOf(SassNull::class);
             }
 
             expect($env->getCurrentScope()->hasVariable('ordinary'))->toBeFalse();
@@ -96,7 +159,7 @@ describe('Module body execution', function () {
             $result = $module->loadAndEvaluateModule('slots', compileCss: $operation !== 'prepare');
 
             foreach (['from-mixin', 'body-slot', 'else-slot', 'branch-slot'] as $name) {
-                expect($result['scope']->getAstVariable($name))->toBeInstanceOf(NullNode::class);
+                expect($result['scope']->findVariableEntry($name)?->value)->toBeInstanceOf(SassNull::class);
             }
         }
 
@@ -112,12 +175,12 @@ describe('Module body execution', function () {
             throw new LogicException('The module body must not execute.');
         });
 
-        $preset = new BooleanNode(false);
+        $preset = SassBoolean::fromBool(false);
 
         $result = $module->loadAndEvaluateModule('slots', compileCss: false, initialVariables: ['preset' => $preset]);
 
-        expect($result['scope']->getAstVariable('preset'))->toBe($preset)
-            ->and($result['scope']->getAstVariable('fresh'))->toBeInstanceOf(NullNode::class);
+        expect($result['scope']->findVariableEntry('preset')?->value)->toBe($preset)
+            ->and($result['scope']->findVariableEntry('fresh')?->value)->toBeInstanceOf(SassNull::class);
     });
 
     it('passes the parsed body, module environment and syntax to execution', function (string $path, Syntax $syntax) {
@@ -128,7 +191,7 @@ describe('Module body execution', function () {
                 ->and($actualSyntax)->toBe($syntax)
                 ->and($context->session()->moduleState->currentModuleId)->toBe('/' . $path);
 
-            $env->getCurrentScope()->setVariableLocal('result', new StringNode('executed'));
+            $env->getCurrentScope()->setVariableLocal('result', new SassString('executed'));
 
             return $actualSyntax->value;
         });
@@ -136,7 +199,7 @@ describe('Module body execution', function () {
         $result = $module->loadAndEvaluateModule($path);
 
         expect($result['css'])->toBe($syntax->value)
-            ->and($result['scope']->getVariable('result'))->toEqual(new StringNode('executed'));
+            ->and($result['scope']->getVariable('result'))->toEqual(new SassString('executed'));
     })->with([
         ['theme.scss', Syntax::SCSS],
         ['theme.sass', Syntax::SASS],
@@ -162,10 +225,10 @@ describe('Module body execution', function () {
             throw new LogicException('The module body must not execute.');
         });
 
-        $result = $module->loadAndEvaluateModule('theme.scss', compileCss: false, initialVariables: ['preset' => new StringNode('ready')]);
+        $result = $module->loadAndEvaluateModule('theme.scss', compileCss: false, initialVariables: ['preset' => new SassString('ready')]);
 
         expect($result['css'])->toBe('')
-            ->and($result['scope']->getVariable('preset'))->toEqual(new StringNode('ready'));
+            ->and($result['scope']->getVariable('preset'))->toEqual(new SassString('ready'));
     });
 
     it('restores use and extends context when body execution fails', function () {

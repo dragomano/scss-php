@@ -13,54 +13,38 @@ final readonly class VariableDeclarationApplier implements VariableDeclarationAp
 {
     public function __construct(
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
-        private AstValueEvaluatorInterface $valueEvaluator,
+        private VariableAssignment $variables,
     ) {}
 
     public function apply(AstNode $node, Environment $env): bool
     {
         if ($node instanceof VariableDeclarationNode) {
-            $evaluatedValue = $this->valueEvaluator->evaluate($node->value, $env);
-            $currentScope   = $env->getCurrentScope();
+            $currentScope = $env->getCurrentScope();
+            $targetName   = $node->name;
 
             if ($node->global) {
-                $moduleScopeTarget = $currentScope->moduleGlobalTarget();
+                $targetScope = $currentScope->moduleGlobalTarget();
 
-                if ($moduleScopeTarget !== null && $moduleScopeTarget->hasVariable($node->name)) {
-                    $moduleScopeTarget->setVariableLocal($node->name, $evaluatedValue, $node->default, $node->line);
+                if ($targetScope === null || ! $targetScope->hasVariableSlot($node->name)) {
+                    $origin = $currentScope->findLegacyImportedVariableOrigin($node->name);
 
-                    return true;
+                    if ($origin !== null) {
+                        $target = $origin['scope']->findModuleVariableAssignmentTarget($origin['name']);
+                        $origin = $target ?? $origin;
+                    }
+
+                    $targetScope = $origin['scope'] ?? $currentScope->getGlobalScope();
+                    $targetName  = $origin['name'] ?? $node->name;
                 }
-
-                $origin = $currentScope->findImportedVariableOrigin($node->name);
-
-                if ($origin !== null) {
-                    $origin['scope']->setVariableLocal($origin['name'], $evaluatedValue, $node->default, $node->line);
-
-                    return true;
-                }
-
-                $currentScope->setVariable(
-                    $node->name,
-                    $evaluatedValue,
-                    true,
-                    $node->default,
-                    $node->line,
-                );
-
-                return true;
+            } else {
+                $targetScope = $currentScope;
             }
 
-            $forwardedOrigin = $currentScope->findForwardedVariableOrigin($node->name);
-
-            if ($forwardedOrigin !== null) {
-                $forwardedOrigin['scope']->setVariableLocal($forwardedOrigin['name'], $evaluatedValue, $node->default, $node->line);
-
-                return true;
-            }
-
-            $currentScope->setVariableLocal(
-                $node->name,
-                $evaluatedValue,
+            $this->variables->assign(
+                $targetName,
+                $node->value,
+                $targetScope,
+                $env,
                 $node->default,
                 $node->line,
             );

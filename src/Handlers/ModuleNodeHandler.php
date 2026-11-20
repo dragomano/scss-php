@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Handlers;
 
+use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\ImportNode;
@@ -11,6 +12,7 @@ use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Services\BuiltinMixinResolver;
 use Bugo\SCSS\Services\ImportedCssQualifier;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Module;
@@ -31,6 +33,7 @@ final readonly class ModuleNodeHandler
         private Interpolation $interpolation,
         private Module $module,
         private ModuleExportMerger $exports,
+        private FunctionRegistry $functionRegistry,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
@@ -123,6 +126,7 @@ final readonly class ModuleNodeHandler
             ) {
                 $inlined = $this->module->inlineImportedFile(
                     $path,
+                    $ctx->env->getCurrentScope(),
                     fn(array $children): string => $this->chunks->compileBodyChunks(
                         $children,
                         $ctx,
@@ -163,6 +167,14 @@ final readonly class ModuleNodeHandler
                     trackImportedVariables: true,
                     rebaseClosures: true,
                 );
+
+                foreach ($this->functionRegistry->forwardedFunctionBindings($data['scope']) as $name => $binding) {
+                    $ctx->env->getCurrentScope()->importBuiltinFunction($name, $binding);
+                }
+
+                foreach (BuiltinMixinResolver::exports($data['scope']) as $name => $binding) {
+                    $ctx->env->getCurrentScope()->importBuiltinMixin($name, $binding);
+                }
             }
 
             $css = $data['css'];

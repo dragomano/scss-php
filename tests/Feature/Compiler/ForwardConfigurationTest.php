@@ -14,7 +14,7 @@ describe('Forward configuration', function () {
             '/_prefixed.scss' => '@forward "tokens" as brand-*;',
             '/_broken.scss'   => '@forward "tokens" with ($gap: $missing);',
         ]));
-        
+
         $expected = /** @lang text */ <<<CSS
         .tokens {
           gap: $gap;

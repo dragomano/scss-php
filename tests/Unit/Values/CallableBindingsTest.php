@@ -3,22 +3,11 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Builtins\FunctionRegistry;
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MapPair;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\ReturnNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinFunctionBinding;
 use Bugo\SCSS\Runtime\CallableDefinition;
-use Bugo\SCSS\Runtime\FunctionInvocation;
-use Bugo\SCSS\Runtime\FunctionReference;
-use Bugo\SCSS\Runtime\MixinReference;
-use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\EqualityProfile;
@@ -28,9 +17,9 @@ use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassMixin;
 use Bugo\SCSS\Values\SassModule;
+use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\ValueEquality;
-use Bugo\SCSS\Values\ValueFactory;
 
 describe('Prepared callable and module bindings', function () {
     it('retains a locked definition after redefinition and keeps its closure live', function () {
@@ -40,17 +29,10 @@ describe('Prepared callable and module bindings', function () {
 
         $scope->setFunction('saved', $definition);
 
-        $function = (
-            new ValueFactory())->fromAst(new FunctionReference(
-                'saved',
-                'tools',
-                $scope,
-                $definition,
-            )
-        );
+        $function = new SassFunctionRef('saved', 'tools', $scope, $definition);
 
         $scope->setFunction('saved', new CallableDefinition([], [], $scope, 9));
-        $scope->setVariable('counter', new NumberNode(2));
+        $scope->setVariable('counter', new SassNumber(2));
 
         expect($function)->toBeInstanceOf(SassFunctionRef::class);
 
@@ -69,9 +51,7 @@ describe('Prepared callable and module bindings', function () {
 
     it('preserves a captured scope without inventing a locked definition', function () {
         $scope      = new Scope();
-        $function   = (new ValueFactory())->fromAst(
-            new FunctionReference('saved', capturedScope: $scope),
-        );
+        $function   = new SassFunctionRef('saved', capturedScope: $scope);
         $definition = new CallableDefinition([], [], $scope, 4);
 
         $scope->setFunction('saved', $definition);
@@ -87,9 +67,7 @@ describe('Prepared callable and module bindings', function () {
     it('preserves qualified mixin identity and the original closure', function () {
         $scope      = new Scope();
         $definition = new CallableDefinition([], [], $scope, 5);
-        $mixin      = (new ValueFactory())->fromAst(
-            new MixinReference('theme.button', $definition),
-        );
+        $mixin      = new SassMixin('theme.button', $definition);
 
         expect($mixin)->toBeInstanceOf(SassMixin::class);
 
@@ -102,13 +80,13 @@ describe('Prepared callable and module bindings', function () {
 
     it('keeps module state live instead of copying its exports', function () {
         $scope = new Scope();
-        $scope->setVariable('size', new NumberNode(1));
+        $scope->setVariable('size', new SassNumber(1));
 
-        $module = (new ValueFactory())->fromAst(new ModuleReference($scope, 'math'));
+        $module = new SassModule($scope, 'math');
 
-        $scope->setVariable('size', new NumberNode(2));
+        $scope->setVariable('size', new SassNumber(2));
 
-        $userModule = (new ValueFactory())->fromAst(new ModuleReference($scope));
+        $userModule = new SassModule($scope);
 
         expect($module)->toBeInstanceOf(SassModule::class)
             ->and($userModule)->toBeInstanceOf(SassModule::class);
@@ -122,20 +100,18 @@ describe('Prepared callable and module bindings', function () {
             ->and($userModule->scope->getVariable('size')->value)->toBe(2);
     });
 
-    it('preserves css references and keywords inside recursive value conversion', function () {
+    it('preserves css references and keywords inside a ready argument list', function () {
         $scope      = new Scope();
-        $css        = new FunctionReference('tools.custom', css: true);
+        $css        = new SassFunctionRef('tools.custom', css: true);
         $definition = new CallableDefinition([], [], $scope, 1);
 
-        $node = new ArgumentListNode(
-            [new MixinReference('tools.button', $definition)],
+        $value = new SassArgumentList(
+            [new SassMixin('tools.button', $definition)],
             keywords: [
                 'callback' => $css,
-                'module'   => new ModuleReference($scope),
+                'module'   => new SassModule($scope),
             ],
         );
-
-        $value = (new ValueFactory())->fromAst($node);
 
         expect($value)->toBeInstanceOf(SassArgumentList::class);
 
@@ -171,8 +147,7 @@ describe('Prepared callable and module bindings', function () {
     it('preserves a canonical builtin binding without changing its source name or namespace', function () {
         $registry  = new FunctionRegistry();
         $binding   = $registry->resolveBuiltinFunctionBinding('is-unitless', 'math');
-        $reference = new FunctionReference('is_unitless', 'original', builtinBinding: $binding);
-        $value     = (new ValueFactory())->fromAst($reference);
+        $value = new SassFunctionRef('is_unitless', 'original', builtinBinding: $binding);
 
         expect($binding)->toBeInstanceOf(BuiltinFunctionBinding::class)
             ->and($value)->toBeInstanceOf(SassFunctionRef::class);
@@ -181,8 +156,6 @@ describe('Prepared callable and module bindings', function () {
         expect($value->builtinBinding)->toBe($binding)
             ->and($value->name)->toBe('is_unitless')
             ->and($value->module)->toBe('original')
-            ->and($reference->name)->toBe('is_unitless')
-            ->and($reference->module)->toBe('original')
             ->and((new ValueSerializer())->serialize($value))->toBe('get-function("is-unitless")');
     });
 
@@ -312,31 +285,4 @@ describe('Prepared callable and module bindings', function () {
         }],
     ]);
 
-    it('rejects deferred invocations before fallback formatting or nested conversion', function (Closure $wrap) {
-        $calls = 0;
-
-        $formatter = function (AstNode $node) use (&$calls): string {
-            $calls++;
-
-            return 'unexpected';
-        };
-
-        $invocation = new FunctionInvocation(new FunctionReference('saved'), [new NumberNode(2)], 7);
-        $node       = $wrap($invocation);
-        $factory    = new ValueFactory();
-
-        expect(fn() => $factory->fromAst($node))->toThrow(LogicException::class, 'Deferred function invocation must be evaluated')
-            ->and(fn() => $factory->fromAst($node, $formatter))->toThrow(LogicException::class, 'Deferred function invocation must be evaluated')
-            ->and($calls)->toBe(0)
-            ->and($invocation->arguments[0]->value)->toBe(2)
-            ->and($invocation->line)->toBe(7);
-    })->with([
-        'direct'               => [fn(FunctionInvocation $call) => $call],
-        'list item'            => [fn(FunctionInvocation $call) => new ListNode([$call])],
-        'map key'              => [fn(FunctionInvocation $call) => new MapNode([new MapPair($call, new NumberNode(1))])],
-        'map value'            => [fn(FunctionInvocation $call) => new MapNode([new MapPair(new StringNode('callback'), $call)])],
-        'keyword argument'     => [fn(FunctionInvocation $call) => new ArgumentListNode([], keywords: ['callback' => $call])],
-        'css call argument'    => [fn(FunctionInvocation $call) => new FunctionNode('custom', [$call])],
-        'calculation argument' => [fn(FunctionInvocation $call) => new FunctionNode('calc', [$call])],
-    ]);
 });

@@ -115,8 +115,9 @@ final readonly class FunctionCallParser
     {
         $this->stream->advance();
 
-        $arguments = [];
-        $loopCount = 0;
+        $arguments      = [];
+        $namedArguments = [];
+        $loopCount      = 0;
 
         while (! $this->stream->isEof()) {
             $loopCount++;
@@ -142,7 +143,10 @@ final readonly class FunctionCallParser
                         $last = $arguments[array_key_last($arguments)];
                     }
 
-                    if (! $last instanceof SpreadArgumentNode && ! $last instanceof NamedArgumentNode) {
+                    if (
+                        ! $last instanceof SpreadArgumentNode
+                        && ! $last instanceof NamedArgumentNode
+                    ) {
                         $arguments[] = new StringNode('');
                     }
 
@@ -162,17 +166,24 @@ final readonly class FunctionCallParser
                     $this->stream->setPosition($savedPos);
 
                     if ($this->stream->is(TokenType::DOLLAR)) {
-                        $varRef = $this->parsingContext->parseVariableReference();
+                        $argumentToken = $this->stream->current();
+                        $varRef        = $this->parsingContext->parseVariableReference();
 
                         $this->stream->skipWhitespace();
 
                         if ($this->stream->consume(TokenType::COLON)) {
+                            $argumentName = TokenStreamHelper::registerNamedArgument(
+                                $varRef->name,
+                                $namedArguments,
+                                $argumentToken,
+                            );
+
                             $this->stream->skipWhitespace();
 
                             $value = $this->parsingContext->parseCommaSeparatedValue();
 
                             if ($value !== null) {
-                                $arguments[] = new NamedArgumentNode($varRef->name, $value);
+                                $arguments[] = new NamedArgumentNode($argumentName, $value);
 
                                 continue;
                             }
@@ -236,7 +247,11 @@ final readonly class FunctionCallParser
             $quote = $argument[0];
 
             if ($quote !== '"' && $quote !== "'") {
-                $argument = str_replace('\\#{', '\\' . StringEscapeDecoder::PROTECTED_HASH . '{', $argument);
+                $argument = str_replace(
+                    '\\#{',
+                    '\\' . StringEscapeDecoder::PROTECTED_HASH . '{',
+                    $argument,
+                );
             }
 
             if (
@@ -250,14 +265,21 @@ final readonly class FunctionCallParser
             return new FunctionNode('url', [new StringNode($argument)]);
         }
 
-        return new FunctionNode($identifier ?? 'url', [$this->inlineValueParser->parseInlineValue($argument)]);
+        return new FunctionNode(
+            $identifier ?? 'url',
+            [$this->inlineValueParser->parseInlineValue($argument)],
+        );
     }
 
     public function parseFunctionFromName(string $name): FunctionNode
     {
         $line = $this->stream->current()->line;
 
-        if (strtolower($name) === 'css' && $this->stream->is(TokenType::LPAREN) && $this->stream->getSource() !== '') {
+        if (
+            strtolower($name) === 'css'
+            && $this->stream->is(TokenType::LPAREN)
+            && $this->stream->getSource() !== ''
+        ) {
             $raw = $this->captureRawCssArgument();
 
             return new FunctionNode($name, [new StringNode($raw)], $line);
@@ -286,7 +308,12 @@ final readonly class FunctionCallParser
 
         $arguments = $this->parseFunctionArguments();
 
-        return new FunctionNode(name: '', arguments: $arguments, line: $line, dynamicName: $dynamicName);
+        return new FunctionNode(
+            name: '',
+            arguments: $arguments,
+            line: $line,
+            dynamicName: $dynamicName,
+        );
     }
 
     /**
@@ -294,8 +321,9 @@ final readonly class FunctionCallParser
      */
     private function parseFunctionArguments(): array
     {
-        $arguments = [];
-        $loopCount = 0;
+        $arguments      = [];
+        $namedArguments = [];
+        $loopCount      = 0;
 
         while (! $this->stream->isEof()) {
             $loopCount++;
@@ -342,7 +370,10 @@ final readonly class FunctionCallParser
                                 new StringNode('+'),
                             ];
 
-                            if ($rightSide instanceof ListNode && $rightSide->separator === 'space') {
+                            if (
+                                $rightSide instanceof ListNode
+                                && $rightSide->separator === 'space'
+                            ) {
                                 foreach ($rightSide->items as $item) {
                                     $items[] = $item;
                                 }
@@ -365,17 +396,24 @@ final readonly class FunctionCallParser
                     $this->stream->setPosition($savedPos);
 
                     if ($this->stream->is(TokenType::DOLLAR)) {
-                        $varRef = $this->parsingContext->parseVariableReference();
+                        $argumentToken = $this->stream->current();
+                        $varRef        = $this->parsingContext->parseVariableReference();
 
                         $this->stream->skipWhitespace();
 
                         if ($this->stream->consume(TokenType::COLON)) {
+                            $argumentName = TokenStreamHelper::registerNamedArgument(
+                                $varRef->name,
+                                $namedArguments,
+                                $argumentToken,
+                            );
+
                             $this->stream->skipWhitespace();
 
                             $value = $this->parsingContext->parseCommaSeparatedValue();
 
                             if ($value !== null) {
-                                $arguments[] = new NamedArgumentNode($varRef->name, $value);
+                                $arguments[] = new NamedArgumentNode($argumentName, $value);
                             }
                         }
                     } else {
@@ -507,8 +545,10 @@ final readonly class FunctionCallParser
         return $suffix;
     }
 
-    private function parseSpecialFunctionArgument(bool $trimWhitespace = false, bool $preserveSilentComments = false): string
-    {
+    private function parseSpecialFunctionArgument(
+        bool $trimWhitespace = false,
+        bool $preserveSilentComments = false,
+    ): string {
         $source             = $this->stream->getSource();
         $open               = $this->stream->current();
         $depth              = 0;
@@ -521,7 +561,10 @@ final readonly class FunctionCallParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if ($token->type === TokenType::HASH && $this->stream->peek()->type === TokenType::LBRACE) {
+            if (
+                $token->type === TokenType::HASH
+                && $this->stream->peek()->type === TokenType::LBRACE
+            ) {
                 $interpolationDepth++;
 
                 $tokenValues[] = str_starts_with($token->value, '#') ? $token->value : '#';
@@ -588,7 +631,11 @@ final readonly class FunctionCallParser
         $argument = $source === ''
             ? implode('', $tokenValues)
             : substr($source, $open->start + 1, $closeStart - $open->start - 1);
-        $argument = $this->collapseSpecialFunctionWhitespace($argument, $preserveSilentComments);
+
+        $argument = $this->collapseSpecialFunctionWhitespace(
+            $argument,
+            $preserveSilentComments,
+        );
 
         if (! $trimWhitespace) {
             return $argument;
@@ -597,8 +644,10 @@ final readonly class FunctionCallParser
         return trim($argument);
     }
 
-    private function collapseSpecialFunctionWhitespace(string $value, bool $preserveSilentComments = false): string
-    {
+    private function collapseSpecialFunctionWhitespace(
+        string $value,
+        bool $preserveSilentComments = false,
+    ): string {
         $result = '';
         $length = strlen($value);
         $index  = 0;
@@ -619,7 +668,12 @@ final readonly class FunctionCallParser
                 continue;
             }
 
-            if (! $preserveSilentComments && $char === '/' && $index + 1 < $length && $value[$index + 1] === '/') {
+            if (
+                ! $preserveSilentComments
+                && $char === '/'
+                && $index + 1 < $length
+                && $value[$index + 1] === '/'
+            ) {
                 $newline = strpos($value, "\n", $index);
 
                 $index = $newline === false ? $length : $newline + 1;
@@ -684,7 +738,10 @@ final readonly class FunctionCallParser
             return $variable;
         }
 
-        return new ListNode([new StringNode(substr($argument->value, 0, $dollar)), $variable], 'space');
+        return new ListNode(
+            [new StringNode(substr($argument->value, 0, $dollar)), $variable],
+            'space',
+        );
     }
 
     private function hasSpecialProgidFunctionAhead(): bool
@@ -802,7 +859,9 @@ final readonly class FunctionCallParser
                 continue;
             }
 
-            $condition = $this->parsingContext->parseValueUntil([TokenType::COLON, TokenType::COMMA, TokenType::RPAREN]);
+            $condition = $this->parsingContext->parseValueUntil(
+                [TokenType::COLON, TokenType::COMMA, TokenType::RPAREN],
+            );
 
             if ($condition === null || ! $this->stream->is(TokenType::COLON)) {
                 break;
@@ -811,7 +870,9 @@ final readonly class FunctionCallParser
             $this->stream->advance();
             $this->stream->skipWhitespace();
 
-            $value = $this->parsingContext->parseValueUntil([TokenType::SEMICOLON, TokenType::RPAREN, TokenType::COMMA]);
+            $value = $this->parsingContext->parseValueUntil(
+                [TokenType::SEMICOLON, TokenType::RPAREN, TokenType::COMMA],
+            );
 
             $clauses[] = [$condition, $value];
 
@@ -832,7 +893,9 @@ final readonly class FunctionCallParser
                 $this->stream->consume(TokenType::COLON);
                 $this->stream->skipWhitespace();
 
-                $else ??= $this->parsingContext->parseValueUntil([TokenType::RPAREN, TokenType::SEMICOLON]);
+                $else ??= $this->parsingContext->parseValueUntil(
+                    [TokenType::RPAREN, TokenType::SEMICOLON],
+                );
             }
         }
 

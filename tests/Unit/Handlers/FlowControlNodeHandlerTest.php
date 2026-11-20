@@ -21,9 +21,13 @@ use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Runtime\RuleExecutionState;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\Condition;
+use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\Render;
+use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
+use Bugo\SCSS\Values\SassNumber;
 use Tests\Support\RuntimeFactory;
 
 it('handles if branches', function () {
@@ -35,7 +39,7 @@ it('handles if branches', function () {
     );
 
     $ctx = RuntimeFactory::context(indent: 1);
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.rule'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     expect($runtime->dispatcher()->compileWithContext($node, $ctx))->toBe('  color: blue;');
 });
@@ -44,8 +48,8 @@ it('handles each for and while loops', function () {
     $runtime = RuntimeFactory::createRuntime();
 
     $ctx = RuntimeFactory::context(indent: 1);
-    $ctx->env->getCurrentScope()->setVariable('i', new NumberNode(0));
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.rule'));
+    $ctx->env->getCurrentScope()->setVariable('i', new SassNumber(0));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $each = $runtime->dispatcher()->compileWithContext(
         new EachNode(['item'], new ListNode([new StringNode('a'), new StringNode('b')], 'space'), [
@@ -105,7 +109,7 @@ it('accepts numeric string loop boundaries', function () {
     $runtime = RuntimeFactory::createRuntime();
 
     $ctx = RuntimeFactory::context(indent: 1);
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.rule'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $result = $runtime->dispatcher()->compileWithContext(
         new ForNode('i', new StringNode('1'), new StringNode('2'), true, [
@@ -121,7 +125,7 @@ it('preserves units in for-loop variable', function () {
     $runtime = RuntimeFactory::createRuntime();
 
     $ctx = RuntimeFactory::context(indent: 1);
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.rule'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $result = $runtime->dispatcher()->compileWithContext(
         new ForNode('i', new NumberNode(1, 'px'), new NumberNode(3, 'px'), true, [
@@ -137,7 +141,7 @@ it('produces empty output for exclusive range where from equals to', function ()
     $runtime = RuntimeFactory::createRuntime();
 
     $ctx = RuntimeFactory::context(indent: 1);
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(new StringNode('.rule'));
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $result = $runtime->dispatcher()->compileWithContext(
         new ForNode('i', new NumberNode(1), new NumberNode(1), false, [
@@ -157,9 +161,13 @@ it('restores the inherited declaration guard and scope when a flow-control body 
 
     $bodyState = null;
 
-    $evaluation = mock(Evaluator::class);
-    $evaluation->shouldReceive('evaluateFunctionCondition')->once()->andReturn(true);
-    $evaluation->shouldReceive('applyVariableDeclaration')->once()->andReturn(false);
+    $evaluation = mock(AstValueEvaluatorInterface::class);
+
+    $variableDeclarationApplier = mock(VariableDeclarationApplierInterface::class);
+    $variableDeclarationApplier->shouldReceive('apply')->once()->andReturn(false);
+
+    $condition = mock(Condition::class);
+    $condition->shouldReceive('evaluate')->once()->andReturn(true);
 
     $dispatcher = mock(NodeDispatcherInterface::class);
     $dispatcher->shouldReceive('compileWithContext')->once()->andReturnUsing(
@@ -171,10 +179,16 @@ it('restores the inherited declaration guard and scope when a flow-control body 
         },
     );
 
+    $render = mock(Render::class);
+    $render->shouldReceive('collectSourceMappings')->once()->andReturn(false);
+
     $handler = new FlowControlNodeHandler(
         $dispatcher,
         $evaluation,
-        mock(Render::class),
+        $variableDeclarationApplier,
+        $condition,
+        mock(EachLoopBinderInterface::class),
+        $render,
         new LoopIterator(),
         mock(DeferredChunkManager::class),
     );

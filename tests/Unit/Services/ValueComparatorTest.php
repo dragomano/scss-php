@@ -2,283 +2,251 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MapPair;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Output\ValueSerializer;
+use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\CallableDefinition;
-use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\FunctionReference;
-use Bugo\SCSS\Runtime\MixinReference;
-use Bugo\SCSS\Runtime\ModuleReference;
 use Bugo\SCSS\Runtime\Scope;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\ValueComparator;
-use Bugo\SCSS\Values\ValueFactory;
+use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\CalculationOperator;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassCalculationGroup;
+use Bugo\SCSS\Values\SassCalculationOperation;
+use Bugo\SCSS\Values\SassCalculationSequence;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassFunctionRef;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassMixin;
+use Bugo\SCSS\Values\SassModule;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
 
 describe('ValueComparator', function () {
     beforeEach(function () {
-        $this->factory = new ValueFactory();
-
-        $formatter = new class ($this->factory) implements AstValueFormatterInterface {
-            public function __construct(private readonly ValueFactory $factory) {}
-
-            public function format(AstNode $node, Environment $env): string
-            {
-                return (new ValueSerializer())->serialize($this->factory->fromAst($node));
-            }
-        };
-
-        $this->comparator = new ValueComparator($this->factory, $formatter);
-        $this->env        = new Environment();
+        $this->colors = new ColorValueConverter();
+        $this->comparator = new ValueComparator();
     });
 
     it('compares booleans colors lists maps and function identities for equality', function () {
-        $trueNode       = new BooleanNode(true);
-        $falseNode      = new BooleanNode(false);
-        $sharedFunction = new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]);
+        $trueNode       = SassBoolean::fromBool(true);
+        $falseNode      = SassBoolean::fromBool(false);
+        $sharedFunction = $this->colors->fromFunction(new SassCssFunction('rgb', [new SassNumber(255), new SassNumber(0), new SassNumber(0)]));
 
-        expect($this->comparator->compare($trueNode, '==', $trueNode, $this->env))->toBeTrue()
-            ->and($this->comparator->compare($trueNode, '==', $falseNode, $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new ColorNode('#ABC'), '==', new ColorNode('#abc'), $this->env))->toBeTrue()
+        expect($this->comparator->compare($trueNode, '==', $trueNode))->toBeTrue()
+            ->and($this->comparator->compare($trueNode, '==', $falseNode))->toBeFalse()
+            ->and($this->comparator->compare($this->colors->fromLiteral('#ABC'), '==', $this->colors->fromLiteral('#abc')))->toBeTrue()
             ->and($this->comparator->compare(
-                new ListNode([new StringNode('a'), new NumberNode(1)], 'space'),
+                new SassList([new SassString('a'), new SassNumber(1)], 'space'),
                 '==',
-                new ListNode([new StringNode('a'), new NumberNode(1)], 'space'),
-                $this->env,
+                new SassList([new SassString('a'), new SassNumber(1)], 'space'),
             ))->toBeTrue()
             ->and($this->comparator->compare(
-                new ListNode([new StringNode('a')], 'space', true),
+                new SassList([new SassString('a')], 'space', true),
                 '==',
-                new ListNode([new StringNode('a')], 'space', false),
-                $this->env,
+                new SassList([new SassString('a')], 'space', false),
             ))->toBeFalse()
             ->and($this->comparator->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
+                new SassMap([['key' => new SassString('a'), 'value' => new SassNumber(1)]]),
                 '==',
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
-                $this->env,
+                new SassMap([['key' => new SassString('a'), 'value' => new SassNumber(1)]]),
             ))->toBeTrue()
             ->and($this->comparator->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
+                new SassMap([['key' => new SassString('a'), 'value' => new SassNumber(1)]]),
                 '==',
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(2))]),
-                $this->env,
+                new SassMap([['key' => new SassString('a'), 'value' => new SassNumber(2)]]),
             ))->toBeFalse()
-            ->and($this->comparator->compare($sharedFunction, '==', $sharedFunction, $this->env))->toBeTrue()
+            ->and($this->comparator->compare($sharedFunction, '==', $sharedFunction))->toBeTrue()
             ->and($this->comparator->compare(
-                new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]),
+                $this->colors->fromFunction(new SassCssFunction('rgb', [new SassNumber(255), new SassNumber(0), new SassNumber(0)])),
                 '==',
-                new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]),
-                $this->env,
+                $this->colors->fromFunction(new SassCssFunction('rgb', [new SassNumber(255), new SassNumber(0), new SassNumber(0)])),
             ))->toBeTrue()
             ->and($this->comparator->compare(
-                new FunctionNode('rgb', [new NumberNode(255), new NumberNode(0), new NumberNode(0)]),
+                $this->colors->fromFunction(new SassCssFunction('rgb', [new SassNumber(255), new SassNumber(0), new SassNumber(0)])),
                 '==',
-                new FunctionNode('rgb', [new NumberNode(0), new NumberNode(0), new NumberNode(255)]),
-                $this->env,
+                $this->colors->fromFunction(new SassCssFunction('rgb', [new SassNumber(0), new SassNumber(0), new SassNumber(255)])),
             ))->toBeFalse();
     });
 
     it('compares numbers with unit guards and conversions', function () {
-        expect($this->comparator->compare(new NumberNode(1, 'px'), '==', new NumberNode(1), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new NumberNode(1, 'px'), '==', new NumberNode(1, 'deg'), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new NumberNode(2), '>', new NumberNode(1), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new NumberNode(10, 'mm'), '==', new NumberNode(1, 'cm'), $this->env))->toBeTrue()
-            ->and(fn() => $this->comparator->compare(new NumberNode(1, 'px'), '>', new NumberNode(1, 'deg'), $this->env))
+        expect($this->comparator->compare(new SassNumber(1, 'px'), '==', new SassNumber(1)))->toBeFalse()
+            ->and($this->comparator->compare(new SassNumber(1, 'px'), '==', new SassNumber(1, 'deg')))->toBeFalse()
+            ->and($this->comparator->compare(new SassNumber(2), '>', new SassNumber(1)))->toBeTrue()
+            ->and($this->comparator->compare(new SassNumber(10, 'mm'), '==', new SassNumber(1, 'cm')))->toBeTrue()
+            ->and(fn() => $this->comparator->compare(new SassNumber(1, 'px'), '>', new SassNumber(1, 'deg')))
             ->toThrow(IncompatibleUnitsException::class);
     });
 
     it('compares scalar values and normalizes numeric precision', function () {
-        expect($this->comparator->compare(new StringNode('b'), '>', new StringNode('a'), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new StringNode('a'), '<', new StringNode('b'), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new StringNode('same'), '==', new StringNode('same'), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new StringNode('same'), '!=', new StringNode('same'), $this->env))->toBeFalse()
+        expect($this->comparator->compare(new SassString('b'), '>', new SassString('a')))->toBeTrue()
+            ->and($this->comparator->compare(new SassString('a'), '<', new SassString('b')))->toBeTrue()
+            ->and($this->comparator->compare(new SassString('same'), '==', new SassString('same')))->toBeTrue()
+            ->and($this->comparator->compare(new SassString('same'), '!=', new SassString('same')))->toBeFalse()
             // Numbers within 1e-11 fuzzy-equal range (differ by 4e-12 < 5e-12): equal
-            ->and($this->comparator->compare(new NumberNode(1.000000000004), '==', new NumberNode(1.0), $this->env))->toBeTrue()
+            ->and($this->comparator->compare(new SassNumber(1.000000000004), '==', new SassNumber(1.0)))->toBeTrue()
             // Numbers outside 1e-11 range (differ by 4e-11): not equal per spec
-            ->and($this->comparator->compare(new NumberNode(1.12345678906), '==', new NumberNode(1.1234567891), $this->env))->toBeFalse();
+            ->and($this->comparator->compare(new SassNumber(1.12345678906), '==', new SassNumber(1.1234567891)))->toBeFalse();
     });
 
     it('returns false for list and map mismatches at each comparison guard', function () {
         expect($this->comparator->compare(
-            new ListNode([new StringNode('a')], 'space'),
+            new SassList([new SassString('a')], 'space'),
             '==',
-            new ListNode([new StringNode('a')], 'comma'),
-            $this->env,
+            new SassList([new SassString('a')], 'comma'),
         ))->toBeFalse()
             ->and($this->comparator->compare(
-                new ListNode([new StringNode('a')], 'space'),
+                new SassList([new SassString('a')], 'space'),
                 '==',
-                new ListNode([new StringNode('a'), new StringNode('b')], 'space'),
-                $this->env,
+                new SassList([new SassString('a'), new SassString('b')], 'space'),
             ))->toBeFalse()
             ->and($this->comparator->compare(
-                new ListNode([new StringNode('a')], 'space'),
+                new SassList([new SassString('a')], 'space'),
                 '==',
-                new ListNode([new StringNode('b')], 'space'),
-                $this->env,
+                new SassList([new SassString('b')], 'space'),
             ))->toBeFalse()
             ->and($this->comparator->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
+                new SassMap([['key' => new SassString('a'), 'value' => new SassNumber(1)]]),
                 '==',
-                new MapNode([
-                    new MapPair(new StringNode('a'), new NumberNode(1)),
-                    new MapPair(new StringNode('b'), new NumberNode(2)),
+                new SassMap([
+                    ['key' => new SassString('a'), 'value' => new SassNumber(1)],
+                    ['key' => new SassString('b'), 'value' => new SassNumber(2)],
                 ]),
-                $this->env,
             ))->toBeFalse()
             ->and($this->comparator->compare(
-                new MapNode([new MapPair(new StringNode('a'), new NumberNode(1))]),
+                new SassMap([['key' => new SassString('a'), 'value' => new SassNumber(1)]]),
                 '==',
-                new MapNode([new MapPair(new StringNode('b'), new NumberNode(1))]),
-                $this->env,
+                new SassMap([['key' => new SassString('b'), 'value' => new SassNumber(1)]]),
             ))->toBeFalse();
     });
 
     it('handles numeric inequality branches for incompatible and compatible values', function () {
-        expect($this->comparator->compare(new NumberNode(1, 'px'), '!=', new NumberNode(1, 'deg'), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new NumberNode(2), '==', new NumberNode(2), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new NumberNode(2), '!=', new NumberNode(2), $this->env))->toBeFalse();
+        expect($this->comparator->compare(new SassNumber(1, 'px'), '!=', new SassNumber(1, 'deg')))->toBeTrue()
+            ->and($this->comparator->compare(new SassNumber(2), '==', new SassNumber(2)))->toBeTrue()
+            ->and($this->comparator->compare(new SassNumber(2), '!=', new SassNumber(2)))->toBeFalse();
     });
 
     it('compares css functions independently of the color comparison path', function () {
-        $first = new FunctionNode('custom', [new NumberNode(1, 'px')]);
+        $first = new SassCssFunction('custom', [new SassNumber(1, 'px')]);
 
-        expect($this->comparator->compare($first, '==', $first, $this->env))->toBeTrue()
-            ->and($this->comparator->compare($first, '==', new FunctionNode('custom', [new NumberNode(2, 'px')]), $this->env))->toBeFalse()
-            ->and($this->comparator->compare($first, '==', new FunctionNode('custom', []), $this->env))->toBeFalse()
-            ->and($this->comparator->compare($first, '==', new FunctionNode('custom', [new NumberNode(1, 'px')]), $this->env))->toBeTrue();
+        expect($this->comparator->compare($first, '==', $first))->toBeTrue()
+            ->and($this->comparator->compare($first, '==', new SassCssFunction('custom', [new SassNumber(2, 'px')])))->toBeFalse()
+            ->and($this->comparator->compare($first, '==', new SassCssFunction('custom', [])))->toBeFalse()
+            ->and($this->comparator->compare($first, '==', new SassCssFunction('custom', [new SassNumber(1, 'px')])))->toBeTrue();
     });
 
-    it('falls back to raw color comparison when colors cannot be parsed', function () {
+    it('compares text values for unrecognized color spellings', function () {
         expect($this->comparator->compare(
-            new ColorNode('not-a-color'),
+            new SassString('not-a-color'),
             '==',
-            new ColorNode('not-a-color'),
-            $this->env,
+            new SassString('not-a-color'),
         ))->toBeTrue()
             ->and($this->comparator->compare(
-                new ColorNode('not-a-color'),
+                new SassString('not-a-color'),
                 '==',
-                new ColorNode('different'),
-                $this->env,
+                new SassString('different'),
             ))->toBeFalse();
     });
 
-    it('returns false when function nodes have different names', function () {
+    it('returns false when CSS calls have different names', function () {
         expect($this->comparator->compare(
-            new FunctionNode('rgb', [new NumberNode(1)]),
+            new SassCssFunction('rgb', [new SassNumber(1)]),
             '==',
-            new FunctionNode('hsl', [new NumberNode(1)]),
-            $this->env,
+            new SassCssFunction('hsl', [new SassNumber(1)]),
         ))->toBeFalse();
     });
 
-    it('detects direct none channel arguments on function nodes', function () {
+    it('distinguishes a missing color channel from zero', function () {
         expect($this->comparator->compare(
-            new FunctionNode('rgb', [new NumberNode(1), new StringNode('none'), new NumberNode(3)]),
+            $this->colors->fromFunction(new SassCssFunction('rgb', [new SassNumber(1), new SassString('none'), new SassNumber(3)])),
             '==',
-            new FunctionNode('rgb', [new NumberNode(1), new NumberNode(0), new NumberNode(3)]),
-            $this->env,
+            $this->colors->fromFunction(new SassCssFunction('rgb', [new SassNumber(1), new SassNumber(0), new SassNumber(3)])),
         ))->toBeFalse();
     });
 
     it('treats powerless missing channels as insignificant during cross type equality', function () {
-        $hueNone = new FunctionNode('hsl', [new ListNode([
-            new NumberNode(120),
-            new StringNode('none'),
-            new NumberNode(0),
-        ], 'space')]);
+        $hueNone = ($this->colors->fromFunction(new SassCssFunction('hsl', [new SassList([
+            new SassNumber(120),
+            new SassString('none'),
+            new SassNumber(0),
+        ], 'space')])) ?? new SassString('hsl'));
 
-        $lightnessNone = new FunctionNode('hsl', [new ListNode([
-            new NumberNode(120),
-            new NumberNode(0),
-            new StringNode('none'),
-        ], 'space')]);
+        $lightnessNone = ($this->colors->fromFunction(new SassCssFunction('hsl', [new SassList([
+            new SassNumber(120),
+            new SassNumber(0),
+            new SassString('none'),
+        ], 'space')])) ?? new SassString('hsl'));
 
-        $nonChannelNone = new FunctionNode('hsl', [new ListNode([
-            new NumberNode(120),
-            new NumberNode(0),
-            new NumberNode(0),
-            new StringNode('none'),
-        ], 'space')]);
+        $nonChannelNone = ($this->colors->fromFunction(new SassCssFunction('hsl', [new SassList([
+            new SassNumber(120),
+            new SassNumber(0),
+            new SassNumber(0),
+            new SassString('none'),
+        ], 'space')])) ?? new SassString('hsl'));
 
-        expect($this->comparator->compare($hueNone, '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->comparator->compare($lightnessNone, '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->comparator->compare($nonChannelNone, '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new FunctionNode('hwb', [new ListNode([
-                new StringNode('none'),
-                new NumberNode(60),
-                new NumberNode(40),
-            ], 'space')]), '==', new ColorNode('red'), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new FunctionNode('hwb', [new ListNode([
-                new StringNode('none'),
-                new NumberNode(60),
-                new NumberNode(40),
-                new StringNode('none'),
-            ], 'space')]), '==', new ColorNode('red'), $this->env))->toBeFalse();
+        expect($this->comparator->compare($hueNone, '==', $this->colors->fromLiteral('red')))->toBeFalse()
+            ->and($this->comparator->compare($lightnessNone, '==', $this->colors->fromLiteral('red')))->toBeFalse()
+            ->and($this->comparator->compare($nonChannelNone, '==', $this->colors->fromLiteral('red')))->toBeFalse()
+            ->and($this->comparator->compare(($this->colors->fromFunction(new SassCssFunction('hwb', [new SassList([
+                new SassString('none'),
+                new SassNumber(60),
+                new SassNumber(40),
+            ], 'space')])) ?? new SassString('hwb')), '==', $this->colors->fromLiteral('red')))->toBeFalse()
+            ->and($this->comparator->compare(($this->colors->fromFunction(new SassCssFunction('hwb', [new SassList([
+                new SassString('none'),
+                new SassNumber(60),
+                new SassNumber(40),
+                new SassString('none'),
+            ], 'space')])) ?? new SassString('hwb')), '==', $this->colors->fromLiteral('red')))->toBeFalse();
     });
 
     it('handles null channel values during missing channel checks', function () {
-        $hueNone = new FunctionNode('hsl', [new ListNode([
-            new StringNode('none'),
-            new StringNode('sat'),
-            new NumberNode(50),
-        ], 'comma')]);
+        $hueNone = ($this->colors->fromFunction(new SassCssFunction('hsl', [new SassList([
+            new SassString('none'),
+            new SassString('sat'),
+            new SassNumber(50),
+        ], 'comma')])) ?? new SassString('hsl'));
 
-        expect($this->comparator->compare($hueNone, '==', new ColorNode('red'), $this->env))->toBeFalse();
+        expect($this->comparator->compare($hueNone, '==', $this->colors->fromLiteral('red')))->toBeFalse();
     });
 
     it('returns false when function or mixin references differ by lock state', function () {
         $definition = new CallableDefinition([], [], new Scope(), 1);
 
         expect($this->comparator->compare(
-            new FunctionReference('a', lockedDefinition: $definition),
+            new SassFunctionRef('a', lockedDefinition: $definition),
             '==',
-            new FunctionReference('a'),
-            $this->env,
+            new SassFunctionRef('a'),
         ))->toBeFalse()
             ->and($this->comparator->compare(
-                new MixinReference('a', $definition),
+                new SassMixin('a', $definition),
                 '==',
-                new MixinReference('a'),
-                $this->env,
+                new SassMixin('a'),
             ))->toBeFalse();
     });
 
     it('compares non numeric values with inclusive operators', function () {
-        expect($this->comparator->compare(new StringNode('a'), '<=', new StringNode('b'), $this->env))->toBeTrue();
+        expect($this->comparator->compare(new SassString('a'), '<=', new SassString('b')))->toBeTrue();
     });
     it('compares ready containers without formatting and ignores map pair order', function () {
-        $comparator = new ValueComparator($this->factory, new class implements AstValueFormatterInterface {
-            public function format(AstNode $node, Environment $env): string
-            {
-                throw new LogicException('Equality must not format ready values.');
-            }
-        });
-        $left = new MapNode([
-            new MapPair(new StringNode('size'), new ListNode([new NumberNode(1, 'in'), new NullNode()], 'comma')),
-            new MapPair(new StringNode('enabled'), new BooleanNode(false)),
+        $comparator = new ValueComparator(mock(ValueSerializerInterface::class));
+        $left = new SassMap([
+            ['key' => new SassString('size'), 'value' => new SassList([new SassNumber(1, 'in'), SassNull::instance()], 'comma')],
+            ['key' => new SassString('enabled'), 'value' => SassBoolean::fromBool(false)],
         ]);
-        $right = new MapNode([
-            new MapPair(new StringNode('enabled'), new BooleanNode(false)),
-            new MapPair(new StringNode('size'), new ListNode([new NumberNode(96, 'px'), new NullNode()], 'comma')),
+        $right = new SassMap([
+            ['key' => new SassString('enabled'), 'value' => SassBoolean::fromBool(false)],
+            ['key' => new SassString('size'), 'value' => new SassList([new SassNumber(96, 'px'), SassNull::instance()], 'comma')],
         ]);
 
-        expect($comparator->compare($left, '==', $right, $this->env))->toBeTrue()
-            ->and($comparator->compare($left, '!=', $right, $this->env))->toBeFalse()
-            ->and($comparator->compare(new StringNode(' A ', true), '==', new StringNode('a'), $this->env))->toBeFalse()
-            ->and($comparator->compare(new BooleanNode(false), '==', new NullNode(), $this->env))->toBeFalse();
+        expect($comparator->compare($left, '==', $right))->toBeTrue()
+            ->and($comparator->compare($left, '!=', $right))->toBeFalse()
+            ->and($comparator->compare(new SassString(' A ', true), '==', new SassString('a')))->toBeFalse()
+            ->and($comparator->compare(SassBoolean::fromBool(false), '==', SassNull::instance()))->toBeFalse();
     });
 
     it('preserves reference identity independently of names and captured scopes', function () {
@@ -287,56 +255,68 @@ describe('ValueComparator', function () {
         $other      = new CallableDefinition([], [], $scope, 1);
 
         expect($this->comparator->compare(
-            new FunctionReference('original', lockedDefinition: $definition),
+            new SassFunctionRef('original', lockedDefinition: $definition),
             '==',
-            new FunctionReference('alias', capturedScope: new Scope(), lockedDefinition: $definition),
-            $this->env,
+            new SassFunctionRef('alias', capturedScope: new Scope(), lockedDefinition: $definition),
         ))->toBeTrue()
             ->and($this->comparator->compare(
-                new FunctionReference('same', lockedDefinition: $definition),
+                new SassFunctionRef('same', lockedDefinition: $definition),
                 '==',
-                new FunctionReference('same', lockedDefinition: $other),
-                $this->env,
+                new SassFunctionRef('same', lockedDefinition: $other),
             ))->toBeFalse()
-            ->and($this->comparator->compare(new FunctionReference('f', 'one'), '==', new FunctionReference('f', 'two'), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new MixinReference('a', $definition), '==', new MixinReference('b', $definition), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new MixinReference('a', $definition), '==', new MixinReference('a', $other), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new ModuleReference($scope), '==', new ModuleReference($scope), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new ModuleReference($scope), '==', new ModuleReference(new Scope()), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new ModuleReference(), '==', new ModuleReference(), $this->env))->toBeFalse()
-            ->and($this->comparator->compare(new ModuleReference(builtinName: 'sass:math'), '==', new ModuleReference(builtinName: 'sass:math'), $this->env))->toBeTrue()
-            ->and($this->comparator->compare(new ModuleReference($scope), '==', new ModuleReference(builtinName: 'sass:math'), $this->env))->toBeFalse();
+            ->and($this->comparator->compare(new SassFunctionRef('f', 'one'), '==', new SassFunctionRef('f', 'two')))->toBeFalse()
+            ->and($this->comparator->compare(new SassMixin('a', $definition), '==', new SassMixin('b', $definition)))->toBeTrue()
+            ->and($this->comparator->compare(new SassMixin('a', $definition), '==', new SassMixin('a', $other)))->toBeFalse()
+            ->and($this->comparator->compare(new SassModule($scope), '==', new SassModule($scope)))->toBeTrue()
+            ->and($this->comparator->compare(new SassModule($scope), '==', new SassModule(new Scope())))->toBeFalse()
+            ->and($this->comparator->compare(new SassModule(), '==', new SassModule()))->toBeFalse()
+            ->and($this->comparator->compare(new SassModule(builtinName: 'sass:math'), '==', new SassModule(builtinName: 'sass:math')))->toBeTrue()
+            ->and($this->comparator->compare(new SassModule($scope), '==', new SassModule(builtinName: 'sass:math')))->toBeFalse();
     });
 
-    it('passes fallback formatting the original node and environment without evaluating it', function () {
-        $left  = new VariableReferenceNode('left');
-        $right = new VariableReferenceNode('right');
+    it('orders nonnumeric values with the configured serializer and style', function () {
+        $left  = new SassString('left');
+        $right = new SassString('right');
+        $serializer = mock(ValueSerializerInterface::class);
+        $serializer->shouldReceive('serialize')->with($left, Style::COMPRESSED)->once()->andReturn('a');
+        $serializer->shouldReceive('serialize')->with($right, Style::COMPRESSED)->once()->andReturn('b');
 
-        $formatter = new class ($left, $right, $this->env) implements AstValueFormatterInterface {
-            public array $formatted = [];
+        expect((new ValueComparator($serializer, Style::COMPRESSED))->compare($left, '<', $right))->toBeTrue();
+    });
 
-            public function __construct(
-                private readonly AstNode $left,
-                private readonly AstNode $right,
-                private readonly Environment $env,
-            ) {}
+    it('compares calculation groups and operator tokens as evaluated operands', function () {
+        $left = new SassCalculation('calc', [
+            new SassCalculationGroup(new SassCalculationSequence([new SassNumber(1, 'in'), new SassSlashOperator()])),
+        ]);
+        $right = new SassCalculation('calc', [
+            new SassCalculationGroup(new SassCalculationSequence([new SassNumber(96, 'px'), CalculationOperator::Divide])),
+        ]);
 
-            public function format(AstNode $node, Environment $env): string
-            {
-                expect($env)->toBe($this->env);
-                $this->formatted[] = $node;
+        expect($this->comparator->compare($left, '==', $right))->toBeTrue()
+            ->and($this->comparator->compare($right, '==', $left))->toBeTrue();
+    });
 
-                return match ($node) {
-                    $this->left => 'a',
-                    $this->right => 'b',
-                    default => throw new LogicException('Unexpected node.'),
-                };
-            }
-        };
+    it('compares calculation operations by operator and recursively converted units', function () {
+        $variable = new SassString('var(--size)');
+        $left = new SassCalculation('calc', [
+            new SassCalculationOperation(CalculationOperator::Add, $variable, new SassNumber(1, 'in')),
+        ]);
+        $right = new SassCalculation('calc', [
+            new SassCalculationOperation(CalculationOperator::Add, $variable, new SassNumber(96, 'px')),
+        ]);
+        $difference = new SassCalculation('calc', [
+            new SassCalculationOperation(CalculationOperator::Subtract, $variable, new SassNumber(96, 'px')),
+        ]);
 
-        $comparator = new ValueComparator($this->factory, $formatter);
+        expect($this->comparator->compare($left, '==', $right))->toBeTrue()
+            ->and($this->comparator->compare($left, '==', $difference))->toBeFalse();
+    });
 
-        expect($comparator->compare($left, '<', $right, $this->env))->toBeTrue()
-            ->and($formatter->formatted)->toBe([$left, $right]);
+    it('distinguishes a bracketed empty list from an empty map in either operand order', function () {
+        $list = new SassList(bracketed: true);
+        $map  = new SassMap([]);
+
+        expect($this->comparator->compare($list, '==', $map))->toBeFalse()
+            ->and($this->comparator->compare($map, '==', $list))->toBeFalse();
     });
 });

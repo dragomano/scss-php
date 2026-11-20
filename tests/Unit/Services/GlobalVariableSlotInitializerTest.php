@@ -2,15 +2,12 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ElseIfNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\FunctionDeclarationNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\IncludeNode;
 use Bugo\SCSS\Nodes\MixinNode;
-use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
@@ -18,6 +15,11 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Services\GlobalVariableSlotInitializer;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 describe('Global variable slots', function () {
     beforeEach(function () {
@@ -35,13 +37,13 @@ describe('Global variable slots', function () {
         $value      = new StringNode('unresolved($missing)');
         $global     = new VariableDeclarationNode('global_name', $value, global: true, default: $default, line: 9);
         $local      = new VariableDeclarationNode('local_name', $value, default: true);
-        $configured = new NumberNode(7);
+        $configured = new SassNumber(7);
 
         $this->scope->setConfiguredVariables(['global-name' => $configured]);
 
         GlobalVariableSlotInitializer::initialize([$global, $local], $this->scope);
 
-        expect($this->scope->getAstVariable('global-name'))->toBeInstanceOf(NullNode::class)
+        expect($this->scope->findVariableEntry('global-name')?->value)->toBeInstanceOf(SassNull::class)
             ->and($this->scope->hasVariable('local-name'))->toBeFalse()
             ->and($this->scope->getConfiguredVariables())->toBe(['global-name' => $configured])
             ->and($global->value)->toBe($value)
@@ -49,24 +51,24 @@ describe('Global variable slots', function () {
             ->and($local->value)->toBe($value);
     })->with([false, true]);
 
-    it('preserves existing values including false, zero, empty strings and Sass null', function (AstNode $value) {
+    it('preserves existing values including false, zero, empty strings and Sass null', function (SassValue $value) {
         $this->scope->setVariableLocal('global-name', $value);
 
         $declaration = new VariableDeclarationNode('global_name', new StringNode('$missing'), global: true);
 
         GlobalVariableSlotInitializer::initialize([$declaration], $this->scope);
 
-        expect($this->scope->getAstVariable('global-name'))->toBe($value);
+        expect($this->scope->findVariableEntry('global-name')?->value)->toBe($value);
     })->with([
-        'false'        => [new BooleanNode(false)],
-        'zero'         => [new NumberNode(0)],
-        'empty string' => [new StringNode('')],
-        'Sass null'    => [new NullNode()],
+        'false'        => [fn() => SassBoolean::fromBool(false)],
+        'zero'         => [fn() => new SassNumber(0)],
+        'empty string' => [fn() => new SassString('')],
+        'Sass null'    => [fn() => SassNull::instance()],
     ]);
 
     it('does not replace inherited values and creates new slots in the supplied scope', function () {
         $parent   = new Scope();
-        $existing = new BooleanNode(false);
+        $existing = SassBoolean::fromBool(false);
 
         $parent->setVariableLocal('existing', $existing);
 
@@ -77,9 +79,9 @@ describe('Global variable slots', function () {
             new VariableDeclarationNode('fresh', new NumberNode(2), global: true),
         ], $child);
 
-        expect($child->getAstVariable('existing'))->toBe($existing)
+        expect($child->findVariableEntry('existing')?->value)->toBe($existing)
             ->and($child->getVariables())->toHaveKeys(['fresh'])->not->toHaveKey('existing')
-            ->and($child->getAstVariable('fresh'))->toBeInstanceOf(NullNode::class)
+            ->and($child->findVariableEntry('fresh')?->value)->toBeInstanceOf(SassNull::class)
             ->and($parent->hasVariable('fresh'))->toBeFalse();
     });
 
@@ -91,7 +93,7 @@ describe('Global variable slots', function () {
 
         GlobalVariableSlotInitializer::initialize($statements, $this->scope);
 
-        $first = $this->scope->getAstVariable('line-height');
+        $first = $this->scope->findVariableEntry('line-height');
 
         GlobalVariableSlotInitializer::initialize($statements, $this->scope);
 
@@ -100,8 +102,9 @@ describe('Global variable slots', function () {
         GlobalVariableSlotInitializer::initialize($statements, $other);
 
         expect($this->scope->getVariables())->toHaveCount(1)
-            ->and($this->scope->getAstVariable('line_height'))->toBe($first)
-            ->and($other->getAstVariable('line-height'))->toBeInstanceOf(NullNode::class)->not->toBe($first);
+            ->and($this->scope->findVariableEntry('line_height'))->toBe($first)
+            ->and($other->findVariableEntry('line-height')?->value)->toBeInstanceOf(SassNull::class)
+            ->and($other->findVariableEntry('line-height'))->not->toBe($first);
     });
 
     it('prepares slots inside nested statement bodies without executing them', function () {
@@ -125,13 +128,13 @@ describe('Global variable slots', function () {
         expect(array_keys($this->scope->getVariables()))->toBe(['from-mixin', 'from-function', 'from-loop', 'from-content']);
 
         foreach ($this->scope->getVariables() as $slot) {
-            expect($slot)->toBeInstanceOf(NullNode::class);
+            expect($slot)->toBeInstanceOf(SassNull::class);
         }
     });
 
     it('preserves body, else and else-if scan order independently of conditions', function () {
         $value = new StringNode('$missing');
-        
+
         $node = new IfNode('$undefined', [
             new VariableDeclarationNode('body_slot', $value, global: true),
         ], [

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Runtime;
 
-use Bugo\SCSS\Nodes\AstNode;
-
 use function array_pop;
 use function count;
 
@@ -47,13 +45,19 @@ final class Environment
         return $this->currentScope->getGlobalScope();
     }
 
-    public function findAstVariableInStackGlobals(string $name): ?AstNode
+    public function findVariableBinding(string $name): VariableEntry|RawVariableBinding|null
     {
-        for ($i = count($this->scopeStack) - 1; $i >= 0; $i--) {
-            $value = $this->scopeStack[$i]->getGlobalScope()->getAstVariable($name);
+        $entry = $this->currentScope->findVariableBinding($name);
 
-            if ($value !== null) {
-                return $value;
+        if ($entry !== null) {
+            return $entry;
+        }
+
+        for ($i = count($this->scopeStack) - 1; $i >= 0; $i--) {
+            $entry = $this->scopeStack[$i]->getGlobalScope()->findVariableBinding($name);
+
+            if ($entry !== null) {
+                return $entry;
             }
         }
 

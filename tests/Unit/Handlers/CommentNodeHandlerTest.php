@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Nodes\CommentNode;
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 it('renders preserved and interpolated comments', function () {
     $runtime = RuntimeFactory::createRuntime();
 
     $ctx = RuntimeFactory::context(indent: 1);
-    $ctx->env->getCurrentScope()->setVariable('name', new StringNode('box'));
+    $ctx->env->getCurrentScope()->setVariable('name', new SassString('box'));
 
     $comment = new CommentNode('hello #{$name}', true);
 

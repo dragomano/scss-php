@@ -11,6 +11,7 @@ use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 describe('ChildrenCompilationStep', function () {
@@ -47,7 +48,7 @@ describe('ChildrenCompilationStep', function () {
     it('does not let a Sass variable suppress media bubbling as keyframes', function () {
         $runtime = RuntimeFactory::createRuntime();
         $context = RuntimeFactory::context();
-        $context->env->getCurrentScope()->setVariable('__at_rule_stack', new StringNode('oops'));
+        $context->env->getCurrentScope()->setVariable('__at_rule_stack', new SassString('oops'));
 
         $step = new ChildrenCompilationStep(
             $runtime->dispatcher(),

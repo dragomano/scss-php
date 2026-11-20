@@ -3,20 +3,35 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ForwardNode;
-use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\ForwardConfigurationResolver;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 describe('Forward configuration', function () {
     beforeEach(function () {
         $this->evaluation    = mock(AstValueEvaluatorInterface::class);
         $this->configuration = new ForwardConfigurationResolver($this->evaluation);
         $this->env           = new Environment();
+    });
+
+    it('keeps builtin configuration explicit without inheriting caller variables', function () {
+        $expression = new NumberNode(2);
+        $value = new SassNumber(2);
+        $this->env->getCurrentScope()->setIncomingConfiguration(['pi' => new SassNumber(3)]);
+        $this->env->enterScope();
+        $node = new ForwardNode('sass:math', configuration: ['pi' => ['value' => $expression, 'default' => false]]);
+        $this->evaluation->shouldReceive('evaluate')->once()->with($expression, $this->env)->andReturn($value);
+
+        expect($this->configuration->resolve(new ForwardNode('sass:math'), $this->env))->toBe([])
+            ->and($this->configuration->resolve($node, $this->env))->toBe(['pi' => $value]);
     });
 
     it('returns an empty configuration without evaluating values', function () {
@@ -28,15 +43,15 @@ describe('Forward configuration', function () {
     it('evaluates explicit entries once in declaration order using the caller environment', function () {
         $left       = new StringNode('left expression');
         $right      = new StringNode('right expression');
-        $leftValue  = new NumberNode(4, 'px');
-        $rightValue = new NumberNode(8, 'px');
+        $leftValue  = new SassNumber(4, 'px');
+        $rightValue = new SassNumber(8, 'px');
 
-        $this->env->getCurrentScope()->setVariableLocal('left', new StringNode('existing'));
+        $this->env->getCurrentScope()->setVariableLocal('left', new SassString('existing'));
 
         $calls = [];
 
         $this->evaluation->shouldReceive('evaluate')->twice()->andReturnUsing(
-            function (AstNode $node, Environment $env) use ($left, $right, $leftValue, $rightValue, &$calls): AstNode {
+            function (AstNode $node, Environment $env) use ($left, $right, $leftValue, $rightValue, &$calls): SassValue {
                 expect($env)->toBe($this->env);
                 $calls[] = $node;
 
@@ -52,25 +67,25 @@ describe('Forward configuration', function () {
         expect($this->configuration->resolve($node, $this->env))->toBe(['left' => $leftValue, 'right' => $rightValue])
             ->and($calls)->toBe([$left, $right])
             ->and($node->configuration['left']['value'])->toBe($left)
-            ->and($this->env->getCurrentScope()->getAstVariable('left'))->toEqual(new StringNode('existing'));
+            ->and($this->env->getCurrentScope()->findVariableEntry('left')?->value)->toEqual(new SassString('existing'));
     });
 
-    it('reuses non-null variables for default entries before configured values', function (AstNode $value) {
+    it('reuses non-null variables for default entries before configured values', function (SassValue $value) {
         $this->env->getCurrentScope()->setVariableLocal('size', $value);
-        $this->env->getCurrentScope()->setConfiguredVariables(['size' => new NumberNode(10)]);
+        $this->env->getCurrentScope()->setConfiguredVariables(['size' => new SassNumber(10)]);
         $this->evaluation->shouldNotReceive('evaluate');
 
         $node = new ForwardNode('theme', configuration: ['size' => ['value' => new StringNode('fallback'), 'default' => true]]);
 
         expect($this->configuration->resolve($node, $this->env))->toBe(['size' => $value]);
     })->with([
-        'false'        => [new BooleanNode(false)],
-        'zero'         => [new NumberNode(0)],
-        'empty string' => [new StringNode('')],
+        'false'        => [fn() => SassBoolean::fromBool(false)],
+        'zero'         => [fn() => new SassNumber(0)],
+        'empty string' => [fn() => new SassString('')],
     ]);
 
     it('reads normalized configured values from a parent when the variable is absent', function () {
-        $value = new NumberNode(3, 'px');
+        $value = new SassNumber(3, 'px');
 
         $this->env->getCurrentScope()->setConfiguredVariables(['line-height' => $value]);
         $this->env->enterScope();
@@ -85,28 +100,33 @@ describe('Forward configuration', function () {
         $scope = $this->env->getCurrentScope();
 
         if ($source === 'variable') {
-            $scope->setVariableLocal('size', new NullNode());
-            $scope->setConfiguredVariables(['size' => new NumberNode(10)]);
+            $scope->setVariableLocal('size', SassNull::instance());
+            $scope->setConfiguredVariables(['size' => new SassNumber(10)]);
         } elseif ($source === 'configured') {
-            $scope->setConfiguredVariables(['size' => new NullNode()]);
+            $scope->setConfiguredVariables(['size' => SassNull::instance()]);
+        } elseif ($source === 'masked configuration') {
+            $scope->setConfiguredVariables(['size' => new SassNumber(10)]);
+            $this->env->enterScope();
+            $this->env->getCurrentScope()->setConfiguredVariables(['size' => SassNull::instance()]);
         }
 
         $expression = new StringNode('fallback');
-        $value      = new NumberNode(4);
+        $value      = new SassNumber(4);
 
         $this->evaluation->shouldReceive('evaluate')->once()->with($expression, $this->env)->andReturn($value);
 
         $node = new ForwardNode('theme', configuration: ['size' => ['value' => $expression, 'default' => true]]);
 
         expect($this->configuration->resolve($node, $this->env))->toBe(['size' => $value]);
-    })->with(['missing', 'variable', 'configured']);
+    })->with(['missing', 'variable', 'configured', 'masked configuration']);
 
     it('uses the nearest non-empty incoming configuration and retains unmatched keys', function () {
-        $outer     = new StringNode('outer');
-        $incoming  = new StringNode('incoming');
-        $plain     = new StringNode('plain');
-        $emptyName = new StringNode('empty name');
-        $explicit  = new StringNode('explicit');
+        $outer     = new SassString('outer');
+        $incoming  = new SassString('incoming');
+        $plain     = new SassString('plain');
+        $emptyName = new SassString('empty name');
+        $expression = new StringNode('explicit');
+        $explicit  = new SassString('explicit');
 
         $scope = $this->env->getCurrentScope();
         $scope->setIncomingConfiguration(['theme-outer' => $outer]);
@@ -117,16 +137,16 @@ describe('Forward configuration', function () {
         $nearest->setIncomingConfiguration(['theme-size' => $incoming, 'other' => $plain, 'theme-' => $emptyName]);
 
         $this->env->enterScope();
-        $this->evaluation->shouldReceive('evaluate')->once()->with($explicit, $this->env)->andReturn($explicit);
+        $this->evaluation->shouldReceive('evaluate')->once()->with($expression, $this->env)->andReturn($explicit);
 
-        $node = new ForwardNode('theme', 'theme-', configuration: ['size' => ['value' => $explicit, 'default' => false]]);
+        $node = new ForwardNode('theme', 'theme-', configuration: ['size' => ['value' => $expression, 'default' => false]]);
 
         expect($this->configuration->resolve($node, $this->env))->toBe(['size' => $explicit, 'other' => $plain, '' => $emptyName])
             ->and($nearest->getIncomingConfiguration())->toBe(['theme-size' => $incoming, 'other' => $plain, 'theme-' => $emptyName]);
     });
 
     it('passes through incoming keys when the prefix is absent', function (?string $prefix) {
-        $values = ['size' => new NumberNode(2), 'tone' => new NullNode()];
+        $values = ['size' => new SassNumber(2), 'tone' => SassNull::instance()];
 
         $this->env->getCurrentScope()->setIncomingConfiguration($values);
         $this->evaluation->shouldNotReceive('evaluate');
@@ -136,9 +156,9 @@ describe('Forward configuration', function () {
 
     it('keeps an explicitly computed Sass null ahead of incoming configuration', function () {
         $expression = new StringNode('null expression');
-        $value      = new NullNode();
+        $value      = SassNull::instance();
 
-        $this->env->getCurrentScope()->setIncomingConfiguration(['tone' => new StringNode('incoming')]);
+        $this->env->getCurrentScope()->setIncomingConfiguration(['tone' => new SassString('incoming')]);
         $this->evaluation->shouldReceive('evaluate')->once()->with($expression, $this->env)->andReturn($value);
 
         $node = new ForwardNode('theme', configuration: ['tone' => ['value' => $expression, 'default' => false]]);
@@ -148,8 +168,8 @@ describe('Forward configuration', function () {
 
     it('reads changed incoming configurations on successive calls', function () {
         $outer  = $this->env->getCurrentScope();
-        $first  = new NumberNode(1);
-        $second = new NumberNode(2);
+        $first  = new SassNumber(1);
+        $second = new SassNumber(2);
 
         $outer->setIncomingConfiguration(['size' => $first]);
 
@@ -174,7 +194,7 @@ describe('Forward configuration', function () {
         $scope      = $this->env->getCurrentScope();
 
         $this->evaluation->shouldReceive('evaluate')->once()->with($expression, $this->env)->andThrow($error);
-        
+
         $node = new ForwardNode('theme', configuration: ['size' => ['value' => $expression, 'default' => false]]);
 
         expect(fn() => $this->configuration->resolve($node, $this->env))->toThrow($error)
@@ -182,9 +202,9 @@ describe('Forward configuration', function () {
     });
 
     it('returns import configuration unchanged when the prefix is absent', function (?string $prefix) {
-        $values = ['color' => new StringNode('red')];
+        $values = ['color' => new SassString('red')];
 
-        $this->env->getCurrentScope()->setVariableLocal('color', new StringNode('ignored'));
+        $this->env->getCurrentScope()->setVariableLocal('color', new SassString('ignored'));
         $this->evaluation->shouldNotReceive('evaluate');
 
         expect($this->configuration->applyImportVariables(new ForwardNode('theme', $prefix), $this->env, $values))->toBe($values);
@@ -192,18 +212,18 @@ describe('Forward configuration', function () {
 
     it('pulls matching import variables without overwriting configuration or copying parent-only variables', function () {
         $parent = $this->env->getCurrentScope();
-        $parent->setVariableLocal('theme-parent', new StringNode('parent'));
+        $parent->setVariableLocal('theme-parent', new SassString('parent'));
 
         $this->env->enterScope();
 
         $scope  = $this->env->getCurrentScope();
-        $color  = new StringNode('red');
-        $preset = new NullNode();
+        $color  = new SassString('red');
+        $preset = SassNull::instance();
 
         $scope->setVariableLocal('theme-color', $color);
-        $scope->setVariableLocal('theme-gap', new StringNode('1rem'));
-        $scope->setVariableLocal('theme-', new StringNode('no name'));
-        $scope->setVariableLocal('other-value', new StringNode('ignored'));
+        $scope->setVariableLocal('theme-gap', new SassString('1rem'));
+        $scope->setVariableLocal('theme-', new SassString('no name'));
+        $scope->setVariableLocal('other-value', new SassString('ignored'));
 
         $original  = ['gap' => $preset];
         $variables = $scope->getVariables();

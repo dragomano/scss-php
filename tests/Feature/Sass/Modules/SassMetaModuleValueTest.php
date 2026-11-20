@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
-use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Tests\Support\MemoryLoader;
 
@@ -327,7 +327,7 @@ describe('Sass Meta module-value argument Feature', function () {
             SCSS;
 
             expect(fn() => (new Compiler())->compileString($scss))
-                ->toThrow(MissingFunctionArgumentsException::class);
+                ->toThrow(MissingArgumentException::class);
         });
     });
 
