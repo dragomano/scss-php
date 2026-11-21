@@ -15,13 +15,11 @@ use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
-use Bugo\SCSS\Values\ValueFactory;
 
 final class CompilerContext
 {
     public function __construct(
         public readonly FunctionRegistry $functionRegistry = new FunctionRegistry(),
-        public readonly ValueFactory $valueFactory = new ValueFactory(),
         public readonly Serializer $colorSerializer = new Serializer(),
         public readonly SourceMapGenerator $sourceMapGenerator = new SourceMapGenerator(),
         public readonly OutputOptimizer $optimizer = new OutputOptimizer(),

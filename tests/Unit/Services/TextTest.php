@@ -14,6 +14,7 @@ use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
@@ -131,6 +132,13 @@ describe('Text service', function () {
             $this->env->getCurrentScope()->setVariable('gap', new SassNumber(12, 'px'));
 
             expect($this->text->replaceVariableReferencesInText('gap: $gap', $this->env))->toBe('gap: 12px');
+        });
+
+        it('omits a null variable while preserving the surrounding text', function () {
+            $this->env->getCurrentScope()->setVariable('optional', SassNull::instance());
+
+            expect($this->text->replaceVariableReferencesInText('screen$optional and (color)', $this->env))
+                ->toBe('screen and (color)');
         });
 
         it('leaves text unchanged when no $ present', function () {

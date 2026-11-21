@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Compiler;
+use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\SassThrowable;
 use Bugo\SCSS\ExpressionParserInterface;
+use Bugo\SCSS\Nodes\ColorNode;
+use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
+use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
 use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
@@ -16,6 +21,7 @@ use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\CompilerFrontend;
+use Bugo\SCSS\Style;
 use Bugo\SCSS\StylesheetParserInterface;
 use Tests\Support\RuntimeFactory;
 
@@ -50,6 +56,24 @@ describe('CompilerFrontend', function () {
                     ->and($exception->sourceColumn)->toBe(7)
                     ->and($exception->getPrevious())->toBe($previous);
             });
+    });
+
+    it('parses functional color literals from an injected AST through the same parser contract', function () {
+        $source  = '.probe { color: rgb(255, 0, 0); }';
+        $literal = 'rgb(255, 0, 0)';
+        $ast     = new RootNode([
+            new RuleNode('.probe', [new DeclarationNode('color', new ColorNode($literal))]),
+        ]);
+
+        $parser = Mockery::mock(StylesheetParserInterface::class, ExpressionParserInterface::class);
+        $parser->shouldReceive('parse')->once()->with($source, Mockery::type(ParseOptions::class))
+            ->andReturn(new ParsedStylesheet($ast, $source));
+        $parser->shouldReceive('parseInlineExpression')->once()->with($literal, Mockery::type(ParseOptions::class))
+            ->andReturn((new Parser())->parseInlineExpression($literal));
+
+        $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED), parser: $parser);
+
+        expect($compiler->compileString($source))->toBe('.probe{color:red}');
     });
 
     it('normalizes Sass and keeps expressions in Sass mode after a CSS stylesheet', function () {

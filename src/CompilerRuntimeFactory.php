@@ -85,6 +85,7 @@ use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\Truthiness;
+use Bugo\SCSS\Values\ValueFactory;
 use Psr\Log\LoggerInterface;
 
 final class CompilerRuntimeFactory
@@ -153,6 +154,8 @@ final class CompilerRuntimeFactory
 
     private ?AtRootCompiler $atRoot = null;
 
+    private readonly ValueFactory $values;
+
     private ?SelectorTokenizer $selectorTokenizer = null;
 
     private ?Text $text = null;
@@ -218,6 +221,7 @@ final class CompilerRuntimeFactory
     ) {
         $this->frontend            = new CompilerFrontend($parser);
         $this->recursiveEvaluation = new RecursiveValueEvaluator();
+        $this->values              = new ValueFactory(expressions: $this->frontend);
 
         $this->variables = new VariableResolver(
             $this->recursiveEvaluation,
@@ -227,7 +231,7 @@ final class CompilerRuntimeFactory
         $this->valueSerializer = new ValueSerializer($this->ctx->colorSerializer);
 
         $this->valueFormatter = new AstValueFormatter(
-            $this->ctx->valueFactory,
+            $this->values,
             $this->ctx->colorSerializer,
             $this->options->style,
             $this->variables,
@@ -295,7 +299,7 @@ final class CompilerRuntimeFactory
         $this->cssArguments = new CssArgumentEvaluator(
             $this->slashDivision,
             $skipConcatenation,
-            $this->ctx->valueFactory,
+            $this->values,
         );
 
         $this->callArguments = new CallArgumentResolver(
@@ -464,7 +468,7 @@ final class CompilerRuntimeFactory
         $arithmeticLists = $this->arithmeticLists;
 
         $registry = new EvaluationStrategyRegistry([
-            new PassthroughNodeStrategy(),
+            new PassthroughNodeStrategy($this->values),
             new FunctionNodeStrategy($functionCalls),
             new VariableReferenceStrategy($this->variables),
             new StringNodeStrategy($this->interpolation),
@@ -474,6 +478,7 @@ final class CompilerRuntimeFactory
                 $comparison,
                 static fn(SassList $list, bool $strict, Environment $env): ?SassValue => $arithmeticLists->evaluate($list, $strict, $env),
                 static fn(SassList $list, ?Environment $env, EvaluationOptions $options): ?SassValue => $concatenation->evaluate($list, $env, $options),
+                $this->values,
             ),
             new ArgumentListNodeStrategy($this->recursiveEvaluation),
             new MapNodeStrategy(

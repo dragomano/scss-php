@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
-use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\SourceMap\SourceMapGenerator;
@@ -15,9 +13,7 @@ use Bugo\SCSS\States\ConditionCacheState;
 use Bugo\SCSS\States\ModuleState;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
-use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassNumber;
-use Bugo\SCSS\Values\ValueFactory;
 
 describe('CompilerContext', function () {
     it('keeps bound readers on the active session through nested and successive runs', function () {
@@ -91,7 +87,6 @@ describe('CompilerContext', function () {
         $ctx = new CompilerContext();
 
         expect($ctx->functionRegistry)->toBeInstanceOf(FunctionRegistry::class)
-            ->and($ctx->valueFactory)->toBeInstanceOf(ValueFactory::class)
             ->and($ctx->session()->moduleState)->toBeInstanceOf(ModuleState::class)
             ->and($ctx->session()->outputState)->toBeInstanceOf(OutputState::class)
             ->and($ctx->session()->conditionCacheState)->toBeInstanceOf(ConditionCacheState::class)
@@ -120,20 +115,10 @@ describe('CompilerContext', function () {
         expect($ctx->functionRegistry)->toBe($registry);
     });
 
-    it('stores explicitly provided value factory as is', function () {
-        $valueFactory = new ValueFactory();
-        $ctx          = new CompilerContext(valueFactory: $valueFactory);
-
-        expect($ctx->valueFactory)->toBe($valueFactory)
-            ->and((new ValueSerializer())->serialize($ctx->valueFactory->fromAst(new ColorNode('rgb(255, 0, 0)')), Style::COMPRESSED))
-            ->toBe('#f00');
-    });
-
     it('starts with fresh compilation state and keeps permanent services', function () {
         $ctx      = new CompilerContext();
         $idle     = $ctx->session();
         $registry = $ctx->functionRegistry;
-        $factory  = $ctx->valueFactory;
 
         for ($level = 0; $level < 5; $level++) {
             $idle->callableDepth->enter('@include');
@@ -155,8 +140,7 @@ describe('CompilerContext', function () {
             ->and($ctx->session()->conditionCacheState->split)->toBe([])
             ->and($ctx->session()->sourceMapState->generatedLine)->toBe(1)
             ->and($registry->resolveModuleAlias('old'))->toBeNull()
-            ->and($ctx->functionRegistry)->toBe($registry)
-            ->and($ctx->valueFactory)->toBe($factory);
+            ->and($ctx->functionRegistry)->toBe($registry);
 
         $ctx->leaveCompilation($previous);
 

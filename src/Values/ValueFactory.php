@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
-use Bugo\SCSS\Builtins\Color\ColorAstParser;
 use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
@@ -16,6 +16,7 @@ use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser;
 use LogicException;
 
 use function max;
@@ -26,6 +27,7 @@ final readonly class ValueFactory
 {
     public function __construct(
         private ColorValueConverter $colors = new ColorValueConverter(),
+        private ?ExpressionParserInterface $expressions = null,
     ) {}
 
     /**
@@ -55,7 +57,7 @@ final readonly class ValueFactory
             }
 
             if (str_contains($node->value, '(')) {
-                $parsed = (new ColorAstParser())->parse($node->value);
+                $parsed = ($this->expressions ?? new Parser())->parseInlineExpression($node->value);
 
                 if ($parsed instanceof FunctionNode) {
                     $value = $this->fromAst($parsed, $formatter);
