@@ -26,7 +26,10 @@ use function strtolower;
 
 final readonly class CalculationSerializer
 {
-    public function __construct(private NumberSerializer $numbers = new NumberSerializer()) {}
+    public function __construct(
+        private NumberSerializer $numbers = new NumberSerializer(),
+        private bool $inlineCalculationNumbers = false,
+    ) {}
 
     /**
      * @param callable(SassValue): string $serializeValue
@@ -111,7 +114,7 @@ final readonly class CalculationSerializer
                     $argument = CalculationExpressionNormalizer::normalizeArgument($argument, $value->name);
                 }
 
-                $parts[] = $argument instanceof SassNumber
+                $parts[] = $argument instanceof SassNumber && ! $this->inlineCalculationNumbers
                     ? $serializeValue($argument)
                     : $this->serialize($argument, $style, $serializeValue, $canonicalArgument);
             }

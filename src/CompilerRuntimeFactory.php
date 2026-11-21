@@ -216,10 +216,15 @@ final class CompilerRuntimeFactory
         StylesheetParserInterface&ExpressionParserInterface $parser,
         private readonly LoggerInterface $logger,
     ) {
-        $this->frontend                      = new CompilerFrontend($parser);
-        $this->recursiveEvaluation           = new RecursiveValueEvaluator();
-        $this->variables                     = new VariableResolver($this->recursiveEvaluation);
-        $this->valueSerializer               = new ValueSerializer($this->ctx->colorSerializer);
+        $this->frontend            = new CompilerFrontend($parser);
+        $this->recursiveEvaluation = new RecursiveValueEvaluator();
+
+        $this->variables = new VariableResolver(
+            $this->recursiveEvaluation,
+            $this->options->outputRules->dartSassCompatibility,
+        );
+
+        $this->valueSerializer = new ValueSerializer($this->ctx->colorSerializer);
 
         $this->valueFormatter = new AstValueFormatter(
             $this->ctx->valueFactory,
@@ -232,6 +237,7 @@ final class CompilerRuntimeFactory
         $this->comparator = new ValueComparator(
             $this->valueSerializer,
             $this->options->style,
+            $this->options->outputRules->dartSassCompatibility,
         );
 
         $this->arithmetic = new ArithmeticEvaluator();
@@ -403,6 +409,7 @@ final class CompilerRuntimeFactory
             $this->arithmetic,
             Truthiness::isTruthy(...),
             $this->options->style,
+            $this->options->outputRules->dartSassCompatibility,
         );
 
         $userFunction = new UserFunctionExecutor(
@@ -451,6 +458,7 @@ final class CompilerRuntimeFactory
             $this->logger,
             $this->module,
             $this->valueSerializer,
+            $this->options->outputRules->dartSassCompatibility,
         );
 
         $arithmeticLists = $this->arithmeticLists;
@@ -468,7 +476,10 @@ final class CompilerRuntimeFactory
                 static fn(SassList $list, ?Environment $env, EvaluationOptions $options): ?SassValue => $concatenation->evaluate($list, $env, $options),
             ),
             new ArgumentListNodeStrategy($this->recursiveEvaluation),
-            new MapNodeStrategy($this->recursiveEvaluation),
+            new MapNodeStrategy(
+                $this->recursiveEvaluation,
+                $this->options->outputRules->dartSassCompatibility ? $this->comparator : null,
+            ),
             new DeprecatedExpressionStrategy($this->recursiveEvaluation, $this->diagnostics()),
         ]);
 
@@ -547,6 +558,8 @@ final class CompilerRuntimeFactory
             $this->options->style,
             $this->selectorTokenizer(),
             $this->extends(),
+            $this->options->outputRules->reduceDeclarations,
+            $this->options->usesCanonicalCompressedSyntax(),
         );
     }
 
@@ -572,7 +585,11 @@ final class CompilerRuntimeFactory
             $ctx->optimizer,
             $ctx->outputState(...),
             $ctx->sourceMapState(...),
-            values: new ValueSerializer($ctx->colorSerializer, outputRules: $this->options->outputRules),
+            values: new ValueSerializer(
+                $ctx->colorSerializer,
+                outputRules: $this->options->outputRules,
+                canonicalCompressedSyntax: $this->options->usesCanonicalCompressedSyntax(),
+            ),
         );
     }
 
@@ -624,6 +641,7 @@ final class CompilerRuntimeFactory
             $this->text(),
             $this->atRoot(),
             new VariableAssignment($this->recursiveEvaluation, $this->variables),
+            $this->options->outputRules->dartSassCompatibility,
         );
     }
 
@@ -652,6 +670,7 @@ final class CompilerRuntimeFactory
             ),
             $this->bubblingNodes,
             $this->atRoot(),
+            $this->options->outputRules->dartSassCompatibility,
         );
     }
 

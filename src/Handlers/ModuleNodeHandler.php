@@ -81,16 +81,28 @@ final readonly class ModuleNodeHandler
 
             if ($resolvedImport['type'] === 'css') {
                 /** @var array{type: 'css', raw: string} $resolvedImport */
+                $canonicalSyntax = $this->render->usesCanonicalCompressedSyntax();
+
+                $quote = $import[0] ?? '';
+
+                $rawSource = $canonicalSyntax && ($quote === "'" || $quote === '"')
+                    ? $import : $resolvedImport['raw'];
+
                 $rawImport = $this->text->normalizeCssImportQuery(
-                    $resolvedImport['raw'],
+                    $rawSource,
                     $ctx->env,
+                    $canonicalSyntax,
                 );
 
                 if (str_contains($rawImport, '#{')) {
                     $rawImport = $this->interpolation->interpolateText($rawImport, $ctx->env);
                 }
 
-                $line = '@import ' . $rawImport . ';';
+                $separator = $canonicalSyntax ? '' : ' ';
+
+                $line = $this->render->preserveCssFragment(
+                    '@import' . $separator . $rawImport,
+                ) . ';';
 
                 if ($outputState->hoistCssImports && $ctx->indent === 0) {
                     $outputState->cssImports[] = $line;
@@ -117,8 +129,7 @@ final readonly class ModuleNodeHandler
             }
 
             $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
-
-            $inlined = null;
+            $inlined        = null;
 
             if (
                 ($parentSelector !== null && $parentSelector !== '')
@@ -144,8 +155,7 @@ final readonly class ModuleNodeHandler
                     $output .= "\n";
                 }
 
-                $output .= $inlined;
-
+                $output         .= $inlined;
                 $inlinedLength   = strlen($inlined);
                 $endsWithNewline = $inlined[$inlinedLength - 1] === "\n";
 
@@ -220,8 +230,7 @@ final readonly class ModuleNodeHandler
         }
 
         $moduleState = $this->module->state();
-
-        $loaded = $moduleState->getByNamespace($namespace);
+        $loaded      = $moduleState->getByNamespace($namespace);
 
         if ($loaded === null) {
             return '';

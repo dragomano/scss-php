@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Numeric string keyword names', function () {
@@ -15,7 +17,7 @@ describe('Numeric string keyword names', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {

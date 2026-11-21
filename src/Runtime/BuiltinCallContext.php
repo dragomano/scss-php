@@ -27,6 +27,7 @@ final readonly class BuiltinCallContext
         public ?array $rawArguments = null,
         public ?int $callLine = null,
         public ?FunctionInvokerInterface $functionInvoker = null,
+        public bool $dartSassCompatibility = false,
     ) {}
 
     public function isGlobalBuiltinCall(): bool
@@ -87,6 +88,7 @@ final readonly class BuiltinCallContext
             $this->rawArguments,
             $this->callLine,
             $this->functionInvoker,
+            $this->dartSassCompatibility,
         );
     }
 }

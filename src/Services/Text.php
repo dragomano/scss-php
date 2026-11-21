@@ -7,6 +7,7 @@ namespace Bugo\SCSS\Services;
 use Bugo\SCSS\Exceptions\SassThrowable;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Output\ValueSerializerInterface;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Style;
@@ -49,7 +50,9 @@ final readonly class Text
 
     private function formatValue(SassValue $value): string
     {
-        return $value instanceof SassNull ? '' : $this->valueSerializer->serialize($value, $this->style);
+        return $value instanceof SassNull
+            ? ''
+            : $this->valueSerializer->serialize($value, $this->style);
     }
 
     public function resolveSupportsCondition(string $condition, Environment $env): string
@@ -89,9 +92,7 @@ final readonly class Text
     public function normalizeMediaQueryPrelude(string $prelude): string
     {
         $prelude = $this->unwrapRedundantNotParentheses($prelude);
-
-        $padded = $this->padMediaQueryOperators($prelude);
-
+        $padded  = $this->padMediaQueryOperators($prelude);
         $queries = MediaQuery::parseList($padded);
 
         if ($queries === null) {
@@ -160,12 +161,27 @@ final readonly class Text
 
     public function normalizePlainCssMediaQueryPrelude(string $prelude): string
     {
-        return $this->normalizeMediaQueryPrelude($this->normalizeCssLogicalOperators($prelude));
+        return $this->normalizeMediaQueryPrelude(
+            $this->normalizeCssLogicalOperators($prelude),
+        );
     }
 
-    public function normalizeCssImportQuery(string $import, Environment $env): string
-    {
+    public function normalizeCssImportQuery(
+        string $import,
+        Environment $env,
+        bool $canonicalCompressedSyntax = false,
+    ): string {
         [$source, $query] = $this->splitCssImportSourceAndQuery($import);
+
+        if ($canonicalCompressedSyntax) {
+            if (str_starts_with(strtolower($source), 'url(') && str_ends_with($source, ')')) {
+                $url    = StringHelper::unquote(trim(substr($source, 4, -1)));
+                $source = '"' . StringEscapeDecoder::encodeQuotedContent($url, '"') . '"';
+            }
+
+            return $source
+                . ($query === '' ? '' : $this->normalizeImportQueryMedia($query, $env));
+        }
 
         if ($query === '') {
             return $import;
@@ -236,12 +252,11 @@ final readonly class Text
             return $cache[$cacheKey];
         }
 
-        $parts  = [];
-        $start  = 0;
-        $depth  = 0;
-        $length = strlen($condition);
-        $needle = ' ' . $operator . ' ';
-
+        $parts        = [];
+        $start        = 0;
+        $depth        = 0;
+        $length       = strlen($condition);
+        $needle       = ' ' . $operator . ' ';
         $needleLength = strlen($needle);
 
         for ($i = 0; $i < $length; $i++) {
@@ -268,17 +283,15 @@ final readonly class Text
             }
 
             $parts[] = trim(substr($condition, $start, $i - $start));
-
-            $start = $i + $needleLength;
-            $i     = $start - 1;
+            $start   = $i + $needleLength;
+            $i       = $start - 1;
         }
 
         if ($start === 0) {
             $result = [trim($condition)];
         } else {
             $parts[] = trim(substr($condition, $start));
-
-            $result = $parts;
+            $result  = $parts;
         }
 
         $cache[$cacheKey] = $result;
@@ -358,6 +371,7 @@ final readonly class Text
 
             if ($char !== '(') {
                 $result .= $char;
+
                 $index++;
 
                 continue;
@@ -1159,7 +1173,10 @@ final readonly class Text
             $result = $this->evaluateFeatureOperand($parts[0], $env);
 
             for ($i = 1, $n = count($parts); $i < $n; $i++) {
-                $result .= ' ' . $ops[$i - 1] . ' ' . $this->evaluateFeatureOperand($parts[$i], $env);
+                $result .= ' '
+                    . $ops[$i - 1]
+                    . ' '
+                    . $this->evaluateFeatureOperand($parts[$i], $env);
             }
 
             return $result;
@@ -1526,7 +1543,11 @@ final readonly class Text
         $trimmed = trim($inner);
         $length  = strlen($trimmed);
 
-        if ($length < 5 || strtolower(substr($trimmed, 0, 3)) !== 'not' || strspn($trimmed, " \t\r\n", 3) === 3) {
+        if (
+            $length < 5
+            || strtolower(substr($trimmed, 0, 3)) !== 'not'
+            || strspn($trimmed, " \t\r\n", 3) === 3
+        ) {
             return $inner;
         }
 
@@ -1591,5 +1612,4 @@ final readonly class Text
     {
         return trim(substr(CssPreludeWhitespace::collapse($text), 4));
     }
-
 }

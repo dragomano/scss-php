@@ -45,6 +45,7 @@ final readonly class StringConcatenationEvaluator
         private ArithmeticEvaluator $arithmetic,
         private ?Closure $isTruthy = null,
         private Style $style = Style::EXPANDED,
+        private bool $dartSassCompatibility = false,
     ) {}
 
     public function evaluate(SassList $list, ?Environment $env = null, ?EvaluationOptions $options = null): ?SassValue
@@ -95,7 +96,7 @@ final readonly class StringConcatenationEvaluator
 
         for ($pass = 0; $pass < 16; $pass++) {
             [$items, $foldedNot] = $this->foldNotOperators($items);
-            [$items, $foldedPairs] = $this->foldBinaryPairs($items, $env);
+            [$items, $foldedPairs] = $this->foldBinaryPairs($items);
 
             if (! $foldedNot && ! $foldedPairs) {
                 break;
@@ -203,7 +204,7 @@ final readonly class StringConcatenationEvaluator
      * @param list<SassValue> $items
      * @return array{0: list<SassValue>, 1: bool}
      */
-    private function foldBinaryPairs(array $items, Environment $env): array
+    private function foldBinaryPairs(array $items): array
     {
         $result  = [];
         $changed = false;
@@ -216,7 +217,7 @@ final readonly class StringConcatenationEvaluator
 
             if ($this->canFoldPair($left, $operator, $right)) {
                 if ($operator instanceof SassString && $right instanceof SassValue) {
-                    $result[] = $this->concatPair($left, $operator->value, $right, $env);
+                    $result[] = $this->concatPair($left, $operator->value, $right);
                     $changed  = true;
 
                     $index += 2;
@@ -290,22 +291,32 @@ final readonly class StringConcatenationEvaluator
             && strtolower(trim($node->value)) === 'not';
     }
 
-    private function concatPair(SassValue $left, string $operator, SassValue $right, Environment $env): SassString
+    private function concatPair(SassValue $left, string $operator, SassValue $right): SassString
     {
+        $leftQuoted = match (true) {
+            $left instanceof SassString => $left->quoted,
+            $this->dartSassCompatibility && $left instanceof SassCssFunction => false,
+            default => null,
+        };
+
         [$value, $quoted] = StringConcatenation::combine(
-            $this->formatOperand($left, $left instanceof SassString, $operator, $env),
+            $this->formatOperand($left, $operator),
             $operator,
-            $this->formatOperand($right, $right instanceof SassString, $operator, $env),
-            $left instanceof SassString ? $left->quoted : null,
+            $this->formatOperand($right, $operator),
+            $leftQuoted,
             $right instanceof SassString ? $right->quoted : null,
         );
 
         return new SassString($value, $quoted);
     }
 
-    private function formatOperand(SassValue $node, bool $isString, string $operator, Environment $env): string
+    private function formatOperand(SassValue $node, string $operator): string
     {
-        if ($isString && $node instanceof SassString) {
+        if ($this->dartSassCompatibility && $node instanceof SassCssFunction) {
+            return $this->serializer->serialize($node);
+        }
+
+        if ($node instanceof SassString) {
             if ($node->quoted && $operator !== '+') {
                 return $this->serialize($node);
             }

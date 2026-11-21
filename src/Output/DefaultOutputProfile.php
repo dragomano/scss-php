@@ -10,11 +10,11 @@ final readonly class DefaultOutputProfile implements OutputProfileInterface
 {
     public function rulesFor(Style $style): OutputProfileRules
     {
-        return new OutputProfileRules();
+        return new OutputProfileRules(dartSassCompatibility: $style === Style::COMPRESSED);
     }
 
     public function cacheKey(Style $style): string
     {
-        return 'default:1';
+        return $style === Style::COMPRESSED ? 'default:4' : 'default:1';
     }
 }

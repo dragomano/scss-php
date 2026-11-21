@@ -163,8 +163,9 @@ describe('AtRootCompiler', function () {
             );
 
             expect($result)->toBe([
-                'chunk' => "@media {\n  color: red;\n}",
-                'escapeLevels' => 1,
+                'chunk'           => "@media {\n  color: red;\n}",
+                'escapeLevels'    => 1,
+                'splitParentRule' => false,
             ]);
         });
 
@@ -233,8 +234,9 @@ describe('AtRootCompiler', function () {
             );
 
             expect($result)->toBe([
-                'chunk'        => 'color: red;',
-                'escapeLevels' => 1,
+                'chunk'           => 'color: red;',
+                'escapeLevels'    => 1,
+                'splitParentRule' => false,
             ]);
         });
 

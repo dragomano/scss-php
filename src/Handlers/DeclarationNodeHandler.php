@@ -116,7 +116,7 @@ final readonly class DeclarationNodeHandler
             $important = $node->important ? ' !important' : '';
             $semicolon = str_ends_with($value, ';') ? '' : ';';
 
-            return $prefix . $property . ':' . $value . $important . $semicolon;
+            return $prefix . $property . ':' . $this->render->preserveCssFragment($value) . $important . $semicolon;
         }
 
         $evaluatedValue = $this->declarationValues->evaluateDeclarationValue($node->value, $property, $ctx->env);

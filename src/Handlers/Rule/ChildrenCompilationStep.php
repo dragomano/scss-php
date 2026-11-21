@@ -20,6 +20,7 @@ use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
+use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\Render;
 
 use function count;
@@ -33,18 +34,34 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
         private NodeDispatcherInterface $dispatcher,
         private Render $render,
         private DeferredChunkManager $chunks,
+        private ?AtRootCompiler $inPlaceAtRoot = null,
     ) {}
 
     public function execute(RuleCompilationContext $ruleCtx): ?string
     {
-        $childCtx    = $ruleCtx->childCtx;
-        $selector    = $ruleCtx->parentSelector !== '' ? $ruleCtx->parentSelector : $ruleCtx->selector;
+        $lastRenderedLine = $ruleCtx->node->openBraceLine ?: $ruleCtx->node->line;
+
+        $this->compileChildren($ruleCtx->node->children, $ruleCtx, $lastRenderedLine);
+
+        return null;
+    }
+
+    /** @param array<int, AstNode> $children */
+    private function compileChildren(
+        array $children,
+        RuleCompilationContext $ruleCtx,
+        int &$lastRenderedLine,
+    ): void {
+        $childCtx = $ruleCtx->childCtx;
+
+        $selector = $ruleCtx->parentSelector !== ''
+            ? $ruleCtx->parentSelector
+            : $ruleCtx->selector;
+
         $scope       = $ruleCtx->outerCtx->env->getCurrentScope();
         $outputState = $this->render->outputState();
 
-        $lastRenderedLine = $ruleCtx->node->openBraceLine ?: $ruleCtx->node->line;
-
-        foreach ($ruleCtx->node->children as $child) {
+        foreach ($children as $child) {
             $inlinesBody = $child instanceof IncludeNode || $child instanceof ImportNode;
 
             if (
@@ -66,12 +83,20 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
             }
 
             if ($child instanceof AtRootNode) {
-                $this->chunks->collectRuleAtRootChunk(
-                    $ruleCtx->leadingRootChunks,
-                    $ruleCtx->trailingRootChunks,
-                    $child,
-                    $ruleCtx->outerCtx,
-                );
+                if ($this->inPlaceAtRoot?->retainsRule($child, $childCtx->env)) {
+                    $childCtx->env->enterScope();
+                    $childCtx->env->getCurrentScope()
+                        ->ruleExecutionState()
+                        ->setAtRootContext(true);
+
+                    try {
+                        $this->compileChildren($child->body, $ruleCtx, $lastRenderedLine);
+                    } finally {
+                        $childCtx->env->exitScope();
+                    }
+                } else {
+                    $this->chunks->collectRuleAtRootChunk($ruleCtx, $child);
+                }
 
                 continue;
             }
@@ -164,7 +189,11 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                         $this->render->restorePosition($savedPosition);
                     }
 
-                    $this->render->appendChunk($ruleCtx->output, ' ' . ltrim($compiled), $child);
+                    $this->render->appendChunk(
+                        $ruleCtx->output,
+                        ' ' . ltrim($compiled),
+                        $child,
+                    );
                 } elseif ($child instanceof DeclarationNode) {
                     $this->renderRuleOpeningIfNeeded($ruleCtx);
 
@@ -208,8 +237,6 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                 $ruleCtx->containsStandaloneNestedRuleChunks = true;
             }
         }
-
-        return null;
     }
 
     private function assertCompilableRuleChild(AstNode $child): void

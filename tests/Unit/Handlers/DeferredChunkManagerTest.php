@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Bugo\SCSS\CompilerContext;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
+use Bugo\SCSS\Handlers\Rule\RuleCompilationContext;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
@@ -223,13 +224,12 @@ describe('DeferredChunkManager', function () {
     });
 
     it('ignores empty @at-root chunks when collecting rule output', function () {
-        $leading  = [];
-        $trailing = [];
+        $rule = new RuleCompilationContext(new RuleNode('.host'), $this->ctx, '', $this->ctx);
 
-        $this->manager->collectRuleAtRootChunk($leading, $trailing, new AtRootNode(), $this->ctx);
+        $this->manager->collectRuleAtRootChunk($rule, new AtRootNode());
 
-        expect($leading)->toBe([])
-            ->and($trailing)->toBe([]);
+        expect($rule->leadingRootChunks)->toBe([])
+            ->and($rule->trailingRootChunks)->toBe([]);
     });
 
     it('appends escaped @at-root chunks to trailing root chunks when deferral is unavailable', function () {
@@ -237,36 +237,34 @@ describe('DeferredChunkManager', function () {
             AtRuleContextEntry::directive('media', 'screen'),
         ]);
 
-        $leading  = [];
-        $trailing = [];
-        $child    = new AtRootNode([
+        $rule = new RuleCompilationContext(new RuleNode('.host'), $this->ctx, '', $this->ctx);
+        $child = new AtRootNode([
             new RuleNode('.outside', [
                 new DeclarationNode('color', new StringNode('red')),
             ]),
         ]);
 
-        $this->manager->collectRuleAtRootChunk($leading, $trailing, $child, $this->ctx);
+        $this->manager->collectRuleAtRootChunk($rule, $child);
 
-        expect($trailing)->toHaveCount(1)
-            ->and($trailing[0]->content())->toContain('.outside')
-            ->and($trailing[0]->content())->toContain('color: red');
+        expect($rule->trailingRootChunks)->toHaveCount(1)
+            ->and($rule->trailingRootChunks[0]->content())->toContain('.outside')
+            ->and($rule->trailingRootChunks[0]->content())->toContain('color: red');
     });
 
     it('collects non-escaped @at-root chunks into leading root chunks while the rule has no output', function () {
-        $leading  = [];
-        $trailing = [];
-        $child    = new AtRootNode([
+        $rule = new RuleCompilationContext(new RuleNode('.host'), $this->ctx, '', $this->ctx);
+        $child = new AtRootNode([
             new RuleNode('.outside', [
                 new DeclarationNode('color', new StringNode('red')),
             ]),
         ], 'without', ['all']);
 
-        $this->manager->collectRuleAtRootChunk($leading, $trailing, $child, $this->ctx);
+        $this->manager->collectRuleAtRootChunk($rule, $child);
 
-        expect($leading)->toHaveCount(1)
-            ->and($leading[0]->content())->toContain('.outside')
-            ->and($leading[0]->content())->toContain('color: red')
-            ->and($trailing)->toBe([]);
+        expect($rule->leadingRootChunks)->toHaveCount(1)
+            ->and($rule->leadingRootChunks[0]->content())->toContain('.outside')
+            ->and($rule->leadingRootChunks[0]->content())->toContain('color: red')
+            ->and($rule->trailingRootChunks)->toBe([]);
     });
 
     it('returns immediately when there is no deferred at-root stack to interleave', function () {

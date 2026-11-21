@@ -27,4 +27,9 @@ final readonly class CompilerOptions
         $this->outputRules      = $profile->rulesFor($style);
         $this->outputProfileKey = $profile->cacheKey($style);
     }
+
+    public function usesCanonicalCompressedSyntax(): bool
+    {
+        return $this->style === Style::COMPRESSED && $this->outputRules->canonicalCompressedSyntax;
+    }
 }

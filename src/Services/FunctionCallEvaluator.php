@@ -86,6 +86,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         private LoggerInterface $logger,
         private ModuleReferenceLoaderInterface $moduleLoader,
         private ValueSerializerInterface $valueSerializer,
+        private bool $dartSassCompatibility = false,
     ) {}
 
     /**
@@ -239,6 +240,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             logWarning: $logWarning ?? $this->buildWarningEmitter($line),
             callLine: $line,
             functionInvoker: $this,
+            dartSassCompatibility: $this->dartSassCompatibility,
         );
 
         $resolved = $this->functionRegistry->tryCallBinding($binding, $arguments, $context);
@@ -329,8 +331,9 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             return new SassCssFunction($node->name, $resolved->positional);
         }
 
-        $configuration = MetaModuleConfiguration::fromWithArgument(
-            $resolved->named['with'] ?? null,
+        $configuration = MetaModuleConfiguration::fromArguments(
+            $resolved,
+            $this->dartSassCompatibility ? 'meta.load()' : null,
         );
 
         $path = $urlNode->value;
@@ -503,6 +506,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             $node->arguments,
             $node->line,
             $this,
+            $this->dartSassCompatibility,
         );
 
         $builtinArguments = isset(self::STRING_FUNCTION_NAMES[$lowerName])

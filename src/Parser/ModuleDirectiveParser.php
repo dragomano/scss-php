@@ -189,7 +189,8 @@ final readonly class ModuleDirectiveParser
             if ($token->type === TokenType::WHITESPACE) {
                 $entry .= ' ';
             } elseif ($token->type === TokenType::STRING) {
-                $entry .= '"' . ($token->rawValue ?? $token->value) . '"';
+                $quote = $entry === '' && ($this->stream->source[$token->start] ?? '') === "'" ? "'" : '"';
+                $entry .= $quote . ($token->rawValue ?? $token->value) . $quote;
             } else {
                 $entry .= TokenStreamHelper::tokenToRawString($token->type, $token->value);
             }

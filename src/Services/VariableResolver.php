@@ -18,7 +18,10 @@ use LogicException;
 
 final readonly class VariableResolver
 {
-    public function __construct(private ValueEvaluatorInterface $evaluation) {}
+    public function __construct(
+        private ValueEvaluatorInterface $evaluation,
+        private bool $useLexicalScope = false,
+    ) {}
 
     public function resolve(string $name, Environment $env, ?EvaluationOptions $options = null): SassValue
     {
@@ -62,7 +65,9 @@ final readonly class VariableResolver
             return $entry;
         }
 
-        $entry = $env->findVariableBinding($name);
+        $entry = $this->useLexicalScope
+            ? $env->getCurrentScope()->findVariableBinding($name)
+            : $env->findVariableBinding($name);
 
         if ($entry === null) {
             throw UndefinedSymbolException::variable($name);

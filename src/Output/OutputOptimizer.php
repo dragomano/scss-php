@@ -24,7 +24,7 @@ final readonly class OutputOptimizer
 
     public function optimizeBody(string $css, CompilerOptions $options): string
     {
-        if ($options->style === Style::COMPRESSED) {
+        if ($options->style === Style::COMPRESSED && ! $options->usesCanonicalCompressedSyntax()) {
             $css = $this->removeSourceMapComments($css);
         }
 
@@ -35,9 +35,13 @@ final readonly class OutputOptimizer
         return $this->stripContinuationMarks($css);
     }
 
-    public function charsetPrefix(string $css): string
+    public function charsetPrefix(string $css, bool $useUtf8Bom = false): string
     {
-        return mb_check_encoding($css, 'ASCII') ? '' : self::CHARSET_DECLARATION;
+        if (mb_check_encoding($css, 'ASCII')) {
+            return '';
+        }
+
+        return $useUtf8Bom ? "\xEF\xBB\xBF" : self::CHARSET_DECLARATION;
     }
 
     private function removeSourceMapComments(string $css): string

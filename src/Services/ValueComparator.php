@@ -31,6 +31,7 @@ final readonly class ValueComparator
     public function __construct(
         private ValueSerializerInterface $serializer = new ValueSerializer(),
         private Style $style = Style::EXPANDED,
+        private bool $dartSassCompatibility = false,
     ) {}
 
     public function compare(SassValue $left, string $operator, SassValue $right): bool
@@ -72,6 +73,13 @@ final readonly class ValueComparator
         }
 
         if ($left instanceof SassCssFunction || $right instanceof SassCssFunction) {
+            if ($this->dartSassCompatibility) {
+                $leftText  = $this->cssFunctionString($left);
+                $rightText = $this->cssFunctionString($right);
+
+                return $leftText !== null && $leftText === $rightText;
+            }
+
             return $left === $right || ($left instanceof SassCssFunction
                 && $right instanceof SassCssFunction
                 && $left->name === $right->name
@@ -130,6 +138,15 @@ final readonly class ValueComparator
         }
 
         return ValueEquality::equals($left, $right, EqualityProfile::Comparison);
+    }
+
+    private function cssFunctionString(SassValue $value): ?string
+    {
+        return match (true) {
+            $value instanceof SassCssFunction => $this->serializer->serialize($value),
+            $value instanceof SassString => $value->value,
+            default => null,
+        };
     }
 
     /**

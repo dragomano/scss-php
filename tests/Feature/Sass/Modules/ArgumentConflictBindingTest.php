@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\DuplicateArgumentException;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -17,7 +19,7 @@ describe('Positional and named argument conflicts', function () {
         bool $conflict,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader($files, '/'));
+        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($conflict) {

@@ -72,20 +72,66 @@ final readonly class AtRootCompiler
         return $outsideChunks;
     }
 
-    /**
-     * @return array{chunk: string, escapeLevels: int}
-     */
-    public function compile(AtRootNode $node, Environment $env): array
+    public function retainsRule(AtRootNode $node, Environment $env): bool
     {
+        $rules = $this->normalizeAtRootQueryRules($node->queryRules);
+
+        if (! $this->shouldKeepAtRootRuleContext($node->queryMode, $rules)) {
+            return false;
+        }
+
+        $stack = $env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
+
+        return $this->filterAtRootStackByQuery(
+            $stack,
+            $node->queryMode,
+            $rules,
+            true,
+        ) === $stack;
+    }
+
+    /**
+     * @return array{chunk: string, escapeLevels: int, splitParentRule: bool}
+     */
+    public function compile(
+        AtRootNode $node,
+        Environment $env,
+        ?int $directRuleIndent = null,
+    ): array {
         $chunks             = [];
-        $rootCtx            = new TraversalContext($env, 0);
         $parentSelectorText = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
         $parentSelector     = $parentSelectorText === null ? null : trim($parentSelectorText);
-        $currentStack       = $env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
-        $normalizedRules    = $this->normalizeAtRootQueryRules($node->queryRules);
-        $stack              = $this->filterAtRootStackByQuery($currentStack, $node->queryMode, $normalizedRules);
-        $escapeLevels       = count($currentStack);
-        $keepRuleContext    = $this->shouldKeepAtRootRuleContext($node->queryMode, $normalizedRules);
+
+        $currentStack = $env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
+
+        $normalizedRules  = $this->normalizeAtRootQueryRules($node->queryRules);
+
+        $stack = $this->filterAtRootStackByQuery(
+            $currentStack,
+            $node->queryMode,
+            $normalizedRules,
+            $directRuleIndent !== null,
+        );
+
+        $keepRuleContext = $this->shouldKeepAtRootRuleContext(
+            $node->queryMode,
+            $normalizedRules,
+        );
+
+        $inPlace = $directRuleIndent !== null && ! $keepRuleContext && $stack === $currentStack;
+
+        $escapeLevels = $inPlace ? 0 : count($currentStack);
+        $wrappers     = $inPlace ? [] : $stack;
+        $rootCtx      = new TraversalContext($env, $inPlace ? $directRuleIndent : 0);
+
+        $deferral          = $this->render->outputState()->deferral;
+        $previousRuleCount = $deferral->atRootStyleRuleCount;
+
+        if ($inPlace) {
+            $deferral->atRootStyleRuleCount ??= 0;
+        }
+
+        $initialRuleCount = $deferral->atRootStyleRuleCount;
 
         $env->enterScope();
         $env->getCurrentScope()->ruleExecutionState()->setAtRootContext(true);
@@ -100,7 +146,7 @@ final readonly class AtRootCompiler
                     $child,
                     $parentSelector,
                     $keepRuleContext,
-                    $stack,
+                    $wrappers,
                     $rootCtx,
                 );
 
@@ -109,12 +155,19 @@ final readonly class AtRootCompiler
                 }
             }
         } finally {
+            $compiledStyleRule = $deferral->atRootStyleRuleCount !== $initialRuleCount;
+
+            if ($inPlace && $previousRuleCount === null) {
+                $deferral->atRootStyleRuleCount = null;
+            }
+
             $env->exitScope();
         }
 
         return [
-            'chunk'        => implode("\n", $chunks),
-            'escapeLevels' => $escapeLevels,
+            'chunk'           => implode("\n", $chunks),
+            'escapeLevels'    => $escapeLevels,
+            'splitParentRule' => $inPlace && ($chunks !== [] || $compiledStyleRule),
         ];
     }
 
@@ -123,14 +176,22 @@ final readonly class AtRootCompiler
      * @param array<int, string> $normalizedRules
      * @return list<AtRuleContextEntry>
      */
-    private function filterAtRootStackByQuery(array $stack, ?string $queryMode, array $normalizedRules): array
-    {
+    private function filterAtRootStackByQuery(
+        array $stack,
+        ?string $queryMode,
+        array $normalizedRules,
+        bool $matchRuleAndAtRules,
+    ): array {
         if ($queryMode === null || $normalizedRules === []) {
             return $stack;
         }
 
         if (in_array('all', $normalizedRules, true)) {
             return $queryMode === 'with' ? $stack : [];
+        }
+
+        if (! $matchRuleAndAtRules && in_array('rule', $normalizedRules, true)) {
+            return $queryMode === 'with' ? [] : $stack;
         }
 
         $filtered = [];
@@ -179,10 +240,6 @@ final readonly class AtRootCompiler
      */
     private function matchesAtRootQueryRule(AtRuleContextEntry $entry, array $rules): bool
     {
-        if (in_array('rule', $rules, true)) {
-            return false;
-        }
-
         if ($entry->type === 'supports') {
             return in_array('supports', $rules, true);
         }
@@ -199,8 +256,10 @@ final readonly class AtRootCompiler
     /**
      * @param array<int, string> $normalizedRules
      */
-    private function shouldKeepAtRootRuleContext(?string $queryMode, array $normalizedRules): bool
-    {
+    private function shouldKeepAtRootRuleContext(
+        ?string $queryMode,
+        array $normalizedRules,
+    ): bool {
         if ($queryMode === null || $normalizedRules === []) {
             return false;
         }
@@ -218,8 +277,11 @@ final readonly class AtRootCompiler
         return false;
     }
 
-    private function normalizeAtRootChild(AstNode $child, ?string $parentSelector, bool $keepRuleContext): AstNode
-    {
+    private function normalizeAtRootChild(
+        AstNode $child,
+        ?string $parentSelector,
+        bool $keepRuleContext,
+    ): AstNode {
         if (! $keepRuleContext || $parentSelector === null || $parentSelector === '') {
             return $child;
         }
@@ -245,7 +307,8 @@ final readonly class AtRootCompiler
         array $stack,
         TraversalContext $rootCtx,
     ): string {
-        $rootChild        = $this->normalizeAtRootChild($child, $parentSelector, $keepRuleContext);
+        $rootChild = $this->normalizeAtRootChild($child, $parentSelector, $keepRuleContext);
+
         $wrappedRootChild = $this->wrapNodeWithAtRuleStack($rootChild, $stack);
 
         return $this->render->trimTrailingNewlines(

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Output;
 
+use Bugo\SCSS\Parser\Support\StringHelper;
+use Bugo\SCSS\Selector\SelectorHelper;
+
+use function array_pop;
 use function count;
 use function ctype_space;
 use function ctype_xdigit;
@@ -56,8 +60,12 @@ final readonly class CompressedCssFormatter
         string $css,
         OutputProfileRules $rules = new OutputProfileRules(),
     ): string {
-        $css = $this->removeRegularComments($css);
-        $css = $this->compactCss($css, $rules->compactCssFunctions);
+        $css = $this->removeRegularComments($css, $rules->canonicalCompressedSyntax);
+        $css = $this->compactCss(
+            $css,
+            $rules->compactCssFunctions,
+            $rules->canonicalCompressedSyntax,
+        );
 
         if ($rules->reduceDeclarations) {
             $css = $this->collapseBoxShorthandDeclarations($css);
@@ -68,7 +76,7 @@ final readonly class CompressedCssFormatter
         return trim($css);
     }
 
-    private function removeRegularComments(string $css): string
+    private function removeRegularComments(string $css, bool $canonicalSyntax): string
     {
         if (! str_contains($css, '/*')) {
             return $css;
@@ -78,8 +86,15 @@ final readonly class CompressedCssFormatter
         $length  = strlen($css);
         $index   = 0;
         $lastCut = 0;
+        $quote   = '';
 
         while ($index < $length) {
+            if ($canonicalSyntax && StringHelper::consumeQuotedChar($css, $index, $quote)) {
+                $index++;
+
+                continue;
+            }
+
             $fragmentEnd = $this->opaqueFragmentEnd($css, $index);
 
             if ($fragmentEnd !== false) {
@@ -106,7 +121,7 @@ final readonly class CompressedCssFormatter
 
                 $comment = substr($css, $index, $end - $index);
 
-                if ($this->shouldPreserveComment($comment)) {
+                if ($this->shouldPreserveComment($comment, $canonicalSyntax)) {
                     $parts[] = $comment;
                 }
 
@@ -123,13 +138,21 @@ final readonly class CompressedCssFormatter
             $parts[] = substr($css, $lastCut);
         }
 
-        return $parts !== [] ? implode('', $parts) : $css;
+        if ($canonicalSyntax || $parts !== []) {
+            return implode('', $parts);
+        }
+
+        return $css;
     }
 
-    private function shouldPreserveComment(string $comment): bool
+    private function shouldPreserveComment(string $comment, bool $canonicalSyntax): bool
     {
         if (str_starts_with($comment, '/*!')) {
             return true;
+        }
+
+        if ($canonicalSyntax) {
+            return false;
         }
 
         $inner = trim(substr($comment, 2, -2));
@@ -137,16 +160,23 @@ final readonly class CompressedCssFormatter
         return str_starts_with(ltrim($inner), '# sourceMappingURL=');
     }
 
-    private function compactCss(string $css, bool $compactFunctions): string
-    {
-        $parts          = [];
-        $length         = strlen($css);
-        $inString       = false;
-        $quote          = '';
-        $escaped        = false;
-        $pendingSpace   = false;
-        $lastOutputChar = '';
-        $parenDepth     = 0;
+    private function compactCss(
+        string $css,
+        bool $compactFunctions,
+        bool $canonicalSyntax,
+    ): string {
+        $parts             = [];
+        $length            = strlen($css);
+        $inString          = false;
+        $quote             = '';
+        $escaped           = false;
+        $pendingSpace      = false;
+        $lastOutputChar    = '';
+        $parenDepth        = 0;
+        $statementStart    = 0;
+        $rawStatementStart = 0;
+        $query             = null;
+        $queryStart        = 0;
 
         for ($i = 0; $i < $length; $i++) {
             $char = $css[$i];
@@ -167,18 +197,45 @@ final readonly class CompressedCssFormatter
                 continue;
             }
 
+            if ($canonicalSyntax && $char === '/' && ($css[$i + 1] ?? '') === '*') {
+                $commentEnd = strpos($css, '*/', $i + 2);
+
+                if ($commentEnd !== false) {
+                    $parts[]           = substr($css, $i, $commentEnd + 2 - $i);
+                    $i                 = $commentEnd + 1;
+                    $lastOutputChar    = '/';
+                    $pendingSpace      = false;
+                    $statementStart    = count($parts);
+                    $rawStatementStart = $i + 1;
+
+                    continue;
+                }
+            }
+
+            if ($canonicalSyntax && $char === '@' && $parenDepth === 0) {
+                $query = match (true) {
+                    substr($css, $i, 7) === '@media ' => 'media',
+                    substr($css, $i, 10) === '@supports ' => 'supports',
+                    default => null,
+                };
+
+                if ($query !== null) {
+                    $queryStart = $i + strlen($query) + 2;
+                }
+            }
+
             $fragmentEnd = $this->opaqueFragmentEnd($css, $i);
             if ($fragmentEnd !== false) {
                 $char = $css[$i + 1];
             }
 
-            if (ctype_space($char)) {
+            if ($fragmentEnd === false && ctype_space($char)) {
                 $pendingSpace = true;
 
                 continue;
             }
 
-            if ($char === ';') {
+            if ($fragmentEnd === false && $char === ';') {
                 $next = $this->nextNonSpaceChar($css, $i + 1);
 
                 if ($next === '}' || $next === ';') {
@@ -191,17 +248,27 @@ final readonly class CompressedCssFormatter
                 $lastOutputChar = ';';
                 $pendingSpace   = false;
 
+                if ($parenDepth === 0) {
+                    $statementStart    = count($parts);
+                    $rawStatementStart = $i + 1;
+                    $query             = null;
+                }
+
                 continue;
             }
 
             if ($pendingSpace) {
-                $next = $char;
+                $tightQuery = $query !== null && (
+                    ($i === $queryStart && $char === '(')
+                    || ($query === 'media' && $lastOutputChar === ')' && $this->isIdentifierStart($char))
+                );
 
                 if (
-                    $lastOutputChar !== ''
-                    && ! $this->isTightPunctuation($lastOutputChar)
-                    && ! $this->isTightPunctuation($char)
-                    && ! $this->shouldSkipSpace($lastOutputChar, $next, $parenDepth, $compactFunctions)
+                    ($query !== null && $lastOutputChar === ':')
+                    || (! $tightQuery && $lastOutputChar !== ''
+                        && ! $this->isTightPunctuation($lastOutputChar)
+                        && ! $this->isTightPunctuation($char)
+                        && ! $this->shouldSkipSpace($lastOutputChar, $char, $parenDepth, $compactFunctions))
                 ) {
                     $parts[] = ' ';
                 }
@@ -217,9 +284,23 @@ final readonly class CompressedCssFormatter
                 continue;
             }
 
+            if ($canonicalSyntax && $char === '{' && $parenDepth === 0) {
+                $this->compactSelectorPrelude(
+                    $parts,
+                    $statementStart,
+                    substr($css, $rawStatementStart, $i - $rawStatementStart),
+                );
+            }
+
             $parts[]        = $char;
             $lastOutputChar = $char;
             $pendingSpace   = false;
+
+            if ($parenDepth === 0 && ($char === '{' || $char === '}')) {
+                $statementStart    = count($parts);
+                $rawStatementStart = $i + 1;
+                $query             = null;
+            }
 
             if ($char === '"' || $char === "'") {
                 $inString = true;
@@ -234,6 +315,22 @@ final readonly class CompressedCssFormatter
         }
 
         return $parts !== [] ? implode('', $parts) : '';
+    }
+
+    /** @param list<string> $parts */
+    private function compactSelectorPrelude(array &$parts, int $offset, string $header): void
+    {
+        $header = trim($header);
+
+        if ($header === '' || $header[0] === '@') {
+            return;
+        }
+
+        while (count($parts) > $offset) {
+            array_pop($parts);
+        }
+
+        $parts[] = SelectorHelper::compactSelector($header);
     }
 
     private function opaqueFragmentEnd(string $css, int $offset): int|false

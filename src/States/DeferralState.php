@@ -19,4 +19,6 @@ final class DeferralState
     public array $atRuleStack = [];
 
     public bool $currentRuleHasOutput = false;
+
+    public ?int $atRootStyleRuleCount = null;
 }

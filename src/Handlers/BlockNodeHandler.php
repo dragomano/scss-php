@@ -72,6 +72,7 @@ final readonly class BlockNodeHandler
         private Text $text,
         private AtRootCompiler $atRoot,
         private VariableAssignment $variables,
+        bool $dartSassCompatibility = false,
     ) {
         $this->mixin = new MixinHandler(
             $parameterBinder,
@@ -83,12 +84,18 @@ final readonly class BlockNodeHandler
             $this->selector,
             $this->chunks,
             $importedCss,
+            $dartSassCompatibility,
         );
 
         $this->compilationSteps = [
             new SelectorResolutionStep($interpolation, $this->selector, $this->render, $diagnostics),
             new NestedPropertyCheckStep($this->chunks, $this->render),
-            new ChildrenCompilationStep($this->dispatcher, $this->render, $this->chunks),
+            new ChildrenCompilationStep(
+                $this->dispatcher,
+                $this->render,
+                $this->chunks,
+                $dartSassCompatibility ? $this->atRoot : null,
+            ),
         ];
 
         $this->outputFormattingStep = new OutputFormattingStep($this->render, $this->selector, $this->chunks);
@@ -112,6 +119,10 @@ final readonly class BlockNodeHandler
         $outputState->deferral->atRootStack[]        = [];
         $outputState->deferral->bubblingStack[]      = [];
         $outputState->deferral->currentRuleHasOutput = false;
+
+        if ($outputState->deferral->atRootStyleRuleCount !== null) {
+            $outputState->deferral->atRootStyleRuleCount++;
+        }
 
         $ruleCtx = new RuleCompilationContext(
             node: $node,

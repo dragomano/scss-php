@@ -14,5 +14,7 @@ final readonly class OutputProfileRules
         public bool $quantizeColors = false,
         public bool $reduceDeclarations = false,
         public ?Closure $transformCss = null,
+        public bool $canonicalCompressedSyntax = true,
+        public bool $dartSassCompatibility = false,
     ) {}
 }

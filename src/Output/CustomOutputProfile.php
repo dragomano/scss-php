@@ -11,7 +11,12 @@ final readonly class CustomOutputProfile implements OutputProfileInterface
     public function rulesFor(Style $style): OutputProfileRules
     {
         return $style === Style::COMPRESSED
-            ? new OutputProfileRules(compactCssFunctions: true, quantizeColors: true, reduceDeclarations: true)
+            ? new OutputProfileRules(
+                compactCssFunctions: true,
+                quantizeColors: true,
+                reduceDeclarations: true,
+                canonicalCompressedSyntax: false,
+            )
             : new OutputProfileRules();
     }
 

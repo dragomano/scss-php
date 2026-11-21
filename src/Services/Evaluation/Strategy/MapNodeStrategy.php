@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services\Evaluation\Strategy;
 
+use Bugo\SCSS\Exceptions\DuplicateMapKeyException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
+use Bugo\SCSS\Services\ValueComparator;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassValue;
 
 final readonly class MapNodeStrategy implements EvaluationStrategyInterface
 {
-    public function __construct(private ValueEvaluatorInterface $evaluateValue) {}
+    public function __construct(
+        private ValueEvaluatorInterface $evaluateValue,
+        private ?ValueComparator $compareKeys = null,
+    ) {}
 
     public function supports(AstNode $node): bool
     {
@@ -37,8 +42,18 @@ final readonly class MapNodeStrategy implements EvaluationStrategyInterface
         $default = EvaluationOptions::default();
 
         foreach ($node->pairs as $pair) {
+            $key = $this->evaluateValue->evaluate($pair->key, $env, $default);
+
+            if ($this->compareKeys !== null) {
+                foreach ($pairs as $previous) {
+                    if ($this->compareKeys->compare($previous['key'], '==', $key)) {
+                        throw new DuplicateMapKeyException();
+                    }
+                }
+            }
+
             $pairs[] = [
-                'key'   => $this->evaluateValue->evaluate($pair->key, $env, $default),
+                'key'   => $key,
                 'value' => $this->evaluateValue->evaluate($pair->value, $env, $default),
             ];
         }

@@ -10,6 +10,7 @@ use Bugo\SCSS\Parser\Support\CssNamedColors;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\CalculationOperator;
+use Bugo\SCSS\Values\CssFunctionResult;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassCalculationGroup;
@@ -49,13 +50,22 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         private NumberSerializer $numberSerializer = new NumberSerializer(),
         private CssColorArgumentSerializer $colorArguments = new CssColorArgumentSerializer(),
         private ?OutputProfileRules $outputRules = null,
+        private bool $canonicalCompressedSyntax = false,
     ) {
-        $this->calculations = new CalculationSerializer($numberSerializer);
+        $this->calculations = new CalculationSerializer($numberSerializer, $canonicalCompressedSyntax);
     }
 
     public function serialize(SassValue $value, Style $style = Style::EXPANDED): string
     {
-        return $this->serializeValue($value, $style, true);
+        $css = $this->serializeValue($value, $style, true);
+
+        if ($this->canonicalCompressedSyntax && $style === Style::COMPRESSED
+            && $value instanceof SassString && ! $value->quoted && str_contains($css, ' ')
+        ) {
+            return OpaqueCssFragment::wrap($css);
+        }
+
+        return $css;
     }
 
     public function serializeCalculationOperand(
@@ -127,11 +137,21 @@ final readonly class ValueSerializer implements ValueSerializerInterface
     private function serializeColor(SassColor $color, Style $style, bool $compactSlash): string
     {
         if ($style === Style::COMPRESSED && $this->outputRules?->quantizeColors === false
-            && ! is_string($color->representation)
+            && ($this->canonicalCompressedSyntax || ! is_string($color->representation))
         ) {
             $native = $this->colorArguments->serializeNative($color, $style, dartCompressed: true);
 
-            return str_starts_with($native, '#') ? $this->colorSerializer->serialize($native, true) : $native;
+            $hex = CssNamedColors::NAMED_HEX[$native] ?? $native;
+
+            if (str_starts_with($hex, '#')) {
+                $shortened = $this->colorSerializer->serialize($hex, true);
+
+                if (strlen($shortened) < strlen($native)) {
+                    return $shortened;
+                }
+            }
+
+            return $native;
         }
 
         if ($color->representation instanceof SassCssFunction) {
@@ -168,6 +188,10 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         $hexLen = strlen($trimmed);
         if ($hexLen !== 5 && $hexLen !== 9) {
             return $trimmed;
+        }
+
+        if ($this->canonicalCompressedSyntax && $color->alpha === 1.0) {
+            return $this->colorArguments->serializeNative($color, $style, dartCompressed: true);
         }
 
         $parts = [];
@@ -229,7 +253,10 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         bool $opaque = true,
     ): string {
         $name    = strtolower($function->name);
-        $protect = $opaque && $style === Style::COMPRESSED && $this->outputRules?->compactCssFunctions === false;
+        $protect = $opaque
+            && $style === Style::COMPRESSED
+            && $this->outputRules?->compactCssFunctions === false
+            && (! $this->canonicalCompressedSyntax || ! SassCalculation::isCalculationFunctionName($name));
 
         if ($protect) {
             $style = Style::EXPANDED;
@@ -269,10 +296,12 @@ final readonly class ValueSerializer implements ValueSerializerInterface
             );
         }
 
-        $css = FunctionSerializer::serialize($function->name, $parts);
+        $css = $this->canonicalCompressedSyntax && $opaque && $name === 'color' && count($parts) > 1
+            ? CssFunctionResult::compose($function->name, $parts)
+            : FunctionSerializer::serialize($function->name, $parts);
 
         if ($protect) {
-            return OpaqueCssFragment::START . $css . OpaqueCssFragment::END;
+            return OpaqueCssFragment::wrap($css);
         }
 
         return $function->compressColor && $style === Style::COMPRESSED

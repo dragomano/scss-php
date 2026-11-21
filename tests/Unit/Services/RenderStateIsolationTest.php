@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Nodes\CommentNode;
+use Bugo\SCSS\Output\CustomOutputProfile;
 use Bugo\SCSS\Output\OutputOptimizer;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\SourceMap\SourceMapEmitter;
@@ -22,7 +24,7 @@ describe('Render state isolation', function () {
         $this->renderer   = new OutputRenderer(indentCache: [0 => '', 1 => '--'], separator: '');
 
         $this->render = new Render(
-            new CompilerOptions(style: Style::COMPRESSED, outputFile: 'render.css', includeSources: true),
+            new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()), outputFile: 'render.css', includeSources: true),
             $this->renderer,
             new OutputOptimizer(),
             fn(): OutputState => $this->output,

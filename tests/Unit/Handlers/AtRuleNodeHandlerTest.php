@@ -175,8 +175,9 @@ it('defers non-escaped @at-root chunks into the deferred root stack when a paren
     $render->shouldReceive('savePosition')->once()->andReturn($savedPosition);
     $atRoot = mock(AtRootCompiler::class);
     $atRoot->shouldReceive('compile')->once()->andReturn([
-        'chunk'        => '.outside { color: red; }',
-        'escapeLevels' => 0,
+        'chunk'           => '.outside { color: red; }',
+        'escapeLevels'    => 0,
+        'splitParentRule' => false,
     ]);
 
     $render->shouldReceive('createDeferredChunk')->once()->with('.outside { color: red; }', $savedPosition)

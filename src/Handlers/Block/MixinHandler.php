@@ -8,6 +8,7 @@ use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
@@ -52,6 +53,7 @@ final readonly class MixinHandler
         private Selector $selector,
         private DeferredChunkManager $chunks,
         private ImportedCssQualifier $importedCss,
+        private bool $dartSassCompatibility = false,
     ) {}
 
     public function handleInclude(IncludeNode $node, TraversalContext $ctx): string
@@ -110,8 +112,11 @@ final readonly class MixinHandler
         };
     }
 
-    private function applyMixin(ResolvedCallArguments $resolved, IncludeNode $node, TraversalContext $ctx): string
-    {
+    private function applyMixin(
+        ResolvedCallArguments $resolved,
+        IncludeNode $node,
+        TraversalContext $ctx,
+    ): string {
         $first = $resolved->positional[0] ?? $resolved->named['mixin'] ?? null;
 
         if ($first === null) {
@@ -182,8 +187,12 @@ final readonly class MixinHandler
             return '';
         }
 
-        $configuration = MetaModuleConfiguration::fromWithArgument($resolved->named['with'] ?? null);
-        $css           = $this->module->loadIncludedCss($urlNode->value, $configuration);
+        $configuration = MetaModuleConfiguration::fromArguments(
+            $resolved,
+            $this->dartSassCompatibility ? 'meta.load-css()' : null,
+        );
+
+        $css = $this->module->loadIncludedCss($urlNode->value, $configuration);
 
         return $this->emitModuleCss($css, $ctx);
     }
@@ -194,6 +203,16 @@ final readonly class MixinHandler
 
         if ($moduleArg instanceof SassString) {
             $moduleArg = $moduleArg->value;
+
+            if ($this->dartSassCompatibility) {
+                $scope = $ctx->env->getCurrentScope()->getModule($moduleArg);
+
+                if ($scope === null) {
+                    throw ModuleResolutionException::unknownNamespace($moduleArg);
+                }
+
+                $moduleArg = new SassModule(scope: $scope);
+            }
         } elseif (! $moduleArg instanceof SassModule) {
             return '';
         }

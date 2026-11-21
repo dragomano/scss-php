@@ -129,6 +129,11 @@ final class SelectorHelper
         return $parts;
     }
 
+    public static function compactSelector(string $selector): string
+    {
+        return self::normalizeCombinatorSpacing($selector, compact: true);
+    }
+
     private static function computeNested(string $selector, string $parentSelector): string
     {
         if (! str_contains($selector, ',') && ! str_contains($parentSelector, ',')) {
@@ -387,7 +392,7 @@ final class SelectorHelper
         return $segments;
     }
 
-    private static function normalizeCombinatorSpacing(string $selector): string
+    private static function normalizeCombinatorSpacing(string $selector, bool $compact = false): string
     {
         $length     = strlen($selector);
         $result     = '';
@@ -455,11 +460,11 @@ final class SelectorHelper
                 $parenDepth = max(0, $parenDepth - 1);
             } elseif (
                 $brackets === 0
-                && $parenDepth === 0
-                && ($char === '>' || $char === '+' || $char === '~')
+                && (($compact && $char === ',')
+                    || ($parenDepth === 0 && ($char === '>' || $char === '+' || $char === '~')))
                 && rtrim($result) !== ''
             ) {
-                $result = rtrim($result) . ' ' . $char . ' ';
+                $result = rtrim($result) . ($compact ? $char : ' ' . $char . ' ');
 
                 $i++;
 

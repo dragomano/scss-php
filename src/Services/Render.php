@@ -8,6 +8,7 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Output\DeferredChunk;
 use Bugo\SCSS\Output\GroupStartChunk;
+use Bugo\SCSS\Output\OpaqueCssFragment;
 use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
@@ -62,6 +63,16 @@ final readonly class Render
         return $value instanceof SassNull ? '' : $this->values->serialize($value, $this->options->style);
     }
 
+    public function preserveCssFragment(string $value): string
+    {
+        return $this->usesCanonicalCompressedSyntax() ? OpaqueCssFragment::wrap($value) : $value;
+    }
+
+    public function usesCanonicalCompressedSyntax(): bool
+    {
+        return $this->options->usesCanonicalCompressedSyntax();
+    }
+
     public function formatLoopBoundary(SassValue $value): string
     {
         return $value instanceof SassNull ? '' : (new ValueSerializer())->serialize($value, $this->options->style);
@@ -74,7 +85,7 @@ final readonly class Render
 
     public function prependCharset(string $css): string
     {
-        $prefix = $this->optimizer->charsetPrefix($css);
+        $prefix = $this->optimizer->charsetPrefix($css, $this->options->usesCanonicalCompressedSyntax());
 
         if ($prefix === '') {
             return $css;

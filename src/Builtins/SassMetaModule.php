@@ -36,6 +36,7 @@ use Bugo\SCSS\Services\BuiltinMixinResolver;
 use Bugo\SCSS\Values\CalculationIntrospection;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassFunctionRef;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassMixin;
@@ -151,7 +152,10 @@ final class SassMetaModule extends AbstractModule
                 return $this->callFunction($positional, $named, $context);
             }
 
-            $parameters = self::PARAMETERS[$name] ?? null;
+            $parameters = $context?->dartSassCompatibility && $name === 'variable-exists'
+                ? ['name' => true]
+                : (self::PARAMETERS[$name] ?? null);
+
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
@@ -189,7 +193,7 @@ final class SassMetaModule extends AbstractModule
                 'module-functions'       => $this->moduleFunctions($positional, $context),
                 'module-mixins'          => $this->moduleMixins($positional, $context),
                 'module-variables'       => $this->moduleVariables($positional, $context),
-                'type-of'                => $this->typeOf($positional),
+                'type-of'                => $this->typeOf($positional[0], $context),
                 'variable-exists'        => $this->variableExists(
                     $positional,
                     $context,
@@ -611,7 +615,9 @@ final class SassMetaModule extends AbstractModule
         if ($module !== null) {
             $moduleScope = $this->requireModuleScope($module);
 
-            return SassBoolean::fromBool($moduleScope->findModuleVariableEntry($name) !== null);
+            return SassBoolean::fromBool(
+                $moduleScope->findModuleVariableEntry($name) !== null,
+            );
         }
 
         return SassBoolean::fromBool(
@@ -668,8 +674,10 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
-    private function moduleFunctions(array $positional, ?BuiltinCallContext $context): SassValue
-    {
+    private function moduleFunctions(
+        array $positional,
+        ?BuiltinCallContext $context,
+    ): SassValue {
         $module = $this->resolveModuleValue(
             $positional[0],
             $this->scopeFromContext($context),
@@ -685,11 +693,14 @@ final class SassMetaModule extends AbstractModule
                 $pairs = [];
 
                 foreach ($builtinFunctions as $function) {
-                    $pairs[] = ['key' => new SassString($function, true), 'value' => new SassFunctionRef(
-                        $function,
-                        $moduleName,
-                        builtinBinding: $registry->resolveBuiltinFunctionBinding($function, $moduleName),
-                    )];
+                    $pairs[] = [
+                        'key'   => new SassString($function, true),
+                        'value' => new SassFunctionRef(
+                            $function,
+                            $moduleName,
+                            builtinBinding: $registry->resolveBuiltinFunctionBinding($function, $moduleName),
+                        ),
+                    ];
                 }
 
                 return new SassMap($pairs);
@@ -700,16 +711,22 @@ final class SassMetaModule extends AbstractModule
         $pairs       = [];
 
         foreach ($context?->registry?->forwardedFunctionBindings($moduleScope) ?? [] as $name => $binding) {
-            $pairs[] = ['key' => new SassString($name, true), 'value' => new SassFunctionRef($name, $moduleName, builtinBinding: $binding)];
+            $pairs[] = [
+                'key'   => new SassString($name, true),
+                'value' => new SassFunctionRef($name, $moduleName, builtinBinding: $binding),
+            ];
         }
 
         foreach ($moduleScope->getModuleFunctions() as $name => $function) {
-            $pairs[] = ['key' => new SassString($name, true), 'value' => new SassFunctionRef(
-                $name,
-                $moduleName,
-                $moduleScope,
-                $function,
-            )];
+            $pairs[] = [
+                'key'   => new SassString($name, true),
+                'value' => new SassFunctionRef(
+                    $name,
+                    $moduleName,
+                    $moduleScope,
+                    $function,
+                ),
+            ];
         }
 
         return new SassMap($pairs);
@@ -756,8 +773,10 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
-    private function moduleVariables(array $positional, ?BuiltinCallContext $context): SassValue
-    {
+    private function moduleVariables(
+        array $positional,
+        ?BuiltinCallContext $context,
+    ): SassValue {
         $module = $this->resolveModuleValue($positional[0], $this->scopeFromContext($context));
         $scope  = $this->requireModuleScope($module);
         $pairs  = [];
@@ -769,12 +788,13 @@ final class SassMetaModule extends AbstractModule
         return new SassMap($pairs);
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     */
-    private function typeOf(array $positional): SassValue
+    private function typeOf(SassValue $value, ?BuiltinCallContext $context): SassString
     {
-        return new SassString(SassValueType::fromValue($positional[0])->value);
+        $type = $context?->dartSassCompatibility && $value instanceof SassCssFunction
+            ? SassValueType::String
+            : SassValueType::fromValue($value);
+
+        return new SassString($type->value);
     }
 
     /**
@@ -798,7 +818,9 @@ final class SassMetaModule extends AbstractModule
             return SassBoolean::fromBool($moduleScope->findModuleVariableEntry($name) !== null);
         }
 
-        return SassBoolean::fromBool($this->variableIsVisibleAtCallSite($scope, $name, $context));
+        return SassBoolean::fromBool(
+            $this->variableIsVisibleAtCallSite($scope, $name, $context),
+        );
     }
 
     /**
@@ -813,7 +835,11 @@ final class SassMetaModule extends AbstractModule
             return;
         }
 
-        $suggestions = 'meta.' . $name . '(' . implode(', ', $this->describeArguments($positional)) . ')';
+        $suggestions = 'meta.'
+            . $name
+            . '('
+            . implode(', ', $this->describeArguments($positional))
+            . ')';
 
         $context?->warnAboutDeprecatedBuiltinFunction(
             $this->activeBuiltinContext->builtinDisplayName ?? 'meta.' . $name,

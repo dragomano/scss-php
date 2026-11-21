@@ -12,6 +12,18 @@ beforeEach(function () {
     $this->optimizer = new OutputOptimizer();
 });
 
+it('removes CSS comments while preserving quoted comment markers in compressed Default', function () {
+    $options = new CompilerOptions(style: Style::COMPRESSED);
+    $source = '.a { content: "/* literal */"; } /*# sourceMappingURL=unused.css.map */';
+
+    expect($this->optimizer->optimizeBody($source, $options))->toBe('.a{content:"/* literal */"}')
+        ->and($this->optimizer->optimizeBody('/* ordinary comment */', $options))->toBe('')
+        ->and($this->optimizer->optimizeBody('/* ordinary comment */', new CompilerOptions(
+            style: Style::COMPRESSED,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        )))->toBe('/* ordinary comment */');
+});
+
 it('returns a charset prefix for non ascii css', function () {
     expect($this->optimizer->charsetPrefix('.test{content:"панда"}'))->toBe("@charset \"UTF-8\";\n");
 });
