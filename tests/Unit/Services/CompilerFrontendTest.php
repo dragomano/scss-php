@@ -12,12 +12,14 @@ use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
 use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\Exceptions\UnexpectedTokenException;
 use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
+use Bugo\SCSS\Parser\SourceSpan;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\CompilerFrontend;
@@ -40,6 +42,17 @@ describe('CompilerFrontend', function () {
                     ->and($exception->getPrevious()?->getMessage())->toBe($exception->getMessage());
             });
     })->with(['use', 'forward']);
+
+    it('reports original Sass coordinates for a module directive after several dedents', function () {
+        $source = ".parent\n  .inner\n    color: red\n\n.tail\n  width: 1px\n\n@use 'sass:math'";
+        $frontend = new CompilerFrontend(new Parser());
+
+        expect(fn() => $frontend->parse($source, Syntax::SASS))
+            ->toThrow(function (CompilationSyntaxException $exception) {
+                expect([$exception->sourceLine, $exception->sourceColumn])->toBe([8, 1])
+                    ->and($exception->getPrevious())->toBeInstanceOf(DirectiveOrderException::class);
+            });
+    });
 
     it('preserves syntax errors from a custom expression parser', function () {
         $previous = new UnexpectedTokenException('RPAREN', 'EOF', 3, 7);
@@ -146,5 +159,24 @@ describe('CompilerFrontend stylesheet contract', function () {
             });
 
         expect($frontend->parse(".ok\n  width: 2px", Syntax::SASS)->ast->children[0]->selector)->toBe('.ok');
+    });
+
+    it('finds an operand with rewritten whitespace inside its source span', function () {
+        $frontend = new CompilerFrontend(new Parser());
+        $source = new SourceSpan('first; second( 3px )', 'sample.scss', static fn(int $offset): SourcePosition => new SourcePosition(7, $offset + 1));
+        $offset = 0;
+
+        expect($source->position(-1))->toEqual(new SourcePosition(7, 1))
+            ->and($source->end())->toEqual(new SourcePosition(7, 21))
+            ->and($source->slice(40)->position())->toEqual(new SourcePosition(7, 21));
+
+        expect($frontend->nextSpan('first', $source, $offset)?->position())->toEqual(new SourcePosition(7, 1))
+            ->and($offset)->toBe(5);
+
+        $second = $frontend->nextSpan('second(3px)', $source, $offset);
+
+        expect($second?->file)->toBe('sample.scss')
+            ->and($second?->position())->toEqual(new SourcePosition(7, 8))
+            ->and($second?->position(7))->toEqual(new SourcePosition(7, 16));
     });
 });

@@ -28,6 +28,7 @@ use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\ImportedCssQualifier;
 use Bugo\SCSS\Services\Interpolation;
+use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
 use Bugo\SCSS\Services\Render;
@@ -72,6 +73,7 @@ final readonly class BlockNodeHandler
         private Text $text,
         private AtRootCompiler $atRoot,
         private VariableAssignment $variables,
+        MetaModuleConfiguration $moduleConfiguration,
         bool $dartSassCompatibility = false,
     ) {
         $this->mixin = new MixinHandler(
@@ -84,6 +86,8 @@ final readonly class BlockNodeHandler
             $this->selector,
             $this->chunks,
             $importedCss,
+            $this->render,
+            $moduleConfiguration,
             $dartSassCompatibility,
         );
 
@@ -150,7 +154,7 @@ final readonly class BlockNodeHandler
     {
         $output         = '';
         $prefix         = $this->render->indentPrefix($ctx->indent);
-        $condition      = $this->text->resolveSupportsCondition($node->condition, $ctx->env);
+        $condition      = $this->text->resolveSupportsCondition($node->condition, $ctx->env, $node);
         $headerPosition = $this->render->savePosition();
 
         $this->render->appendChunk($output, $prefix . '@supports ' . $condition . ' {');

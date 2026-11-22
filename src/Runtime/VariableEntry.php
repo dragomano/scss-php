@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Runtime;
 
-use Bugo\SCSS\SourceMap\SourceMapPosition;
+use Bugo\SCSS\SourceMap\SourceMapOrigin;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
 
@@ -14,7 +14,7 @@ final readonly class VariableEntry implements VariableBindingInterface
         public SassValue $value,
         public int $line = 1,
         public bool $isGlobalSlot = false,
-        public ?SourceMapPosition $valuePosition = null,
+        public ?SourceMapOrigin $valuePosition = null,
     ) {}
 
     public function line(): int

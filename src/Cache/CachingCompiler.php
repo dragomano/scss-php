@@ -22,6 +22,8 @@ use function is_string;
 
 final readonly class CachingCompiler implements CompilerInterface
 {
+    private const SOURCE_MAP_CACHE_VERSION = 'source-map-v4';
+
     public function __construct(
         private CompilerInterface $inner,
         private CacheInterface $cache,
@@ -76,6 +78,10 @@ final readonly class CachingCompiler implements CompilerInterface
             $this->options->sourceMapFile ?? '',
             $this->options->includeSources ? '1' : '0',
         ];
+
+        if ($this->options->sourceMapFile !== null) {
+            $parts[] = self::SOURCE_MAP_CACHE_VERSION;
+        }
 
         return 'scss_' . hash('xxh32', implode('|', $parts));
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\SourceMap;
 
+use Bugo\SCSS\Nodes\SourcePosition;
+
 use function abs;
 use function count;
 use function intdiv;
@@ -54,16 +56,16 @@ final class SourceMapBuilder
         array &$mappings,
         int $generatedLine,
         int $generatedColumn,
-        int $sourceLine,
-        int $sourceColumn,
+        SourcePosition $original,
+        int $sourceIndex = 0,
     ): void {
         $mappings[] = new SourceMapMapping(
             new SourceMapPosition($generatedLine, $generatedColumn),
             new SourceMapPosition(
-                max(1, $sourceLine),
-                max(0, $sourceColumn - 1),
+                max(1, $original->line),
+                max(0, $original->column - 1),
             ),
-            0,
+            $sourceIndex,
         );
     }
 
@@ -74,10 +76,10 @@ final class SourceMapBuilder
         array &$mappings,
         int $generatedLine,
         int $generatedColumn,
-        ?int $sourceLine,
-        ?int $sourceColumn,
+        ?SourcePosition $original,
+        int $sourceIndex = 0,
     ): void {
-        if ($sourceLine === null || $sourceColumn === null || $sourceLine < 1) {
+        if ($original === null || $original->line < 1) {
             return;
         }
 
@@ -85,8 +87,8 @@ final class SourceMapBuilder
             $mappings,
             $generatedLine,
             $generatedColumn,
-            $sourceLine,
-            $sourceColumn,
+            $original,
+            $sourceIndex,
         );
     }
 
@@ -122,8 +124,11 @@ final class SourceMapBuilder
      * @param array<int, SourceMapMapping> $mappings
      * @return array<int, SourceMapMapping>
      */
-    public function remapMappingsAfterOptimization(array $mappings, string $before, string $after): array
-    {
+    public function remapMappingsAfterOptimization(
+        array $mappings,
+        string $before,
+        string $after,
+    ): array {
         if ($mappings === []) {
             return [];
         }
@@ -137,10 +142,19 @@ final class SourceMapBuilder
             $line   = $mapping->generated->line;
             $column = $mapping->generated->column;
 
-            $oldOffset = $this->lineColumnToOffsetUsingLineStarts($beforeLineStarts, $beforeLength, $line, $column);
+            $oldOffset = $this->lineColumnToOffsetUsingLineStarts(
+                $beforeLineStarts,
+                $beforeLength,
+                $line,
+                $column,
+            );
+
             $newOffset = $oldToNewOffsets[$oldOffset] ?? 0;
 
-            [$newLine, $newColumn] = $this->offsetToLineColumnUsingLineStarts($afterLineStarts, $newOffset);
+            [$newLine, $newColumn] = $this->offsetToLineColumnUsingLineStarts(
+                $afterLineStarts,
+                $newOffset,
+            );
 
             $mappings[$index] = $mapping->withGeneratedPosition(
                 new SourceMapPosition($newLine, $newColumn),
@@ -165,20 +179,21 @@ final class SourceMapBuilder
         while ($i < $oldLength && $j < $newLength) {
             if ($before[$i] === $after[$j]) {
                 $map[$i] = $j;
+
                 $i++;
                 $j++;
 
                 continue;
             }
 
-            $deletion  = strpos($before, $after[$j], $i);
-            $insertion = strpos($after, $before[$i], $j);
-
-            $deleteSkip = $deletion === false ? PHP_INT_MAX : $deletion - $i;
+            $deletion   = strpos($before, $after[$j], $i);
+            $insertion  = strpos($after, $before[$i], $j);
+            $deleteSkip = $deletion  === false ? PHP_INT_MAX : $deletion - $i;
             $insertSkip = $insertion === false ? PHP_INT_MAX : $insertion - $j;
 
             if ($deleteSkip === PHP_INT_MAX && $insertSkip === PHP_INT_MAX) {
                 $map[$i] = $j;
+
                 $i++;
                 $j++;
 
@@ -188,6 +203,7 @@ final class SourceMapBuilder
             if ($deleteSkip <= $insertSkip) {
                 while ($i < $deletion) {
                     $map[$i] = $j;
+
                     $i++;
                 }
 
@@ -199,6 +215,7 @@ final class SourceMapBuilder
 
         while ($i < $oldLength) {
             $map[$i] = $newLength;
+
             $i++;
         }
 
@@ -262,8 +279,12 @@ final class SourceMapBuilder
     /**
      * @param array<int, int> $lineStarts
      */
-    private function lineColumnToOffsetUsingLineStarts(array $lineStarts, int $textLength, int $line, int $column): int
-    {
+    private function lineColumnToOffsetUsingLineStarts(
+        array $lineStarts,
+        int $textLength,
+        int $line,
+        int $column,
+    ): int {
         if ($line <= 1) {
             return max(0, min($column, $textLength));
         }

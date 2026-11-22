@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Parser\Normalizers;
 
+use Bugo\SCSS\Parser\SassSourcePositions;
 use Bugo\SCSS\Parser\Syntax;
 
 final class NormalizerPipeline
@@ -16,11 +17,14 @@ final class NormalizerPipeline
     /** @var array<int, SourceNormalizer> */
     private array $instances = [];
 
-    public function process(string $source, Syntax $syntax): string
-    {
+    public function process(
+        string $source,
+        Syntax $syntax,
+        ?SassSourcePositions $positions = null,
+    ): string {
         foreach ($this->get() as $normalizer) {
             if ($normalizer->supports($syntax)) {
-                return $normalizer->normalize($source);
+                return $normalizer->normalize($source, $positions);
             }
         }
 

@@ -117,15 +117,8 @@ final readonly class FunctionCallParser
 
         $arguments      = [];
         $namedArguments = [];
-        $loopCount      = 0;
 
         while (! $this->stream->isEof()) {
-            $loopCount++;
-
-            if ($loopCount > 100) {
-                break;
-            }
-
             $this->stream->skipWhitespace();
 
             if ($this->stream->consume(TokenType::RPAREN)) {
@@ -183,6 +176,8 @@ final readonly class FunctionCallParser
                             $value = $this->parsingContext->parseCommaSeparatedValue();
 
                             if ($value !== null) {
+                                $this->stream->requireProgress($savedPos, 'var() argument');
+
                                 $arguments[] = new NamedArgumentNode($argumentName, $value);
 
                                 continue;
@@ -190,31 +185,19 @@ final readonly class FunctionCallParser
                         }
                     }
                 }
-
-                $this->stream->setPosition($savedPos);
-
-                $arg = $this->parseFunctionArgument();
-
-                if ($arg !== null) {
-                    $arguments[] = $this->expandVariableInVarName($arg);
-
-                    continue;
-                }
-
-                break;
             }
 
             $this->stream->setPosition($savedPos);
 
             $arg = $this->parseFunctionArgument();
 
-            if ($arg !== null) {
-                $arguments[] = $this->expandVariableInVarName($arg);
-
-                continue;
+            if ($arg === null) {
+                break;
             }
 
-            break;
+            $this->stream->requireProgress($savedPos, 'var() argument');
+
+            $arguments[] = $this->expandVariableInVarName($arg);
         }
 
         return new FunctionNode($name, $arguments);
@@ -231,7 +214,9 @@ final readonly class FunctionCallParser
         }
 
         $savedPosition = $this->stream->getPosition();
+        $start         = $this->stream->current()->end;
         $argument      = $this->parseSpecialFunctionArgument(true, true);
+        $source        = $this->stream->span($start, $this->stream->current()->start);
 
         if ($argument === '') {
             return new FunctionNode('url', []);
@@ -262,12 +247,15 @@ final readonly class FunctionCallParser
                 $argument = StringEscapeDecoder::decodeUnquotedUrlEscapes($argument);
             }
 
-            return new FunctionNode('url', [new StringNode($argument)]);
+            return new FunctionNode(
+                'url',
+                [$this->stream->record(new StringNode($argument), $start)],
+            );
         }
 
         return new FunctionNode(
             $identifier ?? 'url',
-            [$this->inlineValueParser->parseInlineValue($argument)],
+            [$this->inlineValueParser->parseInlineValue($argument, $source)],
         );
     }
 
@@ -323,15 +311,8 @@ final readonly class FunctionCallParser
     {
         $arguments      = [];
         $namedArguments = [];
-        $loopCount      = 0;
 
         while (! $this->stream->isEof()) {
-            $loopCount++;
-
-            if ($loopCount > 100) {
-                break;
-            }
-
             $this->stream->skipWhitespace();
 
             if ($this->stream->consume(TokenType::RPAREN)) {
@@ -349,8 +330,9 @@ final readonly class FunctionCallParser
 
             $this->stream->skipWhitespace();
 
-            $savedPos     = $this->stream->getPosition();
-            $potentialArg = $this->parseSingleValueNode();
+            $savedPos      = $this->stream->getPosition();
+            $argumentCount = count($arguments);
+            $potentialArg  = $this->parseSingleValueNode();
 
             if ($potentialArg !== null) {
                 $this->stream->skipWhitespace();
@@ -387,6 +369,8 @@ final readonly class FunctionCallParser
 
                             $arguments[] = new StringNode($leftStr . '=' . $rightStr, false);
                         }
+
+                        $this->stream->requireProgress($savedPos, 'function argument');
 
                         continue;
                     }
@@ -441,6 +425,15 @@ final readonly class FunctionCallParser
                     $arguments[] = $arg;
                 }
             }
+
+            if (
+                $this->stream->getPosition() <= $savedPos
+                && count($arguments) === $argumentCount
+            ) {
+                break;
+            }
+
+            $this->stream->requireProgress($savedPos, 'function argument');
         }
 
         return $arguments;
@@ -614,7 +607,8 @@ final readonly class FunctionCallParser
             }
 
             $raw = match (true) {
-                $token->type === TokenType::HASH && ! str_starts_with($token->value, '#') => '#' . $token->value,
+                $token->type === TokenType::HASH
+                    && ! str_starts_with($token->value, '#') => '#' . $token->value,
                 $token->type === TokenType::STRING => '"' . str_replace('\\', '\\\\', $token->value) . '"',
                 default => $token->value,
             };

@@ -137,7 +137,7 @@ describe('Variable bindings', function () {
     it('uses configured ready values for raw defaults and treats configured null as missing', function () {
         $root = new Scope();
         $configured = new SassNumber(0);
-        $root->setConfiguredVariables(['some_value' => $configured]);
+        $root->setConfiguredVariables(['some_value' => new VariableEntry($configured)]);
         $scope = new Scope($root);
         $scope->setVariableExpression('some-value', new NullNode());
         $scope->setVariableExpression('some_value', new FunctionNode('unused'), default: true, line: 8);
@@ -145,7 +145,7 @@ describe('Variable bindings', function () {
         expect($scope->getVariable('some-value'))->toBe($configured)
             ->and($scope->findVariableBinding('some_value')?->line())->toBe(8);
 
-        $root->setConfiguredVariables(['some_value' => SassNull::instance()]);
+        $root->setConfiguredVariables(['some_value' => new VariableEntry(SassNull::instance())]);
         $scope = new Scope($root);
         $expression = new FunctionNode('required');
         $scope->setVariableExpression('some-value', $expression, default: true);

@@ -14,9 +14,11 @@ use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Parser;
+use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\FunctionCallParser;
 use Bugo\SCSS\Parser\FunctionCallParsingContextInterface;
 use Bugo\SCSS\Parser\InlineValueParserInterface;
+use Bugo\SCSS\Parser\SourceSpan;
 use Bugo\SCSS\Parser\TokenStreamHelper;
 
 function functionCallToken(
@@ -136,7 +138,7 @@ function createFunctionCallParser(array $tokens, array $overrides = []): array
     $inlineValueParser = new class ($parseInlineValue) implements InlineValueParserInterface {
         public function __construct(private readonly Closure $parseInlineValue) {}
 
-        public function parseInlineValue(string $expression): AstNode
+        public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
         {
             return ($this->parseInlineValue)($expression);
         }
@@ -360,17 +362,24 @@ describe('FunctionCallParser', function () {
             ->and($node->arguments[0]->value)->toBe('=fallback');
     });
 
-    it('breaks out of the function argument loop after the iteration guard is hit', function () {
+    it('stops immediately if argument lookahead succeeds but the argument parser makes no progress', function () {
+        $attempts = 0;
         [$parser, $stream] = createFunctionCallParser([
             functionCallToken(TokenType::LPAREN, '('),
             functionCallToken(TokenType::IDENTIFIER, 'stuck'),
             functionCallToken(TokenType::EOF),
         ], [
-            'parseSingleValue' => static fn(): ?AstNode => new StringNode('stuck'),
-            'parseCommaSeparatedValue' => static fn(): ?AstNode => null,
+            'parseSingleValue' => static fn(): AstNode => new StringNode('stuck'),
+            'parseCommaSeparatedValue' => static function () use (&$attempts): ?AstNode {
+                $attempts++;
+
+                return null;
+            },
         ]);
 
         $node = $parser->parseFunctionFromName('loop');
+
+        expect($attempts)->toBe(1);
 
         expect($node)->toBeInstanceOf(FunctionNode::class)
             ->and($node->arguments)->toBe([])
@@ -395,7 +404,7 @@ describe('FunctionCallParser', function () {
 });
 
 describe('FunctionCallParser edge cases', function () {
-    it('stops reading var arguments after the iteration guard is hit', function () {
+    it('consumes all var arguments, including an empty trailing fallback', function () {
         $tokens = [functionCallToken(TokenType::LPAREN, '(')];
 
         foreach (range(1, 101) as $ignored) {
@@ -406,14 +415,38 @@ describe('FunctionCallParser edge cases', function () {
         $tokens[] = functionCallToken(TokenType::RPAREN, ')');
         $tokens[] = functionCallToken(TokenType::EOF);
 
-        [$parser] = createFunctionCallParser($tokens);
+        [$parser, $stream] = createFunctionCallParser($tokens);
 
         $node = $parser->parseVarFunction('var');
 
         expect($node)->toBeInstanceOf(FunctionNode::class)
             ->and($node->name)->toBe('var')
-            ->and($node->arguments)->toHaveCount(100);
+            ->and($node->arguments)->toHaveCount(102)
+            ->and($node->arguments[100]->value)->toBe('x')
+            ->and($node->arguments[101]->value)->toBe('')
+            ->and($stream->isEof())->toBeTrue();
     });
+
+    it('rejects a successful argument parse that leaves the token cursor in place', function (string $name) {
+        [$parser, $stream] = createFunctionCallParser([
+            functionCallToken(TokenType::LPAREN, '('),
+            functionCallToken(TokenType::IDENTIFIER, 'stuck', 4, 7),
+            functionCallToken(TokenType::RPAREN, ')'),
+            functionCallToken(TokenType::EOF),
+        ], [
+            'parseCommaSeparatedValue' => static fn(): AstNode => new StringNode('stuck'),
+        ]);
+
+        try {
+            $name === 'var' ? $parser->parseVarFunction() : $parser->parseFunctionFromName($name);
+            test()->fail('Expected a syntax error for a non-advancing argument parser.');
+        } catch (SassSyntaxException $exception) {
+            expect($exception->getMessage())->toContain('argument')
+                ->and($exception->sourceLine)->toBe(4)
+                ->and($exception->sourceColumn)->toBe(7)
+                ->and($stream->current()->value)->toBe('stuck');
+        }
+    })->with(['var', 'sample']);
 
     it('stops reading var arguments when a parsed value cannot be consumed as an argument', function () {
         [$parser, $stream] = createFunctionCallParser([

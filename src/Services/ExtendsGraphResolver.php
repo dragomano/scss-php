@@ -336,7 +336,7 @@ final readonly class ExtendsGraphResolver
 
             $syntax = SyntaxDetector::detect($dependency, $file->content);
 
-            $dependencyAst = $this->frontend->parse($file->content, $syntax)->ast;
+            $dependencyAst = $this->frontend->parse($file->content, $syntax, $file->path)->ast;
 
             $graph['asts'][$dependency] = $dependencyAst;
 

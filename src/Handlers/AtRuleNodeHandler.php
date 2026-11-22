@@ -281,7 +281,7 @@ final readonly class AtRuleNodeHandler
         $prefix = $this->render->indentPrefix($ctx->indent);
 
         $directiveName = str_contains($node->name, '#{')
-            ? $this->interpolation->interpolateText($node->name, $ctx->env)
+            ? $this->interpolation->interpolateText($node->name, $ctx->env, $node)
             : $node->name;
 
         if ($node->name === 'charset') {
@@ -298,7 +298,7 @@ final readonly class AtRuleNodeHandler
             if ($isKeyframes || str_contains($node->name, '#{')) {
                 // For @keyframes and interpolated names, only interpolate #{} but don't resolve $var references
                 $resolvedPrelude = str_contains($node->prelude, '#{')
-                    ? $this->interpolation->interpolateText($node->prelude, $ctx->env)
+                    ? $this->interpolation->interpolateText($node->prelude, $ctx->env, $node)
                     : $node->prelude;
 
                 $resolvedPrelude = CssPreludeWhitespace::normalize($resolvedPrelude);
@@ -308,16 +308,17 @@ final readonly class AtRuleNodeHandler
                 if ($lowerName === 'media') {
                     $resolvedPrelude = $this->text->normalizeMediaQueryPrelude(
                         $this->text->evaluateMediaFeatureOperands(
-                            $this->text->resolveDirectivePrelude($node->prelude, $ctx->env),
+                            $this->text->resolveDirectivePrelude($node->prelude, $ctx->env, $node),
                             $ctx->env,
+                            $node,
                         ),
                     );
                 } elseif ($lowerName === '-moz-document') {
                     $resolvedPrelude = CssCommentRemover::stripAll(
-                        $this->interpolatePreludeOnly($node->prelude, $ctx->env),
+                        $this->interpolatePreludeOnly($node, $ctx->env),
                     );
                 } else {
-                    $resolvedPrelude = $this->interpolatePreludeOnly($node->prelude, $ctx->env);
+                    $resolvedPrelude = $this->interpolatePreludeOnly($node, $ctx->env);
 
                     if ($node->hasBlock) {
                         $resolvedPrelude = CssCommentRemover::stripExceptTrailing($resolvedPrelude);
@@ -421,8 +422,10 @@ final readonly class AtRuleNodeHandler
                             $this->text->resolveDirectivePrelude(
                                 $child->prelude,
                                 $ctx->env,
+                                $child,
                             ),
                             $ctx->env,
+                            $child,
                         ),
                     );
 
@@ -533,7 +536,7 @@ final readonly class AtRuleNodeHandler
                 $inlineComment = $child instanceof CommentNode
                     && ! $hasParentContent
                     && ! $collectMappings
-                    && $child->line === $node->line + substr_count($node->prelude, "\n");
+                    && $child->layoutLine() === $node->layoutLine() + substr_count($node->prelude, "\n");
 
                 if (! $collectMappings) {
                     $this->render->appendChunk($output, $inlineComment ? ' ' : "\n");
@@ -643,11 +646,11 @@ final readonly class AtRuleNodeHandler
         return false;
     }
 
-    private function interpolatePreludeOnly(string $prelude, Environment $env): string
+    private function interpolatePreludeOnly(DirectiveNode $node, Environment $env): string
     {
-        return str_contains($prelude, '#{')
-            ? $this->interpolation->interpolateText($prelude, $env)
-            : $prelude;
+        return str_contains($node->prelude, '#{')
+            ? $this->interpolation->interpolateText($node->prelude, $env, $node)
+            : $node->prelude;
     }
 
     private function isKeyframesName(string $name): bool

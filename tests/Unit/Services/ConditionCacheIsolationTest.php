@@ -19,6 +19,7 @@ use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\ValueFactory;
+use Tests\Support\RuntimeFactory;
 
 describe('Condition cache isolation', function () {
     beforeEach(function () {
@@ -36,14 +37,15 @@ describe('Condition cache isolation', function () {
 
         $parser = new Parser();
 
+        $frontend = RuntimeFactory::createFrontend($parser);
         $this->condition = new Condition(
             fn(): ConditionCacheState => $this->cache,
-            $parser,
+            $frontend,
             new Text(
-                $parser,
+                $frontend,
                 $values,
                 $serializer,
-                new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, $variables),
+                new Interpolation($frontend, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, $variables),
                 Style::EXPANDED,
                 $variables,
             ),

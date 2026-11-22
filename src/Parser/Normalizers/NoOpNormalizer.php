@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Parser\Normalizers;
 
+use Bugo\SCSS\Parser\SassSourcePositions;
 use Bugo\SCSS\Parser\Syntax;
 
 final readonly class NoOpNormalizer implements SourceNormalizer
@@ -13,7 +14,7 @@ final readonly class NoOpNormalizer implements SourceNormalizer
         return $syntax === Syntax::SCSS;
     }
 
-    public function normalize(string $source): string
+    public function normalize(string $source, ?SassSourcePositions $positions = null): string
     {
         return $source;
     }

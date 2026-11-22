@@ -13,7 +13,7 @@ use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\IncludeNode;
-use Bugo\SCSS\Output\RawChunk;
+use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\BuiltinMixinBinding;
 use Bugo\SCSS\Runtime\CallableDefinition;
@@ -28,6 +28,7 @@ use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\ImportedCssQualifier;
 use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\States\CallableDepth;
 use Bugo\SCSS\Values\SassMixin;
@@ -53,6 +54,8 @@ final readonly class MixinHandler
         private Selector $selector,
         private DeferredChunkManager $chunks,
         private ImportedCssQualifier $importedCss,
+        private Render $render,
+        private MetaModuleConfiguration $moduleConfiguration,
         private bool $dartSassCompatibility = false,
     ) {}
 
@@ -187,7 +190,7 @@ final readonly class MixinHandler
             return '';
         }
 
-        $configuration = MetaModuleConfiguration::fromArguments(
+        $configuration = $this->moduleConfiguration->fromArguments(
             $resolved,
             $this->dartSassCompatibility ? 'meta.load-css()' : null,
         );
@@ -220,25 +223,28 @@ final readonly class MixinHandler
         return $this->emitModuleCss($this->module->loadedCss($moduleArg), $ctx);
     }
 
-    private function emitModuleCss(string $css, TraversalContext $ctx): string
+    private function emitModuleCss(OutputChunk $css, TraversalContext $ctx): string
     {
-        if ($css === '') {
+        if ($css->content() === '') {
             return '';
         }
 
         $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
 
         if ($parentSelector !== null && $parentSelector !== '') {
-            $qualifiedCss = $this->importedCss->qualify($css, $parentSelector);
+            $qualifiedCss = $this->importedCss->qualify($css->content(), $parentSelector);
+            $css          = $this->render->transformOutput($css, $qualifiedCss);
 
-            if ($this->chunks->appendDeferredBubblingChunk(new RawChunk($qualifiedCss))) {
+            if ($this->chunks->appendDeferredBubblingChunk($css)) {
                 return '';
             }
-
-            return $qualifiedCss;
         }
 
-        return $css;
+        $output = '';
+
+        $this->render->appendOutputChunk($output, $css);
+
+        return $output;
     }
 
     /**
@@ -270,8 +276,7 @@ final readonly class MixinHandler
             try {
                 $ctx->env->getCurrentScope()->markAsCallableBody();
 
-                $childCtx = new TraversalContext($ctx->env, $ctx->indent);
-
+                $childCtx       = new TraversalContext($ctx->env, $ctx->indent);
                 $executionScope = $ctx->env->getCurrentScope();
 
                 if ($moduleScopeForInclude instanceof Scope) {

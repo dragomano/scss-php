@@ -67,7 +67,7 @@ final readonly class DeclarationNodeHandler
 
         $prefix   = $this->render->indentPrefix($ctx->indent);
         $property = str_contains($node->property, '#{')
-            ? $this->interpolation->interpolateText($node->property, $ctx->env)
+            ? $this->interpolation->interpolateText($node->property, $ctx->env, $node)
             : $node->property;
 
         $nestedPropertyName = $this->render->outputState()->nestedPropertyName;
@@ -95,7 +95,7 @@ final readonly class DeclarationNodeHandler
             $value = $this->formatRawCssValue($node->value);
 
             if (str_contains($value, '#{')) {
-                $value = $this->interpolation->interpolateText($value, $ctx->env);
+                $value = $this->interpolation->interpolateText($value, $ctx->env, $node->value);
             }
 
             return $prefix . $property . ': ' . $value . ';';
@@ -107,10 +107,10 @@ final readonly class DeclarationNodeHandler
         }
 
         if (str_starts_with($property, '--') && $node->value instanceof StringNode) {
-            $value = $this->reindentCustomPropertyValue($node->value->value, $node->column - 1, $prefix);
+            $value = $this->reindentCustomPropertyValue($node->value->value, $node->layoutColumn() - 1, $prefix);
 
             if (str_contains($value, '#{')) {
-                $value = $this->interpolation->interpolateText($value, $ctx->env);
+                $value = $this->interpolation->interpolateText($value, $ctx->env, $node->value);
             }
 
             $important = $node->important ? ' !important' : '';
@@ -146,7 +146,11 @@ final readonly class DeclarationNodeHandler
         ) {
             $position = $this->variables->sourcePosition($node->value->name, $ctx->env);
             if ($position !== null) {
-                $this->render->addPendingValueMapping(strlen($prefix . $property . ': '), $position->line, $position->column, $node);
+                $this->render->addPendingValueMapping(
+                    strlen($prefix . $property . ': '),
+                    $position,
+                    $node,
+                );
             }
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Lexer\Tokenizer;
 use Bugo\SCSS\Lexer\TokenType;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Parser\ParseOptions;
 
 describe('Tokenizer', function () {
@@ -22,6 +23,25 @@ describe('Tokenizer', function () {
 
         expect($tokens)->toHaveCount(1)
             ->and($tokens[0]->type)->toBe(TokenType::EOF);
+    });
+
+    it('preserves normalized byte boundaries and layout when remapping a token', function () {
+        [$string, $newline, $identifier, $eof] = $this->tokenizer->tokenize("\"\\41\"\r\nx");
+
+        $position = new SourcePosition(4, 11);
+        $remapped = $string->withSourcePosition($position);
+        $movedAgain = $remapped->withSourcePosition(new SourcePosition(5, 12));
+
+        expect($string->value)->toBe('A')
+            ->and([$string->start, $string->end])->toBe([0, 5])
+            ->and([$newline->start, $newline->end])->toBe([5, 6])
+            ->and([$identifier->start, $identifier->end])->toBe([6, 7])
+            ->and([$eof->start, $eof->end])->toBe([7, 7])
+            ->and([$string->line, $string->column])->toBe([1, 1])
+            ->and([$remapped->line, $remapped->column])->toBe([4, 11])
+            ->and([$remapped->start, $remapped->end])->toBe([0, 5])
+            ->and($remapped->withSourcePosition($position))->toBe($remapped)
+            ->and($movedAgain->layoutPositionFor(5, 12))->toEqual(new SourcePosition(1, 1));
     });
 
     it('tokenizes identifier', function () {
@@ -51,6 +71,14 @@ describe('Tokenizer', function () {
 
         expect($tokens[0]->type)->toBe(TokenType::NUMBER)
             ->and($tokens[0]->value)->toBe('42px');
+    });
+
+    it('keeps a trailing minus separate from the number unit', function () {
+        $tokens = $this->tokenizer->tokenize('12px-');
+
+        expect(array_column($tokens, 'type'))->toBe([TokenType::NUMBER, TokenType::MINUS, TokenType::EOF])
+            ->and($tokens[0]->value)->toBe('12px')
+            ->and($tokens[1]->value)->toBe('-');
     });
 
     it('tokenizes float number', function () {
@@ -111,6 +139,14 @@ describe('Tokenizer', function () {
 
         $found = array_filter($tokens, fn($t) => $t->type === TokenType::COMMENT_PRESERVED);
         expect(count($found))->toBeGreaterThan(0);
+    });
+
+    it('consumes an unterminated interpolation comment through EOF', function () {
+        $tokens = $this->tokenizer->tokenize('"#{/* open');
+
+        expect(array_column($tokens, 'type'))->toBe([TokenType::STRING, TokenType::EOF])
+            ->and($tokens[0]->value)->toBe('#{/* open')
+            ->and($tokens[0]->end)->toBe($tokens[1]->start);
     });
 
     it('tokenizes quoted string', function () {

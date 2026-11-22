@@ -39,7 +39,7 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
 
     public function execute(RuleCompilationContext $ruleCtx): ?string
     {
-        $lastRenderedLine = $ruleCtx->node->openBraceLine ?: $ruleCtx->node->line;
+        $lastRenderedLine = $ruleCtx->node->layoutOpenBraceLine();
 
         $this->compileChildren($ruleCtx->node->children, $ruleCtx, $lastRenderedLine);
 
@@ -182,7 +182,7 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
             );
 
             if ($compiled !== '' && ! $ruleCtx->omitOwnRuleOutput) {
-                if ($child instanceof CommentNode && $child->line === $lastRenderedLine) {
+                if ($child instanceof CommentNode && $child->layoutLine() === $lastRenderedLine) {
                     $this->renderRuleOpeningIfNeeded($ruleCtx);
 
                     if ($savedPosition !== null) {
@@ -200,7 +200,7 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                     $this->render->appendChunk($ruleCtx->output, "\n");
                     $this->render->appendChunk($ruleCtx->output, $compiled, $child);
 
-                    $lastRenderedLine = $child->line;
+                    $lastRenderedLine = $child->layoutLine();
                 } else {
                     if ($savedPosition !== null) {
                         $deferredChunk = $this->render->createDeferredChunk($compiled, $savedPosition);

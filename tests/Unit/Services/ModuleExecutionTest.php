@@ -14,18 +14,22 @@ use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\ArgumentListKeywordAccess;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Runtime\VariableEntry;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CompilerFrontend;
 use Bugo\SCSS\Services\ConfigurableVariableCollector;
+use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\ForwardConfigurationResolver;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\ModuleExportMerger;
 use Bugo\SCSS\Services\ModuleForwardValidator;
 use Bugo\SCSS\Services\ModulePathResolver;
+use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassString;
 use Tests\Support\MemoryLoader;
+use Tests\Support\RuntimeFactory;
 
 describe('Module body execution', function () {
     beforeEach(function () {
@@ -56,11 +60,11 @@ describe('Module body execution', function () {
             $this->paths,
             new CompilerFrontend(new Parser()),
             $compileBody,
-            $this->slashDivision,
-            new ForwardConfigurationResolver($this->slashDivision),
+            new ForwardConfigurationResolver($this->slashDivision, new VariableResolver(mock(ValueEvaluatorInterface::class))),
             new ModuleExportMerger(),
             new ConfigurableVariableCollector($this->loader, new CompilerFrontend(new Parser())),
             new ModuleForwardValidator($this->context->functionRegistry),
+            RuntimeFactory::createRuntime(context: $this->context)->render(),
         );
     });
 
@@ -81,7 +85,8 @@ describe('Module body execution', function () {
             ->and($first->isBuiltinModuleScope())->toBeTrue()
             ->and($first->isModuleRootScope())->toBeTrue()
             ->and($env->getCurrentScope()->getModule('other'))->toBe($first)
-            ->and($loaded)->toBe(['scope' => $first, 'css' => ''])
+            ->and($loaded['scope'])->toBe($first)
+            ->and($loaded['css']->content())->toBe('')
             ->and($env->getCurrentScope()->findModuleVariableOrigin('x-pi'))->toBe(['scope' => $first, 'name' => 'pi'])
             ->and($env->getCurrentScope()->findModuleVariableEntry('x-pi'))
             ->toBe($first->findVariableEntry('pi'));
@@ -117,7 +122,7 @@ describe('Module body execution', function () {
 
         expect($module->state()->inlineForwardContexts)->toBe([])
             ->and($module->importEvaluationDepth())->toBe(0)
-            ->and($module->inlineImportedFile('inner', $second, static fn(): string => 'recovered'))->toBe('recovered')
+            ->and($module->inlineImportedFile('inner', $second, static fn(): string => 'recovered')?->content())->toBe('recovered')
             ->and($module->state()->inlineForwardContexts)->toBe([]);
     });
 
@@ -175,7 +180,7 @@ describe('Module body execution', function () {
 
         $preset = SassBoolean::fromBool(false);
 
-        $result = $module->loadAndEvaluateModule('slots', compileCss: false, initialVariables: ['preset' => $preset]);
+        $result = $module->loadAndEvaluateModule('slots', compileCss: false, initialVariables: ['preset' => new VariableEntry($preset)]);
 
         expect($result['scope']->findVariableEntry('preset')?->value)->toBe($preset)
             ->and($result['scope']->findVariableEntry('fresh')?->value)->toBeInstanceOf(SassNull::class);
@@ -196,7 +201,7 @@ describe('Module body execution', function () {
 
         $result = $module->loadAndEvaluateModule($path);
 
-        expect($result['css'])->toBe($syntax->value)
+        expect($result['css']->content())->toBe($syntax->value)
             ->and($result['scope']->getVariable('result'))->toEqual(new SassString('executed'));
     })->with([
         ['theme.scss', Syntax::SCSS],
@@ -223,9 +228,9 @@ describe('Module body execution', function () {
             throw new LogicException('The module body must not execute.');
         });
 
-        $result = $module->loadAndEvaluateModule('theme.scss', compileCss: false, initialVariables: ['preset' => new SassString('ready')]);
+        $result = $module->loadAndEvaluateModule('theme.scss', compileCss: false, initialVariables: ['preset' => new VariableEntry(new SassString('ready'))]);
 
-        expect($result['css'])->toBe('')
+        expect($result['css']->content())->toBe('')
             ->and($result['scope']->getVariable('preset'))->toEqual(new SassString('ready'));
     });
 
@@ -284,10 +289,10 @@ describe('Module body execution', function () {
     it('keeps module and extends state on the active session during nested execution', function (string $operation, bool $innerFails) {
         $context = $this->context;
         $execute = static fn(Module $module): string => match ($operation) {
-            'use'    => $module->handleUse(new UseNode('theme.scss'), new Environment()),
-            'load'   => $module->loadAndEvaluateModule('theme.scss')['css'],
-            'branch' => $module->moduleCssInBranch('/theme.scss', 'parent'),
-            'import' => $module->loadAndEvaluateModule('theme.scss', fromImport: true)['css'],
+            'use'    => $module->handleUse(new UseNode('theme.scss'), new Environment())->content(),
+            'load'   => $module->loadAndEvaluateModule('theme.scss')['css']->content(),
+            'branch' => $module->moduleCssInBranch('/theme.scss', 'parent')->content(),
+            'import' => $module->loadAndEvaluateModule('theme.scss', fromImport: true)['css']->content(),
         };
 
         $prepare = static function () use ($context): void {
@@ -383,20 +388,20 @@ describe('Module body execution', function () {
         $module->state()->prefetchModule('', 'prefetched', '/_prefetched.scss', 'invalid source {', $outerAst);
         $module->handleUse(new UseNode('sass:math', 'tools'), new Environment());
 
-        expect($module->handleUse(new UseNode('prefetched'), new Environment()))->toBe('')
-            ->and($module->state()->getById('/_prefetched.scss')?->css)->toBe('outer.scss');
+        expect($module->handleUse(new UseNode('prefetched'), new Environment())->content())->toBe('')
+            ->and($module->state()->getById('/_prefetched.scss')?->css->content())->toBe('outer.scss');
         $previous = $context->enterCompilation('inner.scss');
         $module->state()->prefetchModule('', 'prefetched', '/_prefetched.scss', 'invalid source {', $innerAst);
 
         $module->handleUse(new UseNode('sass:list', 'tools'), new Environment());
 
-        expect($module->handleUse(new UseNode('prefetched'), new Environment()))->toBe('')
-            ->and($module->state()->getById('/_prefetched.scss')?->css)->toBe('inner.scss')
+        expect($module->handleUse(new UseNode('prefetched'), new Environment())->content())->toBe('')
+            ->and($module->state()->getById('/_prefetched.scss')?->css->content())->toBe('inner.scss')
             ->and($context->functionRegistry->resolveModuleAlias('tools'))->toBe('list');
 
         $context->leaveCompilation($previous);
 
-        expect($module->handleUse(new UseNode('prefetched'), new Environment()))->toBe('')
+        expect($module->handleUse(new UseNode('prefetched'), new Environment())->content())->toBe('')
             ->and($seen)->toBe([$outerAst, $innerAst])
             ->and($context->functionRegistry->resolveModuleAlias('tools'))->toBe('math');
 
@@ -425,7 +430,7 @@ describe('Module body execution', function () {
         $previous = $context->enterCompilation('inner.scss');
         $inner    = $module->loadAndEvaluateModule('legacy', fromImport: true);
 
-        expect($inner['css'])->toBe('inner.scss')
+        expect($inner['css']->content())->toBe('inner.scss')
             ->and($inner['scope'])->not->toBe($outer['scope']);
 
         $context->leaveCompilation($previous);
@@ -434,13 +439,13 @@ describe('Module body execution', function () {
 
         expect($cached['cached'])->toBeTrue()
             ->and($cached['scope'])->toBe($outer['scope'])
-            ->and($cached['css'])->toBe('outer.scss');
+            ->and($cached['css']->content())->toBe('outer.scss');
 
         $context->enterCompilation('next.scss');
 
         $next = $module->loadAndEvaluateModule('legacy', fromImport: true);
 
-        expect($next['css'])->toBe('next.scss')
+        expect($next['css']->content())->toBe('next.scss')
             ->and($next['scope'])->not->toBe($outer['scope'])
             ->and($events)->toBe(['outer.scss', 'inner.scss', 'next.scss']);
     });

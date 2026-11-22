@@ -28,6 +28,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
@@ -39,6 +40,7 @@ use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Parser\ParsingSession;
+use Bugo\SCSS\Parser\Syntax;
 
 describe('Parser', function () {
     beforeEach(function () {
@@ -46,6 +48,41 @@ describe('Parser', function () {
     });
 
     describe('parse()', function () {
+        it('uses original Sass positions for tab indentation, dedents and merged expression lines', function () {
+            $source = ".parent\r\n\t.item\r\n\t\tcolor: red\r\n\r\n.tail\r\n\tpaint: foo(\r\n\t\tred,\r\n\t\tblue)\r\n";
+            $parser = new Parser();
+            $parsed = $parser->parse($source, new ParseOptions(Syntax::SASS));
+            [$parent, $tail] = $parsed->ast->children;
+            $nested = $parent->children[0];
+            $color  = $nested->children[0];
+            $paint  = $tail->children[0];
+
+            expect($parsed->source)->toContain('paint: foo(red, blue);')
+                ->and($parsed->originalSource)->toBe($source)
+                ->and([$nested->line, $nested->column])->toBe([2, 2])
+                ->and($color->sourcePosition())->toEqual(new SourcePosition(3, 3))
+                ->and([$color->value->line, $color->value->column])->toBe([3, 10])
+                ->and([$tail->line, $tail->column])->toBe([5, 1])
+                ->and([$paint->line, $paint->column])->toBe([6, 2])
+                ->and([$paint->value->arguments[0]->line, $paint->value->arguments[0]->column])->toBe([7, 3])
+                ->and([$paint->value->arguments[1]->line, $paint->value->arguments[1]->column])->toBe([8, 3]);
+
+            $untracked = $parser->parse($source, new ParseOptions(Syntax::SASS, trackSourceLocations: false));
+            $untrackedTail = $untracked->ast->children[1];
+
+            expect($untracked->source)->toBe($parsed->source)
+                ->and($untracked->originalSource)->toBe($source)
+                ->and([$untrackedTail->line, $untrackedTail->column])->toBe([1, 1]);
+        });
+
+        it('excludes a Sass selector escape from the reported token column', function () {
+            $source = "\\.literal\n  color: red";
+            $node = (new Parser())->parse($source, new ParseOptions(Syntax::SASS))->ast->children[0];
+
+            expect($node->selector)->toBe('.literal')
+                ->and([$node->line, $node->column])->toBe([1, 2]);
+        });
+
         it('parses simple CSS rules', function () {
             $source = '.test { color: red; }';
 
@@ -687,7 +724,7 @@ describe('Parser', function () {
                         new DeclarationNode('outline', new ListNode([
                             new NumberNode(1, 'px'),
                             new StringNode('solid', line: 8, column: 22),
-                            new ColorNode('#333'),
+                            new ColorNode('#333', 8, 28),
                         ]), 8, 9),
                     ], [], [
                         new DeclarationNode('outline', new ListNode([
@@ -698,23 +735,23 @@ describe('Parser', function () {
                     ], 7),
                 ], 4),
                 new RuleNode('.color_tests', [
-                    new DeclarationNode('hex-3', new ColorNode('#f00'), 15, 5),
-                    new DeclarationNode('hex-4', new ColorNode('#f008'), 16, 5),
-                    new DeclarationNode('hex-6', new ColorNode('#ff0000'), 17, 5),
-                    new DeclarationNode('hex-8', new ColorNode('#ff000080'), 18, 5),
+                    new DeclarationNode('hex-3', new ColorNode('#f00', 15, 12), 15, 5),
+                    new DeclarationNode('hex-4', new ColorNode('#f008', 16, 12), 16, 5),
+                    new DeclarationNode('hex-6', new ColorNode('#ff0000', 17, 12), 17, 5),
+                    new DeclarationNode('hex-8', new ColorNode('#ff000080', 18, 12), 18, 5),
                     new DeclarationNode('color-hsl', new FunctionNode('hsl', [
                         new NumberNode(120),
                         new NumberNode(100, '%'),
                         new NumberNode(50, '%'),
                     ], 20), 20, 5),
                     new DeclarationNode('color-mixed', new FunctionNode('color.mix', [
-                        new ColorNode('#fff'),
-                        new ColorNode('#000'),
+                        new ColorNode('#fff', 21, 28),
+                        new ColorNode('#000', 21, 34),
                         new NumberNode(20, '%'),
                     ], 21), 21, 5),
                     new DeclarationNode('color-mixed-named', new FunctionNode('color.mix', [
-                        new NamedArgumentNode('color1', new ColorNode('#fff')),
-                        new NamedArgumentNode('color2', new ColorNode('#000')),
+                        new NamedArgumentNode('color1', new ColorNode('#fff', 22, 43)),
+                        new NamedArgumentNode('color2', new ColorNode('#000', 22, 58)),
                         new NamedArgumentNode('weight', new NumberNode(20, '%')),
                     ], 22), 22, 5),
                 ], 14, 1, 14),
@@ -758,12 +795,12 @@ describe('Parser', function () {
                     new DeclarationNode('border', new ListNode([
                         new StringNode('thick', line: 54, column: 13),
                         new StringNode('double', line: 54, column: 19),
-                        new ColorNode('#32a1ce'),
+                        new ColorNode('#32a1ce', 54, 26),
                     ]), 54, 5),
                     new IncludeNode('functions', 'bRadius'),
                     new DeclarationNode('overflow', new StringNode('auto', line: 56, column: 15), 56, 5),
                     new IncludeNode(null, 'test-mixin', [
-                        new ColorNode('#333'),
+                        new ColorNode('#333', 57, 25),
                     ]),
                 ], 51, 1, 51),
             ]);
@@ -917,20 +954,16 @@ describe('Parser', function () {
             ->and($ast->children[0]->body)->toHaveCount(0);
     });
 
-    it('breaks out of directive block parsing after the loop guard threshold', function () {
-        $comments = [];
+    it('keeps an entire long directive block and leaves the following rule at the root', function () {
+        $body = str_repeat('/*! kept */ ; ', 1001);
+        $ast = $this->parser->parse('@mixin sample { ' . $body . ' width: 1px; } .after { width: 2px; }')->ast;
 
-        for ($i = 0; $i < 1001; $i++) {
-            $comments[] = '/*! kept */';
-        }
-
-        $ast = $this->parser->parse('@mixin sample { ' . implode(' ', $comments) . ' }')->ast;
-
-        expect($ast)->toBeInstanceOf(RootNode::class)
-            ->and($ast->children)->toHaveCount(2)
+        expect($ast->children)->toHaveCount(2)
             ->and($ast->children[0])->toBeInstanceOf(MixinNode::class)
-            ->and($ast->children[0]->body)->toHaveCount(1000)
-            ->and($ast->children[0]->body[0])->toBeInstanceOf(CommentNode::class);
+            ->and($ast->children[0]->body)->toHaveCount(1002)
+            ->and($ast->children[0]->body[1000])->toBeInstanceOf(CommentNode::class)
+            ->and($ast->children[0]->body[1001]->property)->toBe('width')
+            ->and($ast->children[1]->selector)->toBe('.after');
     });
 
     it('parses legacy = operator in function arguments for IE compatibility', function () {

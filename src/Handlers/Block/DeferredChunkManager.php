@@ -579,7 +579,7 @@ final readonly class DeferredChunkManager
     public function resolveRuleSelector(RuleNode $node, TraversalContext $ctx): string
     {
         return str_contains($node->selector, '#{')
-            ? $this->interpolation->interpolateText($node->selector, $ctx->env)
+            ? $this->interpolation->interpolateText($node->selector, $ctx->env, $node)
             : $node->selector;
     }
 
@@ -1182,7 +1182,7 @@ final readonly class DeferredChunkManager
         TraversalContext $ctx,
         array $saved,
     ): array {
-        $childPrelude  = $this->text->resolveDirectivePrelude($child->prelude, $ctx->env);
+        $childPrelude  = $this->text->resolveDirectivePrelude($child->prelude, $ctx->env, $child);
         $mergedPrelude = $this->mediaQueries->merge($parentMediaPrelude, $childPrelude)
             ?? $this->mediaQueries->combine($parentMediaPrelude, $childPrelude);
 

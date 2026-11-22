@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\CompilerContext;
+use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\LoadedModule;
@@ -11,8 +12,8 @@ use Bugo\SCSS\States\ModuleState;
 describe('ModuleState', function () {
     it('keeps module identity independent of reused namespace aliases', function () {
         $state = new ModuleState();
-        $first = new LoadedModule('/first/variables.scss', new Scope(), 'first');
-        $second = new LoadedModule('/second/variables.scss', new Scope(), 'second');
+        $first = new LoadedModule('/first/variables.scss', new Scope(), new RawChunk('first'));
+        $second = new LoadedModule('/second/variables.scss', new Scope(), new RawChunk('second'));
 
         $state->addByNamespace('variables', $first);
         $state->addByNamespace('variables', $second);
@@ -26,7 +27,7 @@ describe('ModuleState', function () {
 
     it('stores a forwarded module by id without creating a namespace alias', function () {
         $state = new ModuleState();
-        $module = new LoadedModule('/forwarded.scss', new Scope(), 'forwarded');
+        $module = new LoadedModule('/forwarded.scss', new Scope(), new RawChunk('forwarded'));
 
         $state->addById($module);
 
@@ -53,7 +54,7 @@ describe('ModuleState', function () {
         $state = new ModuleState();
         $scope = new Scope();
 
-        $state->registerModule('mod', 'x', $scope, '');
+        $state->registerModule('mod', 'x', $scope, new RawChunk(''));
         $state->importEvaluationDepth = 3;
         $state->hasUseDirective = true;
         $state->loadingFiles['file.scss'] = true;
@@ -95,7 +96,7 @@ describe('ModuleState', function () {
         $state = new ModuleState();
         $scope = new Scope();
 
-        $state->registerModule('theme', '/tmp/_theme.scss', $scope, '.css {}');
+        $state->registerModule('theme', '/tmp/_theme.scss', $scope, new RawChunk('.css {}'));
 
         $byNamespace = $state->getByNamespace('theme');
         $byId        = $state->getById('/tmp/_theme.scss');
@@ -103,7 +104,7 @@ describe('ModuleState', function () {
         expect($byNamespace)->toBeInstanceOf(LoadedModule::class)
             ->and($byNamespace?->id)->toBe('/tmp/_theme.scss')
             ->and($byNamespace?->scope)->toBe($scope)
-            ->and($byNamespace?->css)->toBe('.css {}')
+            ->and($byNamespace?->css->content())->toBe('.css {}')
             ->and($byId)->toBe($byNamespace);
     });
 
@@ -113,7 +114,7 @@ describe('ModuleState', function () {
 
         expect($state->hasNamespace('theme'))->toBeFalse();
 
-        $state->registerModule('theme', 'id', $scope, '');
+        $state->registerModule('theme', 'id', $scope, new RawChunk(''));
 
         expect($state->hasNamespace('theme'))->toBeTrue()
             ->and($state->hasNamespace('other'))->toBeFalse();
@@ -122,7 +123,7 @@ describe('ModuleState', function () {
     it('addByNamespace() re-registers a module under a different namespace', function () {
         $state  = new ModuleState();
         $scope  = new Scope();
-        $module = new LoadedModule('id', $scope, 'css');
+        $module = new LoadedModule('id', $scope, new RawChunk('css'));
 
         $state->addByNamespace('alias', $module);
 

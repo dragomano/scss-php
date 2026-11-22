@@ -37,6 +37,7 @@ final readonly class DeprecatedExpressionStrategy implements EvaluationStrategyI
             $node->message,
             $node->line,
             $node->column,
+            $node,
         );
 
         return $this->evaluateValue->evaluate($node->expression, $env, $options);

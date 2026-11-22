@@ -20,6 +20,7 @@ use Bugo\SCSS\Runtime\BuiltinFunctionBinding;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Runtime\VariableEntry;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CalculationEvaluator;
@@ -34,6 +35,7 @@ use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\FunctionCallEvaluator;
 use Bugo\SCSS\Services\LoopIterator;
+use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Services\ModuleReferenceLoaderInterface;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
 use Bugo\SCSS\Services\UserFunctionExecutor;
@@ -94,6 +96,7 @@ describe('FunctionCallEvaluator', function () {
             new NullLogger(),
             $this->modules,
             $serializer ?? new ValueSerializer($context->colorSerializer),
+            new MetaModuleConfiguration($context->sourceMapState(...)),
         );
 
         $this->createUserFunctions = static function (AstValueEvaluatorInterface $results) use ($context): UserFunctionExecutor {
@@ -628,7 +631,7 @@ describe('FunctionCallEvaluator', function () {
 
         $this->arguments->shouldReceive('resolveCallArguments')->once()->with($node->arguments, $this->env)
             ->andReturn(new ResolvedCallArguments([new SassString('theme')], ['with' => $configuration]));
-        $this->modules->shouldReceive('loadModuleReference')->once()->with('theme', ['size' => $size])
+        $this->modules->shouldReceive('loadModuleReference')->once()->with('theme', ['size' => new VariableEntry($size)])
             ->andReturn($reference);
 
         expect($this->functions->evaluate($node, $this->env))->toBe($reference);

@@ -9,15 +9,18 @@ namespace Bugo\SCSS\Nodes;
  */
 final class DirectiveNode extends StatementNode
 {
+    use HasLayoutPosition;
+
     /**
      * @param NodeList $body
      */
     public function __construct(
-        public string $name,
-        public string $prelude = '',
-        public array $body = [],
-        public bool $hasBlock = false,
-        public int $line = 0,
-        public int $column = 0,
+        public readonly string $name,
+        public readonly string $prelude = '',
+        public readonly array $body = [],
+        public readonly bool $hasBlock = false,
+        public readonly int $line = 0,
+        public readonly int $column = 0,
+        private readonly ?SourcePosition $layoutPosition = null,
     ) {}
 }

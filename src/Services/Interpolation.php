@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\ExpressionParserInterface;
+use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializerInterface;
+use Bugo\SCSS\Parser\SourceSpan;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Style;
@@ -31,7 +32,7 @@ use function trim;
 final readonly class Interpolation
 {
     public function __construct(
-        private ExpressionParserInterface $parser,
+        private CompilerFrontend $parser,
         private AstValueEvaluatorInterface $valueEvaluator,
         private ValueSerializerInterface $valueSerializer,
         private SlashDivisionEvaluator $slashDivision,
@@ -39,18 +40,27 @@ final readonly class Interpolation
         private VariableResolver $variables,
     ) {}
 
-    public function interpolateText(string $text, Environment $env): string
-    {
+    public function interpolateText(
+        string $text,
+        Environment $env,
+        ?AstNode $origin = null,
+    ): string {
         if (! str_contains($text, '#{')) {
             return $text;
         }
 
         $resolved  = $text;
         $maxPasses = 10;
+        $source    = $this->parser->sourceFor($origin, $text);
 
         for ($pass = 0; $pass < $maxPasses; $pass++) {
             $previous = $resolved;
-            $resolved = $this->replaceInterpolations($resolved, $env);
+            $resolved = $this->interpolate(
+                $resolved,
+                $env,
+                false,
+                $this->parser->locate($resolved, $source),
+            );
 
             if ($resolved === $previous) {
                 break;
@@ -60,12 +70,31 @@ final readonly class Interpolation
         return $resolved;
     }
 
-    public function replaceInterpolations(string $value, Environment $env, bool $decoded = false): string
-    {
+    public function replaceInterpolations(
+        string $value,
+        Environment $env,
+        bool $decoded = false,
+        ?AstNode $origin = null,
+    ): string {
+        return $this->interpolate(
+            $value,
+            $env,
+            $decoded,
+            $this->parser->sourceFor($origin, $value),
+        );
+    }
+
+    private function interpolate(
+        string $value,
+        Environment $env,
+        bool $decoded,
+        ?SourceSpan $source,
+    ): string {
         if (! $decoded) {
             $value = StringEscapeDecoder::protectHashes($value);
         }
 
+        $source = $this->parser->locate($value, $source);
         $result = '';
         $length = strlen($value);
         $index  = 0;
@@ -92,8 +121,7 @@ final readonly class Interpolation
 
                 if ($char === '/' && ($value[$cursor + 1] ?? '') === '*') {
                     $commentEnd = strpos($value, '*/', $cursor + 2);
-
-                    $cursor = $commentEnd === false ? $length : $commentEnd + 2;
+                    $cursor     = $commentEnd === false ? $length : $commentEnd + 2;
 
                     continue;
                 }
@@ -128,24 +156,33 @@ final readonly class Interpolation
             $expr  = trim(substr($value, $start, $cursor - $start - 1));
             $index = $cursor;
 
-            $result .= $this->resolveInterpolationExpression($expr, $env);
+            $result .= $this->resolveInterpolationExpression(
+                $expr,
+                $env,
+                $source?->slice($start, $cursor - $start - 1),
+            );
         }
 
         return $result;
     }
 
-    private function resolveInterpolationExpression(string $expr, Environment $env): string
-    {
+    private function resolveInterpolationExpression(
+        string $expr,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
         if ($expr === '') {
             return '';
         }
 
+        $source = $this->parser->locate($expr, $source);
+
         if (str_contains($expr, '#{')) {
             if ($this->isInterpolatedStringTemplate($expr)) {
-                return $this->interpolateQuotedTemplate($expr, $env);
+                return $this->interpolateQuotedTemplate($expr, $env, $source);
             }
 
-            $expr = $this->substituteNestedInterpolationsAsLiterals($expr, $env);
+            $expr = $this->substituteNestedInterpolationsAsLiterals($expr, $env, $source);
         }
 
         if ($expr[0] === '$') {
@@ -162,13 +199,17 @@ final readonly class Interpolation
             return StringEscapeDecoder::decodeLiteral(substr($expr, 1, -1));
         }
 
-        $valueNode = $this->parser->parseInlineExpression($expr);
+        $valueNode = $this->parser->parseIn($expr, $source);
 
         $isBareAmpersand = $valueNode instanceof StringNode
             && $valueNode->value === '&'
             && ! $valueNode->isSelectorValue;
 
-        if ($valueNode instanceof StringNode && $valueNode->value === $expr && ! $isBareAmpersand) {
+        if (
+            $valueNode instanceof StringNode
+            && $valueNode->value === $expr
+            && ! $isBareAmpersand
+        ) {
             return $expr;
         }
 
@@ -184,8 +225,11 @@ final readonly class Interpolation
         return $this->formatInterpolationValue($evaluated);
     }
 
-    private function interpolateQuotedTemplate(string $expr, Environment $env): string
-    {
+    private function interpolateQuotedTemplate(
+        string $expr,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
         $length      = strlen($expr);
         $result      = '';
         $staticStart = 1;
@@ -221,20 +265,35 @@ final readonly class Interpolation
                 break;
             }
 
-            $result .= StringEscapeDecoder::decodeLiteral(substr($expr, $staticStart, $index - $staticStart));
-            $result .= $this->resolveInterpolationExpression(trim(substr($expr, $index + 2, $cursor - $index - 3)), $env);
+            $result .= StringEscapeDecoder::decodeLiteral(
+                substr($expr, $staticStart, $index - $staticStart),
+            );
+
+            $start         = $index + 2;
+            $lengthOfInner = $cursor - $start - 1;
+
+            $result .= $this->resolveInterpolationExpression(
+                trim(substr($expr, $start, $lengthOfInner)),
+                $env,
+                $source?->slice($start, $lengthOfInner),
+            );
 
             $index       = $cursor;
             $staticStart = $cursor;
         }
 
-        $result .= StringEscapeDecoder::decodeLiteral(substr($expr, $staticStart, $length - 1 - $staticStart));
+        $result .= StringEscapeDecoder::decodeLiteral(
+            substr($expr, $staticStart, $length - 1 - $staticStart),
+        );
 
         return $result;
     }
 
-    private function substituteNestedInterpolationsAsLiterals(string $expr, Environment $env): string
-    {
+    private function substituteNestedInterpolationsAsLiterals(
+        string $expr,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
         $length = strlen($expr);
         $index  = 0;
         $result = '';
@@ -250,8 +309,7 @@ final readonly class Interpolation
             }
 
             $result .= substr($expr, $index, $pos - $index);
-
-            $quote = $this->quoteStateBefore($expr, $index, $pos, $quote);
+            $quote   = $this->quoteStateBefore($expr, $index, $pos, $quote);
 
             $start  = $pos + 2;
             $cursor = $start;
@@ -273,9 +331,14 @@ final readonly class Interpolation
                 break;
             }
 
-            $inner    = trim(substr($expr, $start, $cursor - $start - 1));
-            $index    = $cursor;
-            $resolved = $this->resolveInterpolationExpression($inner, $env);
+            $inner = trim(substr($expr, $start, $cursor - $start - 1));
+            $index = $cursor;
+
+            $resolved = $this->resolveInterpolationExpression(
+                $inner,
+                $env,
+                $source?->slice($start, $cursor - $start - 1),
+            );
 
             $result .= $quote !== ''
                 ? $resolved
@@ -285,8 +348,12 @@ final readonly class Interpolation
         return $result;
     }
 
-    private function quoteStateBefore(string $expr, int $from, int $until, string $initial): string
-    {
+    private function quoteStateBefore(
+        string $expr,
+        int $from,
+        int $until,
+        string $initial,
+    ): string {
         $quote = $initial;
         $index = $from;
 
@@ -433,7 +500,9 @@ final readonly class Interpolation
             return $formatted;
         }
 
-        return $value instanceof SassNull ? '' : $this->valueSerializer->serialize($value, $this->style);
+        return $value instanceof SassNull
+            ? ''
+            : $this->valueSerializer->serialize($value, $this->style);
     }
 
     /**
@@ -448,7 +517,11 @@ final readonly class Interpolation
         foreach ($parts as $index => $part) {
             $current = $items[$index] ?? null;
 
-            if ($previous !== null && ! $this->isPreservedSlashDivision($previous) && ! $this->isPreservedSlashDivision($current)) {
+            if (
+                $previous !== null
+                && ! $this->isPreservedSlashDivision($previous)
+                && ! $this->isPreservedSlashDivision($current)
+            ) {
                 $formatted .= ' ';
             }
 

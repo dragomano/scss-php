@@ -87,7 +87,7 @@ describe('Imported builtin mixins', function () {
             return 'inline-css';
         });
 
-        expect($css)->toBe('inline-css')
+        expect($css?->content())->toBe('inline-css')
             ->and($scope->findImportedBuiltinMixin('new-load-css'))->toBe(BuiltinMixinBinding::LoadCss)
             ->and($scope->findImportedBuiltinMixin('old-apply'))->toBeNull()
             ->and($module->importEvaluationDepth())->toBe(0);

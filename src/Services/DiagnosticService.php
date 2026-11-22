@@ -5,26 +5,57 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\States\SourceMapState;
 use Closure;
 use Psr\Log\LoggerInterface;
 
+use function strspn;
+
 final readonly class DiagnosticService
 {
-    /** @param Closure(): string $sourceFile */
+    /**
+     * @param Closure(): string $sourceFile
+     * @param (Closure(): SourceMapState)|null $sourceMaps
+     */
     public function __construct(
         private Closure $sourceFile,
         private bool $verboseLogging,
         private LoggerInterface $logger,
+        private ?Closure $sourceMaps = null,
     ) {}
 
-    public function log(DiagnosticType $type, string $message, ?int $line = null, ?int $column = null): void
-    {
+    public function log(
+        DiagnosticType $type,
+        string $message,
+        ?int $line = null,
+        ?int $column = null,
+        ?AstNode $origin = null,
+    ): void {
+        $fragment = $origin === null || $this->sourceMaps === null
+            ? null
+            : ($this->sourceMaps)()->span($origin);
+
+        if ($fragment !== null && $fragment->reparsed) {
+            $position = $fragment->position(strspn($fragment->text, "( \t\n"));
+
+            $this->emit(
+                $type,
+                $message,
+                $fragment->file,
+                $column === null ? $position->line : $line,
+                $column ?? $position->column,
+            );
+
+            return;
+        }
+
         $this->emit($type, $message, ($this->sourceFile)(), $line, $column);
     }
 
-    public function warning(string $message, ?int $line = null): void
+    public function warning(string $message, ?int $line = null, ?AstNode $origin = null): void
     {
-        $this->log(DiagnosticType::WARNING, $message, $line);
+        $this->log(DiagnosticType::WARNING, $message, $line, origin: $origin);
     }
 
     public function error(string $message, ?int $line = null, ?int $column = null): never
@@ -67,5 +98,4 @@ final readonly class DiagnosticService
             DiagnosticType::ERROR   => $this->logger->error($logMessage, $context),
         };
     }
-
 }

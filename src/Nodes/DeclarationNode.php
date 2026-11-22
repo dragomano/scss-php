@@ -6,11 +6,14 @@ namespace Bugo\SCSS\Nodes;
 
 final class DeclarationNode extends StatementNode
 {
+    use HasLayoutPosition;
+
     public function __construct(
-        public string $property,
-        public AstNode $value,
-        public int $line = 1,
-        public int $column = 1,
-        public bool $important = false,
+        public readonly string $property,
+        public readonly AstNode $value,
+        public readonly int $line = 1,
+        public readonly int $column = 1,
+        public readonly bool $important = false,
+        private readonly ?SourcePosition $layoutPosition = null,
     ) {}
 }

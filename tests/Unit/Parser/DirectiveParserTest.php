@@ -30,6 +30,7 @@ use Bugo\SCSS\Parser\CallableDirectiveValueContextInterface;
 use Bugo\SCSS\Parser\DirectiveParser;
 use Bugo\SCSS\Parser\InlineValueParserInterface;
 use Bugo\SCSS\Parser\ModuleDirectiveContextInterface;
+use Bugo\SCSS\Parser\SourceSpan;
 use Bugo\SCSS\Parser\TokenStreamHelper;
 
 function directiveTestToken(
@@ -99,7 +100,7 @@ function createDirectiveParserForTest(array $tokens, array $overrides = []): Dir
     };
 
     $inlineValueParser = new class implements InlineValueParserInterface {
-        public function parseInlineValue(string $expression): AstNode
+        public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
         {
             return new StringNode($expression);
         }
@@ -560,13 +561,15 @@ describe('DirectiveParser', function () {
                 ->and($node->condition)->toContain('not');
         });
 
-        it('stops reading supports conditions after the loop guard threshold', function () {
-            $ast  = $this->parser->parse('@supports ' . str_repeat('(', 1002) . 'display:grid')->ast;
+        it('keeps the entire supports condition and its body', function () {
+            $condition = str_repeat('(display: grid) and ', 150) . '(color: red)';
+            $ast = $this->parser->parse("@supports $condition { .grid { display: grid; } }")->ast;
             $node = $ast->children[0];
 
-            expect($node)->toBeInstanceOf(SupportsNode::class)
-                ->and(strlen($node->condition))->toBe(1000)
-                ->and($node->condition)->toBe(str_repeat('(', 1000));
+            expect($ast->children)->toHaveCount(1)
+                ->and($node)->toBeInstanceOf(SupportsNode::class)
+                ->and($node->condition)->toBe($condition)
+                ->and($node->body[0]->selector)->toBe('.grid');
         });
     });
 

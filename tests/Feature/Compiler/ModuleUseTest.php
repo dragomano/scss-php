@@ -416,7 +416,7 @@ describe('Compiler', function () {
             $loader  = new MemoryLoader(['/theme.css' => ".a {}\n"]);
             $runtime = RuntimeFactory::createRuntime(loader: $loader);
 
-            expect($runtime->module()->moduleCssInBranch('/theme.css', '/branch'))->toBe('');
+            expect($runtime->module()->moduleCssInBranch('/theme.css', '/branch')->content())->toBe('');
         });
 
         it('throws for @use configuration whose forwarded target cannot be loaded', function () {

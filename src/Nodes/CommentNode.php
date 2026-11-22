@@ -6,11 +6,14 @@ namespace Bugo\SCSS\Nodes;
 
 final class CommentNode extends StatementNode
 {
+    use HasLayoutPosition;
+
     public function __construct(
-        public string $value,
-        public bool $isPreserved = false,
-        public int $line = 1,
-        public int $column = 1,
-        public bool $afterClosingBrace = false,
+        public readonly string $value,
+        public readonly bool $isPreserved = false,
+        public readonly int $line = 1,
+        public readonly int $column = 1,
+        public readonly bool $afterClosingBrace = false,
+        private readonly ?SourcePosition $layoutPosition = null,
     ) {}
 }

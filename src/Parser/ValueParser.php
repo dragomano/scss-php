@@ -141,6 +141,7 @@ final readonly class ValueParser implements
                                 . "Write \"a $word b\" for subtraction or \"a ({$word}b)\" for a list.",
                             'line'    => $operatorToken->line,
                             'column'  => $operatorToken->column,
+                            'offset'  => $operatorToken->start,
                         ];
                     }
 
@@ -198,6 +199,24 @@ final readonly class ValueParser implements
     {
         $this->stream->skipWhitespace();
 
+        $start = $this->stream->current()->start;
+        $value = $this->readSingleValue();
+
+        if (
+            $value !== null
+            && (
+                $this->stream->isReparsing()
+                || ($value instanceof StringNode && str_contains($value->value, '#{'))
+            )
+        ) {
+            return $this->stream->record($value, $start);
+        }
+
+        return $value;
+    }
+
+    private function readSingleValue(): ?AstNode
+    {
         if ($this->stream->isEof()) {
             return null;
         }
@@ -212,7 +231,11 @@ final readonly class ValueParser implements
             $identifier = $this->functions->parseIdentifierOrFunction();
 
             if ($identifier instanceof FunctionNode) {
-                return new FunctionNode('+' . $identifier->name, $identifier->arguments, $identifier->line);
+                return new FunctionNode(
+                    '+' . $identifier->name,
+                    $identifier->arguments,
+                    $identifier->line,
+                );
             }
         }
 
@@ -245,7 +268,7 @@ final readonly class ValueParser implements
 
             $this->stream->advance();
 
-            return new StringNode($token->value, true);
+            return new StringNode($token->value, true, $token->line, $token->column);
         }
 
         if (
@@ -264,11 +287,19 @@ final readonly class ValueParser implements
             $token = $this->stream->current();
 
             $this->stream->advance();
-            if (($token->value !== '' && ctype_xdigit($token->value)) && in_array(strlen($token->value), [3, 4, 6, 8], true)) {
-                return new ColorNode('#' . $token->value);
+
+            if (
+                ($token->value !== '' && ctype_xdigit($token->value))
+                && in_array(strlen($token->value), [3, 4, 6, 8], true)
+            ) {
+                return new ColorNode('#' . $token->value, $token->line, $token->column);
             }
 
-            return new StringNode('#' . $token->value);
+            return new StringNode(
+                '#' . $token->value,
+                line: $token->line,
+                column: $token->column,
+            );
         }
 
         if ($type === TokenType::CSS_VARIABLE) {
@@ -408,8 +439,7 @@ final readonly class ValueParser implements
 
                 $this->stream->skipWhitespace();
 
-                $value = $this->parseParenthesizedMapValue();
-
+                $value   = $this->parseParenthesizedMapValue();
                 $pairs[] = new MapPair($entry, $value);
             } else {
                 $items[] = $entry;
@@ -465,7 +495,10 @@ final readonly class ValueParser implements
                     return $singleItem;
                 }
 
-                if ($singleItem instanceof NumberNode || $singleItem instanceof FunctionNode) {
+                if (
+                    $singleItem instanceof NumberNode
+                    || $singleItem instanceof FunctionNode
+                ) {
                     $singleItem->parenthesized++;
                 } else {
                     return new ListNode([$singleItem], 'space', false, 1);
@@ -562,12 +595,15 @@ final readonly class ValueParser implements
                 $this->stream->skipWhitespaceAndComments();
 
                 if ($this->stream->consume(TokenType::COLON)) {
-                    $name = TokenStreamHelper::registerNamedArgument($name, $namedArguments, $argumentToken);
+                    $name = TokenStreamHelper::registerNamedArgument(
+                        $name,
+                        $namedArguments,
+                        $argumentToken,
+                    );
 
                     $this->stream->skipWhitespace();
 
-                    $value = $this->parseCommaSeparatedValueOrEmptyList();
-
+                    $value       = $this->parseCommaSeparatedValueOrEmptyList();
                     $arguments[] = new NamedArgumentNode($name, $value);
 
                     $this->consumeArgumentSeparator();
@@ -664,7 +700,10 @@ final readonly class ValueParser implements
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if ($token->type === TokenType::HASH && $this->stream->peek()->type === TokenType::LBRACE) {
+            if (
+                $token->type === TokenType::HASH
+                && $this->stream->peek()->type === TokenType::LBRACE
+            ) {
                 $interpolationDepth++;
 
                 $this->stream->advance(2);
@@ -841,7 +880,10 @@ final readonly class ValueParser implements
             if (in_array($char, [' ', "\t", "\r", "\n"], true)) {
                 $runEnd = $index + 1;
 
-                while ($runEnd < $length && in_array($value[$runEnd], [' ', "\t", "\r", "\n"], true)) {
+                while (
+                    $runEnd < $length
+                    && in_array($value[$runEnd], [' ', "\t", "\r", "\n"], true)
+                ) {
                     $runEnd++;
                 }
 
@@ -874,8 +916,10 @@ final readonly class ValueParser implements
         return $this->collapseCustomPropertyTrailingWhitespace($result, $atEnd);
     }
 
-    private function collapseCustomPropertyTrailingWhitespace(string $value, bool $atEnd): string
-    {
+    private function collapseCustomPropertyTrailingWhitespace(
+        string $value,
+        bool $atEnd,
+    ): string {
         $length = strlen($value);
         $end    = $length;
 
@@ -965,21 +1009,26 @@ final readonly class ValueParser implements
 
     /**
      * @param array<int, array<int, AstNode>> $groups
-     * @param array{message: string, line: int, column: int}|null $deprecatedExpression
+     * @param array{message: string, line: int, column: int, offset: int}|null $deprecatedExpression
      */
-    private function wrapDeprecatedExpression(array $groups, ?array $deprecatedExpression): ?AstNode
-    {
+    private function wrapDeprecatedExpression(
+        array $groups,
+        ?array $deprecatedExpression,
+    ): ?AstNode {
         $result = $this->buildListFromGroups($groups);
 
         if ($deprecatedExpression === null || ! $result instanceof AstNode) {
             return $result;
         }
 
-        return new DeprecatedExpressionNode(
-            $result,
-            $deprecatedExpression['message'],
-            $deprecatedExpression['line'],
-            $deprecatedExpression['column'],
+        return $this->stream->record(
+            new DeprecatedExpressionNode(
+                $result,
+                $deprecatedExpression['message'],
+                $deprecatedExpression['line'],
+                $deprecatedExpression['column'],
+            ),
+            $deprecatedExpression['offset'],
         );
     }
 
@@ -1046,10 +1095,8 @@ final readonly class ValueParser implements
             return null;
         }
 
-        $savedPosition = $this->stream->getPosition();
-
-        $result = '';
-
+        $savedPosition    = $this->stream->getPosition();
+        $result           = '';
         $sawInterpolation = false;
         $consumedAny      = false;
 
@@ -1085,7 +1132,11 @@ final readonly class ValueParser implements
                 continue;
             }
 
-            if ($token->type === TokenType::NUMBER && $sawInterpolation && ! str_starts_with($token->value, '+')) {
+            if (
+                $token->type === TokenType::NUMBER
+                && $sawInterpolation
+                && ! str_starts_with($token->value, '+')
+            ) {
                 $result .= $token->value;
 
                 $consumedAny = true;

@@ -31,7 +31,7 @@ describe('Scope', function () {
 
         $configured = new SassString('configured');
 
-        $root->setConfiguredVariables(['value' => $configured]);
+        $root->setConfiguredVariables(['value' => new VariableEntry($configured)]);
         $child->setVariable('value', new SassString('default'), global: true, default: true, line: 9);
 
         expect($root->getVariable('value'))->toBe($configured)
@@ -380,7 +380,7 @@ describe('Scope', function () {
         $scope      = new Scope();
         $configured = new SassString('configured');
 
-        $scope->setConfiguredVariables(['x' => $configured]);
+        $scope->setConfiguredVariables(['x' => new VariableEntry($configured)]);
         $scope->setVariable('x', new SassString('new'), default: true);
 
         expect($scope->getVariable('x'))->toBe($configured);

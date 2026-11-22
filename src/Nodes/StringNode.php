@@ -8,11 +8,13 @@ use Stringable;
 
 final class StringNode extends AstNode implements Stringable
 {
+    use HasSourcePosition;
+
     public function __construct(
         public string $value,
         public bool $quoted = false,
-        public int $line = 0,
-        public int $column = 0,
+        public readonly int $line = 0,
+        public readonly int $column = 0,
         public bool $isSelectorValue = false,
         public bool $isSlashOperator = false,
         public bool $isSpecialString = false,

@@ -484,7 +484,7 @@ describe('Compiler', function () {
             expect($css)->toBe('')
                 ->and($this->logger->records)->toHaveCount(2)
                 ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> if(media(width >= 3000px): big; else: small)')
-                ->and($this->logger->records[1]['message'])->toBe('input.scss:5 >>> small');
+                ->and($this->logger->records[1]['message'])->toBe('input.scss:8 >>> small');
         });
 
         it('logs @debug directives in sass syntax with inline comments in default mode', function () {

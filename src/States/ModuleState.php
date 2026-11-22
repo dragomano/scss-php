@@ -6,6 +6,7 @@ namespace Bugo\SCSS\States;
 
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\Nodes\RootNode;
+use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Runtime\ConfigurationIdentity;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Values\SassValue;
@@ -24,7 +25,7 @@ final class ModuleState
     /** @var array<string, LoadedModule> */
     public array $importedModules = [];
 
-    /** @var array<string, array{id?: string, scope: Scope, css: string}> */
+    /** @var array<string, array{id?: string, scope: Scope, css: OutputChunk}> */
     public array $forwardedModules = [];
 
     /** @var array<string, bool> */
@@ -56,7 +57,7 @@ final class ModuleState
 
     public string $currentImportRoot = '';
 
-    /** @var array<string, array<string, string>> */
+    /** @var array<string, array<string, OutputChunk>> */
     public array $branchModuleCss = [];
 
     /** @var array<string, array<string, bool>> */
@@ -92,7 +93,7 @@ final class ModuleState
         string $namespace,
         string $id,
         Scope $scope,
-        string $css,
+        OutputChunk $css,
     ): void {
         $this->addByNamespace($namespace, new LoadedModule($id, $scope, $css));
     }

@@ -21,6 +21,7 @@ use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\IncludeNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\WarnNode;
@@ -73,7 +74,11 @@ final readonly class DirectiveParser
 
         $name = $this->moduleValueContext->consumeIdentifier();
 
-        if ($name === '' && $this->stream->is(TokenType::HASH) && $this->stream->peek()->type === TokenType::LBRACE) {
+        if (
+            $name === ''
+            && $this->stream->is(TokenType::HASH)
+            && $this->stream->peek()->type === TokenType::LBRACE
+        ) {
             $name = $this->readInterpolatedDirectiveName();
         } elseif (
             $name !== ''
@@ -95,9 +100,16 @@ final readonly class DirectiveParser
             'use'       => $this->parseUseDirective(),
             'import'    => $this->parseImportDirective(),
             'forward'   => $this->parseForwardDirective(),
-            'font-face' => $this->parsingContext->parseRuleFromSelector('@font-face', $atToken->line, $atToken->column),
+            'font-face' => $this->parsingContext->parseRuleFromSelector(
+                '@font-face',
+                $atToken->line,
+                $atToken->column,
+            ),
             'include'   => $this->parseIncludeDirective(),
-            'content'   => $this->callable->parseContentDirective($atToken->line, $atToken->column),
+            'content'   => $this->callable->parseContentDirective(
+                $atToken->line,
+                $atToken->column,
+            ),
             'mixin'     => $this->parseMixinDirective($atToken->line),
             'extend'    => $this->parseExtendDirective(),
             'at-root'   => $this->parseAtRootDirective(),
@@ -106,11 +118,16 @@ final readonly class DirectiveParser
             'error'     => $this->parseErrorDirective($atToken->line, $atToken->column),
             'return'    => $this->parseReturnDirective(),
             'if'        => $this->parseIfDirective($atToken->line),
-            'each'      => $this->parseEachDirective(),
-            'for'       => $this->parseForDirective(),
+            'each'      => $this->parseEachDirective($atToken),
+            'for'       => $this->parseForDirective($atToken),
             'while'     => $this->parseWhileDirective($atToken->line),
             'supports'  => $this->parseSupportsDirective(),
-            default     => $this->parseGenericDirective($name, $atToken->line, $atToken->column),
+            default     => $this->parseGenericDirective(
+                $name,
+                $atToken->line,
+                $atToken->column,
+                $atToken->layoutPositionFor($atToken->line, $atToken->column),
+            ),
         };
     }
 
@@ -139,8 +156,11 @@ final readonly class DirectiveParser
         return $this->callable->parseMixinDirective($line);
     }
 
-    public function parseFunctionDirective(string $keyword = 'function', int $line = 1, int $column = 1): AstNode
-    {
+    public function parseFunctionDirective(
+        string $keyword = 'function',
+        int $line = 1,
+        int $column = 1,
+    ): AstNode {
         return $this->callable->parseFunctionDirective($keyword, $line, $column);
     }
 
@@ -175,13 +195,15 @@ final readonly class DirectiveParser
     {
         $this->stream->skipWhitespace();
 
-        $prelude = '';
+        $preludeStart = $this->stream->current()->start;
+        $prelude      = '';
 
         if (! $this->stream->is(TokenType::LBRACE)) {
             $prelude = trim($this->readPreludeUntilBlock());
         }
 
-        $body = $this->parsingContext->parseBlock();
+        $preludeEnd = $this->stream->current()->start;
+        $body       = $this->parsingContext->parseBlock();
 
         if ($prelude === '') {
             return new AtRootNode($body);
@@ -193,7 +215,11 @@ final readonly class DirectiveParser
             return new AtRootNode($body, $query['mode'], $query['rules']);
         }
 
-        return new AtRootNode([new RuleNode($prelude, $body)]);
+        return new AtRootNode([$this->stream->record(
+            new RuleNode($prelude, $body),
+            $preludeStart,
+            $preludeEnd,
+        )]);
     }
 
     public function parseDebugDirective(int $line = 1, int $column = 1): DebugNode
@@ -215,17 +241,15 @@ final readonly class DirectiveParser
     {
         $this->stream->skipWhitespaceAndComments();
 
+        $start     = $this->stream->current()->start;
         $condition = $this->parseCondition(true);
+        $end       = $this->stream->current()->start;
         $ifBody    = $this->parsingContext->parseBlock();
 
         $elseIfBranches = [];
         $elseBody       = [];
-        $maxIterations  = 10;
-        $iterations     = 0;
 
-        while ($iterations < $maxIterations) {
-            $iterations++;
-
+        while (! $this->stream->isEof()) {
             $lookbackPos = $this->stream->getPosition();
 
             $this->stream->skipWhitespaceAndComments();
@@ -250,10 +274,7 @@ final readonly class DirectiveParser
             }
 
             if ($keyword === 'elseif') {
-                $elseIfCondition = $this->parseCondition(true);
-                $elseIfBody      = $this->parsingContext->parseBlock();
-
-                $elseIfBranches[] = new ElseIfNode($elseIfCondition, $elseIfBody, $elseToken->line);
+                $elseIfBranches[] = $this->parseElseIfBranch($elseToken->line);
 
                 continue;
             }
@@ -270,10 +291,7 @@ final readonly class DirectiveParser
                 $this->stream->advance();
                 $this->stream->skipWhitespaceAndComments();
 
-                $elseIfCondition = $this->parseCondition(true);
-                $elseIfBody      = $this->parsingContext->parseBlock();
-
-                $elseIfBranches[] = new ElseIfNode($elseIfCondition, $elseIfBody, $elseToken->line);
+                $elseIfBranches[] = $this->parseElseIfBranch($elseToken->line);
             } else {
                 $elseBody = $this->parsingContext->parseBlock();
 
@@ -281,15 +299,19 @@ final readonly class DirectiveParser
             }
         }
 
-        return new IfNode($condition, $ifBody, $elseIfBranches, $elseBody, $line);
+        return $this->stream->record(
+            new IfNode($condition, $ifBody, $elseIfBranches, $elseBody, $line),
+            $start,
+            $end,
+        );
     }
 
-    public function parseForDirective(): AstNode
+    public function parseForDirective(?Token $atToken = null): AstNode
     {
         $this->stream->skipWhitespaceAndComments();
 
         if (! $this->stream->consume(TokenType::DOLLAR)) {
-            return $this->parseGenericDirective('for');
+            return $this->parseGenericDirective('for', layoutPosition: $atToken?->layoutPositionFor(0, 0));
         }
 
         $variable = $this->moduleValueContext->consumeIdentifier();
@@ -297,15 +319,22 @@ final readonly class DirectiveParser
         $this->stream->skipWhitespaceAndComments();
 
         if (! TokenStreamHelper::consumeKeyword($this->stream, 'from')) {
-            return $this->parseGenericDirective('for');
+            return $this->parseGenericDirective('for', layoutPosition: $atToken?->layoutPositionFor(0, 0));
         }
 
         $this->stream->skipWhitespaceAndComments();
 
-        $startExpr = TokenStreamHelper::readRawUntilIdentifier($this->stream, ['through', 'to']);
+        $start = $this->stream->current()->start;
+
+        $startExpr = TokenStreamHelper::readRawUntilIdentifier(
+            $this->stream,
+            ['through', 'to'],
+        );
+
+        $startSource = $this->stream->span($start, $this->stream->current()->start);
 
         if (! $this->stream->is(TokenType::IDENTIFIER)) {
-            return $this->parseGenericDirective('for');
+            return $this->parseGenericDirective('for', layoutPosition: $atToken?->layoutPositionFor(0, 0));
         }
 
         $inclusive = $this->stream->current()->value === 'through';
@@ -313,24 +342,26 @@ final readonly class DirectiveParser
         $this->stream->advance();
         $this->stream->skipWhitespaceAndComments();
 
-        $endExpr = TokenStreamHelper::readRawUntilToken($this->stream, TokenType::LBRACE);
-        $body    = $this->parsingContext->parseBlock();
+        $start     = $this->stream->current()->start;
+        $endExpr   = TokenStreamHelper::readRawUntilToken($this->stream, TokenType::LBRACE);
+        $endSource = $this->stream->span($start, $this->stream->current()->start);
+        $body      = $this->parsingContext->parseBlock();
 
         return new ForNode(
             $variable,
-            $this->inlineValueParser->parseInlineValue($startExpr),
-            $this->inlineValueParser->parseInlineValue($endExpr),
+            $this->inlineValueParser->parseInlineValue($startExpr, $startSource),
+            $this->inlineValueParser->parseInlineValue($endExpr, $endSource),
             $inclusive,
             $body,
         );
     }
 
-    public function parseEachDirective(): AstNode
+    public function parseEachDirective(?Token $atToken = null): AstNode
     {
         $this->stream->skipWhitespaceAndComments();
 
         if (! $this->stream->consume(TokenType::DOLLAR)) {
-            return $this->parseGenericDirective('each');
+            return $this->parseGenericDirective('each', layoutPosition: $atToken?->layoutPositionFor(0, 0));
         }
 
         $variables = [$this->moduleValueContext->consumeIdentifier()];
@@ -360,44 +391,43 @@ final readonly class DirectiveParser
         $this->stream->skipWhitespaceAndComments();
 
         if (! TokenStreamHelper::consumeKeyword($this->stream, 'in')) {
-            return $this->parseGenericDirective('each');
+            return $this->parseGenericDirective('each', layoutPosition: $atToken?->layoutPositionFor(0, 0));
         }
 
+        $start    = $this->stream->current()->start;
         $listExpr = TokenStreamHelper::readRawUntilToken($this->stream, TokenType::LBRACE);
+        $source   = $this->stream->span($start, $this->stream->current()->start);
         $body     = $this->parsingContext->parseBlock();
 
-        return new EachNode($variables, $this->inlineValueParser->parseInlineValue($listExpr), $body);
+        return new EachNode(
+            $variables,
+            $this->inlineValueParser->parseInlineValue($listExpr, $source),
+            $body,
+        );
     }
 
     public function parseWhileDirective(int $line = 1): AstNode
     {
-        [$condition, $body] = $this->parseConditionAndBlock();
+        [$condition, $body, $start, $end] = $this->parseConditionAndBlock();
 
-        return new WhileNode($condition, $body, $line);
+        return $this->stream->record(new WhileNode($condition, $body, $line), $start, $end);
     }
 
     public function parseSupportsDirective(): AstNode
     {
-        [$condition, $body] = $this->parseConditionAndBlock();
+        [$condition, $body, $start, $end] = $this->parseConditionAndBlock();
 
-        return new SupportsNode($condition, $body);
+        return $this->stream->record(new SupportsNode($condition, $body), $start, $end);
     }
 
     public function parseCondition(bool $dropComments = false): string
     {
         $condition          = '';
-        $loopCount          = 0;
         $parenDepth         = 0;
         $bracketDepth       = 0;
         $interpolationDepth = 0;
 
         while (! $this->stream->isEof()) {
-            $loopCount++;
-
-            if ($loopCount > 1000) {
-                break;
-            }
-
             $token = $this->stream->current();
 
             if (TokenStreamHelper::consumeInterpolationFragment($this->stream, $condition, $interpolationDepth, $token)) {
@@ -452,8 +482,12 @@ final readonly class DirectiveParser
         return trim($condition);
     }
 
-    public function parseGenericDirective(string $name, int $line = 0, int $column = 0): AstNode
-    {
+    public function parseGenericDirective(
+        string $name,
+        int $line = 0,
+        int $column = 0,
+        ?SourcePosition $layoutPosition = null,
+    ): AstNode {
         $this->stream->skipWhitespace();
 
         $prelude = $this->stream->getSource() !== ''
@@ -461,7 +495,15 @@ final readonly class DirectiveParser
             : $this->readPreludeTokenized();
 
         if ($this->stream->consume(TokenType::SEMICOLON)) {
-            return new DirectiveNode($name, $prelude, [], false, $line, $column);
+            return new DirectiveNode(
+                $name,
+                $prelude,
+                [],
+                false,
+                $line,
+                $column,
+                $layoutPosition,
+            );
         }
 
         if ($this->stream->consume(TokenType::LBRACE)) {
@@ -470,13 +512,20 @@ final readonly class DirectiveParser
             $body = $this->parsingContext->parseStatementsInsideBlock();
 
             $this->parsingContext->decrementBlockDepth();
-
             $this->stream->consume(TokenType::RBRACE);
 
-            return new DirectiveNode($name, $prelude, $body, true, $line, $column);
+            return new DirectiveNode(
+                $name,
+                $prelude,
+                $body,
+                true,
+                $line,
+                $column,
+                $layoutPosition,
+            );
         }
 
-        return new DirectiveNode($name, $prelude, [], false, $line, $column);
+        return new DirectiveNode($name, $prelude, [], false, $line, $column, $layoutPosition);
     }
 
     /**
@@ -765,13 +814,27 @@ final readonly class DirectiveParser
         return $message;
     }
 
+    private function parseElseIfBranch(int $line): ElseIfNode
+    {
+        $start     = $this->stream->current()->start;
+        $condition = $this->parseCondition(true);
+        $end       = $this->stream->current()->start;
+        $body      = $this->parsingContext->parseBlock();
+
+        return $this->stream->record(new ElseIfNode($condition, $body, $line), $start, $end);
+    }
+
     /**
-     * @return array{0: string, 1: array<int, AstNode>}
+     * @return array{string, array<int, AstNode>, int, int}
      */
     private function parseConditionAndBlock(): array
     {
         $this->stream->skipWhitespace();
 
-        return [$this->parseCondition(), $this->parsingContext->parseBlock()];
+        $start     = $this->stream->current()->start;
+        $condition = $this->parseCondition();
+        $end       = $this->stream->current()->start;
+
+        return [$condition, $this->parsingContext->parseBlock(), $start, $end];
     }
 }

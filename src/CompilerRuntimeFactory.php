@@ -62,6 +62,7 @@ use Bugo\SCSS\Services\ImportedCssQualifier;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\MediaQueryMerger;
+use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Services\Module;
 use Bugo\SCSS\Services\ModuleExportMerger;
 use Bugo\SCSS\Services\ModuleForwardValidator;
@@ -103,6 +104,8 @@ final class CompilerRuntimeFactory
     private readonly Interpolation $interpolation;
 
     private readonly VariableResolver $variables;
+
+    private readonly MetaModuleConfiguration $moduleConfiguration;
 
     private readonly CompilerDispatcher $dispatcher;
 
@@ -219,13 +222,15 @@ final class CompilerRuntimeFactory
         StylesheetParserInterface&ExpressionParserInterface $parser,
         private readonly LoggerInterface $logger,
     ) {
-        $this->frontend            = new CompilerFrontend($parser);
+        $this->frontend            = new CompilerFrontend($parser, $ctx->sourceMapState(...));
         $this->recursiveEvaluation = new RecursiveValueEvaluator();
         $this->values              = new ValueFactory(expressions: $this->frontend);
 
+        $this->moduleConfiguration = new MetaModuleConfiguration($ctx->sourceMapState(...));
         $this->variables = new VariableResolver(
             $this->recursiveEvaluation,
             $this->options->outputRules->dartSassCompatibility,
+            $ctx->sourceMapState(...),
         );
 
         $this->valueSerializer = new ValueSerializer($this->ctx->colorSerializer);
@@ -283,6 +288,7 @@ final class CompilerRuntimeFactory
         );
 
         $this->dispatcher = new CompilerDispatcher();
+
         $this->variableDeclarationApplier = new VariableDeclarationApplier(
             $this->createModuleVariableAssigner(),
             $this->variableAssignment,
@@ -356,6 +362,7 @@ final class CompilerRuntimeFactory
             static fn(): string => $ctx->session()->currentSourceFile,
             $this->options->verboseLogging,
             $this->logger,
+            $ctx->sourceMapState(...),
         );
     }
 
@@ -384,11 +391,11 @@ final class CompilerRuntimeFactory
             ): string => $syntax === Syntax::CSS
                 ? $plainCssRenderer->render($ast, $env)
                 : $dispatcher->compile($ast, $env),
-            $this->slashDivision,
-            new ForwardConfigurationResolver($this->slashDivision),
+            new ForwardConfigurationResolver($this->slashDivision, $this->variables),
             $this->moduleExports,
             new ConfigurableVariableCollector($this->loader, $this->frontend),
             new ModuleForwardValidator($this->ctx->functionRegistry),
+            $this->render(),
         );
     }
 
@@ -404,9 +411,9 @@ final class CompilerRuntimeFactory
 
     private function bindEvaluationStrategies(): void
     {
-        $condition       = $this->condition();
-        $text            = $this->text();
-        $diagnostics     = $this->diagnosticDirectives;
+        $condition   = $this->condition();
+        $text        = $this->text();
+        $diagnostics = $this->diagnosticDirectives;
 
         $concatenation = new StringConcatenationEvaluator(
             $this->valueSerializer,
@@ -462,6 +469,7 @@ final class CompilerRuntimeFactory
             $this->logger,
             $this->module,
             $this->valueSerializer,
+            $this->moduleConfiguration,
             $this->options->outputRules->dartSassCompatibility,
         );
 
@@ -483,6 +491,8 @@ final class CompilerRuntimeFactory
             new ArgumentListNodeStrategy($this->recursiveEvaluation),
             new MapNodeStrategy(
                 $this->recursiveEvaluation,
+                $this->variables,
+                $this->ctx->sourceMapState(...),
                 $this->options->outputRules->dartSassCompatibility ? $this->comparator : null,
             ),
             new DeprecatedExpressionStrategy($this->recursiveEvaluation, $this->diagnostics()),
@@ -646,6 +656,7 @@ final class CompilerRuntimeFactory
             $this->text(),
             $this->atRoot(),
             new VariableAssignment($this->recursiveEvaluation, $this->variables),
+            $this->moduleConfiguration,
             $this->options->outputRules->dartSassCompatibility,
         );
     }

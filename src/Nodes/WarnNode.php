@@ -6,9 +6,11 @@ namespace Bugo\SCSS\Nodes;
 
 final class WarnNode extends StatementNode implements DiagnosticNode
 {
+    use HasSourcePosition;
+
     public function __construct(
         public AstNode $message,
-        public int $line = 1,
-        public int $column = 1,
+        public readonly int $line = 1,
+        public readonly int $column = 1,
     ) {}
 }

@@ -35,7 +35,7 @@ final readonly class CommentNodeHandler
     {
         $prefix  = $this->render->indentPrefix($ctx->indent);
         $comment = str_contains($node->value, '#{')
-            ? $this->interpolation->interpolateText($node->value, $ctx->env)
+            ? $this->interpolation->interpolateText($node->value, $ctx->env, $node)
             : $node->value;
         $output  = '';
 
@@ -44,13 +44,13 @@ final readonly class CommentNodeHandler
         }
 
         if ($node->isPreserved) {
-            $this->render->appendChunk($output, $this->formatComment($comment, true, $prefix, $node->column), $node);
+            $this->render->appendChunk($output, $this->formatComment($comment, true, $prefix, $node->layoutColumn()), $node);
 
             return $output;
         }
 
         if ($this->style === Style::EXPANDED) {
-            $this->render->appendChunk($output, $this->formatComment($comment, false, $prefix, $node->column), $node);
+            $this->render->appendChunk($output, $this->formatComment($comment, false, $prefix, $node->layoutColumn()), $node);
 
             return $output;
         }

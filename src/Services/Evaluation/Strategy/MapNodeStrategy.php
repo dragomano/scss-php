@@ -12,14 +12,22 @@ use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\ValueComparator;
+use Bugo\SCSS\Services\VariableResolver;
+use Bugo\SCSS\States\SourceMapState;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassValue;
+use Closure;
+
+use function count;
 
 final readonly class MapNodeStrategy implements EvaluationStrategyInterface
 {
+    /** @param Closure(): SourceMapState $sourceMaps */
     public function __construct(
         private ValueEvaluatorInterface $evaluateValue,
+        private VariableResolver $variables,
+        private Closure $sourceMaps,
         private ?ValueComparator $compareKeys = null,
     ) {}
 
@@ -38,8 +46,10 @@ final readonly class MapNodeStrategy implements EvaluationStrategyInterface
             return new SassList();
         }
 
-        $pairs   = [];
-        $default = EvaluationOptions::default();
+        $pairs     = [];
+        $positions = [];
+        $default   = EvaluationOptions::default();
+        $maps      = ($this->sourceMaps)();
 
         foreach ($node->pairs as $pair) {
             $key = $this->evaluateValue->evaluate($pair->key, $env, $default);
@@ -52,12 +62,25 @@ final readonly class MapNodeStrategy implements EvaluationStrategyInterface
                 }
             }
 
-            $pairs[] = [
-                'key'   => $key,
-                'value' => $this->evaluateValue->evaluate($pair->value, $env, $default),
-            ];
+            $value = $this->evaluateValue->evaluate($pair->value, $env, $default);
+
+            if ($maps->collectMappings) {
+                $position = $this->variables->expressionPosition($pair->value, $env);
+
+                if ($position !== null) {
+                    $positions[count($pairs)] = $position;
+                }
+            }
+
+            $pairs[] = ['key' => $key, 'value' => $value];
         }
 
-        return new SassMap($pairs);
+        $map = new SassMap($pairs);
+
+        if ($positions !== []) {
+            $maps->registerMapValuePositions($map, $positions);
+        }
+
+        return $map;
     }
 }

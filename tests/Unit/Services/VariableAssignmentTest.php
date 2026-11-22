@@ -9,6 +9,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Runtime\VariableEntry;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\VariableAssignment;
@@ -61,7 +62,7 @@ describe('VariableAssignment', function () {
 
     it('uses inherited configuration without evaluating the default', function (SassValue $value) {
         $root = $this->env->getCurrentScope();
-        $root->setConfiguredVariables(['some_value' => $value]);
+        $root->setConfiguredVariables(['some_value' => new VariableEntry($value)]);
         $this->env->enterScope();
         $scope = $this->env->getCurrentScope();
         $scope->setVariableLocal('some-value', SassNull::instance());
@@ -99,12 +100,12 @@ describe('VariableAssignment', function () {
         $root = $this->env->getCurrentScope();
         $parentValue = new SassNumber(7);
         $root->setVariableLocal('value', $parentValue);
-        $root->setConfiguredVariables(['value' => $parentValue]);
+        $root->setConfiguredVariables(['value' => new VariableEntry($parentValue)]);
 
         $this->env->enterScope();
         $scope = $this->env->getCurrentScope();
         $scope->setVariableExpression('value', new NullNode());
-        $scope->setConfiguredVariables(['value' => SassNull::instance()]);
+        $scope->setConfiguredVariables(['value' => new VariableEntry(SassNull::instance())]);
         $value = new NumberNode(8);
 
         expect($this->assignment->assign('value', $value, $scope, $this->env, true, 9))->toBeTrue()
@@ -119,7 +120,7 @@ describe('VariableAssignment', function () {
 
         if ($hasNull) {
             $scope->setVariableLocal('value', SassNull::instance());
-            $scope->setConfiguredVariables(['value' => SassNull::instance()]);
+            $scope->setConfiguredVariables(['value' => new VariableEntry(SassNull::instance())]);
         }
 
         $value = new NumberNode(8);
@@ -150,7 +151,7 @@ describe('VariableAssignment', function () {
         $destination = new Scope();
         $value = new NumberNode(8);
         $destination->setVariableLocal('value', new SassNumber(7));
-        $destination->setConfiguredVariables(['value' => new SassNumber(9)]);
+        $destination->setConfiguredVariables(['value' => new VariableEntry(new SassNumber(9))]);
 
         expect($this->assignment->assign('value', $value, $destination, $this->env, line: 4))->toBeTrue()
             ->and($destination->getVariable('value'))->toEqual(new SassNumber(8))

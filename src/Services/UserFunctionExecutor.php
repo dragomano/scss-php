@@ -212,7 +212,7 @@ final readonly class UserFunctionExecutor
                     $env->getCurrentScope()->markAsFlowControlScope();
 
                     $this->loopIterator->whileLoop(
-                        fn(): bool => $this->condition->evaluate($statement->condition, $env),
+                        fn(): bool => $this->condition->evaluate($statement->condition, $env, origin: $statement),
                         function () use ($statement, $env, &$result): bool {
                             $result = $this->runStatements($statement->body, $env);
 
@@ -231,7 +231,7 @@ final readonly class UserFunctionExecutor
             }
 
             if ($statement instanceof IfNode) {
-                if ($this->condition->evaluate($statement->condition, $env)) {
+                if ($this->condition->evaluate($statement->condition, $env, origin: $statement)) {
                     $result = $this->runIfBody($statement->body, $env);
 
                     if ($result !== null) {
@@ -247,7 +247,7 @@ final readonly class UserFunctionExecutor
                     $condition = $branch->condition;
                     $body      = $branch->body;
 
-                    if ($this->condition->evaluate($condition, $env)) {
+                    if ($this->condition->evaluate($condition, $env, origin: $branch)) {
                         $executedElseIf = true;
 
                         $result = $this->runIfBody($body, $env);

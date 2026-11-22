@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
 
 describe('SourceMapBuilder positions', function () {
@@ -9,8 +10,8 @@ describe('SourceMapBuilder positions', function () {
         $mappings = [];
 
         $builder = new SourceMapBuilder();
-        $builder->appendMapping($mappings, 4, 5, 7, 3);
-        $builder->appendMapping($mappings, 6, 2, 8, 0);
+        $builder->appendMapping($mappings, 4, 5, new SourcePosition(7, 3));
+        $builder->appendMapping($mappings, 6, 2, new SourcePosition(8, 0));
 
         expect($mappings)->toHaveCount(2)
             ->and($mappings[0]->generated->line)->toBe(4)
@@ -20,17 +21,15 @@ describe('SourceMapBuilder positions', function () {
             ->and($mappings[1]->original->column)->toBe(0);
     });
 
-    it('skips missing or disabled source coordinates', function (?int $line, ?int $column) {
+    it('skips missing or disabled source coordinates', function (?SourcePosition $source) {
         $mappings = [];
 
-        (new SourceMapBuilder())->appendMapping($mappings, 1, 0, $line, $column);
+        (new SourceMapBuilder())->appendMapping($mappings, 1, 0, $source);
 
         expect($mappings)->toBe([]);
     })->with([
-        'missing position' => [null, null],
-        'missing line'     => [null, 2],
-        'missing column'   => [3, null],
-        'tracking off'     => [0, 0],
-        'invalid line'     => [-1, 2],
+        'missing position' => [null],
+        'tracking off'     => [fn() => new SourcePosition(0, 0)],
+        'invalid line'     => [fn() => new SourcePosition(-1, 2)],
     ]);
 });

@@ -323,7 +323,7 @@ final readonly class ConditionalEvaluator
 
         $value = $this->valueEvaluator->evaluate($condition, $env);
 
-        return $this->evaluateConditionValue($value, $env, $forceBoolean, $isParenthesized);
+        return $this->evaluateConditionValue($value, $env, $forceBoolean, $isParenthesized, $condition);
     }
 
     private function evaluateConditionValue(
@@ -331,6 +331,7 @@ final readonly class ConditionalEvaluator
         Environment $env,
         bool $forceBoolean,
         bool $isParenthesized = false,
+        ?AstNode $origin = null,
     ): BoolConditionResult|CssConditionResult {
         if (
             $value instanceof SassCssFunction
@@ -352,7 +353,7 @@ final readonly class ConditionalEvaluator
             $expression = trim($value->value);
 
             if ($this->isLikelySassBooleanCondition($expression)) {
-                return new BoolConditionResult($this->condition->evaluate($expression, $env));
+                return new BoolConditionResult($this->condition->evaluate($expression, $env, origin: $origin));
             }
 
             return new CssConditionResult(
@@ -458,6 +459,7 @@ final readonly class ConditionalEvaluator
                     $node->value,
                     $env,
                     $node->quoted,
+                    $node,
                 );
             } catch (Throwable) {
                 $value = $node->value;

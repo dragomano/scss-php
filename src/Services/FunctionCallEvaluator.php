@@ -86,6 +86,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         private LoggerInterface $logger,
         private ModuleReferenceLoaderInterface $moduleLoader,
         private ValueSerializerInterface $valueSerializer,
+        private MetaModuleConfiguration $moduleConfiguration,
         private bool $dartSassCompatibility = false,
     ) {}
 
@@ -331,7 +332,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             return new SassCssFunction($node->name, $resolved->positional);
         }
 
-        $configuration = MetaModuleConfiguration::fromArguments(
+        $configuration = $this->moduleConfiguration->fromArguments(
             $resolved,
             $this->dartSassCompatibility ? 'meta.load()' : null,
         );
@@ -455,6 +456,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
                     'The Sass if() syntax is deprecated in favor of the modern CSS syntax. '
                     . 'Use `' . $suggestion . ')` instead.',
                     $node->line,
+                    $node,
                 );
             }
 
@@ -501,7 +503,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         $context = new BuiltinCallContext(
             $env,
             $this->functionRegistry,
-            $this->buildWarningEmitter($node->line),
+            $this->buildWarningEmitter($node->line, $node),
             null,
             $node->arguments,
             $node->line,
@@ -555,14 +557,14 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
     /**
      * @return Closure(string): void|null
      */
-    private function buildWarningEmitter(int $line): ?Closure
+    private function buildWarningEmitter(int $line, ?FunctionNode $origin = null): ?Closure
     {
         if ($this->logger instanceof NullLogger) {
             return null;
         }
 
-        return function (string $message) use ($line): void {
-            $this->diagnostics->warning($message, $line);
+        return function (string $message) use ($line, $origin): void {
+            $this->diagnostics->warning($message, $line, $origin);
         };
     }
 }

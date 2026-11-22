@@ -6,17 +6,22 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Runtime\ResolvedCallArguments;
+use Bugo\SCSS\Runtime\VariableEntry;
+use Bugo\SCSS\States\SourceMapState;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassString;
-use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
+use Closure;
 
-final class MetaModuleConfiguration
+final readonly class MetaModuleConfiguration
 {
-    /** @return array<string, SassValue> */
-    public static function fromArguments(ResolvedCallArguments $arguments, ?string $strictCall = null): array
+    /** @param Closure(): SourceMapState $sourceMaps */
+    public function __construct(private Closure $sourceMaps) {}
+
+    /** @return array<string, VariableEntry> */
+    public function fromArguments(ResolvedCallArguments $arguments, ?string $strictCall = null): array
     {
         $value = $arguments->named['with'] ?? ($strictCall === null ? null : ($arguments->positional[1] ?? null));
 
@@ -36,7 +41,9 @@ final class MetaModuleConfiguration
 
         $configuration = [];
 
-        foreach ($value->pairs as $pair) {
+        $maps = ($this->sourceMaps)();
+
+        foreach ($value->pairs as $index => $pair) {
             if (! ($pair['key'] instanceof SassString)) {
                 if ($strictCall !== null) {
                     throw new InvalidArgumentTypeException(
@@ -49,7 +56,10 @@ final class MetaModuleConfiguration
                 continue;
             }
 
-            $configuration[$pair['key']->value] = $pair['value'];
+            $configuration[$pair['key']->value] = new VariableEntry(
+                $pair['value'],
+                valuePosition: $maps->mapValuePosition($value, $index),
+            );
         }
 
         return $configuration;

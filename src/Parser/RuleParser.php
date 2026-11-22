@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Parser;
 
+use Bugo\SCSS\Lexer\Token;
 use Bugo\SCSS\Lexer\TokenStream;
 use Bugo\SCSS\Lexer\TokenType;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 
@@ -64,7 +66,13 @@ final readonly class RuleParser
 
         $this->consumeSemicolon();
 
-        return new VariableDeclarationNode($name, $value, $modifiers['global'], $modifiers['default'], $line);
+        return new VariableDeclarationNode(
+            $name,
+            $value,
+            $modifiers['global'],
+            $modifiers['default'],
+            $line,
+        );
     }
 
     public function parseModuleVarDeclaration(): ?ModuleVarDeclarationNode
@@ -121,33 +129,46 @@ final readonly class RuleParser
                 $continuedByInterpolation = $this->isVariableNameContinuedByInterpolation();
 
                 if (str_contains($token->value, ':') || ! $continuedByInterpolation) {
-                    return $this->parseCssVariableDeclaration($token->value, $token->line, $token->column);
+                    return $this->parseCssVariableDeclaration($token);
                 }
             }
         }
 
-        $savedPos    = $this->stream->getPosition();
-        $startToken  = $this->stream->current();
-        $startLine   = $this->trackSourceLocations ? $startToken->line : 1;
-        $startColumn = $this->trackSourceLocations ? $startToken->column : 1;
-
+        $savedPos           = $this->stream->getPosition();
+        $startToken         = $this->stream->current();
+        $startLine          = $this->trackSourceLocations ? $startToken->line : 1;
+        $startColumn        = $this->trackSourceLocations ? $startToken->column : 1;
         $selectorOrProperty = $this->parseSelectorOrProperty();
 
         $this->stream->skipWhitespace();
 
-        while ($this->stream->is(TokenType::COMMENT_LOUD) || $this->stream->is(TokenType::COMMENT_PRESERVED)) {
+        while (
+            $this->stream->is(TokenType::COMMENT_LOUD)
+            || $this->stream->is(TokenType::COMMENT_PRESERVED)
+        ) {
             $this->stream->advance();
             $this->stream->skipWhitespace();
         }
 
         if ($this->stream->is(TokenType::LBRACE)) {
-            return $this->context->parseRuleFromSelector($selectorOrProperty, $startLine, $startColumn);
+            return $this->context->parseRuleFromSelector(
+                $selectorOrProperty,
+                $startLine,
+                $startColumn,
+            );
         }
 
         if ($this->stream->is(TokenType::COLON)) {
+            $layoutPosition = $startToken->layoutPositionFor($startLine, $startColumn);
+
             if ($this->context->isInsideBraces()) {
                 if (str_starts_with(trim($selectorOrProperty), '--')) {
-                    return $this->parseDeclarationFromProperty($selectorOrProperty, $startLine, $startColumn);
+                    return $this->parseDeclarationFromProperty(
+                        $selectorOrProperty,
+                        $startLine,
+                        $startColumn,
+                        $layoutPosition,
+                    );
                 }
 
                 if (
@@ -155,16 +176,29 @@ final readonly class RuleParser
                     && strtolower(trim($selectorOrProperty)) === 'result'
                     && $this->hasRuleBlockAfterColon()
                 ) {
-                    return $this->parseCssFunctionResultDeclaration($selectorOrProperty, $startLine, $startColumn);
+                    return $this->parseCssFunctionResultDeclaration(
+                        $selectorOrProperty,
+                        $startLine,
+                        $startColumn,
+                        $layoutPosition,
+                    );
                 }
 
-                if ($this->isLikelySelector($selectorOrProperty) && $this->hasRuleBlockAfterColon()) {
+                if (
+                    $this->isLikelySelector($selectorOrProperty)
+                    && $this->hasRuleBlockAfterColon()
+                ) {
                     $this->stream->setPosition($savedPos);
 
                     return $this->parseRule();
                 }
 
-                return $this->parseDeclarationFromProperty($selectorOrProperty, $startLine, $startColumn);
+                return $this->parseDeclarationFromProperty(
+                    $selectorOrProperty,
+                    $startLine,
+                    $startColumn,
+                    $layoutPosition,
+                );
             }
 
             if ($this->isLikelySelector($selectorOrProperty)) {
@@ -184,7 +218,12 @@ final readonly class RuleParser
                 return $this->parseRule();
             }
 
-            return $this->parseDeclarationFromProperty($selectorOrProperty, $startLine, $startColumn);
+            return $this->parseDeclarationFromProperty(
+                $selectorOrProperty,
+                $startLine,
+                $startColumn,
+                $layoutPosition,
+            );
         }
 
         $this->consumeSemicolon();
@@ -228,7 +267,7 @@ final readonly class RuleParser
             ], true)) {
                 $this->stream->advance();
 
-                $commentLine = $token->line;
+                $commentLine = $token->layoutLine();
 
                 $this->stream->skipWhitespace();
 
@@ -237,7 +276,7 @@ final readonly class RuleParser
                 }
 
                 if (
-                    $this->stream->current()->line > $commentLine
+                    $this->stream->current()->layoutLine() > $commentLine
                     && $selector !== ''
                     && ! str_ends_with($selector, "\n")
                 ) {
@@ -274,12 +313,20 @@ final readonly class RuleParser
         return $this->context->parseRuleFromSelector($selector, $startLine, $startColumn);
     }
 
-    public function parseDeclarationFromProperty(string $property, int $line = 1, int $column = 1): DeclarationNode
-    {
+    public function parseDeclarationFromProperty(
+        string $property,
+        int $line = 1,
+        int $column = 1,
+        ?SourcePosition $layoutPosition = null,
+    ): DeclarationNode {
         $this->stream->advance();
 
         if (str_starts_with(trim($property), '--')) {
-            $value = new StringNode($this->valueContext->parseCustomPropertyValue());
+            $start = $this->stream->current()->start;
+            $value = $this->stream->record(
+                new StringNode($this->valueContext->parseCustomPropertyValue()),
+                $start,
+            );
         } else {
             $value = $this->valueContext->parseValue();
         }
@@ -288,7 +335,14 @@ final readonly class RuleParser
 
         $this->consumeSemicolon();
 
-        return new DeclarationNode($property, $value, $line, $column, $modifiers['important']);
+        return new DeclarationNode(
+            $property,
+            $value,
+            $line,
+            $column,
+            $modifiers['important'],
+            $layoutPosition,
+        );
     }
 
     public function parseSelectorOrProperty(): string
@@ -396,7 +450,7 @@ final readonly class RuleParser
 
                 $this->stream->advance();
 
-                $commentLine = $token->line;
+                $commentLine = $token->layoutLine();
 
                 $this->stream->skipWhitespace();
 
@@ -410,7 +464,7 @@ final readonly class RuleParser
 
                 if (
                     ! $attachedComment
-                    && $this->stream->current()->line > $commentLine
+                    && $this->stream->current()->layoutLine() > $commentLine
                     && $buffer !== ''
                     && ! str_ends_with($buffer, "\n")
                 ) {
@@ -512,7 +566,10 @@ final readonly class RuleParser
                 continue;
             }
 
-            if ($type === TokenType::HASH && $this->stream->peek()->type === TokenType::LBRACE) {
+            if (
+                $type === TokenType::HASH
+                && $this->stream->peek()->type === TokenType::LBRACE
+            ) {
                 $depth++;
 
                 $this->stream->advance(2);
@@ -527,7 +584,11 @@ final readonly class RuleParser
                     return true;
                 }
 
-                if ($type === TokenType::SEMICOLON || $type === TokenType::RBRACE || $type === TokenType::EOF) {
+                if (
+                    $type === TokenType::SEMICOLON
+                    || $type === TokenType::RBRACE
+                    || $type === TokenType::EOF
+                ) {
                     $this->stream->setPosition($savedPosition);
 
                     return false;
@@ -550,21 +611,33 @@ final readonly class RuleParser
             $this->stream->advance();
         }
 
-        $isInterpolated = $this->stream->is(TokenType::HASH) && $this->stream->peek()->type === TokenType::LBRACE;
+        $isInterpolated = $this->stream->is(TokenType::HASH)
+            && $this->stream->peek()->type === TokenType::LBRACE;
 
         $this->stream->setPosition($saved);
 
         return $isInterpolated;
     }
 
-    private function parseCssVariableDeclaration(string $tokenValue, int $line = 1, int $column = 1): DeclarationNode
+    private function parseCssVariableDeclaration(Token $token): DeclarationNode
     {
-        $colonPosition = strpos($tokenValue, ':');
+        $tokenValue     = $token->value;
+        $line           = $token->line;
+        $column         = $token->column;
+        $layoutPosition = $token->layoutPositionFor($line, $column);
+        $colonPosition  = strpos($tokenValue, ':');
 
         if ($colonPosition === false) {
             $this->stream->advance();
 
-            return new DeclarationNode($tokenValue, new StringNode(''), $line, $column, false);
+            return new DeclarationNode(
+                $tokenValue,
+                new StringNode(''),
+                $line,
+                $column,
+                false,
+                $layoutPosition,
+            );
         }
 
         $property    = trim(substr($tokenValue, 0, $colonPosition));
@@ -585,11 +658,22 @@ final readonly class RuleParser
 
         $this->consumeSemicolon();
 
-        return new DeclarationNode($property, new StringNode($value), $line, $column, $modifiers['important']);
+        return new DeclarationNode(
+            $property,
+            new StringNode($value),
+            $line,
+            $column,
+            $modifiers['important'],
+            $layoutPosition,
+        );
     }
 
-    private function parseCssFunctionResultDeclaration(string $property, int $line = 1, int $column = 1): DeclarationNode
-    {
+    private function parseCssFunctionResultDeclaration(
+        string $property,
+        int $line = 1,
+        int $column = 1,
+        ?SourcePosition $layoutPosition = null,
+    ): DeclarationNode {
         $this->stream->advance();
 
         $value     = new StringNode(trim($this->valueContext->parseCustomPropertyValue()));
@@ -597,7 +681,14 @@ final readonly class RuleParser
 
         $this->consumeSemicolon();
 
-        return new DeclarationNode($property, $value, $line, $column, $modifiers['important']);
+        return new DeclarationNode(
+            $property,
+            $value,
+            $line,
+            $column,
+            $modifiers['important'],
+            $layoutPosition,
+        );
     }
 
     private function consumeIdentifier(): string

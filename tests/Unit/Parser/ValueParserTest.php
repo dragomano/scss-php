@@ -23,6 +23,7 @@ use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\InlineValueParserInterface;
+use Bugo\SCSS\Parser\SourceSpan;
 use Bugo\SCSS\Parser\ValueParser;
 
 describe('ValueParser', function () {
@@ -30,7 +31,7 @@ describe('ValueParser', function () {
         $this->parser = new Parser();
 
         $this->inlineParser = new class implements InlineValueParserInterface {
-            public function parseInlineValue(string $expression): AstNode
+            public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
             {
                 return new StringNode($expression);
             }
@@ -148,7 +149,7 @@ describe('ValueParser', function () {
             $valueParser = new ValueParser(
                 $stream,
                 new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression): AstNode
+                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
                     {
                         return new StringNode($expression);
                     }
@@ -448,7 +449,7 @@ describe('ValueParser', function () {
             $valueParser = new ValueParser(
                 $stream,
                 new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression): AstNode
+                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
                     {
                         return new StringNode($expression);
                     }
@@ -531,7 +532,7 @@ describe('ValueParser', function () {
             $valueParser = new ValueParser(
                 $stream,
                 new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression): AstNode
+                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
                     {
                         return new StringNode($expression);
                     }
@@ -556,7 +557,7 @@ describe('ValueParser', function () {
             $valueParser = new ValueParser(
                 $stream,
                 new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression): AstNode
+                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
                     {
                         return new StringNode($expression);
                     }

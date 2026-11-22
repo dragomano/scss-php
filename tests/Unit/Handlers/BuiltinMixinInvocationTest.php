@@ -19,6 +19,7 @@ use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CallableParameterBinder;
 use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Values\SassMixin;
 use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
@@ -70,6 +71,8 @@ describe('Builtin mixin invocation', function () {
             $runtime->selector(),
             $chunks,
             new ImportedCssQualifier(new NestedSelectorCombiner(new SelectorTokenizer())),
+            $runtime->render(),
+            new MetaModuleConfiguration($context->sourceMapState(...)),
         );
 
         expect($handler->handleInclude($node, $ctx))->toBe('done')

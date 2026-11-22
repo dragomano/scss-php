@@ -258,12 +258,12 @@ describe('Text service', function () {
                 static fn(SassNumber $value, Style $style): bool => $value->value === 1 && $style === Style::EXPANDED,
             )->andReturn('');
             $text = new Text(
-                new class implements ExpressionParserInterface {
+                RuntimeFactory::createFrontend(new class implements ExpressionParserInterface {
                     public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new NumberNode(1);
                     }
-                },
+                }),
                 new class implements AstValueEvaluatorInterface {
                     public function evaluate(AstNode $node, Environment $env): SassValue
                     {

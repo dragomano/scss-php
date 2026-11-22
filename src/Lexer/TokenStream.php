@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Lexer;
 
+use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\Exceptions\UnexpectedTokenException;
+use Bugo\SCSS\Parser\SourceSpan;
+use Closure;
 
 use function count;
 use function in_array;
@@ -18,10 +22,13 @@ final class TokenStream
 
     /**
      * @param array<int, Token> $tokens
+     * @param (Closure(AstNode, SourceSpan): void)|null $recordSource
      */
     public function __construct(
         private array $tokens,
         public readonly string $source = '',
+        private readonly ?SourceSpan $origin = null,
+        private readonly ?Closure $recordSource = null,
     ) {
         $this->length = count($this->tokens);
 
@@ -31,6 +38,32 @@ final class TokenStream
     public function getSource(): string
     {
         return $this->source;
+    }
+
+    public function isReparsing(): bool
+    {
+        return $this->origin->reparsed ?? false;
+    }
+
+    public function span(int $start, int $end): ?SourceSpan
+    {
+        return $this->origin?->slice($start, $end - $start);
+    }
+
+    /**
+     * @template T of AstNode
+     * @param T $node
+     * @return T
+     */
+    public function record(AstNode $node, int $start, ?int $end = null): AstNode
+    {
+        $fragment = $this->span($start, $end ?? $this->current()->start);
+
+        if ($fragment !== null && $this->recordSource !== null) {
+            ($this->recordSource)($node, $fragment);
+        }
+
+        return $node;
     }
 
     public function current(): Token
@@ -71,7 +104,12 @@ final class TokenStream
         if ($result === false) {
             $token = $this->tokens[$this->position];
 
-            throw new UnexpectedTokenException($type->value, $token->type->value, $token->line, $token->column);
+            throw new UnexpectedTokenException(
+                $type->value,
+                $token->type->value,
+                $token->line,
+                $token->column,
+            );
         }
 
         return $result;
@@ -93,7 +131,10 @@ final class TokenStream
         while ($position < $this->length) {
             $tokenType = $this->tokens[$position]->type;
 
-            if ($tokenType !== TokenType::WHITESPACE && $tokenType !== TokenType::COMMENT_SILENT) {
+            if (
+                $tokenType !== TokenType::WHITESPACE
+                && $tokenType !== TokenType::COMMENT_SILENT
+            ) {
                 break;
             }
 
@@ -140,6 +181,19 @@ final class TokenStream
     public function setPosition(int $position): void
     {
         $this->position = $position;
+    }
+
+    public function requireProgress(int $start, string $context): void
+    {
+        if ($this->position <= $start) {
+            $token = $this->current();
+
+            throw new SassSyntaxException(
+                "Unable to parse $context.",
+                $token->line,
+                $token->column,
+            );
+        }
     }
 
     private function fetchAndAdvance(TokenType $type): Token|false

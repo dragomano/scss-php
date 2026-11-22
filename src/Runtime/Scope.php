@@ -9,9 +9,8 @@ use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\SourceMap\SourceMapPosition;
+use Bugo\SCSS\SourceMap\SourceMapOrigin;
 use Bugo\SCSS\Utils\NameNormalizer;
-use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
 
 use function array_key_exists;
@@ -62,10 +61,10 @@ final class Scope
     /** @var array<string, array{scope: Scope, name: string}> */
     private array $forwardedMixins = [];
 
-    /** @var array<string, SassValue> */
+    /** @var array<string, VariableEntry> */
     private array $incomingConfiguration = [];
 
-    /** @var array<string, SassValue> */
+    /** @var array<string, VariableEntry> */
     private array $configuredVariables = [];
 
     private ?Scope $globalScope = null;
@@ -162,19 +161,19 @@ final class Scope
         return $this->builtinModuleScope;
     }
 
-    /** @param array<string, SassValue> $configuration */
+    /** @param array<string, VariableEntry> $configuration */
     public function setIncomingConfiguration(array $configuration): void
     {
         $this->incomingConfiguration = $configuration;
     }
 
-    /** @return array<string, SassValue> */
+    /** @return array<string, VariableEntry> */
     public function getIncomingConfiguration(): array
     {
         return $this->incomingConfiguration;
     }
 
-    /** @param array<string, SassValue> $configured */
+    /** @param array<string, VariableEntry> $configured */
     public function setConfiguredVariables(array $configured): void
     {
         $normalized = [];
@@ -186,7 +185,7 @@ final class Scope
         $this->configuredVariables = $normalized;
     }
 
-    public function getConfiguredVariableDefault(string $name): ?SassValue
+    public function getConfiguredVariableDefault(string $name): ?VariableEntry
     {
         $normalized = $this->normalizeName($name);
         $scope      = $this;
@@ -195,7 +194,7 @@ final class Scope
             $value = $scope->configuredVariables[$normalized] ?? null;
 
             if ($value !== null) {
-                return $value instanceof SassNull ? null : $value;
+                return $value->isNull() ? null : $value;
             }
 
             $scope = $scope->parent;
@@ -204,7 +203,7 @@ final class Scope
         return null;
     }
 
-    /** @return array<string, SassValue> */
+    /** @return array<string, VariableEntry> */
     public function getConfiguredVariables(): array
     {
         return $this->configuredVariables;
@@ -231,12 +230,18 @@ final class Scope
         bool $global = false,
         bool $default = false,
         int $line = 1,
-        ?SourceMapPosition $valuePosition = null,
+        ?SourceMapOrigin $valuePosition = null,
     ): void {
         $name = $this->normalizeName($name);
 
         if ($global) {
-            $this->getGlobalScope()->setVariableForce($name, $value, $default, $line, $valuePosition);
+            $this->getGlobalScope()->setVariableForce(
+                $name,
+                $value,
+                $default,
+                $line,
+                $valuePosition,
+            );
 
             return;
         }
@@ -250,7 +255,12 @@ final class Scope
                 return;
             }
 
-            $value = $this->getConfiguredVariableDefault($name) ?? $value;
+            $configured = $this->getConfiguredVariableDefault($name);
+
+            if ($configured !== null) {
+                $value         = $configured->value;
+                $valuePosition = $configured->valuePosition;
+            }
         }
 
         $this->variables->set($name, $value, $line, $valuePosition);
@@ -261,7 +271,7 @@ final class Scope
         SassValue $value,
         bool $default = false,
         int $line = 1,
-        ?SourceMapPosition $valuePosition = null,
+        ?SourceMapOrigin $valuePosition = null,
     ): void {
         $name = $this->normalizeName($name);
 
@@ -288,7 +298,12 @@ final class Scope
                 return;
             }
 
-            $value = $this->getConfiguredVariableDefault($name) ?? $value;
+            $configured = $this->getConfiguredVariableDefault($name);
+
+            if ($configured !== null) {
+                $value         = $configured->value;
+                $valuePosition = $configured->valuePosition;
+            }
         }
 
         $this->variables->set($name, $value, $line, $valuePosition);
@@ -316,7 +331,12 @@ final class Scope
             $configured = $this->getConfiguredVariableDefault($name);
 
             if ($configured !== null) {
-                $this->variables->set($name, $configured, $line);
+                $this->variables->set(
+                    $name,
+                    $configured->value,
+                    $line,
+                    $configured->valuePosition,
+                );
 
                 return;
             }
@@ -363,17 +383,23 @@ final class Scope
      */
     public function getVariables(): array
     {
-        $variables = array_map(
+        return array_map(
             static fn(VariableEntry $entry): SassValue => $entry->value,
-            $this->variables->all(),
+            $this->getVariableEntries(),
         );
+    }
+
+    /** @return array<string, VariableEntry> */
+    public function getVariableEntries(): array
+    {
+        $variables = $this->variables->all();
 
         foreach ($this->importedVariables as $name => $import) {
             if ($import->isStarUse && ! $import->isAmbiguous) {
                 $entry = $import->scope->moduleVariableEntry($import->name);
 
                 if ($entry !== null) {
-                    $variables[$name] = $entry->value;
+                    $variables[$name] = $entry;
                 }
             }
         }
@@ -423,14 +449,18 @@ final class Scope
             return null;
         }
 
-        $hasLocal = ! $this->isImportedMemberNormalized($name, ModuleMemberKind::Variable) && $this->variables->has($name);
+        $hasLocal = ! $this->isImportedMemberNormalized($name, ModuleMemberKind::Variable)
+            && $this->variables->has($name);
 
         if ($hasLocal && isset($this->importedVariables[$name])) {
             return ['scope' => $this, 'name' => $name];
         }
 
         $origin = $this->forwardedVariables[$name] ?? null;
-        $forwarded = $origin !== null ? $origin['scope']->findModuleVariableOrigin($origin['name']) : null;
+
+        $forwarded = $origin !== null
+            ? $origin['scope']->findModuleVariableOrigin($origin['name'])
+            : null;
 
         return $forwarded ?? ($hasLocal ? ['scope' => $this, 'name' => $name] : null);
     }
@@ -563,9 +593,9 @@ final class Scope
         CallableDefinition $definition,
         bool $global = false,
     ): void {
-        $name = $this->normalizeName($name);
-
+        $name   = $this->normalizeName($name);
         $target = $global ? $this->getGlobalScope() : $this;
+
         ($target->mixins ??= new CallableDefinitionMap())->set($name, $definition);
 
         unset($target->importedMembers[ModuleMemberKind::Mixin->value][$name]);
@@ -608,7 +638,7 @@ final class Scope
 
     public function findMixin(string $name): ?ScopedCallableDefinition
     {
-        $name = $this->normalizeName($name);
+        $name  = $this->normalizeName($name);
         $scope = $this;
 
         do {
@@ -857,6 +887,7 @@ final class Scope
         }
 
         $scope = new self($target);
+
         $scope->functionImports = $imports;
         $scope->mixinImports    = $mixins;
 
@@ -1208,7 +1239,7 @@ final class Scope
         SassValue $value,
         bool $default,
         int $line,
-        ?SourceMapPosition $valuePosition,
+        ?SourceMapOrigin $valuePosition,
     ): void {
         if ($this->assignImportedVariable($name, $value, $default, $line, $valuePosition)) {
             return;
@@ -1221,7 +1252,12 @@ final class Scope
         }
 
         if ($default) {
-            $value = $this->getConfiguredVariableDefault($name) ?? $value;
+            $configured = $this->getConfiguredVariableDefault($name);
+
+            if ($configured !== null) {
+                $value         = $configured->value;
+                $valuePosition = $configured->valuePosition;
+            }
         }
 
         $this->variables->set($name, $value, $line, $valuePosition);
@@ -1245,7 +1281,7 @@ final class Scope
         SassValue $value,
         bool $default,
         int $line,
-        ?SourceMapPosition $valuePosition,
+        ?SourceMapOrigin $valuePosition,
     ): bool {
         $import = $this->importedVariables[$name] ?? null;
 
@@ -1267,7 +1303,13 @@ final class Scope
             throw new CannotModifyBuiltInVariableException();
         }
 
-        $target['scope']->setVariableLocal($target['name'], $value, $default, $line, $valuePosition);
+        $target['scope']->setVariableLocal(
+            $target['name'],
+            $value,
+            $default,
+            $line,
+            $valuePosition,
+        );
 
         return true;
     }

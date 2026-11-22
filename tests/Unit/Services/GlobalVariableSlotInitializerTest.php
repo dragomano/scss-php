@@ -14,6 +14,7 @@ use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Runtime\VariableEntry;
 use Bugo\SCSS\Services\GlobalVariableSlotInitializer;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassNull;
@@ -39,13 +40,13 @@ describe('Global variable slots', function () {
         $local      = new VariableDeclarationNode('local_name', $value, default: true);
         $configured = new SassNumber(7);
 
-        $this->scope->setConfiguredVariables(['global-name' => $configured]);
+        $this->scope->setConfiguredVariables(['global-name' => new VariableEntry($configured)]);
 
         GlobalVariableSlotInitializer::initialize([$global, $local], $this->scope);
 
         expect($this->scope->findVariableEntry('global-name')?->value)->toBeInstanceOf(SassNull::class)
             ->and($this->scope->hasVariable('local-name'))->toBeFalse()
-            ->and($this->scope->getConfiguredVariables())->toBe(['global-name' => $configured])
+            ->and($this->scope->getConfiguredVariables())->toEqual(['global-name' => new VariableEntry($configured)])
             ->and($global->value)->toBe($value)
             ->and($global->line)->toBe(9)
             ->and($local->value)->toBe($value);

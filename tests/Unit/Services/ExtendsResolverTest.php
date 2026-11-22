@@ -108,7 +108,7 @@ describe('ExtendsResolver', function () {
 
         $this->createResolver = function (SelectorTokenizer $tokenizer) use ($parser, $evaluateValue): ExtendsResolver {
             $interpolation = new Interpolation(
-                $parser,
+                RuntimeFactory::createFrontend($parser),
                 new class ($evaluateValue) implements AstValueEvaluatorInterface {
                     public function __construct(private readonly Closure $evaluateValue) {}
 
@@ -138,7 +138,7 @@ describe('ExtendsResolver', function () {
                 new class ($this) implements FunctionConditionEvaluatorInterface {
                     public function __construct(private readonly object $testCase) {}
 
-                    public function evaluate(string $condition, Environment $env, ?int $line = null): bool
+                    public function evaluate(string $condition, Environment $env, ?int $line = null, ?AstNode $origin = null): bool
                     {
                         return $this->testCase->conditionResults[$condition] ?? false;
                     }
@@ -351,12 +351,12 @@ describe('ExtendsResolver', function () {
         $resolver = new ExtendsResolver(
             $this->ctx->extendsState(...),
             new Interpolation(
-                new class implements ExpressionParserInterface {
+                RuntimeFactory::createFrontend(new class implements ExpressionParserInterface {
                     public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new StringNode($expr);
                     }
-                },
+                }),
                 new class implements AstValueEvaluatorInterface {
                     public function evaluate(AstNode $node, Environment $env): SassValue
                     {
@@ -376,7 +376,7 @@ describe('ExtendsResolver', function () {
                 }
             },
             new class implements FunctionConditionEvaluatorInterface {
-                public function evaluate(string $condition, Environment $env, ?int $line = null): bool
+                public function evaluate(string $condition, Environment $env, ?int $line = null, ?AstNode $origin = null): bool
                 {
                     return false;
                 }
@@ -598,12 +598,12 @@ describe('ExtendsResolver', function () {
         $resolver = new ExtendsResolver(
             $this->ctx->extendsState(...),
             new Interpolation(
-                new class implements ExpressionParserInterface {
+                RuntimeFactory::createFrontend(new class implements ExpressionParserInterface {
                     public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new StringNode($expr);
                     }
-                },
+                }),
                 new class implements AstValueEvaluatorInterface {
                     public function evaluate(AstNode $node, Environment $env): SassValue
                     {
@@ -623,7 +623,7 @@ describe('ExtendsResolver', function () {
                 }
             },
             new class implements FunctionConditionEvaluatorInterface {
-                public function evaluate(string $condition, Environment $env, ?int $line = null): bool
+                public function evaluate(string $condition, Environment $env, ?int $line = null, ?AstNode $origin = null): bool
                 {
                     if ($condition === 'loop') {
                         $ran = isset($GLOBALS['__loopRan']);

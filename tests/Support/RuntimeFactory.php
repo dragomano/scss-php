@@ -12,9 +12,12 @@ use Bugo\SCSS\CompilerRuntimeFactory;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Loader;
 use Bugo\SCSS\LoaderInterface;
+use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser;
+use Bugo\SCSS\Parser\ParsedStylesheet;
+use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
@@ -23,6 +26,7 @@ use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\CallArgumentResolver;
+use Bugo\SCSS\Services\CompilerFrontend;
 use Bugo\SCSS\Services\CssArgumentEvaluator;
 use Bugo\SCSS\Services\DeclarationValueEvaluator;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
@@ -41,6 +45,23 @@ use Psr\Log\NullLogger;
 
 final class RuntimeFactory
 {
+    public static function createFrontend(ExpressionParserInterface $expressions): CompilerFrontend
+    {
+        return new CompilerFrontend(new class ($expressions) implements StylesheetParserInterface, ExpressionParserInterface {
+            public function __construct(private readonly ExpressionParserInterface $expressions) {}
+
+            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
+            {
+                return (new Parser())->parse($source, $options);
+            }
+
+            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
+            {
+                return $this->expressions->parseInlineExpression($expr);
+            }
+        });
+    }
+
     public static function createRuntime(
         array $loadPaths = [],
         ?CompilerOptions $options = null,

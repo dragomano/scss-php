@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\SassThrowable;
-use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\CommentNode;
@@ -35,7 +34,7 @@ final readonly class NestedPropertyCompiler
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
         private NamedColorCompressor $colors,
         private AstValueEvaluatorInterface $valueEvaluator,
-        private ExpressionParserInterface $parser,
+        private CompilerFrontend $parser,
         private bool $compressNamedColors = true,
     ) {}
 
@@ -104,7 +103,7 @@ final readonly class NestedPropertyCompiler
         $s->ruleExecutionState()->setDeclarationGuard(true);
 
         if ($baseValue !== null) {
-            $evaluatedBaseValue = $this->evaluateNestedPropertyBaseValue($baseValue, $env);
+            $evaluatedBaseValue = $this->evaluateNestedPropertyBaseValue($baseValue, $env, $origin);
 
             $this->render->appendChunk(
                 $output,
@@ -134,7 +133,7 @@ final readonly class NestedPropertyCompiler
             }
 
             if ($child instanceof DeclarationNode) {
-                $property       = $this->interpolation->interpolateText($child->property, $env);
+                $property       = $this->interpolation->interpolateText($child->property, $env, $child);
                 $fullProperty   = $baseProperty . '-' . $property;
                 $evaluatedValue = $this->valueEvaluator->evaluate($child->value, $env);
 
@@ -160,7 +159,7 @@ final readonly class NestedPropertyCompiler
                 $this->render->appendChunk($output, $line, $child);
 
                 $hasOutput        = true;
-                $lastRenderedLine = $child->line;
+                $lastRenderedLine = $child->layoutLine();
 
                 continue;
             }
@@ -258,6 +257,7 @@ final readonly class NestedPropertyCompiler
                     $childSelector  = $this->interpolation->interpolateText(
                         $child->selector,
                         $env,
+                        $child,
                     );
 
                     $nestedProperty = NestedPropertyParser::parse($childSelector);
@@ -299,7 +299,7 @@ final readonly class NestedPropertyCompiler
             if (
                 $child instanceof CommentNode
                 && $lastRenderedLine !== null
-                && $child->line === $lastRenderedLine
+                && $child->layoutLine() === $lastRenderedLine
             ) {
                 $this->render->appendChunk($output, ' ' . ltrim($chunk), $child);
 
@@ -345,11 +345,11 @@ final readonly class NestedPropertyCompiler
         }
     }
 
-    private function evaluateNestedPropertyBaseValue(string $value, Environment $env): string
+    private function evaluateNestedPropertyBaseValue(string $value, Environment $env, ?RuleNode $origin): string
     {
         try {
             $evaluated = $this->valueEvaluator->evaluate(
-                $this->parser->parseInlineExpression($value),
+                $this->parser->parseIn($value, $this->parser->sourceFor($origin, $value)),
                 $env,
             );
         } catch (SassThrowable) {

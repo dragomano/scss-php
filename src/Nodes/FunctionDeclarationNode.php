@@ -9,6 +9,8 @@ namespace Bugo\SCSS\Nodes;
  */
 final class FunctionDeclarationNode extends StatementNode
 {
+    use HasSourcePosition;
+
     /**
      * @param array<int, ArgumentNode> $arguments
      * @param NodeList $body
@@ -17,7 +19,7 @@ final class FunctionDeclarationNode extends StatementNode
         public string $name,
         public array $arguments = [],
         public array $body = [],
-        public int $line = 1,
-        public int $column = 1,
+        public readonly int $line = 1,
+        public readonly int $column = 1,
     ) {}
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Nodes\CommentNode;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Output\CustomOutputProfile;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputProfiles;
@@ -11,9 +12,11 @@ use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\SourceMap\SourceMapEmitter;
 use Bugo\SCSS\SourceMap\SourceMapGenerator;
+use Bugo\SCSS\SourceMap\SourceMapOrigin;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 
 describe('Render state isolation', function () {
@@ -44,6 +47,13 @@ describe('Render state isolation', function () {
             ->and($this->render->prependCharset('.a{content:"панда"}'))->toBe("@charset \"UTF-8\";\n.a{content:\"панда\"}");
     });
 
+    it('formats Sass null as empty text for values and loop boundaries', function () {
+        $null = SassNull::instance();
+
+        expect($this->render->formatValue($null))->toBe('')
+            ->and($this->render->formatLoopBoundary($null))->toBe('');
+    });
+
     it('writes imports to the active output state and restores the outer state', function () {
         $outer = $this->output;
 
@@ -71,7 +81,7 @@ describe('Render state isolation', function () {
         $outer = $this->mappings;
         $owner = new CommentNode('/* outer */', line: 7, column: 2);
 
-        $this->render->addPendingValueMapping(3, 8, 5, $owner);
+        $this->render->addPendingValueMapping(3, new SourceMapOrigin(new SourcePosition(8, 5)), $owner);
 
         $outerPosition = $this->render->savePosition();
 

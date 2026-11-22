@@ -10,6 +10,7 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
+use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Parser\ParsedStylesheet;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
@@ -90,7 +91,7 @@ describe('Module service', function () {
     it('handleUse() reuses already loaded modules by file id', function () {
         $env    = new Environment();
         $scope  = new Scope();
-        $module = new LoadedModule('/tmp/_theme.scss', $scope, '');
+        $module = new LoadedModule('/tmp/_theme.scss', $scope, new RawChunk(''));
 
         $this->state->addByNamespace('/tmp/_theme.scss', $module);
         $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
@@ -106,7 +107,7 @@ describe('Module service', function () {
         $scope = new Scope();
 
         $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
-        $this->state->forwardedModules['theme'] = ['scope' => $scope, 'css' => ''];
+        $this->state->forwardedModules['theme'] = ['scope' => $scope, 'css' => new RawChunk('')];
 
         $this->module->handleUse(new UseNode('theme', 'theme'), $env);
 
@@ -121,7 +122,7 @@ describe('Module service', function () {
         $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
         $this->state->emittedUseCss['/tmp/_theme.scss'] = true;
 
-        expect($this->module->handleUse(new UseNode('theme', '*'), $env))->toBe('')
+        expect($this->module->handleUse(new UseNode('theme', '*'), $env)->content())->toBe('')
             ->and($this->state->anonymousUseModules['/tmp/_theme.scss'])->toBeInstanceOf(LoadedModule::class);
     });
 
@@ -146,7 +147,7 @@ describe('Module service', function () {
     it('moduleCssInBranch() returns empty css for already compiling modules', function () {
         $this->state->branchCompileFiles['/session']['/tmp/_theme.scss'] = true;
 
-        expect($this->module->moduleCssInBranch('/tmp/_theme.scss', '/session'))->toBe('');
+        expect($this->module->moduleCssInBranch('/tmp/_theme.scss', '/session')->content())->toBe('');
     });
 
     it('loadAndEvaluateModule() returns empty css when compilation is disabled', function () {
@@ -154,7 +155,7 @@ describe('Module service', function () {
 
         $result = $this->module->loadAndEvaluateModule('theme', compileCss: false);
 
-        expect($result['css'])->toBe('');
+        expect($result['css']->content())->toBe('');
     });
 
 });

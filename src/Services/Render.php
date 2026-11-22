@@ -12,9 +12,11 @@ use Bugo\SCSS\Output\OpaqueCssFragment;
 use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Output\OutputOptimizer;
 use Bugo\SCSS\Output\OutputRenderer;
+use Bugo\SCSS\Output\RawChunk;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
+use Bugo\SCSS\SourceMap\SourceMapOrigin;
 use Bugo\SCSS\SourceMap\SourceMapPosition;
 use Bugo\SCSS\States\OutputState;
 use Bugo\SCSS\States\SourceMapState;
@@ -26,9 +28,7 @@ use function array_slice;
 use function array_splice;
 use function count;
 use function explode;
-use function get_object_vars;
 use function implode;
-use function is_int;
 use function rtrim;
 use function str_repeat;
 use function strlen;
@@ -60,12 +60,16 @@ final readonly class Render
 
     public function formatValue(SassValue $value): string
     {
-        return $value instanceof SassNull ? '' : $this->values->serialize($value, $this->options->style);
+        return $value instanceof SassNull
+            ? ''
+            : $this->values->serialize($value, $this->options->style);
     }
 
     public function preserveCssFragment(string $value): string
     {
-        return $this->usesCanonicalCompressedSyntax() ? OpaqueCssFragment::wrap($value) : $value;
+        return $this->usesCanonicalCompressedSyntax()
+            ? OpaqueCssFragment::wrap($value)
+            : $value;
     }
 
     public function usesCanonicalCompressedSyntax(): bool
@@ -75,7 +79,9 @@ final readonly class Render
 
     public function formatLoopBoundary(SassValue $value): string
     {
-        return $value instanceof SassNull ? '' : (new ValueSerializer())->serialize($value, $this->options->style);
+        return $value instanceof SassNull
+            ? ''
+            : (new ValueSerializer())->serialize($value, $this->options->style);
     }
 
     public function optimizeBody(string $compiled): string
@@ -85,7 +91,10 @@ final readonly class Render
 
     public function prependCharset(string $css): string
     {
-        $prefix = $this->optimizer->charsetPrefix($css, $this->options->usesCanonicalCompressedSyntax());
+        $prefix = $this->optimizer->charsetPrefix(
+            $css,
+            $this->options->usesCanonicalCompressedSyntax(),
+        );
 
         if ($prefix === '') {
             return $css;
@@ -151,16 +160,12 @@ final readonly class Render
 
             $sourceMapState->generatedColumn = $baseColumn + $indent;
 
-            $originData   = get_object_vars($origin);
-            $originLine   = isset($originData['line']) && is_int($originData['line']) ? $originData['line'] : null;
-            $originColumn = isset($originData['column']) && is_int($originData['column']) ? $originData['column'] : null;
-
             $this->sourceMapping->appendMapping(
                 $sourceMapState->mappings,
                 $sourceMapState->generatedLine,
                 $sourceMapState->generatedColumn,
-                $originLine,
-                $originColumn,
+                $origin->sourcePosition(),
+                $sourceMapState->sourceIndex($origin),
             );
 
             if ($sourceMapState->pendingValueMappings !== []) {
@@ -174,8 +179,8 @@ final readonly class Render
                             $sourceMapState->mappings,
                             $sourceMapState->generatedLine,
                             $sourceMapState->generatedColumn,
-                            $pending['line'],
-                            $pending['column'],
+                            $pending['origin']->position,
+                            $pending['origin']->sourceIndex,
                         );
                     } else {
                         $remaining[] = $pending;
@@ -199,8 +204,7 @@ final readonly class Render
             return;
         }
 
-        $sourceMapState->generatedLine += $newLineCount;
-
+        $sourceMapState->generatedLine  += $newLineCount;
         $sourceMapState->generatedColumn = $length - (int) strrpos($chunk, "\n") - 1;
     }
 
@@ -283,7 +287,12 @@ final readonly class Render
     {
         $state = ($this->sourceMapState)();
 
-        return [$state->generatedLine, $state->generatedColumn, count($state->mappings), $state];
+        return [
+            $state->generatedLine,
+            $state->generatedColumn,
+            count($state->mappings),
+            $state,
+        ];
     }
 
     /**
@@ -301,8 +310,11 @@ final readonly class Render
         }
     }
 
-    public function addPendingValueMapping(int $offset, int $sourceLine, int $sourceColumn, object $owner): void
-    {
+    public function addPendingValueMapping(
+        int $offset,
+        SourceMapOrigin $origin,
+        object $owner,
+    ): void {
         $state = ($this->sourceMapState)();
 
         if (! $state->collectMappings) {
@@ -311,8 +323,7 @@ final readonly class Render
 
         $state->pendingValueMappings[] = [
             'offset' => $offset,
-            'line'   => $sourceLine,
-            'column' => $sourceColumn,
+            'origin' => $origin,
             'owner'  => $owner,
         ];
     }
@@ -345,7 +356,8 @@ final readonly class Render
         foreach ($deferred->mappings as $mapping) {
             $generated = $mapping->generated;
             $lineDelta = $generated->line - $deferred->baseLine;
-            $column    = $lineDelta === 0
+
+            $column = $lineDelta === 0
                 ? $startColumn + ($generated->column - $deferred->baseColumn)
                 : $generated->column;
 
@@ -353,6 +365,53 @@ final readonly class Render
                 new SourceMapPosition($startLine + $lineDelta, $column),
             );
         }
+    }
+
+    public function registerSource(string $path, string $source, AstNode $node): void
+    {
+        ($this->sourceMapState)()->registerSource($path, $source, $node);
+    }
+
+    /** @param callable(): string $compile */
+    public function captureOutput(callable $compile): OutputChunk
+    {
+        $state = ($this->sourceMapState)();
+
+        if (! $state->collectMappings) {
+            return new RawChunk($compile());
+        }
+
+        $saved   = $this->savePosition();
+        $pending = $state->pendingValueMappings;
+
+        $state->generatedLine = 1;
+        $state->generatedColumn = 0;
+
+        try {
+            return $this->createDeferredChunk($compile(), [1, 0, $saved[2], $state]);
+        } finally {
+            $this->restorePosition($saved);
+
+            $state->pendingValueMappings = $pending;
+        }
+    }
+
+    public function transformOutput(OutputChunk $chunk, string $result): OutputChunk
+    {
+        if ($result === $chunk->content()) {
+            return $chunk;
+        }
+
+        if (! $chunk instanceof DeferredChunk) {
+            return new RawChunk($result);
+        }
+
+        return new DeferredChunk(
+            $result,
+            1,
+            0,
+            $this->sourceMapping->remapMappingsAfterOptimization($chunk->mappings, $chunk->content(), $result),
+        );
     }
 
     public function appendOutputChunk(string &$output, OutputChunk $chunk): void
@@ -371,5 +430,4 @@ final readonly class Render
 
         $this->appendChunk($output, $chunk->content());
     }
-
 }

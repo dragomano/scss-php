@@ -8,6 +8,7 @@ final readonly class SourceMapOptions
 {
     /**
      * @param list<string> $sources
+     * @param list<string> $sourcesContent
      */
     public function __construct(
         public int $outputLines,
@@ -15,5 +16,6 @@ final readonly class SourceMapOptions
         public string $sourceContent = '',
         public bool $includeSources = false,
         public array $sources = [],
+        public array $sourcesContent = [],
     ) {}
 }

@@ -26,7 +26,7 @@ describe('Parser package isolation', function () {
         $process->mustRun();
 
         expect(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR))->toBe([
-            'types'            => 82,
+            'types'            => 88,
             'scss'             => true,
             'sass'             => true,
             'sassErrors'       => true,

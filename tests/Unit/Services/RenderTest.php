@@ -8,9 +8,11 @@ use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\RootNode;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Output\DeferredChunk;
 use Bugo\SCSS\SourceMap\SourceMapBuilder;
 use Bugo\SCSS\SourceMap\SourceMapMapping;
+use Bugo\SCSS\SourceMap\SourceMapOrigin;
 use Bugo\SCSS\SourceMap\SourceMapPosition;
 use Tests\Support\RuntimeFactory;
 
@@ -159,7 +161,7 @@ it('handles render edge cases for chunks source maps and remapping helpers', fun
 
     $owner = new stdClass();
 
-    $render->addPendingValueMapping(2, 4, 5, $owner);
+    $render->addPendingValueMapping(2, new SourceMapOrigin(new SourcePosition(4, 5)), $owner);
 
     expect($compilerContext->session()->sourceMapState->pendingValueMappings)->toBe([])
         ->and($builder->shouldRemapMappingsAfterOptimization(
@@ -186,7 +188,7 @@ it('handles render edge cases for chunks source maps and remapping helpers', fun
 
     $mappings = [];
 
-    $builder->appendMapping($mappings, 2, 3, null, null);
+    $builder->appendMapping($mappings, 2, 3, null);
 
     expect($mappings)->toBe([])
         ->and($builder->remapMappingsAfterOptimization([], 'before', 'after'))->toBe([]);
@@ -261,10 +263,10 @@ it('covers edge branches of the source map remapping helper', function () {
         ->and($builder->shouldRemapMappingsAfterOptimization('output.css.map', 10, 'a', 'b'))->toBeTrue();
 
     $mappings = [];
-    $builder->appendMapping($mappings, 1, 0, 2, null);
+    $builder->appendMapping($mappings, 1, 0, null);
 
     $invalidMappings = [];
-    $builder->appendMapping($invalidMappings, 1, 0, 0, 2);
+    $builder->appendMapping($invalidMappings, 1, 0, new SourcePosition(0, 2));
 
     // Deletes a character from the middle of the text.
     $deletionMap = $builder->buildOldToNewOffsetMap('abc', 'ac');
@@ -330,8 +332,8 @@ it('clamps raw mapping source positions to their minimum bounds', function () {
     $mappings = [];
 
     // sourceLine below 1 and sourceColumn 0 clamp to (1, 0); the -1 offset applies otherwise.
-    $builder->appendRawMapping($mappings, 3, 7, 0, 0);
-    $builder->appendRawMapping($mappings, 4, 8, 5, 6);
+    $builder->appendRawMapping($mappings, 3, 7, new SourcePosition(0, 0));
+    $builder->appendRawMapping($mappings, 4, 8, new SourcePosition(5, 6));
 
     expect($mappings[0]->generated->line)->toBe(3)
         ->and($mappings[0]->generated->column)->toBe(7)

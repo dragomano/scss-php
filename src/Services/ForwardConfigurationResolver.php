@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
+use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Runtime\VariableEntry;
 
 use function array_key_exists;
 use function array_keys;
@@ -16,9 +17,19 @@ use function substr;
 
 final readonly class ForwardConfigurationResolver
 {
-    public function __construct(private AstValueEvaluatorInterface $slashDivision) {}
+    public function __construct(
+        private AstValueEvaluatorInterface $slashDivision,
+        private VariableResolver $variables,
+    ) {}
 
-    /** @return array<string, SassValue> */
+    public function evaluateEntry(AstNode $expression, Environment $env): VariableEntry
+    {
+        $value = $this->slashDivision->evaluate($expression, $env);
+
+        return new VariableEntry($value, valuePosition: $this->variables->expressionPosition($expression, $env));
+    }
+
+    /** @return array<string, VariableEntry> */
     public function resolve(ForwardNode $node, Environment $env): array
     {
         $resolved = $this->evaluateExplicitConfiguration($node, $env);
@@ -39,8 +50,8 @@ final readonly class ForwardConfigurationResolver
     }
 
     /**
-     * @param array<string, SassValue> $resolvedConfiguration
-     * @return array<string, SassValue>
+     * @param array<string, VariableEntry> $resolvedConfiguration
+     * @return array<string, VariableEntry>
      */
     public function applyImportVariables(
         ForwardNode $node,
@@ -64,7 +75,7 @@ final readonly class ForwardConfigurationResolver
                 continue;
             }
 
-            $value = $env->getCurrentScope()->findVariableEntry($name)?->value;
+            $value = $env->getCurrentScope()->findVariableEntry($name);
 
             if ($value !== null) {
                 $resolvedConfiguration[$forwardedName] = $value;
@@ -75,7 +86,7 @@ final readonly class ForwardConfigurationResolver
     }
 
     /**
-     * @return array<string, SassValue>
+     * @return array<string, VariableEntry>
      */
     private function evaluateExplicitConfiguration(ForwardNode $node, Environment $env): array
     {
@@ -91,7 +102,7 @@ final readonly class ForwardConfigurationResolver
                 $binding = $scope->findVariableEntry($name);
                 $value   = $binding === null
                     ? $scope->getConfiguredVariableDefault($name)
-                    : ($binding->isNull() ? null : $binding->value);
+                    : ($binding->isNull() ? null : $binding);
 
                 if ($value !== null) {
                     $resolved[$name] = $value;
@@ -100,13 +111,13 @@ final readonly class ForwardConfigurationResolver
                 }
             }
 
-            $resolved[$name] = $this->slashDivision->evaluate($entry['value'], $env);
+            $resolved[$name] = $this->evaluateEntry($entry['value'], $env);
         }
 
         return $resolved;
     }
 
-    /** @return array<string, SassValue> */
+    /** @return array<string, VariableEntry> */
     private function collectIncomingConfiguration(Environment $env): array
     {
         $scope = $env->getCurrentScope();
@@ -125,8 +136,8 @@ final readonly class ForwardConfigurationResolver
     }
 
     /**
-     * @param array<string, SassValue> $configuration
-     * @return array<string, SassValue>
+     * @param array<string, VariableEntry> $configuration
+     * @return array<string, VariableEntry>
      */
     private function stripPrefixFromConfiguration(array $configuration, ?string $prefix): array
     {

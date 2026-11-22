@@ -28,6 +28,7 @@ use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CallableParameterBinder;
 use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassMixin;
 use Bugo\SCSS\Values\SassModule;
@@ -363,6 +364,8 @@ it('copies a defined at-root flag from the caller and inherits the definition fl
         $this->runtime->selector(),
         $chunks,
         new ImportedCssQualifier(new NestedSelectorCombiner(new SelectorTokenizer())),
+        $this->runtime->render(),
+        new MetaModuleConfiguration($this->compilerContext->sourceMapState(...)),
     );
 
     expect($handler->handleInclude(new IncludeNode(null, 'probe'), $this->ctx))->toBe('')

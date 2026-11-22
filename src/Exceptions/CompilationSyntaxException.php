@@ -12,8 +12,10 @@ final class CompilationSyntaxException extends SassException
 
     public readonly int $sourceColumn;
 
-    public function __construct(SyntaxException $previous)
-    {
+    public function __construct(
+        SyntaxException $previous,
+        public readonly ?string $sourceFile = null,
+    ) {
         $this->sourceLine   = $previous->sourceLine;
         $this->sourceColumn = $previous->sourceColumn;
 

@@ -37,7 +37,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
         $protectedNthIndices = $this->selector->findFullyInterpolatedNthIndices($node->selector);
 
         $selector = str_contains($node->selector, '#{')
-            ? $this->interpolation->interpolateText($node->selector, $env)
+            ? $this->interpolation->interpolateText($node->selector, $env, $node)
             : $node->selector;
         $selector = $this->selector->normalizeNthArguments($selector, $protectedNthIndices);
         $selector = $this->selector->normalizeSelectorAttributes($selector);

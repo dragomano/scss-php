@@ -117,12 +117,12 @@ describe('Interpolation', function () {
 
         it('returns original interpolation expression when parser does not yield a rule node', function () {
             $interpolation = new Interpolation(
-                new class implements ExpressionParserInterface {
+                RuntimeFactory::createFrontend(new class implements ExpressionParserInterface {
                     public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
                     {
                         return new StringNode($expr);
                     }
-                },
+                }),
                 new class implements AstValueEvaluatorInterface {
                     public function evaluate(AstNode $node, Environment $env): SassValue
                     {
@@ -189,7 +189,7 @@ describe('Interpolation with explicit ports', function () {
         $values->shouldNotReceive('evaluate');
         $serializer->shouldNotReceive('serialize');
 
-        $interpolation = new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class)));
+        $interpolation = new Interpolation(RuntimeFactory::createFrontend($parser), $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class)));
         $env           = new Environment();
 
         expect($interpolation->interpolateText('literal π', $env))->toBe('literal π')
@@ -210,7 +210,7 @@ describe('Interpolation with explicit ports', function () {
         $values->shouldReceive('evaluate')->once()->with($parsed, $env)->andReturn($evaluated);
         $serializer->shouldReceive('serialize')->once()->with($evaluated, Style::EXPANDED)->andReturn('3px');
 
-        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('a#{1 + 2}b', $env))
+        expect((new Interpolation(RuntimeFactory::createFrontend($parser), $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('a#{1 + 2}b', $env))
             ->toBe('a3pxb');
     });
 
@@ -239,7 +239,7 @@ describe('Interpolation with explicit ports', function () {
         $serializer->shouldReceive('serialize')->once()->with($list->items[2], Style::EXPANDED)->andReturn('/');
         $serializer->shouldReceive('serialize')->once()->with($number, Style::EXPANDED)->andReturn('2');
 
-        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('#{$theme.label}', $env))
+        expect((new Interpolation(RuntimeFactory::createFrontend($parser), $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('#{$theme.label}', $env))
             ->toBe('[first second/2]');
     });
 
@@ -254,7 +254,7 @@ describe('Interpolation with explicit ports', function () {
         $values->shouldReceive('evaluate')->once()->with($variable, $env)->andReturn(new SassString('значение'));
         $serializer->shouldNotReceive('serialize');
 
-        expect((new Interpolation($parser, $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('#{$имя}', $env))
+        expect((new Interpolation(RuntimeFactory::createFrontend($parser), $values, $serializer, mock(SlashDivisionEvaluator::class), Style::EXPANDED, new VariableResolver(mock(ValueEvaluatorInterface::class))))->replaceInterpolations('#{$имя}', $env))
             ->toBe('значение');
     });
 

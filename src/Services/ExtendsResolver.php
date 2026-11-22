@@ -1968,7 +1968,7 @@ final readonly class ExtendsResolver
 
     private function collectRuleExtends(RuleNode $node, Environment $env): void
     {
-        $rawSelector = $this->interpolation->interpolateText($node->selector, $env);
+        $rawSelector = $this->interpolation->interpolateText($node->selector, $env, $node);
         $selector    = $rawSelector;
 
         $parentSelector = $env->getCurrentScope()->ruleExecutionState()->parentSelector();
@@ -2111,7 +2111,7 @@ final readonly class ExtendsResolver
     private function collectWhileExtends(WhileNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void
     {
         $this->loopIterator->whileLoop(
-            fn(): bool => $this->conditionEvaluator->evaluate($node->condition, $env),
+            fn(): bool => $this->conditionEvaluator->evaluate($node->condition, $env, origin: $node),
             function () use ($node, $env, $selector, $currentContext): bool {
                 $this->collectChildren($node->body, $env, $selector, $currentContext, applyDeclarations: true);
 
@@ -2368,7 +2368,7 @@ final readonly class ExtendsResolver
     ): void {
         foreach ($children as $child) {
             if ($child instanceof ExtendNode && $selector !== null) {
-                $extendTargetSelector = $this->interpolation->interpolateText($child->selector, $env);
+                $extendTargetSelector = $this->interpolation->interpolateText($child->selector, $env, $child);
 
                 $state = ($this->extendsState)();
                 $state->extendSequence++;
@@ -2450,12 +2450,12 @@ final readonly class ExtendsResolver
      */
     private function resolveIfBranch(IfNode $node, Environment $env): array
     {
-        if ($this->conditionEvaluator->evaluate($node->condition, $env)) {
+        if ($this->conditionEvaluator->evaluate($node->condition, $env, origin: $node)) {
             return $node->body;
         }
 
         foreach ($node->elseIfBranches as $elseIfBranch) {
-            if ($this->conditionEvaluator->evaluate($elseIfBranch->condition, $env)) {
+            if ($this->conditionEvaluator->evaluate($elseIfBranch->condition, $env, origin: $elseIfBranch)) {
                 return $elseIfBranch->body;
             }
         }

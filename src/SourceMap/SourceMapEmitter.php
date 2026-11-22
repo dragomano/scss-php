@@ -17,9 +17,17 @@ final readonly class SourceMapEmitter
 
     /**
      * @param array<int, SourceMapMapping> $mappings
+     * @param list<string> $sources
+     * @param list<string> $contents
      */
-    public function emit(string $compiled, string $source, array $mappings, string $sourceFile): string
-    {
+    public function emit(
+        string $compiled,
+        string $source,
+        array $mappings,
+        string $sourceFile,
+        array $sources = [],
+        array $contents = [],
+    ): string {
         $outputLines = substr_count($compiled, "\n") + 1;
 
         if ($compiled !== '' && str_ends_with($compiled, "\n")) {
@@ -30,6 +38,8 @@ final readonly class SourceMapEmitter
             outputLines: $outputLines,
             sourceContent: $this->includeSources ? $source : '',
             includeSources: $this->includeSources,
+            sources: $sources,
+            sourcesContent: $contents,
         );
 
         return $this->generator->generate(

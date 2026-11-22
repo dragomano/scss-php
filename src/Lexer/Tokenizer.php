@@ -61,7 +61,7 @@ final class Tokenizer
     public function tokenize(string $source, ParseOptions $options = new ParseOptions()): array
     {
         $this->trackPositions = $options->trackSourceLocations;
-        $this->plainCss = $options->syntax === Syntax::CSS;
+        $this->plainCss       = $options->syntax === Syntax::CSS;
 
         $this->source   = self::normalizeLineEndings($source);
         $this->length   = strlen($this->source);
@@ -114,7 +114,11 @@ final class Tokenizer
         }
 
         if ($char === ':') {
-            return $this->tokenizeOptionalDoubleCharOperator(':', TokenType::DOUBLE_COLON, TokenType::COLON);
+            return $this->tokenizeOptionalDoubleCharOperator(
+                ':',
+                TokenType::DOUBLE_COLON,
+                TokenType::COLON,
+            );
         }
 
         if ($this->isDigit($char)) {
@@ -155,15 +159,27 @@ final class Tokenizer
         }
 
         if ($char === '=') {
-            return $this->tokenizeOptionalDoubleCharOperator('=', TokenType::EQUALS, TokenType::ASSIGN);
+            return $this->tokenizeOptionalDoubleCharOperator(
+                '=',
+                TokenType::EQUALS,
+                TokenType::ASSIGN,
+            );
         }
 
         if ($char === '!') {
-            return $this->tokenizeOptionalDoubleCharOperator('=', TokenType::NOT_EQUALS, TokenType::EXCLAMATION);
+            return $this->tokenizeOptionalDoubleCharOperator(
+                '=',
+                TokenType::NOT_EQUALS,
+                TokenType::EXCLAMATION,
+            );
         }
 
         if ($char === '<') {
-            return $this->tokenizeOptionalDoubleCharOperator('=', TokenType::LESS_THAN_EQUALS, TokenType::LESS_THAN);
+            return $this->tokenizeOptionalDoubleCharOperator(
+                '=',
+                TokenType::LESS_THAN_EQUALS,
+                TokenType::LESS_THAN,
+            );
         }
 
         if ($char === '>') {
@@ -240,7 +256,14 @@ final class Tokenizer
 
         $this->advance($len);
 
-        return new Token(TokenType::WHITESPACE, substr($this->source, $start, $len), $line, $column, $start);
+        return new Token(
+            TokenType::WHITESPACE,
+            substr($this->source, $start, $len),
+            $line,
+            $column,
+            $start,
+            end: $this->position,
+        );
     }
 
     private function tokenizeSingleLineComment(): Token
@@ -263,7 +286,14 @@ final class Tokenizer
         $this->column  += $len;
         $this->position = $end;
 
-        return new Token(TokenType::COMMENT_SILENT, $value, $line, $column, $start);
+        return new Token(
+            TokenType::COMMENT_SILENT,
+            $value,
+            $line,
+            $column,
+            $start,
+            end: $this->position,
+        );
     }
 
     private function tokenizeMultiLineComment(): Token
@@ -295,7 +325,14 @@ final class Tokenizer
 
         $type = $isPreserved ? TokenType::COMMENT_PRESERVED : TokenType::COMMENT_LOUD;
 
-        return new Token($type, str_replace(["\r\n", "\r", "\f"], "\n", $value), $line, $column, $start);
+        return new Token(
+            $type,
+            str_replace(["\r\n", "\r", "\f"], "\n", $value),
+            $line,
+            $column,
+            $start,
+            end: $this->position,
+        );
     }
 
     private function tokenizeHashOrColor(): Token
@@ -341,7 +378,14 @@ final class Tokenizer
                         $this->column++;
                     }
 
-                    return new Token(TokenType::HASH, $value, $line, $column, $tokenStart);
+                    return new Token(
+                        TokenType::HASH,
+                        $value,
+                        $line,
+                        $column,
+                        $tokenStart,
+                        end: $this->position,
+                    );
                 }
 
                 if (! $this->isAlnum($c) && $c !== '_' && $c !== '-') {
@@ -357,7 +401,14 @@ final class Tokenizer
 
             $this->column += $count;
 
-            return new Token(TokenType::HASH, substr($this->source, $start, $count), $line, $column, $tokenStart);
+            return new Token(
+                TokenType::HASH,
+                substr($this->source, $start, $count),
+                $line,
+                $column,
+                $tokenStart,
+                end: $this->position,
+            );
         }
 
         // Fall back to alnum/underscore/hyphen (e.g. #foo, #my-id)
@@ -375,7 +426,14 @@ final class Tokenizer
 
         $this->column += $count;
 
-        return new Token(TokenType::HASH, substr($this->source, $start, $count), $line, $column, $tokenStart);
+        return new Token(
+            TokenType::HASH,
+            substr($this->source, $start, $count),
+            $line,
+            $column,
+            $tokenStart,
+            end: $this->position,
+        );
     }
 
     private function tokenizeUnicodeRange(): Token
@@ -407,7 +465,11 @@ final class Tokenizer
             $this->advance();
         }
 
-        if ($sawWildcard && ($this->source[$this->position] ?? '') === '-' && $this->isDigit($this->peekChar())) {
+        if (
+            $sawWildcard
+            && ($this->source[$this->position] ?? '') === '-'
+            && $this->isDigit($this->peekChar())
+        ) {
             $value .= '-';
 
             $this->advance();
@@ -426,7 +488,14 @@ final class Tokenizer
             $value .= ' ';
         }
 
-        return new Token(TokenType::IDENTIFIER, $value, $line, $column, $start);
+        return new Token(
+            TokenType::IDENTIFIER,
+            $value,
+            $line,
+            $column,
+            $start,
+            end: $this->position,
+        );
     }
 
     private function tokenizeString(): Token
@@ -511,7 +580,15 @@ final class Tokenizer
 
         $rawValue = substr($this->source, $rawStart, ($rawEnd ?? $this->length) - $rawStart);
 
-        return new Token(TokenType::STRING, $value, $line, $column, $start, $rawValue);
+        return new Token(
+            TokenType::STRING,
+            $value,
+            $line,
+            $column,
+            $start,
+            $rawValue,
+            end: $this->position,
+        );
     }
 
     private function readRawInterpolation(): string
@@ -528,7 +605,9 @@ final class Tokenizer
             if ($char === '/' && $this->peekChar() === '*') {
                 $commentEnd = strpos($this->source, '*/', $this->position + 2);
 
-                $this->advance($commentEnd === false ? $this->length - $this->position : $commentEnd - $this->position + 2);
+                $this->advance($commentEnd === false
+                    ? $this->length - $this->position
+                    : $commentEnd - $this->position + 2);
 
                 continue;
             }
@@ -622,7 +701,10 @@ final class Tokenizer
         }
 
         // Integer part
-        while ($this->position < $this->length && $this->isDigit($this->source[$this->position])) {
+        while (
+            $this->position < $this->length
+            && $this->isDigit($this->source[$this->position])
+        ) {
             $this->position++;
         }
 
@@ -634,7 +716,10 @@ final class Tokenizer
         ) {
             $this->position++;
 
-            while ($this->position < $this->length && $this->isDigit($this->source[$this->position])) {
+            while (
+                $this->position < $this->length
+                && $this->isDigit($this->source[$this->position])
+            ) {
                 $this->position++;
             }
         }
@@ -651,7 +736,10 @@ final class Tokenizer
                 }
             }
 
-            while ($this->position < $this->length && $this->isDigit($this->source[$this->position])) {
+            while (
+                $this->position < $this->length
+                && $this->isDigit($this->source[$this->position])
+            ) {
                 $this->position++;
             }
         }
@@ -684,7 +772,9 @@ final class Tokenizer
                     break;
                 }
 
-                $next = $this->position + 1 < $this->length ? $this->source[$this->position + 1] : null;
+                $next = $this->position + 1 < $this->length
+                    ? $this->source[$this->position + 1]
+                    : null;
 
                 if ($next === null || $this->isDigit($next)) {
                     break;
@@ -695,7 +785,10 @@ final class Tokenizer
                     break;
                 }
 
-                if (! $hasUnitChars && ($next === '-' || ! $this->isNameStartCodePoint($next))) {
+                if (
+                    ! $hasUnitChars
+                    && ($next === '-' || ! $this->isNameStartCodePoint($next))
+                ) {
                     break;
                 }
 
@@ -709,7 +802,14 @@ final class Tokenizer
 
         $this->column += $count;
 
-        return new Token(TokenType::NUMBER, substr($this->source, $start, $count), $line, $column, $start);
+        return new Token(
+            TokenType::NUMBER,
+            substr($this->source, $start, $count),
+            $line,
+            $column,
+            $start,
+            end: $this->position,
+        );
     }
 
     private function isExponentStart(): bool
@@ -754,13 +854,15 @@ final class Tokenizer
         $after = $this->source[$this->position + 1];
 
         if ($this->isHexDigit($after)) {
-            $end = $this->position + 1;
-
+            $end       = $this->position + 1;
             $hexLength = 0;
 
-            while ($end < $this->length && $hexLength < 6 && $this->isHexDigit($this->source[$end])) {
+            while (
+                $end < $this->length
+                && $hexLength < 6
+                && $this->isHexDigit($this->source[$end])
+            ) {
                 $end++;
-
                 $hexLength++;
             }
 
@@ -833,9 +935,16 @@ final class Tokenizer
             $scanStart = $this->position;
 
             while ($this->position < $this->length) {
-                $this->position += strspn($this->source, self::IDENTIFIER_ASCII_CHARS, $this->position);
+                $this->position += strspn(
+                    $this->source,
+                    self::IDENTIFIER_ASCII_CHARS,
+                    $this->position,
+                );
 
-                if ($this->position >= $this->length || $this->source[$this->position] < "\x80") {
+                if (
+                    $this->position >= $this->length
+                    || $this->source[$this->position] < "\x80"
+                ) {
                     break;
                 }
 
@@ -862,7 +971,14 @@ final class Tokenizer
             $value .= $normalizedEscape;
         }
 
-        return new Token(TokenType::IDENTIFIER, $value, $line, $column, $start);
+        return new Token(
+            TokenType::IDENTIFIER,
+            $value,
+            $line,
+            $column,
+            $start,
+            end: $this->position,
+        );
     }
 
     private function tokenizeIdentifierEscape(bool $isFirst): string
@@ -921,13 +1037,20 @@ final class Tokenizer
         if ($this->isHexDigit($this->source[$this->position])) {
             $hex = '';
 
-            while ($this->position < $this->length && strlen($hex) < 6 && $this->isHexDigit($this->source[$this->position])) {
+            while (
+                $this->position < $this->length
+                && strlen($hex) < 6
+                && $this->isHexDigit($this->source[$this->position])
+            ) {
                 $hex .= $this->source[$this->position];
 
                 $this->advance();
             }
 
-            if ($this->position < $this->length && $this->isSpace($this->source[$this->position])) {
+            if (
+                $this->position < $this->length
+                && $this->isSpace($this->source[$this->position])
+            ) {
                 $this->advance();
             }
 
@@ -1019,12 +1142,26 @@ final class Tokenizer
 
         $this->column += $count;
 
-        return new Token(TokenType::CSS_VARIABLE, substr($this->source, $start, $count), $line, $column, $start);
+        return new Token(
+            TokenType::CSS_VARIABLE,
+            substr($this->source, $start, $count),
+            $line,
+            $column,
+            $start,
+            end: $this->position,
+        );
     }
 
     private function makeToken(TokenType $type, string $value, int $length): Token
     {
-        $token = new Token($type, $value, $this->line, $this->column, $this->position);
+        $token = new Token(
+            $type,
+            $value,
+            $this->line,
+            $this->column,
+            $this->position,
+            end: $this->position + $length,
+        );
 
         $this->advance($length);
 
@@ -1113,9 +1250,8 @@ final class Tokenizer
             return;
         }
 
-        $end = min($this->position + $count, $this->length);
-        $len = $end - $this->position;
-
+        $end      = min($this->position + $count, $this->length);
+        $len      = $end - $this->position;
         $chunk    = substr($this->source, $this->position, $len);
         $newlines = substr_count($chunk, "\n");
 

@@ -62,6 +62,7 @@ describe('Condition', function () {
             ->and($this->ctx->session()->conditionCacheState->parsed['fn(1 or 2)'])->toBe([
                 'type' => 'value',
                 'raw'  => 'fn(1 or 2)',
+                'text' => 'fn(1 or 2)',
             ]);
     });
 
@@ -113,7 +114,7 @@ describe('Condition', function () {
     });
 
     it('resolves parsed function-like values and falls back when reparsing does not yield a declaration', function () {
-        expect($this->condition->evaluate('calc(1px + 2px) == 3px', $this->env))->toBeTrue();
+        expect($this->condition->evaluate('calc(1px + 2px) == 3px', $this->env, line: 9))->toBeTrue();
 
         $parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
             public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet

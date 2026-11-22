@@ -64,12 +64,17 @@ final readonly class ModuleExportMerger
                 $trackImportedVariables
                 && (! $from->isBuiltinModuleScope() || ! $to->hasVariable($exportedName))
             ) {
+                $entry = $from->findModuleVariableEntry($name)
+                    ?? $from->findVariableEntry($name);
+
+                $position = $entry?->valuePosition;
+
                 if ($to->isImportedMember($exportedName, ModuleMemberKind::Variable)) {
-                    $to->setVariableLocal($exportedName, $value);
+                    $to->setVariableLocal($exportedName, $value, valuePosition: $position);
                 }
 
                 $to->trackImportedVariable($exportedName, $from, $name);
-                $to->setVariableLocal($exportedName, $value);
+                $to->setVariableLocal($exportedName, $value, valuePosition: $position);
             }
         }
 

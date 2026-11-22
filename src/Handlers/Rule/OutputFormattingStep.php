@@ -104,7 +104,7 @@ final readonly class OutputFormattingStep implements CompilationStepInterface
             return false;
         }
 
-        return $child->line === ($ruleCtx->node->openBraceLine ?: $ruleCtx->node->line);
+        return $child->layoutLine() === $ruleCtx->node->layoutOpenBraceLine();
     }
 
     /**

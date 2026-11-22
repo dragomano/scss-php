@@ -50,14 +50,14 @@ final readonly class FlowControlNodeHandler
         $first  = true;
         $branch = null;
 
-        if ($this->condition->evaluate($node->condition, $ctx->env, $node->line)) {
+        if ($this->condition->evaluate($node->condition, $ctx->env, $node->line, $node)) {
             $branch = $node->body;
         } else {
             foreach ($node->elseIfBranches as $elseIfBranch) {
                 $condition = $elseIfBranch->condition;
                 $body      = $elseIfBranch->body;
 
-                if ($this->condition->evaluate($condition, $ctx->env, $elseIfBranch->line)) {
+                if ($this->condition->evaluate($condition, $ctx->env, $elseIfBranch->line, $elseIfBranch)) {
                     $branch = $body;
 
                     break;
@@ -180,6 +180,7 @@ final readonly class FlowControlNodeHandler
                     $node->condition,
                     $ctx->env,
                     $node->line,
+                    $node,
                 ),
                 function () use ($node, $bodyCtx, &$output, &$first): bool {
                     $this->compileBody($node->body, $bodyCtx, $output, $first);

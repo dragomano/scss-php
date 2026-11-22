@@ -19,7 +19,6 @@ use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
@@ -61,7 +60,7 @@ describe('NestedPropertyCompiler', function () {
                 new ModuleVariableAssigner($this->ctx->functionRegistry, $this->runtime->evaluation()),
                 new NamedColorCompressor(),
                 $valueEvaluator,
-                new Parser(),
+                $this->runtime->frontend(),
             );
         });
 
@@ -264,7 +263,7 @@ describe('NestedPropertyCompiler', function () {
         $values    = mock(AstValueEvaluatorInterface::class);
         $values->shouldReceive('evaluate')->once()->with($source, $env)->andReturn($evaluated);
         $interpolation = mock(Interpolation::class);
-        $interpolation->shouldReceive('interpolateText')->once()->with('family', $env)->andReturn('family');
+        $interpolation->shouldReceive('interpolateText')->once()->with('family', $env, Mockery::type(DeclarationNode::class))->andReturn('family');
 
         $compiler = new NestedPropertyCompiler(
             Style::EXPANDED,
@@ -274,7 +273,7 @@ describe('NestedPropertyCompiler', function () {
             new ModuleVariableAssigner($this->ctx->functionRegistry, $this->runtime->evaluation()),
             new NamedColorCompressor(),
             $values,
-            new Parser(),
+            $this->runtime->frontend(),
         );
 
         expect($compiler->compile([new DeclarationNode('family', $source)], $env, 0, 'font'))

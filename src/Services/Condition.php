@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
-use Bugo\SCSS\ExpressionParserInterface;
+use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser\SourceSpan;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\States\ConditionCacheState;
@@ -39,7 +40,7 @@ final readonly class Condition
     /** @param Closure(): ConditionCacheState $cache */
     public function __construct(
         private Closure $cache,
-        private ExpressionParserInterface $parser,
+        private CompilerFrontend $parser,
         private Text $text,
         private AstValueEvaluatorInterface $valueEvaluator,
         private ValueComparator $comparator,
@@ -47,11 +48,11 @@ final readonly class Condition
         private ColorValueConverter $colors = new ColorValueConverter(),
     ) {}
 
-    public function evaluate(string $condition, Environment $env, ?int $line = null): bool
+    public function evaluate(string $condition, Environment $env, ?int $line = null, ?AstNode $origin = null): bool
     {
         $parsed = $this->parse($condition);
 
-        return $this->evaluateParsed($parsed, $env, $line);
+        return $this->evaluateParsed($parsed, $env, $line, $this->parser->sourceFor($origin, $condition));
     }
 
     /**
@@ -136,6 +137,7 @@ final readonly class Condition
                 $node = [
                     'type'  => 'or',
                     'items' => array_map($this->parse(...), $orParts),
+                    'text'  => $condition,
                 ];
 
                 $cache->parsed[$condition] = $node;
@@ -151,6 +153,7 @@ final readonly class Condition
                 $node = [
                     'type'  => 'and',
                     'items' => array_map($this->parse(...), $andParts),
+                    'text'  => $condition,
                 ];
 
                 $cache->parsed[$condition] = $node;
@@ -163,6 +166,7 @@ final readonly class Condition
             $node = [
                 'type' => 'not',
                 'item' => $this->parse(substr($condition, 4)),
+                'text' => $condition,
             ];
 
             $cache->parsed[$condition] = $node;
@@ -188,12 +192,14 @@ final readonly class Condition
                 'left'     => $leftRaw,
                 'operator' => $operator,
                 'right'    => $rightRaw,
+                'text'     => $condition,
             ]);
         }
 
         return $this->cacheAndReturn($condition, [
             'type' => 'value',
             'raw'  => $condition,
+            'text' => $condition,
         ]);
     }
 
@@ -211,9 +217,12 @@ final readonly class Condition
     /**
      * @param array<string, mixed> $condition
      */
-    private function evaluateParsed(array $condition, Environment $env, ?int $line = null): bool
+    private function evaluateParsed(array $condition, Environment $env, ?int $line, ?SourceSpan $source): bool
     {
         $type = 'empty';
+        if (isset($condition['text']) && is_string($condition['text'])) {
+            $source = $this->parser->locate($condition['text'], $source);
+        }
 
         if (isset($condition['type']) && is_string($condition['type'])) {
             $type = $condition['type'];
@@ -226,8 +235,10 @@ final readonly class Condition
         if ($type === 'or') {
             $orItems = $this->text->extractStringKeyedArrayItems($condition['items'] ?? null);
 
+            $offset = 0;
+
             foreach ($orItems as $item) {
-                if ($this->evaluateParsed($item, $env, $line)) {
+                if ($this->evaluateParsed($item, $env, $line, $this->nextConditionSource($item, $source, $offset))) {
                     return true;
                 }
             }
@@ -238,8 +249,10 @@ final readonly class Condition
         if ($type === 'and') {
             $andItems = $this->text->extractStringKeyedArrayItems($condition['items'] ?? null);
 
+            $offset = 0;
+
             foreach ($andItems as $item) {
-                if (! $this->evaluateParsed($item, $env, $line)) {
+                if (! $this->evaluateParsed($item, $env, $line, $this->nextConditionSource($item, $source, $offset))) {
                     return false;
                 }
             }
@@ -255,7 +268,7 @@ final readonly class Condition
                 $innerCondition = $condition['item'];
             }
 
-            return ! $this->evaluateParsed($innerCondition, $env, $line);
+            return ! $this->evaluateParsed($innerCondition, $env, $line, $source?->slice(4));
         }
 
         if ($type === 'comparison') {
@@ -275,8 +288,8 @@ final readonly class Condition
                 $operator = $condition['operator'];
             }
 
-            $left  = $this->resolveValue($leftRaw, $env, $line);
-            $right = $this->resolveValue($rightRaw, $env, $line);
+            $left  = $this->resolveValue($leftRaw, $env, $line, $source);
+            $right = $this->resolveValue($rightRaw, $env, $line, $source?->slice(strlen($leftRaw)));
 
             return $this->comparator->compare($left, $operator, $right);
         }
@@ -287,9 +300,17 @@ final readonly class Condition
             $rawValue = $condition['raw'];
         }
 
-        $value = $this->resolveValue($rawValue, $env, $line);
+        $value = $this->resolveValue($rawValue, $env, $line, $source);
 
         return Truthiness::isTruthy($value);
+    }
+
+    /** @param array<string, mixed> $condition */
+    private function nextConditionSource(array $condition, ?SourceSpan $source, int &$offset): ?SourceSpan
+    {
+        return isset($condition['text']) && is_string($condition['text'])
+            ? $this->parser->nextSpan($condition['text'], $source, $offset)
+            : $source;
     }
 
     private function resolveLiteralValue(string $value): SassValue
@@ -330,6 +351,7 @@ final readonly class Condition
         string $raw,
         Environment $env,
         ?int $line,
+        ?SourceSpan $source,
     ): SassValue {
         $value = trim($raw);
 
@@ -342,9 +364,9 @@ final readonly class Condition
         }
 
         if (str_contains($value, '(') || str_contains($value, '&')) {
-            $valueNode = $this->parser->parseInlineExpression($value);
+            $valueNode = $this->parser->parseIn($value, $source);
 
-            if ($line !== null && $valueNode instanceof FunctionNode) {
+            if ($source === null && $line !== null && $valueNode instanceof FunctionNode) {
                 $valueNode = $valueNode->withLine($line);
             }
 

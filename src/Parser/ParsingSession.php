@@ -11,18 +11,28 @@ use Bugo\SCSS\Lexer\TokenStream;
 use Bugo\SCSS\Lexer\TokenType;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\CommentNode;
+use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\ForwardNode;
+use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\SourcePosition;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
 
+use function max;
+use function str_contains;
 use function str_starts_with;
+use function strlen;
+use function strpos;
+use function strrpos;
 use function strtolower;
+use function substr;
+use function substr_count;
 use function trim;
 
 final class ParsingSession implements
@@ -47,11 +57,55 @@ final class ParsingSession implements
         Tokenizer $tokenizer,
         private readonly ExpressionParserInterface $expressionParser,
         private readonly ParseOptions $options,
+        ?SassSourcePositions $positions = null,
+        int $inlinePrefixLength = 0,
     ) {
-        $this->stream = new TokenStream(
-            $tokenizer->tokenize($source, $options),
-            Tokenizer::normalizeLineEndings($source),
-        );
+        $tokens = $tokenizer->tokenize($source, $options);
+
+        $positions?->remap($tokens);
+
+        $source   = Tokenizer::normalizeLineEndings($source);
+        $tracking = $options->sourceTracking;
+        $origin   = null;
+
+        if ($tracking !== null) {
+            $locate = $tracking->positionAt;
+
+            $positionAt = $positions === null
+                ? static function (int $offset) use ($source, $inlinePrefixLength, $locate): SourcePosition {
+                    if ($locate !== null) {
+                        return $locate(max(0, $offset - $inlinePrefixLength));
+                    }
+
+                    $prefix  = substr($source, 0, $offset);
+                    $newline = strrpos("\n" . $prefix, "\n");
+
+                    return new SourcePosition(
+                        substr_count($prefix, "\n") + 1,
+                        $offset - (int) $newline + 1,
+                    );
+                }
+            : $positions->positionAt(...);
+
+            $origin = new SourceSpan(
+                $source,
+                $tracking->file,
+                $positionAt,
+                $tracking->positionAt !== null,
+            );
+
+            if ($tracking->positionAt !== null) {
+                foreach ($tokens as $index => $token) {
+                    $tokens[$index] = $token->withSourcePosition(
+                        $token->type === TokenType::EOF
+                            ? $origin->end()
+                            : $origin->position($token->start),
+                    );
+                }
+            }
+        }
+
+        $this->stream = new TokenStream($tokens, $source, $origin, $tracking?->record);
 
         $this->initSubParsers();
     }
@@ -61,18 +115,20 @@ final class ParsingSession implements
         return new RootNode($this->parseStatements());
     }
 
-    public function parseRuleFromSelector(string $selector, int $line = 1, int $column = 1): RuleNode
-    {
+    public function parseRuleFromSelector(
+        string $selector,
+        int $line = 1,
+        int $column = 1,
+    ): RuleNode {
         $this->stream->skipWhitespace();
 
         if (! $this->stream->is(TokenType::LBRACE)) {
             return new RuleNode($selector, [], $line, $column);
         }
 
-        $openBraceLine = $this->stream->current()->line;
+        $openBrace = $this->stream->current();
 
         $this->stream->advance();
-
         $this->blockDepth++;
 
         $isCssFunctionBody = str_starts_with(strtolower(trim($selector)), '@function --');
@@ -95,10 +151,17 @@ final class ParsingSession implements
             $this->stream->advance();
         }
 
-        return new RuleNode($selector, $children, $line, $column, $openBraceLine);
+        return new RuleNode(
+            $selector,
+            $children,
+            $line,
+            $column,
+            $openBrace->line,
+            $openBrace->layoutPositionFor($openBrace->line, $openBrace->column),
+        );
     }
 
-    public function parseInlineValue(string $expression): AstNode
+    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
     {
         $expr = trim($expression);
 
@@ -106,7 +169,22 @@ final class ParsingSession implements
             return new StringNode('');
         }
 
-        return $this->expressionParser->parseInlineExpression($expr, $this->options);
+        $options  = $this->options;
+        $tracking = $options->sourceTracking;
+
+        if ($source !== null && $tracking !== null) {
+            $offset = strpos($source->text, $expr);
+
+            $fragment = $offset === false ? $source : $source->slice($offset, strlen($expr));
+
+            $options = new ParseOptions(
+                $options->syntax,
+                $options->trackSourceLocations,
+                new SourceTracking($tracking->file, $tracking->record, $fragment->position(...)),
+            );
+        }
+
+        return $this->expressionParser->parseInlineExpression($expr, $options);
     }
 
     public function isInsideBraces(): bool
@@ -147,15 +225,8 @@ final class ParsingSession implements
     public function parseStatementsInsideBlock(): array
     {
         $statements = [];
-        $loopCount  = 0;
 
         while (! $this->stream->isEof()) {
-            $loopCount++;
-
-            if ($loopCount > 1000) {
-                break;
-            }
-
             $this->stream->skipWhitespace();
 
             if (
@@ -164,12 +235,7 @@ final class ParsingSession implements
             ) {
                 $token = $this->stream->current();
 
-                $statements[] = new CommentNode(
-                    $token->value,
-                    $token->type === TokenType::COMMENT_PRESERVED,
-                    $token->line,
-                    $token->column,
-                );
+                $statements[] = $this->createCommentNode($token);
 
                 $this->stream->advance();
 
@@ -186,13 +252,16 @@ final class ParsingSession implements
                 continue;
             }
 
+            $start     = $this->stream->getPosition();
             $statement = $this->parseStatement();
 
-            if ($statement !== null) {
-                $statements[] = $statement;
-            } else {
+            if ($statement === null) {
                 break;
             }
+
+            $this->stream->requireProgress($start, 'block statement');
+
+            $statements[] = $statement;
         }
 
         return $statements;
@@ -234,11 +303,8 @@ final class ParsingSession implements
             ) {
                 $token = $this->stream->current();
 
-                $statements[] = new CommentNode(
-                    $token->value,
-                    $token->type === TokenType::COMMENT_PRESERVED,
-                    $token->line,
-                    $token->column,
+                $statements[] = $this->createCommentNode(
+                    $token,
                     $this->isSameLineAfterClosingBrace($token),
                 );
 
@@ -282,17 +348,39 @@ final class ParsingSession implements
 
     private function parseStatement(): ?AstNode
     {
+        $start = $this->stream->current()->start;
+        $node  = $this->parseStatementNode();
+
+        if ($node === null) {
+            return null;
+        }
+
+        $needsSource = match (true) {
+            $node instanceof RuleNode => str_contains($node->selector, '#{') || str_contains($node->selector, ':'),
+            $node instanceof DeclarationNode => str_contains($node->property, '#{'),
+            $node instanceof DirectiveNode => str_contains($node->prelude, '(')
+                || str_contains($node->prelude, '#{') || str_contains($node->name, '#{'),
+            default => $node instanceof ImportNode,
+        };
+
+        return $needsSource ? $this->stream->record($node, $start) : $node;
+    }
+
+    private function parseStatementNode(): ?AstNode
+    {
         $this->stream->skipWhitespace();
 
         if ($this->stream->isEof()) {
             return null;
         }
 
-        if ($this->stream->is(TokenType::AT)) {
+        $start = $this->stream->current();
+
+        if ($start->type === TokenType::AT) {
             return $this->directives->parseDirective();
         }
 
-        if ($this->stream->is(TokenType::DOLLAR)) {
+        if ($start->type === TokenType::DOLLAR) {
             return $this->rules->parseVariableDeclaration();
         }
 
@@ -305,6 +393,28 @@ final class ParsingSession implements
         }
 
         return $this->rules->parseRuleOrDeclaration();
+    }
+
+    private function createCommentNode(
+        Token $token,
+        bool $afterClosingBrace = false,
+    ): CommentNode {
+        $comment = new CommentNode(
+            $token->value,
+            $token->type === TokenType::COMMENT_PRESERVED,
+            $token->line,
+            $token->column,
+            $afterClosingBrace,
+            $token->layoutPositionFor($token->line, $token->column),
+        );
+
+        if (str_contains($comment->value, '#{')) {
+            $start = $token->start + ($comment->isPreserved ? 3 : 2);
+
+            return $this->stream->record($comment, $start, $start + strlen($token->value));
+        }
+
+        return $comment;
     }
 
     private function isSameLineAfterClosingBrace(Token $commentToken): bool
@@ -322,7 +432,8 @@ final class ParsingSession implements
 
             $this->stream->setPosition($position);
 
-            return $token->type === TokenType::RBRACE && $token->line === $commentToken->line;
+            return $token->type === TokenType::RBRACE
+                && $token->layoutLine() === $commentToken->layoutLine();
         }
 
         $this->stream->setPosition($position);
@@ -352,5 +463,4 @@ final class ParsingSession implements
             $this->values,
         );
     }
-
 }

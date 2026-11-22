@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Runtime;
 
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\SourceMap\SourceMapPosition;
+use Bugo\SCSS\SourceMap\SourceMapOrigin;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
 use LogicException;
@@ -19,8 +19,12 @@ final class VariableRegistry
     /** @var array<string, VariableEntry|RawVariableBinding> */
     private array $entries = [];
 
-    public function set(string $name, SassValue $value, int $line = 1, ?SourceMapPosition $valuePosition = null): void
-    {
+    public function set(
+        string $name,
+        SassValue $value,
+        int $line = 1,
+        ?SourceMapOrigin $valuePosition = null,
+    ): void {
         $this->entries[$name] = new VariableEntry($value, $line, valuePosition: $valuePosition);
     }
 
@@ -88,7 +92,9 @@ final class VariableRegistry
     private function computedEntry(VariableBindingInterface $binding): VariableEntry
     {
         if (! $binding instanceof VariableEntry) {
-            throw new LogicException('An unevaluated variable binding is not a computed value.');
+            throw new LogicException(
+                'An unevaluated variable binding is not a computed value.',
+            );
         }
 
         return $binding;

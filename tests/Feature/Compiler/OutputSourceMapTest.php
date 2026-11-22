@@ -8,8 +8,10 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Loader;
 use Bugo\SCSS\Output\CustomOutputProfile;
 use Bugo\SCSS\Output\OutputProfiles;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
+use Tests\Support\MemoryLoader;
 
 describe('Compiler', function () {
     beforeEach(function () {
@@ -60,6 +62,212 @@ describe('Compiler', function () {
             $css = $this->compiler->compileString($source);
 
             expect($css)->toEqualCss($expected);
+        });
+
+        it('maps compressed Sass output to the original file and embeds its exact content', function () {
+            $mapFile = tempnam(sys_get_temp_dir(), 'sass-original-');
+            $source = ".head\r\n  .item\r\n    width: 1px\r\n\r\n.tail\r\n  width: 2px\r\n";
+            $options = new CompilerOptions(
+                style: Style::COMPRESSED,
+                sourceMapFile: $mapFile,
+                includeSources: true,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+            );
+
+            try {
+                $css = (new Compiler($options))->compileString($source, Syntax::SASS, 'sample.sass');
+                $data = json_decode((string) file_get_contents($mapFile), true);
+                $map = new AxySourceMap($data);
+                $tail = $map->getPosition(0, (int) strpos($css, '.tail'));
+                $width = $map->getPosition(0, (int) strpos($css, 'width:2px'));
+
+                expect($css)->toStartWith('.head .item{width:1px}.tail{width:2px}')
+                    ->and($data['sources'])->toBe(['sample.sass'])
+                    ->and($data['sourcesContent'])->toBe([$source])
+                    ->and([$tail->source->line, $tail->source->column])->toBe([4, 0])
+                    ->and([$width->source->line, $width->source->column])->toBe([5, 2]);
+            } finally {
+                unlink($mapFile);
+            }
+        });
+
+        it('maps rules and exported Sass values to their original module files', function () {
+            $mapFile = tempnam(sys_get_temp_dir(), 'sass-module-');
+            $main = '@use "one/theme" as one; @use "two/theme" as two; .main { color: one.$value; }';
+            $first = "\$value: #800080\r\n\r\n.one\r\n\tcolor: \$value\r\n";
+            $second = "// leading line\r\n.two\r\n\twidth: 2px\r\n";
+            $options = new CompilerOptions(
+                style: Style::COMPRESSED,
+                sourceMapFile: $mapFile,
+                includeSources: true,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+            );
+            $loader = new MemoryLoader(['/project/one/_theme.sass' => $first, '/project/two/_theme.sass' => $second], '/project');
+
+            try {
+                $css = (new Compiler($options, $loader))->compileString($main, sourceFile: '/project/main.scss');
+                $data = json_decode((string) file_get_contents($mapFile), true, flags: JSON_THROW_ON_ERROR);
+                $map = new AxySourceMap($data);
+
+                expect($css)->toStartWith('.one{color:#800080}.two{width:2px}.main{color:#800080}')
+                    ->and($data['sources'])->toBe(['/project/main.scss', '/project/one/_theme.sass', '/project/two/_theme.sass'])
+                    ->and($data['sourcesContent'])->toBe([$main, $first, $second]);
+
+                foreach ([
+                    '.one' => ['/project/one/_theme.sass', 2, 0],
+                    'width:2px' => ['/project/two/_theme.sass', 2, 1],
+                    '.main' => ['/project/main.scss', 0, strpos($main, '.main')],
+                ] as $token => $expected) {
+                    $position = $map->getPosition(0, (int) strpos($css, $token));
+
+                    expect($position)->not->toBeNull();
+                    expect([$position->source->fileName, $position->source->line, $position->source->column])->toBe($expected);
+                }
+
+                $value = $map->getPosition(0, (int) strrpos($css, '#800080'));
+
+                expect($value)->not->toBeNull();
+                expect([$value->source->fileName, $value->source->line, $value->source->column])
+                    ->toBe(['/project/one/_theme.sass', 0, 8]);
+            } finally {
+                unlink($mapFile);
+            }
+        });
+
+        it('maps CSS emitted later from forwarded, imported and cached modules', function () {
+            $mapFile = tempnam(sys_get_temp_dir(), 'module-chunks-');
+            $options = new CompilerOptions(sourceMapFile: $mapFile);
+            $loader = new MemoryLoader([
+                '/_entry.scss' => '@forward "partial";',
+                '/_partial.scss' => "\n.passed { height: 2px; }",
+                '/_legacy.scss' => "\n.legacy { height: 3px; }",
+                '/_dynamic.sass' => "\n.dynamic\n  height: 4px",
+            ]);
+            $main = <<<'SCSS'
+            @use "sass:meta";
+            @use "entry";
+            $loaded: meta.load("dynamic");
+            .before { height: 1px; }
+            @import "legacy";
+            @include meta.css($loaded);
+            .container { @include meta.load-css("dynamic"); }
+            .after { height: 5px; }
+            SCSS;
+
+            try {
+                $css = (new Compiler($options, $loader))->compileString($main);
+                $data = json_decode((string) file_get_contents($mapFile), true, flags: JSON_THROW_ON_ERROR);
+                $map = new AxySourceMap($data);
+
+                expect($data)->not->toHaveKey('sourcesContent')
+                    ->and($data['sources'])->toBe(['input.scss', '/_entry.scss', '/_partial.scss', '/_dynamic.sass', '/_legacy.scss']);
+
+                foreach ([
+                    '.passed' => ['/_partial.scss', 1, 0],
+                    '.legacy' => ['/_legacy.scss', 1, 0],
+                    '.dynamic' => ['/_dynamic.sass', 1, 0],
+                    '.container .dynamic' => ['/_dynamic.sass', 1, 0],
+                    '.after' => ['input.scss', 7, 0],
+                ] as $selector => $expected) {
+                    $offset = strpos($css, $selector);
+                    expect($offset)->not->toBeFalse();
+                    $prefix = substr($css, 0, (int) $offset);
+                    $line = substr_count($prefix, "\n");
+                    $column = strlen($prefix) - (int) strrpos("\n" . $prefix, "\n");
+                    $position = $map->getPosition($line, $column);
+
+                    expect($position === null ? null : $selector)->toBe($selector);
+                    expect([$position->source->fileName, $position->source->line, $position->source->column], $selector)->toBe($expected);
+                }
+            } finally {
+                unlink($mapFile);
+            }
+        });
+
+        it('maps a plain CSS module and distinguishes the loaded entry file', function () {
+            $mapFile = tempnam(sys_get_temp_dir(), 'css-module-');
+            $options = new CompilerOptions(style: Style::COMPRESSED, sourceMapFile: $mapFile);
+            $loader = new MemoryLoader([
+                '/project/main.scss' => '@use "theme.css"; .entry { color: black; }',
+                '/project/theme.css' => "\n@layer theme {\n  .css { color: blue; }\n}",
+            ], '/project');
+
+            try {
+                $css = (new Compiler($options, $loader))->compileFile('main.scss');
+                $data = json_decode((string) file_get_contents($mapFile), true, flags: JSON_THROW_ON_ERROR);
+                $map = new AxySourceMap($data);
+
+                expect($data['sources'])->toBe(['/project/main.scss', '/project/theme.css']);
+
+                foreach ([
+                    '@layer theme' => ['/project/theme.css', 1, 0],
+                    '.css' => ['/project/theme.css', 2, 2],
+                    'color:blue' => ['/project/theme.css', 2, 9],
+                    '.entry' => ['/project/main.scss', 0, 18],
+                ] as $token => $expected) {
+                    $offset = strpos($css, $token);
+                    expect($offset)->not->toBeFalse();
+                    $position = $map->getPosition(0, (int) $offset);
+
+                    expect($position)->not->toBeNull();
+                    expect([$position->source->fileName, $position->source->line, $position->source->column])->toBe($expected);
+                }
+            } finally {
+                unlink($mapFile);
+            }
+        });
+
+        it('maps configured values to the files that supplied them', function (string $main, ?string $facade, string $origin) {
+            $mapFile = tempnam(sys_get_temp_dir(), 'configured-value-');
+            $theme = "\$label: 'original' !default;\n.from-theme { content: \$label; }";
+            $files = ['/_theme.scss' => $theme];
+
+            if ($facade !== null) {
+                $files['/_facade.scss'] = $facade;
+            }
+
+            $options = new CompilerOptions(style: Style::COMPRESSED, sourceMapFile: $mapFile);
+            $compiler = new Compiler($options, new MemoryLoader($files));
+
+            try {
+                $css = $compiler->compileString($main, sourceFile: 'entry.scss');
+                $data = json_decode((string) file_get_contents($mapFile), true, flags: JSON_THROW_ON_ERROR);
+                $map = new AxySourceMap($data);
+                $rule = $map->getPosition(0, (int) strpos($css, '.from-theme'));
+                $valueOffset = strpos($css, '"configured"');
+
+                expect($rule->source->fileName)->toBe('/_theme.scss')
+                    ->and($valueOffset)->not->toBeFalse();
+
+                $value = $map->getPosition(0, (int) $valueOffset);
+                $originSource = $origin === 'entry.scss' ? $main : $facade;
+
+                expect($value)->not->toBeNull();
+                expect([$value->source->fileName, $value->source->line, $value->source->column])
+                    ->toBe([$origin, 0, strpos((string) $originSource, "'configured'")]);
+            } finally {
+                unlink($mapFile);
+            }
+        })->with([
+            'use' => ['@use "theme" with ($label: \'configured\');', null, 'entry.scss'],
+            'forward' => ['@use "facade";', '@forward "theme" with ($label: \'configured\');', '/_facade.scss'],
+            'prefixed configuration' => ['@use "facade" with ($ui-label: \'configured\');', '@forward "theme" as ui-*;', 'entry.scss'],
+            'meta.load' => ['@use "sass:meta"; $theme: meta.load("theme", $with: (label: \'configured\')); @include meta.css($theme);', null, 'entry.scss'],
+            'meta.load-css' => ['@use "sass:meta"; $configuration: (label: \'configured\'); @include meta.load-css("theme", $with: $configuration);', null, 'entry.scss'],
+        ]);
+
+        it('uses file URLs for Windows source paths', function () {
+            $mapFile = tempnam(sys_get_temp_dir(), 'windows-sources-');
+            $options = new CompilerOptions(sourceMapFile: $mapFile);
+
+            try {
+                (new Compiler($options))->compileString('.sample { color: red; }', sourceFile: 'F:\\sass\\input.scss');
+                $data = json_decode((string) file_get_contents($mapFile), true, flags: JSON_THROW_ON_ERROR);
+
+                expect($data['sources'])->toBe(['file:///F:/sass/input.scss']);
+            } finally {
+                unlink($mapFile);
+            }
         });
 
         it('generates non-empty source map mappings', function () {

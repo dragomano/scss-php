@@ -55,9 +55,8 @@ final readonly class Compiler implements CompilerInterface
         ?Syntax $syntax = null,
         string $sourceFile = '',
     ): string {
-        $previous = $this->ctx->enterCompilation(
-            basename($sourceFile ?: $this->options->sourceFile),
-        );
+        $sourceFile = $sourceFile ?: $this->options->sourceFile;
+        $previous   = $this->ctx->enterCompilation(basename($sourceFile));
 
         $syntax ??= Syntax::SCSS;
         $output   = '';
@@ -65,13 +64,27 @@ final readonly class Compiler implements CompilerInterface
         try {
             $this->ctx->session()->outputState->hoistCssImports = true;
 
-            $parsed = $this->runtime->frontend()->parse($source, $syntax);
+            $maps = $this->ctx->sourceMapState();
+
+            if ($this->options->sourceMapFile !== null) {
+                $maps->startCollection();
+            }
+
+            $parsed = $this->runtime->frontend()->parse($source, $syntax, $sourceFile);
             $source = $parsed->source;
             $ast    = $parsed->ast;
 
+            $originalSource = $parsed->originalSource ?? $source;
+            if ($this->options->sourceMapFile !== null) {
+                $maps->registerSource($sourceFile, $originalSource, $ast);
+            }
+
             $environment = $this->buildEnvironment($ast, str_contains($source, '@extend'));
             $compiled    = $this->compileAst($ast, $environment);
-            $output      = $this->postProcess($compiled, $source);
+
+            $maps->stopCollection();
+
+            $output = $this->postProcess($compiled, $originalSource);
         } finally {
             $this->ctx->leaveCompilation($previous);
         }
@@ -85,7 +98,7 @@ final readonly class Compiler implements CompilerInterface
 
         $sourceFile = $this->options->sourceFile !== 'input.scss'
             ? $this->options->sourceFile
-            : $path;
+            : $loaded->path;
 
         return $this->compileString(
             $loaded->content,
@@ -110,17 +123,7 @@ final readonly class Compiler implements CompilerInterface
 
     private function compileAst(StatementNode $ast, Environment $environment): string
     {
-        if ($this->options->sourceMapFile !== null) {
-            $this->ctx->session()->sourceMapState->startCollection();
-        }
-
-        $compiled = $this->runtime->dispatcher()->compile($ast, $environment);
-
-        if ($this->options->sourceMapFile !== null) {
-            $this->ctx->session()->sourceMapState->stopCollection();
-        }
-
-        return $compiled;
+        return $this->runtime->dispatcher()->compile($ast, $environment);
     }
 
     private function postProcess(string $compiled, string $source): string
@@ -149,6 +152,8 @@ final readonly class Compiler implements CompilerInterface
                 $source,
                 $this->ctx->sourceMapState()->mappings,
                 $this->ctx->currentSourceFile(),
+                $this->ctx->sourceMapState()->sources(),
+                $this->ctx->sourceMapState()->contents(),
             );
 
             file_put_contents($this->options->sourceMapFile, $sourceMap);
@@ -167,13 +172,18 @@ final readonly class Compiler implements CompilerInterface
         $cssImports = $this->ctx->session()->outputState->cssImports;
 
         if ($cssImports !== []) {
-            $compiled = implode("\n", $cssImports)
-                . ($compiled !== '' ? "\n" . $compiled : '');
+            $prefix   = implode("\n", $cssImports) . ($compiled !== '' ? "\n" : '');
+            $compiled = $prefix . $compiled;
+
+            $this->runtime->render()->shiftMappingsByPrefix($prefix);
         }
 
-        return $this->runtime->render()->optimizeBody(
-            StringEscapeDecoder::restoreHashes($compiled),
-        );
+        $render = $this->runtime->render();
+        $body   = $render->optimizeBody(StringEscapeDecoder::restoreHashes($compiled));
+
+        $render->remapMappingsAfterOptimization($compiled, $body);
+
+        return $body;
     }
 
     private function optimizeWithRemappedSourceMap(string $compiled): string

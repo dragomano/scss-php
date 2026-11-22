@@ -111,7 +111,7 @@ describe('CachingCompiler', function () {
     });
 
     afterEach(function () {
-        foreach (['main.scss', '_variables.scss', 'output.css.map'] as $file) {
+        foreach (['main.scss', 'main.sass', '_variables.scss', 'output.css.map'] as $file) {
             $path = $this->tmpDir . '/' . $file;
 
             if (file_exists($path)) {
@@ -226,6 +226,35 @@ describe('CachingCompiler', function () {
         expect($firstCss)->toBe($secondCss)
             ->and($firstMap)->toBe($secondMap)
             ->and($secondCss)->toContain('sourceMappingURL=')
+            ->and($compiler->compileFileCalls)->toBe(1);
+    });
+
+    it('rebuilds a Sass source map cached with normalized coordinates', function () {
+        $entryPath = $this->tmpDir . '/main.sass';
+        $mapPath   = $this->tmpDir . '/output.css.map';
+        $source    = ".first\n  width: 1px\n.second\n  width: 2px";
+        file_put_contents($entryPath, $source);
+
+        $options = new CompilerOptions(sourceMapFile: $mapPath, includeSources: true);
+        $cache = ($this->makeMutableCache)();
+        $cache->set(buildCacheKey($entryPath, $options), [
+            'css' => 'legacy css',
+            'source_map' => '{"sourcesContent":["normalized Sass"]}',
+            'source_map_file' => $mapPath,
+            'deps' => [$entryPath => filemtime($entryPath)],
+        ]);
+
+        $loader = new TrackingLoader(new Loader([$this->tmpDir]));
+        $compiler = ($this->makeCountingCompiler)(new Compiler($options, $loader));
+        $cached = new CachingCompiler($compiler, $cache, $loader, $options);
+        $css = $cached->compileFile($entryPath);
+        $map = json_decode((string) file_get_contents($mapPath), true);
+        unlink($mapPath);
+
+        expect($css)->toContain('.second')
+            ->and($map['sourcesContent'])->toBe([$source])
+            ->and($cached->compileFile($entryPath))->toBe($css)
+            ->and(json_decode((string) file_get_contents($mapPath), true))->toBe($map)
             ->and($compiler->compileFileCalls)->toBe(1);
     });
 

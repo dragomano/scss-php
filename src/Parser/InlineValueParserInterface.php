@@ -8,5 +8,5 @@ use Bugo\SCSS\Nodes\AstNode;
 
 interface InlineValueParserInterface
 {
-    public function parseInlineValue(string $expression): AstNode;
+    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode;
 }

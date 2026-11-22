@@ -73,7 +73,7 @@ describe('Sass stylesheet parsing', function () {
         expect($first->ast->children[1]->line)->toBe(1)
             ->and($second->ast->children[0]->children[0]->value->value)->toBe(173)
             ->and($second->ast->children[0]->children[0]->value)->not->toBe($value)
-            ->and($second->ast->children[1]->line)->toBe(4)
+            ->and($second->ast->children[1]->line)->toBe(3)
             ->and($second->source)->toBe($first->source);
     });
 
