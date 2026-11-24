@@ -826,6 +826,7 @@ final readonly class DeferredChunkManager
                         $childIndex,
                         $output,
                         $parentOpened,
+                        $parentReopen,
                         $ctx->env,
                     )
                 ) {
@@ -855,6 +856,7 @@ final readonly class DeferredChunkManager
                         $childIndex,
                         $output,
                         $parentOpened,
+                        $parentReopen,
                         $ctx->env,
                     )
                 ) {
@@ -870,27 +872,6 @@ final readonly class DeferredChunkManager
                 continue;
             }
 
-            if ($parentReopen && $output !== '') {
-                $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
-
-                if ($parentSelector !== null && $parentSelector !== '') {
-                    $formattedSelector = str_replace(
-                        "\n",
-                        "\n" . $parentPrefix,
-                        $parentSelector,
-                    );
-
-                    $this->render->appendChunk(
-                        $output,
-                        "\n" . $parentPrefix . $formattedSelector . ' {',
-                    );
-
-                    $parentReopen = false;
-                    $parentOpened = true;
-                    $blockSplit   = false;
-                }
-            }
-
             $savedPosition = null;
 
             if ($this->render->collectSourceMappings() && ! $child instanceof DeclarationNode) {
@@ -903,13 +884,9 @@ final readonly class DeferredChunkManager
                 continue;
             }
 
-            if ($child instanceof DeclarationNode) {
-                if (! $first) {
-                    $this->render->appendChunk($output, "\n");
-                }
+            $deferredChunk = null;
 
-                $this->render->appendChunk($output, $compiled, $child);
-            } else {
+            if (! $child instanceof DeclarationNode) {
                 $compiled = $this->render->trimAndAdjustState($compiled);
 
                 if ($savedPosition !== null) {
@@ -919,25 +896,41 @@ final readonly class DeferredChunkManager
                     );
 
                     $this->render->restorePosition($savedPosition);
-
-                    if (! $first) {
-                        $this->render->appendChunk($output, "\n");
-                    }
-
-                    $this->render->appendDeferredChunk($output, $deferredChunk);
-                } else {
-                    if (! $first) {
-                        $this->render->appendChunk($output, "\n");
-                    }
-
-                    $output .= $compiled;
                 }
+            }
+
+            if ($parentReopen && $output !== '') {
+                $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
+
+                if ($parentSelector !== null && $parentSelector !== '') {
+                    $formattedSelector = str_replace("\n", "\n" . $parentPrefix, $parentSelector);
+                    $this->render->appendChunk($output, "\n" . $parentPrefix . $formattedSelector . ' {');
+
+                    $parentReopen = false;
+                    $parentOpened = true;
+                    $blockSplit   = false;
+                }
+            }
+
+            if (! $first) {
+                $this->render->appendChunk($output, "\n");
+            }
+
+            if ($child instanceof DeclarationNode) {
+                $this->render->appendChunk($output, $compiled, $child);
+            } elseif ($deferredChunk !== null) {
+                $this->render->appendDeferredChunk($output, $deferredChunk);
+            } else {
+                $output .= $compiled;
             }
 
             $first = false;
         }
 
-        $ruleState->setIncludeBlockWasSplit($blockSplit);
+        // Nested content can record a split on the same rule state.
+        if ($blockSplit) {
+            $ruleState->setIncludeBlockWasSplit(true);
+        }
 
         return $output;
     }
@@ -1002,6 +995,7 @@ final readonly class DeferredChunkManager
         int $childIndex,
         string $output,
         bool $parentOpened,
+        bool $parentReopen,
         Environment $env,
     ): bool {
         if ($output === '') {
@@ -1010,6 +1004,10 @@ final readonly class DeferredChunkManager
 
         if ($parentOpened) {
             return true;
+        }
+
+        if ($parentReopen) {
+            return false;
         }
 
         $parentSelector = $this->selector->getCurrentParentSelector($env);

@@ -115,6 +115,17 @@ describe('SelectorTokenizer', function () {
         expect($this->tokenizer->hasUnsupportedTopLevelCombinator('[data-test="a>b"] span'))->toBeFalse();
     });
 
+    it('detects leading combinators in selectors', function (string $selector, bool $expected) {
+        expect($this->tokenizer->hasLeadingTopLevelCombinator($selector))->toBe($expected);
+    })->with([
+        'child'            => ['> .c', true],
+        'adjacent sibling' => ['  + .c', true],
+        'general sibling'  => [' ~ .c', true],
+        'inner combinator' => ['.a > .c', false],
+        'descendant'       => ['.a .c', false],
+        'empty'            => ['', false],
+    ]);
+
     it('hasBogusTopLevelCombinatorSequence() detects repeated top-level combinators', function () {
         expect($this->tokenizer->hasBogusTopLevelCombinatorSequence('div > + span'))->toBeTrue();
     });

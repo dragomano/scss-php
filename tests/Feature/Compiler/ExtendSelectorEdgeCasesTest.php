@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Tests\Support\ArrayLogger;
+use Tests\Support\MemoryLoader;
 
 describe('Compiler extended selectors edge cases', function () {
     beforeEach(function () {
@@ -279,5 +280,23 @@ describe('Compiler extended selectors edge cases', function () {
                 CSS,
             );
         });
+
+        it('extends imported placeholders without repeating the parent selector', function (bool $separateFiles) {
+            $target = '.a { .b { %ph { color: red; } } }';
+            $extender = '.a { .b { > .c { @extend %ph; } } }';
+
+            $files = $separateFiles
+                ? ['/_target.scss' => $target, '/_extender.scss' => $extender]
+                : ['/_parts.scss' => $target . "\n" . $extender];
+
+            $compiler = new Compiler(loader: new MemoryLoader($files));
+            $source = $separateFiles ? '@import "target"; @import "extender";' : '@import "parts";';
+
+            expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            .a .b > .c {
+              color: red;
+            }
+            CSS);
+        })->with(['shared import' => false, 'separate imports' => true]);
     });
 });
