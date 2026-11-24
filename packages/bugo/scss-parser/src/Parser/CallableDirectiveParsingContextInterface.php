@@ -21,7 +21,11 @@ interface CallableDirectiveParsingContextInterface
 
     public function consumeIdentifier(): string;
 
-    public function parseRuleFromSelector(string $selector, int $line = 1, int $column = 1): RuleNode;
+    public function parseRuleFromSelector(
+        string $selector,
+        int $line = 1,
+        int $column = 1,
+    ): RuleNode;
 
     public function incrementBlockDepth(): void;
 

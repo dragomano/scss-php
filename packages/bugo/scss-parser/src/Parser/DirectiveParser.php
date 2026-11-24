@@ -334,7 +334,10 @@ final readonly class DirectiveParser
         $startSource = $this->stream->span($start, $this->stream->current()->start);
 
         if (! $this->stream->is(TokenType::IDENTIFIER)) {
-            return $this->parseGenericDirective('for', layoutPosition: $atToken?->layoutPositionFor(0, 0));
+            return $this->parseGenericDirective(
+                'for',
+                layoutPosition: $atToken?->layoutPositionFor(0, 0),
+            );
         }
 
         $inclusive = $this->stream->current()->value === 'through';
@@ -430,7 +433,12 @@ final readonly class DirectiveParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if (TokenStreamHelper::consumeInterpolationFragment($this->stream, $condition, $interpolationDepth, $token)) {
+            if (TokenStreamHelper::consumeInterpolationFragment(
+                $this->stream,
+                $condition,
+                $interpolationDepth,
+                $token,
+            )) {
                 continue;
             }
 
@@ -533,7 +541,11 @@ final readonly class DirectiveParser
      */
     private function parseAtRootQuery(string $prelude): ?array
     {
-        if ($prelude === '' || ! str_starts_with($prelude, '(') || ! str_ends_with($prelude, ')')) {
+        if (
+            $prelude === ''
+            || ! str_starts_with($prelude, '(')
+            || ! str_ends_with($prelude, ')')
+        ) {
             return null;
         }
 
@@ -671,7 +683,11 @@ final readonly class DirectiveParser
                 $silentSpans[] = [$token->start - $startPos, strlen($token->value) + 2];
             }
 
-            if (TokenStreamHelper::consumeInterpolationFragmentOnly($this->stream, $interpolationDepth, $token)) {
+            if (TokenStreamHelper::consumeInterpolationFragmentOnly(
+                $this->stream,
+                $interpolationDepth,
+                $token,
+            )) {
                 continue;
             }
 
@@ -699,7 +715,12 @@ final readonly class DirectiveParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if (TokenStreamHelper::consumeInterpolationFragment($this->stream, $prelude, $interpolationDepth, $token)) {
+            if (TokenStreamHelper::consumeInterpolationFragment(
+                $this->stream,
+                $prelude,
+                $interpolationDepth,
+                $token,
+            )) {
                 continue;
             }
 
@@ -752,7 +773,12 @@ final readonly class DirectiveParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if (TokenStreamHelper::consumeInterpolationFragment($this->stream, $buffer, $interpolationDepth, $token)) {
+            if (TokenStreamHelper::consumeInterpolationFragment(
+                $this->stream,
+                $buffer,
+                $interpolationDepth,
+                $token,
+            )) {
                 continue;
             }
 
@@ -786,11 +812,21 @@ final readonly class DirectiveParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if (TokenStreamHelper::consumeInterpolationFragment($this->stream, $buffer, $interpolationDepth, $token)) {
+            if (TokenStreamHelper::consumeInterpolationFragment(
+                $this->stream,
+                $buffer,
+                $interpolationDepth,
+                $token,
+            )) {
                 continue;
             }
 
-            if ($interpolationDepth === 0 && $parenDepth === 0 && $bracketDepth === 0 && $token->type === TokenType::LBRACE) {
+            if (
+                $interpolationDepth === 0
+                && $parenDepth === 0
+                && $bracketDepth === 0
+                && $token->type === TokenType::LBRACE
+            ) {
                 break;
             }
 

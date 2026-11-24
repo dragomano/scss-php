@@ -7,7 +7,12 @@ use PhpCsFixer\Finder;
 use PhpCsFixer\Runner\Parallel\ParallelConfigFactory;
 
 $finder = Finder::create()
-    ->in([__DIR__ . '/src', __DIR__ . '/tests'])
+    ->in([
+        __DIR__ . '/src',
+        __DIR__ . '/tests',
+        __DIR__ . '/packages/bugo/scss-parser/src',
+        __DIR__ . '/packages/bugo/scss-parser/tests',
+    ])
     ->append([__DIR__ . '/benchmark.php'])
     ->name('*.php')
     ->ignoreDotFiles(true)

@@ -1263,8 +1263,11 @@ final readonly class Text
 
             return $name
                 . ': '
-                . $this->evaluateFeatureOperand($value, $env, $source?->slice($colonPos + 1),
-            );
+                . $this->evaluateFeatureOperand(
+                    $value,
+                    $env,
+                    $source?->slice($colonPos + 1),
+                );
         }
 
         return $inner;

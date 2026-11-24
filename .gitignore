@@ -16,7 +16,10 @@ output.css.map
 result-*
 vendor/
 
-packages/
+/packages/*
+!/packages/bugo/
+/packages/bugo/*
+!/packages/bugo/scss-parser/
 spec/
 
 *.yaml
@@ -27,6 +30,7 @@ run_spec*
 
 *.md
 !README*.md
+!/packages/bugo/scss-parser/AGENTS.md
 
 style.scss
 test.php

@@ -9,6 +9,9 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "packages/bugo/scss-parser/**"
+      - "composer.json"
+      - "phpunit.xml"
 
 jobs:
   checks:

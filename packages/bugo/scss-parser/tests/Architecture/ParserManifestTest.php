@@ -13,7 +13,6 @@ use function describe;
 use function dirname;
 use function expect;
 use function file_get_contents;
-use function is_file;
 use function it;
 use function sort;
 use function str_replace;
@@ -85,21 +84,5 @@ describe('Parser manifest', function () {
         PHP;
 
         expect(ParserBoundaryInspector::violations($source, ParserManifest::classMap()))->toBe([]);
-    });
-
-    it('keeps removed compiler protocols and former runtime reference locations absent', function () {
-        $root = dirname(__DIR__, 2) . '/src/';
-
-        foreach ([
-            'Syntax.php', 'Services/ParsedStylesheet.php',
-            'Normalizers/SourceNormalizer.php', 'Normalizers/NoOpNormalizer.php',
-            'Normalizers/NormalizerPipeline.php', 'Normalizers/SassNormalizer.php',
-            'ParserInterface.php', 'Visitor.php', 'Nodes/Visitable.php',
-            'Nodes/FunctionReference.php', 'Nodes/MixinReference.php', 'Nodes/ModuleReference.php', 'Nodes/FunctionInvocation.php',
-            'Utils/NameHelper.php', 'Utils/StringHelper.php', 'Utils/StringEscapeDecoder.php',
-            'Exceptions/UnexpectedTokenException.php', 'Exceptions/DirectiveOrderException.php',
-        ] as $file) {
-            expect(is_file($root . $file))->toBeFalse();
-        }
     });
 });

@@ -17,6 +17,19 @@
       "email": "bugo@dragomano.ru"
     }
   ],
+  "repositories": [
+    {
+      "type": "path",
+      "url": "packages/bugo/scss-parser",
+      "options": {
+        "symlink": true,
+        "reference": "config",
+        "versions": {
+          "bugo/scss-parser": "dev-main"
+        }
+      }
+    }
+  ],
   "autoload": {
     "psr-4": {
       "Bugo\\SCSS\\": "src/"
@@ -24,13 +37,14 @@
   },
   "autoload-dev": {
     "psr-4": {
-      "Tests\\": "tests/"
+      "Tests\\": ["tests/", "packages/bugo/scss-parser/tests/"]
     }
   },
   "require": {
     "php": "^8.2",
     "ext-ctype": "*",
     "bugo/iris": "^0.4",
+    "bugo/scss-parser": "dev-main",
     "psr/log": "^3.0",
     "psr/simple-cache": "^3.0",
     "symfony/filesystem": "^7|^8"
@@ -56,16 +70,16 @@
     "fix": "vendor/bin/php-cs-fixer fix",
     "check": "vendor/bin/rector process --dry-run --clear-cache",
     "rector": "vendor/bin/rector process --clear-cache",
-    "phpstan": "vendor/bin/phpstan analyse -l 10 src --memory-limit=512M --debug --no-progress",
+    "phpstan": "vendor/bin/phpstan analyse -l 10 src packages/bugo/scss-parser/src --memory-limit=512M --debug --no-progress",
     "psalm": "vendor/bin/psalm --stats --no-cache",
     "benchmark": "php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=128M -d pcov.enabled=0 benchmark.php 6",
     "test": "vendor/bin/pest -d memory_limit=256M --colors=always --display-warnings",
     "test-coverage": [
       "@putenv RUN_SASS_SPEC=1",
-      "vendor/bin/pest -d memory_limit=4G --colors=always --coverage --min=100"
+      "@php -d pcov.directory=. vendor/bin/pest -d memory_limit=4G --colors=always --coverage --min=100"
     ],
-    "test-coverage-clover": "vendor/bin/pest --min=100 -d memory_limit=1G --coverage-clover coverage.xml",
-    "test-coverage-html": "vendor/bin/pest --min=100 -d memory_limit=1G --coverage-html coverage",
+    "test-coverage-clover": "@php -d pcov.directory=. vendor/bin/pest --coverage --min=100 -d memory_limit=1G --coverage-clover coverage.xml",
+    "test-coverage-html": "@php -d pcov.directory=. vendor/bin/pest --coverage --min=100 -d memory_limit=1G --coverage-html coverage",
     "test-mutate": "vendor/bin/pest --colors=always --mutate --clear-cache -d memory_limit=1G --path=src/Utils/UnitConverter.php tests/Unit/Utils/UnitConverterTest.php",
     "test-spec": [
       "@putenv RUN_SASS_SPEC=1",

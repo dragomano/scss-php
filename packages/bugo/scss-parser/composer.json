@@ -1,0 +1,33 @@
+{
+  "name": "bugo/scss-parser",
+  "description": "Standalone SCSS, Sass and CSS syntax parser",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "php": "^8.2",
+    "ext-ctype": "*"
+  },
+  "require-dev": {
+    "ext-tokenizer": "*",
+    "pestphp/pest": "^3|^4|^5",
+    "symfony/process": "^7|^8"
+  },
+  "autoload": {
+    "psr-4": {
+      "Bugo\\SCSS\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "vendor/bin/pest --colors=always --display-warnings"
+  },
+  "config": {
+    "allow-plugins": {
+      "pestphp/pest-plugin": true
+    }
+  }
+}

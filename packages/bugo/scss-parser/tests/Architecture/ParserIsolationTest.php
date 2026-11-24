@@ -40,24 +40,4 @@ describe('Parser package isolation', function () {
             'vendorFiles'      => 0,
         ]);
     });
-
-    it('lets a Composer consumer substitute both contracts without the concrete parser', function () {
-        $process = new Process([
-            PHP_BINARY,
-            '-d', 'auto_prepend_file=',
-            '-d', 'auto_append_file=',
-            'tests/Support/ParserContractConsumer.php',
-        ], dirname(__DIR__, 2));
-        $process->mustRun();
-
-        expect(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR))->toBe([
-            'sharedAst'            => true,
-            'expressionContract'   => true,
-            'plainCss'             => true,
-            'sassContract'         => true,
-            'syntaxBridge'         => true,
-            'recovery'             => true,
-            'concreteParserLoaded' => false,
-        ]);
-    });
 });

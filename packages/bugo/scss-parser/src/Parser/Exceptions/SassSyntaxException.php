@@ -21,13 +21,23 @@ final class SassSyntaxException extends SyntaxException
         return new self("Unterminated string starting at line $line.", $line, 1);
     }
 
-    public static function separatedDirectiveHeaderContinuation(int $line, string $directive): self
-    {
-        return new self("Directive header continuation for '$directive' cannot be separated by an empty line after line $line.", $line, 1);
+    public static function separatedDirectiveHeaderContinuation(
+        int $line,
+        string $directive,
+    ): self {
+        return new self(
+            "Directive header continuation for '$directive' cannot be separated by an empty line after line $line.",
+            $line,
+            1,
+        );
     }
 
     public static function incompleteDirectiveHeader(int $line, string $directive): self
     {
-        return new self("Incomplete directive header for '$directive' at line $line.", $line, 1);
+        return new self(
+            "Incomplete directive header for '$directive' at line $line.",
+            $line,
+            1,
+        );
     }
 }

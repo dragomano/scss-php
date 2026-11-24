@@ -11,6 +11,7 @@ try {
     return RectorConfig::configure()
         ->withPaths([
             __DIR__ . '/src',
+            __DIR__ . '/packages/bugo/scss-parser/src',
         ])
         ->withSkip([
             RepeatedOrEqualToInArrayRector::class,

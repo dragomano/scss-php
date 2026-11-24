@@ -38,9 +38,8 @@ final readonly class CallableDirectiveParser
         $this->stream->skipWhitespaceAndComments();
 
         $identifier = TokenStreamHelper::parseQualifiedIdentifier($this->stream);
-
-        $namespace = null;
-        $mixin     = $identifier;
+        $namespace  = null;
+        $mixin      = $identifier;
 
         if (NameHelper::hasNamespace($identifier)) {
             $parts = NameHelper::splitQualifiedName($identifier);
@@ -83,7 +82,14 @@ final readonly class CallableDirectiveParser
             TokenStreamHelper::consumeSemicolonFromStream($this->stream);
         }
 
-        return new IncludeNode($namespace, $mixin, $arguments, $contentBlock, $contentArguments, $hasContent);
+        return new IncludeNode(
+            $namespace,
+            $mixin,
+            $arguments,
+            $contentBlock,
+            $contentArguments,
+            $hasContent,
+        );
     }
 
     public function parseMixinDirective(int $line = 1): AstNode
@@ -117,8 +123,11 @@ final readonly class CallableDirectiveParser
         return new ContentNode($arguments, $line, $column);
     }
 
-    public function parseFunctionDirective(string $keyword = 'function', int $line = 1, int $column = 1): AstNode
-    {
+    public function parseFunctionDirective(
+        string $keyword = 'function',
+        int $line = 1,
+        int $column = 1,
+    ): AstNode {
         $this->stream->skipWhitespaceAndComments();
 
         $name          = '';
@@ -130,7 +139,8 @@ final readonly class CallableDirectiveParser
         } elseif ($this->stream->is(TokenType::CSS_VARIABLE)) {
             $rawName       = $this->stream->current()->value;
             $parenPosition = strpos($rawName, '(');
-            $name          = $parenPosition === false ? $rawName : substr($rawName, 0, $parenPosition);
+
+            $name = $parenPosition === false ? $rawName : substr($rawName, 0, $parenPosition);
 
             $this->stream->advance();
 
@@ -144,7 +154,12 @@ final readonly class CallableDirectiveParser
                 while (! $this->stream->isEof()) {
                     $token = $this->stream->current();
 
-                    if (TokenStreamHelper::consumeInterpolationFragment($this->stream, $name, $interpolationDepth, $token)) {
+                    if (TokenStreamHelper::consumeInterpolationFragment(
+                        $this->stream,
+                        $name,
+                        $interpolationDepth,
+                        $token,
+                    )) {
                         continue;
                     }
 
@@ -176,7 +191,9 @@ final readonly class CallableDirectiveParser
                     break;
                 }
 
-                $name = substr($name, 0, $start) . substr($name, $start + 2, $end - $start - 2) . substr($name, $end + 1);
+                $name = substr($name, 0, $start)
+                    . substr($name, $start + 2, $end - $start - 2)
+                    . substr($name, $end + 1);
             }
 
             $selector = '@' . $keyword . ' ' . $name;
@@ -187,7 +204,8 @@ final readonly class CallableDirectiveParser
 
                 // Check if this contains Sass-style $ parameters — strip them (not valid CSS)
                 if (str_contains($partialSignature, '$')) {
-                    $depth = substr_count($partialSignature, '(') - substr_count($partialSignature, ')');
+                    $depth = substr_count($partialSignature, '(')
+                        - substr_count($partialSignature, ')');
 
                     while (! $this->stream->isEof() && $depth > 0) {
                         $token = $this->stream->current();
@@ -204,7 +222,9 @@ final readonly class CallableDirectiveParser
                     $selector .= '()';
                 } else {
                     $signature = $partialSignature;
-                    $depth     = substr_count($partialSignature, '(') - substr_count($partialSignature, ')');
+
+                    $depth = substr_count($partialSignature, '(')
+                        - substr_count($partialSignature, ')');
 
                     while (! $this->stream->isEof() && $depth > 0) {
                         $this->appendSignatureToken($signature, $depth);
@@ -338,7 +358,9 @@ final readonly class CallableDirectiveParser
     private function parseParameterDefaultValue(): ?AstNode
     {
         $savedPos     = $this->stream->getPosition();
-        $defaultValue = $this->valueContext->parseValueUntil([TokenType::COMMA, TokenType::RPAREN]);
+        $defaultValue = $this->valueContext->parseValueUntil(
+            [TokenType::COMMA, TokenType::RPAREN],
+        );
 
         if (! ($defaultValue instanceof ListNode) || count($defaultValue->items) !== 0) {
             return $defaultValue;
