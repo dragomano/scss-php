@@ -15,7 +15,7 @@ describe('Module path resolution', function () {
         $loader = mock(LoaderInterface::class);
         $file   = new LoadedFile('/_theme.scss', '$tone: red;');
 
-        $loader->shouldReceive('load')->twice()->with('theme')->andReturn($file);
+        $loader->shouldReceive('load')->twice()->with('theme', false)->andReturn($file);
 
         $paths = new ModulePathResolver($loader, static fn(string $path): ?LoadedFile => null);
 
@@ -69,7 +69,7 @@ describe('Module path resolution', function () {
                 throw $error;
             };
         } else {
-            $loader->shouldReceive('load')->twice()->with('theme')->andThrow($error);
+            $loader->shouldReceive('load')->twice()->with('theme', false)->andThrow($error);
 
             $prefetch = static fn(string $path): ?LoadedFile => null;
         }

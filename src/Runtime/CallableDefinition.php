@@ -18,5 +18,6 @@ final readonly class CallableDefinition
         public array $body,
         public Scope $closureScope,
         public int $line,
+        public ?string $importDirectory = null,
     ) {}
 }

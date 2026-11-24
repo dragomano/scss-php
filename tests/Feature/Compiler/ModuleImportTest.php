@@ -2,15 +2,77 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Cache\TrackingLoader;
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Loader;
+use Symfony\Component\Filesystem\Filesystem;
 use Tests\Support\ArrayLogger;
+use Tests\Support\MemoryLoader;
 
 describe('Compiler', function () {
     beforeEach(function () {
         $this->logger   = new ArrayLogger();
         $this->compiler = new Compiler(logger: $this->logger);
+    });
+
+    describe('compileFile()', function () {
+        it('uses the importing file directory before the working directory and load paths', function () {
+            $tmpDir = sys_get_temp_dir() . '/dart-sass-import-paths-' . uniqid('', true);
+            $files  = new Filesystem();
+
+            try {
+                $files->dumpFile($tmpDir . '/entry/main.scss', <<<'SCSS'
+                @import "sub/nested";
+                @import "palette.scss";
+                .entry { color: $color; }
+                @import "fallback";
+                @import "legacy.scss";
+                SCSS);
+                $files->dumpFile($tmpDir . '/entry/sub/_nested.scss', <<<'SCSS'
+                @import "palette.scss";
+                .nested { color: $color; }
+                SCSS);
+                $files->dumpFile($tmpDir . '/entry/palette.scss', '$color: red;');
+                $files->dumpFile($tmpDir . '/entry/sub/palette.scss', '$color: blue;');
+                $files->dumpFile($tmpDir . '/entry/sub/_fallback.scss', '.wrong { color: red; }');
+                $files->dumpFile($tmpDir . '/entry/legacy.scss', '.ordinary { color: red; }');
+                $files->dumpFile($tmpDir . '/entry/legacy.import.scss', '.legacy { color: green; }');
+                $files->dumpFile($tmpDir . '/working/palette.scss', '$color: black;');
+                $files->dumpFile($tmpDir . '/load/palette.scss', '$color: green;');
+                $files->dumpFile($tmpDir . '/load/_fallback.scss', '.fallback { color: green; }');
+
+                $loader = new TrackingLoader(new Loader([$tmpDir . '/entry'], workDir: static fn(): string => $tmpDir . '/working'));
+                $loader->addPath($tmpDir . '/load');
+
+                $compiler = new Compiler(loader: $loader);
+
+                expect($compiler->compileFile('main.scss'))->toEqualCss(/** @lang text */ <<<'CSS'
+                .nested {
+                  color: blue;
+                }
+
+                .entry {
+                  color: red;
+                }
+
+                .fallback {
+                  color: green;
+                }
+
+                .legacy {
+                  color: green;
+                }
+                CSS);
+                expect($compiler->compileString('@import "palette.scss"; .string { color: $color; }'))->toEqualCss(/** @lang text */ <<<'CSS'
+                .string {
+                  color: black;
+                }
+                CSS);
+            } finally {
+                $files->remove($tmpDir);
+            }
+        });
     });
 
     describe('compileString()', function () {
@@ -404,6 +466,47 @@ describe('Compiler', function () {
                     rmdir($tmpDir);
                 }
             }
+        });
+
+        it('lets imports call mixins and functions from the root and earlier imports', function () {
+            $compiler = new Compiler(loader: new MemoryLoader([
+                '/_definitions.scss' => <<<'SCSS'
+                @mixin imported($value) {
+                  width: double($value);
+                }
+
+                @function double($value) {
+                  @return $value * 2;
+                }
+                SCSS,
+                '/_usage.scss' => <<<'SCSS'
+                @import "nested/inner";
+
+                .second {
+                  @include imported(3px);
+                  height: double(4px);
+                  padding: root-size();
+                }
+                SCSS,
+                '/nested/_inner.scss' => '.first { @include imported(2px); }',
+            ]));
+
+            $source = <<<'SCSS'
+            @function root-size() { @return 1px; }
+            @import "definitions", "usage";
+            SCSS;
+
+            expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            .first {
+              width: 4px;
+            }
+
+            .second {
+              width: 6px;
+              height: 8px;
+              padding: 1px;
+            }
+            CSS);
         });
 
         it('flattens selectors for @import inside nested rule context', function () {

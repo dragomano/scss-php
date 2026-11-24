@@ -282,6 +282,7 @@ final class CompilerRuntimeFactory
         $this->modulePaths = new ModulePathResolver(
             $loader,
             static fn(string $path): ?LoadedFile => $ctx->moduleState()->prefetchedFile($path),
+            static fn(): ?string => $ctx->moduleState()->importDirectory,
         );
 
         $this->dispatcher = new CompilerDispatcher();
@@ -377,7 +378,6 @@ final class CompilerRuntimeFactory
             $this->ctx->moduleState(...),
             fn(): ArgumentListKeywordAccess => $this->ctx->session()->keywordAccess,
             $this->ctx->extendsState(...),
-            $this->loader,
             $this->modulePaths,
             $this->frontend,
             static fn(
@@ -549,7 +549,6 @@ final class CompilerRuntimeFactory
             $this->loader,
             $this->frontend,
             $this->extends(),
-            $this->modulePaths,
         );
     }
 
@@ -708,6 +707,7 @@ final class CompilerRuntimeFactory
             $this->variableAssignment,
             $this->createModuleVariableAssigner(),
             $this->diagnostics(),
+            fn(): string => $this->ctx->moduleState()->importDirectory ?? '',
         );
     }
 

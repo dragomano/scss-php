@@ -15,6 +15,7 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 use function basename;
+use function dirname;
 use function file_put_contents;
 use function implode;
 use function str_contains;
@@ -55,14 +56,40 @@ final readonly class Compiler implements CompilerInterface
         ?Syntax $syntax = null,
         string $sourceFile = '',
     ): string {
-        $sourceFile = $sourceFile ?: $this->options->sourceFile;
-        $previous   = $this->ctx->enterCompilation(basename($sourceFile));
+        return $this->compileSource(
+            $source,
+            $syntax ?? Syntax::SCSS,
+            $sourceFile ?: $this->options->sourceFile,
+        );
+    }
 
-        $syntax ??= Syntax::SCSS;
-        $output   = '';
+    public function compileFile(string $path): string
+    {
+        $loaded = $this->loader->load($path);
+
+        $sourceFile = $this->options->sourceFile !== 'input.scss'
+            ? $this->options->sourceFile
+            : $loaded->path;
+
+        return $this->compileSource(
+            $loaded->content,
+            SyntaxDetector::detect($path, $loaded->content),
+            $sourceFile,
+            dirname($loaded->path),
+        );
+    }
+
+    private function compileSource(
+        string $source,
+        Syntax $syntax,
+        string $sourceFile,
+        ?string $importDirectory = null,
+    ): string {
+        $previous = $this->ctx->enterCompilation(basename($sourceFile));
 
         try {
             $this->ctx->session()->outputState->hoistCssImports = true;
+            $this->ctx->moduleState()->importDirectory          = $importDirectory;
 
             $maps = $this->ctx->sourceMapState();
 
@@ -79,35 +106,18 @@ final readonly class Compiler implements CompilerInterface
                 $maps->registerSource($sourceFile, $originalSource, $ast);
             }
 
-            $environment = $this->buildEnvironment($ast, str_contains($source, '@extend'));
+            $environment = $this->buildEnvironment($ast, str_contains($source, '@extend'), $importDirectory);
             $compiled    = $this->compileAst($ast, $environment);
 
             $maps->stopCollection();
 
-            $output = $this->postProcess($compiled, $originalSource);
+            return $this->postProcess($compiled, $originalSource);
         } finally {
             $this->ctx->leaveCompilation($previous);
         }
-
-        return $output;
     }
 
-    public function compileFile(string $path): string
-    {
-        $loaded = $this->loader->load($path);
-
-        $sourceFile = $this->options->sourceFile !== 'input.scss'
-            ? $this->options->sourceFile
-            : $loaded->path;
-
-        return $this->compileString(
-            $loaded->content,
-            SyntaxDetector::detect($path, $loaded->content),
-            $sourceFile,
-        );
-    }
-
-    private function buildEnvironment(RootNode $ast, bool $collectExtends): Environment
+    private function buildEnvironment(RootNode $ast, bool $collectExtends, ?string $importDirectory): Environment
     {
         if ($collectExtends) {
             $this->runtime->selector()->collectExtends(
@@ -116,7 +126,7 @@ final readonly class Compiler implements CompilerInterface
             );
         }
 
-        $this->runtime->extendsGraph()->finalize($ast);
+        $this->runtime->extendsGraph()->finalize($ast, $importDirectory);
 
         return new Environment(keywordAccess: $this->ctx->session()->keywordAccess);
     }

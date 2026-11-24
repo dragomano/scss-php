@@ -174,6 +174,7 @@ final readonly class ModuleNodeHandler
                 true,
                 true,
                 $ctx->env->getCurrentScope()->getVariableEntries(),
+                $ctx->env->getGlobalScope(),
             );
 
             if (! ($data['cached'] ?? false)) {

@@ -47,6 +47,7 @@ describe('Module body execution', function () {
         $this->paths = new ModulePathResolver(
             $this->loader,
             fn(string $path): ?LoadedFile => $this->context->moduleState()->prefetchedFile($path),
+            fn(): ?string => $this->context->moduleState()->importDirectory,
         );
 
         $this->slashDivision = mock(AstValueEvaluatorInterface::class);
@@ -56,7 +57,6 @@ describe('Module body execution', function () {
             $this->context->moduleState(...),
             fn(): ArgumentListKeywordAccess => $this->context->session()->keywordAccess,
             $this->context->extendsState(...),
-            $this->loader,
             $this->paths,
             new CompilerFrontend(new Parser()),
             $compileBody,

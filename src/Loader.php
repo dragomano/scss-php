@@ -26,9 +26,9 @@ use function strlen;
 use function strrpos;
 use function substr;
 
-final class Loader implements LoaderInterface
+final class Loader implements RelativeLoaderInterface
 {
-    /** @var array<int, string> */
+    /** @var list<string> */
     private array $includePaths = [];
 
     /** @var Closure(): (string|false) */
@@ -80,21 +80,36 @@ final class Loader implements LoaderInterface
         }
     }
 
-    public function load(string $url, bool $fromImport = false): LoadedFile
+    public function load(string $url, bool $fromImport = false, ?string $importDirectory = null): LoadedFile
     {
         if (str_starts_with($url, 'sass:')) {
             return new LoadedFile($url, '');
         }
 
-        if ($loaded = $this->tryLoadFile($url, $fromImport)) {
+        $paths     = $this->resolveSearchPaths();
+        $directory = $importDirectory !== null ? realpath($importDirectory) : false;
+
+        if ($directory !== false) {
+            array_unshift($paths, $directory);
+        }
+
+        $searchFromImporter = $directory !== false && ! Path::isAbsolute($url);
+
+        if (! $searchFromImporter && ($loaded = $this->tryLoadFile($url, $fromImport, $paths))) {
             return $loaded;
         }
 
-        foreach ($this->resolveSearchPaths() as $dir) {
-            foreach ($this->resolveCandidates($url, $fromImport) as $candidate) {
+        $candidates = $this->resolveCandidates($url, $fromImport);
+
+        if ($searchFromImporter && ! in_array($url, $candidates, true)) {
+            $candidates[] = $url;
+        }
+
+        foreach ($paths as $dir) {
+            foreach ($candidates as $candidate) {
                 $fullPath = Path::join($dir, $candidate);
 
-                if ($loaded = $this->tryLoadFile($fullPath, $fromImport)) {
+                if ($loaded = $this->tryLoadFile($fullPath, $fromImport, $paths)) {
                     return $loaded;
                 }
             }
@@ -103,7 +118,8 @@ final class Loader implements LoaderInterface
         throw ModuleResolutionException::importNotFound($url);
     }
 
-    private function tryLoadFile(string $path, bool $fromImport): ?LoadedFile
+    /** @param list<string> $paths */
+    private function tryLoadFile(string $path, bool $fromImport, array $paths): ?LoadedFile
     {
         if (! $fromImport && ModuleUrl::isImportOnly($path)) {
             return null;
@@ -112,7 +128,7 @@ final class Loader implements LoaderInterface
         if (is_file($path) && is_readable($path)) {
             $resolvedPath = realpath($path);
 
-            if ($resolvedPath === false || ! $this->isWithinAllowedPaths($resolvedPath)) {
+            if ($resolvedPath === false || ! $this->isWithinAllowedPaths($resolvedPath, $paths)) {
                 return null;
             }
 
@@ -128,9 +144,10 @@ final class Loader implements LoaderInterface
         return null;
     }
 
-    private function isWithinAllowedPaths(string $resolvedPath): bool
+    /** @param list<string> $paths */
+    private function isWithinAllowedPaths(string $resolvedPath, array $paths): bool
     {
-        foreach ($this->resolveSearchPaths() as $root) {
+        foreach ($paths as $root) {
             if (Path::isBasePath($root, $resolvedPath)) {
                 return true;
             }
@@ -211,7 +228,7 @@ final class Loader implements LoaderInterface
     }
 
     /**
-     * @return array<int, string>
+     * @return list<string>
      */
     private function resolveSearchPaths(): array
     {

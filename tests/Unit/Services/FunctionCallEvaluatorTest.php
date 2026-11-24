@@ -630,7 +630,7 @@ describe('FunctionCallEvaluator', function () {
 
         $this->arguments->shouldReceive('resolveCallArguments')->once()->with($node->arguments, $this->env)
             ->andReturn(new ResolvedCallArguments([new SassString('theme')], ['with' => $configuration]));
-        $this->modules->shouldReceive('loadModuleReference')->once()->with('theme', ['size' => new VariableEntry($size)])
+        $this->modules->shouldReceive('loadModuleReference')->once()->with('theme', ['size' => new VariableEntry($size)], null)
             ->andReturn($reference);
 
         expect($this->functions->evaluate($node, $this->env))->toBe($reference);
@@ -657,7 +657,7 @@ describe('FunctionCallEvaluator', function () {
 
         $this->arguments->shouldReceive('resolveCallArguments')->once()->with($node->arguments, $this->env)
             ->andReturn(new ResolvedCallArguments([new SassString('missing')], []));
-        $this->modules->shouldReceive('loadModuleReference')->once()->with('missing', [])
+        $this->modules->shouldReceive('loadModuleReference')->once()->with('missing', [], null)
             ->andThrow(ModuleResolutionException::importNotFound('missing'));
 
         expect(fn() => $this->functions->evaluate($node, $this->env))

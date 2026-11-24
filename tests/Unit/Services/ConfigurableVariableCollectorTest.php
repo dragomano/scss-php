@@ -96,7 +96,7 @@ describe('Configurable variable collection', function () {
         $loader = mock(LoaderInterface::class);
         $loader->shouldReceive('load')->once()->with('theme', $fromImport)
             ->andReturn(new LoadedFile('/modules/_theme.scss', '$gap: 1px !default;'));
-        $loader->shouldReceive('addPath')->once()->with('/modules');
+        $loader->shouldNotReceive('addPath');
 
         $collector = new ConfigurableVariableCollector($loader, $this->frontend);
         $node      = $fromImport ? new ImportNode(['"theme"']) : new ForwardNode('theme');
@@ -104,10 +104,11 @@ describe('Configurable variable collection', function () {
         expect($collector->collect(new RootNode([$node])))->toBe(['gap' => true]);
     })->with([false, true]);
 
-    it('adds the loaded directory before collecting relative dependencies', function () {
+    it('prefers the loaded directory when collecting relative dependencies', function () {
         $loader = new MemoryLoader([
             '/modules/_entry.scss' => '@forward "child";',
             '/modules/_child.scss' => '$gap: 1px !default;',
+            '/_child.scss'         => '$other: 2px !default;',
         ]);
 
         $collector = new ConfigurableVariableCollector($loader, $this->frontend);
@@ -137,22 +138,21 @@ describe('Configurable variable collection', function () {
 
     it('keeps direct defaults when an optional dependency lookup fails', function (string $failure, bool $fromImport) {
         $loader = mock(LoaderInterface::class);
-        $load   = $loader->shouldReceive('load')->once()->with('theme', $fromImport);
+        $path   = $failure === 'syntax' ? '/modules/_theme.unknown' : '/modules/_theme.scss';
 
-        if ($failure === 'load') {
-            $load->andThrow(new RuntimeException('unavailable'));
-
-            $loader->shouldNotReceive('addPath');
+        if ($failure === 'path') {
+            $loader->shouldReceive('addPath')->once()->with('/modules')
+                ->andThrow(new RuntimeException('path unavailable'));
+            $loader->shouldNotReceive('load');
         } else {
-            $path = $failure === 'syntax' ? '/modules/_theme.unknown' : '/modules/_theme.scss';
-            $source = $failure === 'parse' ? '$gap: (' : '$gap: 1px !default;';
+            $loader->shouldReceive('addPath')->once()->with('/modules');
+            $load = $loader->shouldReceive('load')->once()->with('theme', $fromImport);
 
-            $load->andReturn(new LoadedFile($path, $source));
-
-            $addPath = $loader->shouldReceive('addPath')->once()->with('/modules');
-
-            if ($failure === 'path') {
-                $addPath->andThrow(new RuntimeException('path unavailable'));
+            if ($failure === 'load') {
+                $load->andThrow(new RuntimeException('unavailable'));
+            } else {
+                $source = $failure === 'parse' ? '$gap: (' : '$gap: 1px !default;';
+                $load->andReturn(new LoadedFile($path, $source));
             }
         }
 
@@ -160,7 +160,7 @@ describe('Configurable variable collection', function () {
         $node      = $fromImport ? new ImportNode(['"theme"']) : new ForwardNode('theme');
         $ast       = new RootNode([new VariableDeclarationNode('own', new StringNode('value'), default: true), $node]);
 
-        expect($collector->collect($ast))->toBe(['own' => true]);
+        expect($collector->collect($ast, '/modules'))->toBe(['own' => true]);
     })->with(['load', 'path', 'syntax', 'parse'])->with([false, true]);
 
     it('includes depth ten and excludes depth eleven in forward and import chains', function (bool $fromImport) {
@@ -184,7 +184,7 @@ describe('Configurable variable collection', function () {
         $loader = mock(LoaderInterface::class);
         $loader->shouldReceive('load')->times(11)->with('cycle', false)
             ->andReturn(new LoadedFile('/modules/_cycle.scss', '$gap: 1px !default; @forward "cycle";'));
-        $loader->shouldReceive('addPath')->times(11)->with('/modules');
+        $loader->shouldReceive('addPath')->times(10)->with('/modules');
 
         $collector = new ConfigurableVariableCollector($loader, $this->frontend);
 

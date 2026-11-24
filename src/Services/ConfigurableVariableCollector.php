@@ -23,13 +23,13 @@ final readonly class ConfigurableVariableCollector
     ) {}
 
     /** @return array<string, true> */
-    public function collect(RootNode $ast): array
+    public function collect(RootNode $ast, ?string $importDirectory = null): array
     {
-        return $this->collectAtDepth($ast, 0);
+        return $this->collectAtDepth($ast, 0, $importDirectory);
     }
 
     /** @return array<string, true> */
-    private function collectAtDepth(RootNode $ast, int $depth): array
+    private function collectAtDepth(RootNode $ast, int $depth, ?string $importDirectory): array
     {
         if ($depth > 10) {
             return [];
@@ -49,7 +49,7 @@ final readonly class ConfigurableVariableCollector
                     }
                 }
 
-                $forwardedDefaults = $this->collectFromFile($node->path, $depth + 1);
+                $forwardedDefaults = $this->collectFromFile($node->path, $depth + 1, $importDirectory);
 
                 if ($node->prefix !== null && $node->prefix !== '') {
                     $prefixed = [];
@@ -76,6 +76,7 @@ final readonly class ConfigurableVariableCollector
                     $importedDefaults = $this->collectFromFile(
                         $resolved['path'],
                         $depth + 1,
+                        $importDirectory,
                         true,
                     );
                     $defaults = array_merge($defaults, $importedDefaults);
@@ -87,17 +88,19 @@ final readonly class ConfigurableVariableCollector
     }
 
     /** @return array<string, true> */
-    private function collectFromFile(string $path, int $depth, bool $fromImport = false): array
-    {
+    private function collectFromFile(
+        string $path,
+        int $depth,
+        ?string $importDirectory,
+        bool $fromImport = false,
+    ): array {
         try {
-            $file = $this->loader->load($path, $fromImport);
-
-            $this->loader->addPath(dirname($file->path));
+            $file = ModulePathResolver::loadFrom($this->loader, $path, $fromImport, $importDirectory);
 
             $syntax    = SyntaxDetector::detect($file->path, $file->content);
             $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
 
-            return $this->collectAtDepth($moduleAst, $depth);
+            return $this->collectAtDepth($moduleAst, $depth, dirname($file->path));
         } catch (Throwable) {
             return [];
         }

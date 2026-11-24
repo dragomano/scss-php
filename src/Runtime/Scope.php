@@ -79,14 +79,23 @@ final class Scope
 
     private bool $builtinModuleScope = false;
 
-    public function __construct(private readonly ?Scope $parent = null)
-    {
+    public function __construct(
+        private readonly ?Scope $parent = null,
+        private readonly ?Scope $importingScope = null,
+        private readonly ?string $callableDirectory = null,
+    ) {
         $this->variables = new VariableRegistry();
     }
 
     public function getParent(): ?Scope
     {
         return $this->parent;
+    }
+
+    /** An empty directory uses the loader's default search paths. */
+    public function callableDirectory(): ?string
+    {
+        return $this->callableDirectory ?? $this->parent?->callableDirectory();
     }
 
     public function ruleExecutionState(): RuleExecutionState
@@ -612,10 +621,11 @@ final class Scope
         bool $global = false,
         ?Scope $closureScope = null,
         int $line = 1,
+        ?string $importDirectory = null,
     ): void {
         $this->setMixin(
             $name,
-            new CallableDefinition($arguments, $body, $closureScope ?? $this, $line),
+            new CallableDefinition($arguments, $body, $closureScope ?? $this, $line, $importDirectory),
             $global,
         );
     }
@@ -667,7 +677,7 @@ final class Scope
             $scope = $scope->parent;
         } while ($scope !== null);
 
-        return null;
+        return $this->getGlobalScope()->importingScope?->findMixin($name);
     }
 
     /** @return array<string, CallableDefinition> */
@@ -715,10 +725,11 @@ final class Scope
         bool $global = false,
         ?Scope $closureScope = null,
         int $line = 1,
+        ?string $importDirectory = null,
     ): void {
         $this->setFunction(
             $name,
-            new CallableDefinition($arguments, $body, $closureScope ?? $this, $line),
+            new CallableDefinition($arguments, $body, $closureScope ?? $this, $line, $importDirectory),
             $global,
         );
     }
@@ -741,10 +752,11 @@ final class Scope
 
     public function findFunction(string $name): ?ScopedCallableDefinition
     {
-        $name = $this->normalizeName($name);
+        $name   = $this->normalizeName($name);
+        $global = $this->getGlobalScope();
 
-        if (! isset($this->getGlobalScope()->definedFunctionNames[$name])) {
-            return null;
+        if (! isset($global->definedFunctionNames[$name])) {
+            return $global->importingScope?->findFunction($name);
         }
 
         $scope = $this;
@@ -775,7 +787,7 @@ final class Scope
             $scope = $scope->parent;
         } while ($scope !== null);
 
-        return null;
+        return $global->importingScope?->findFunction($name);
     }
 
     /** @return array<string, CallableDefinition> */

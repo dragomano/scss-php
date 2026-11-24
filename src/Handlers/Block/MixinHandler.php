@@ -195,7 +195,7 @@ final readonly class MixinHandler
             $this->dartSassCompatibility ? 'meta.load-css()' : null,
         );
 
-        $css = $this->module->loadIncludedCss($urlNode->value, $configuration);
+        $css = $this->module->loadIncludedCss($urlNode->value, $configuration, $ctx->env->getCurrentScope()->callableDirectory());
 
         return $this->emitModuleCss($css, $ctx);
     }
@@ -271,7 +271,7 @@ final readonly class MixinHandler
         try {
             $includeCallScope = $ctx->env->getCurrentScope();
 
-            $ctx->env->enterScope($mixin->closureScope);
+            $ctx->env->enterScope($mixin->closureScope, $mixin->importDirectory);
 
             try {
                 $ctx->env->getCurrentScope()->markAsCallableBody();

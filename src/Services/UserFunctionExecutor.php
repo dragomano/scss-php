@@ -54,7 +54,7 @@ final readonly class UserFunctionExecutor
         try {
             $callScope = $env->getCurrentScope();
 
-            $env->enterScope($function->closureScope);
+            $env->enterScope($function->closureScope, $function->importDirectory);
             $env->getCurrentScope()->markAsCallableBody();
 
             $currentScope   = $env->getCurrentScope();

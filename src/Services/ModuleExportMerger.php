@@ -153,6 +153,7 @@ final readonly class ModuleExportMerger
             $definition->body,
             $target,
             $definition->line,
+            $definition->importDirectory,
         );
     }
 }

@@ -6,11 +6,13 @@ namespace Bugo\SCSS\Cache;
 
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\LoaderInterface;
+use Bugo\SCSS\RelativeLoaderInterface;
+use Bugo\SCSS\Services\ModulePathResolver;
 
 use function filemtime;
 use function is_int;
 
-final class TrackingLoader implements LoaderInterface
+final class TrackingLoader implements RelativeLoaderInterface
 {
     /** @var array<string, int> */
     private array $loadedFiles = [];
@@ -22,9 +24,9 @@ final class TrackingLoader implements LoaderInterface
         $this->inner->addPath($path);
     }
 
-    public function load(string $url, bool $fromImport = false): LoadedFile
+    public function load(string $url, bool $fromImport = false, ?string $importDirectory = null): LoadedFile
     {
-        $result = $this->inner->load($url, $fromImport);
+        $result = ModulePathResolver::loadFrom($this->inner, $url, $fromImport, $importDirectory);
         $mtime  = filemtime($result->path);
 
         if (is_int($mtime)) {

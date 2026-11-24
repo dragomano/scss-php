@@ -17,10 +17,10 @@ final class Environment
         public readonly ArgumentListKeywordAccess $keywordAccess = new ArgumentListKeywordAccess(),
     ) {}
 
-    public function enterScope(?Scope $parent = null): void
+    public function enterScope(?Scope $parent = null, ?string $callableDirectory = null): void
     {
         $this->scopeStack[] = $this->currentScope;
-        $this->currentScope = $this->createChildScope($parent);
+        $this->currentScope = new Scope($parent ?? $this->currentScope, callableDirectory: $callableDirectory);
     }
 
     public function exitScope(): void
@@ -67,8 +67,4 @@ final class Environment
         return null;
     }
 
-    private function createChildScope(?Scope $parent): Scope
-    {
-        return new Scope($parent ?? $this->currentScope);
-    }
 }

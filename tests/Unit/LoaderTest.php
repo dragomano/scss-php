@@ -213,6 +213,33 @@ describe('Loader', function () {
         });
     });
 
+    describe('load() with an import directory', function () {
+        it('resolves a relative import directory without other search paths', function () {
+            $loader = new Loader(workDir: static fn(): string|false => false);
+
+            expect($loader->load('theme', importDirectory: 'tests/fixtures')->content)
+                ->toContain('$primary-color');
+        });
+
+        it('resolves a symlinked import directory without other search paths', function () {
+            $link = sys_get_temp_dir() . '/dart-sass-import-link-' . uniqid('', true);
+            symlink(__DIR__ . '/../fixtures', $link);
+
+            try {
+                $loader = new Loader(workDir: static fn(): string|false => false);
+
+                expect($loader->load('theme', importDirectory: $link)->content)->toContain('$primary-color');
+            } finally {
+                unlink($link);
+            }
+        })->skip(PHP_OS_FAMILY === 'Windows', 'Directory symlinks require extra privileges on Windows');
+
+        it('falls back to include paths when the import directory does not exist', function () {
+            expect($this->loader->load('theme', importDirectory: __DIR__ . '/missing-import-directory')->content)
+                ->toContain('$primary-color');
+        });
+    });
+
     describe('addPath()', function () {
         it('adds new path to search paths', function () {
             $newPath = __DIR__ . '/../fixtures';

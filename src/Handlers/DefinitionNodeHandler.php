@@ -13,6 +13,7 @@ use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
 use Bugo\SCSS\Services\VariableAssignment;
+use Closure;
 
 use function in_array;
 use function str_replace;
@@ -22,10 +23,12 @@ final readonly class DefinitionNodeHandler
 {
     private const DEPRECATED_FUNCTION_NAMES = ['url', 'expression', 'element'];
 
+    /** @param Closure(): string $importDirectory */
     public function __construct(
         private VariableAssignment $variables,
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
         private DiagnosticService $diagnostics,
+        private Closure $importDirectory,
     ) {}
 
     public function handleFunction(FunctionDeclarationNode $node, TraversalContext $ctx): string
@@ -34,13 +37,16 @@ final readonly class DefinitionNodeHandler
             $this->diagnostics->warning("Invalid function name: \"$node->name\"", $node->line);
         }
 
-        $ctx->env->getCurrentScope()->defineFunction(
+        $scope = $ctx->env->getCurrentScope();
+
+        $scope->defineFunction(
             $node->name,
             $node->arguments,
             $node->body,
             false,
             null,
             $node->line,
+            $scope->callableDirectory() ?? ($this->importDirectory)(),
         );
 
         return '';
@@ -48,13 +54,16 @@ final readonly class DefinitionNodeHandler
 
     public function handleMixin(MixinNode $node, TraversalContext $ctx): string
     {
-        $ctx->env->getCurrentScope()->defineMixin(
+        $scope = $ctx->env->getCurrentScope();
+
+        $scope->defineMixin(
             $node->name,
             $node->arguments,
             $node->body,
             false,
             null,
             $node->line,
+            $scope->callableDirectory() ?? ($this->importDirectory)(),
         );
 
         return '';

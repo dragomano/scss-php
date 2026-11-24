@@ -10,5 +10,5 @@ use Bugo\SCSS\Values\SassModule;
 interface ModuleReferenceLoaderInterface
 {
     /** @param array<string, VariableEntry> $configuration */
-    public function loadModuleReference(string $path, array $configuration = []): SassModule;
+    public function loadModuleReference(string $path, array $configuration = [], ?string $callableDirectory = null): SassModule;
 }

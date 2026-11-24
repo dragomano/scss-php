@@ -350,7 +350,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             return new SassModule(scope: $moduleScope, builtinName: $builtinName);
         }
 
-        return $this->moduleLoader->loadModuleReference($path, $configuration);
+        return $this->moduleLoader->loadModuleReference($path, $configuration, $env->getCurrentScope()->callableDirectory());
     }
 
     private function evaluateDynamicNameCssFunction(

@@ -6,14 +6,14 @@ namespace Tests\Support;
 
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\LoadedFile;
-use Bugo\SCSS\LoaderInterface;
+use Bugo\SCSS\RelativeLoaderInterface;
 use Symfony\Component\Filesystem\Path;
 
 /**
  * Loads files from an in-memory map instead of the real filesystem.
  * Resolves URLs with the same candidate rules as the filesystem Loader.
  */
-final class MemoryLoader implements LoaderInterface
+final class MemoryLoader implements RelativeLoaderInterface
 {
     /** @var array<string, string> */
     private array $files;
@@ -53,7 +53,7 @@ final class MemoryLoader implements LoaderInterface
         array_unshift($this->searchPaths, $path);
     }
 
-    public function load(string $url, bool $fromImport = false): LoadedFile
+    public function load(string $url, bool $fromImport = false, ?string $importDirectory = null): LoadedFile
     {
         if (str_starts_with($url, 'sass:')) {
             return new LoadedFile($url, '');
@@ -61,7 +61,11 @@ final class MemoryLoader implements LoaderInterface
 
         $url = rtrim($url, '/\\');
 
-        foreach ($this->searchPaths as $dir) {
+        $searchPaths = $importDirectory !== null && ! Path::isAbsolute($url)
+            ? [$this->normalizePath($importDirectory), ...$this->searchPaths]
+            : $this->searchPaths;
+
+        foreach ($searchPaths as $dir) {
             foreach ($this->candidates($url, $fromImport) as $candidate) {
                 $path = Path::join($dir, $candidate);
 

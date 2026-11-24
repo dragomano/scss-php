@@ -6,7 +6,6 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
-use Bugo\SCSS\LoaderInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
@@ -52,7 +51,6 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         private Closure $moduleState,
         private Closure $keywordAccess,
         private Closure $extendsState,
-        private LoaderInterface $loader,
         private ModulePathResolver $paths,
         private CompilerFrontend $frontend,
         private Closure $compileModuleBody,
@@ -126,8 +124,6 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $file = $this->paths->load($node->path);
 
-        $this->loader->addPath(dirname($file->path));
-
         $moduleId = $file->path;
 
         if (
@@ -187,7 +183,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $moduleAst = $this->parseModuleAst($file->path, $file->content, $syntax);
 
         if ($node->configuration !== []) {
-            $defaultVars = $this->configurableVariables->collect($moduleAst);
+            $defaultVars = $this->configurableVariables->collect($moduleAst, dirname($moduleId));
 
             foreach (array_keys($node->configuration) as $configName) {
                 if (! isset($defaultVars[NameNormalizer::normalize($configName)])) {
@@ -218,16 +214,19 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $state->loadingFiles[$moduleId] = true;
 
-        $extends          = ($this->extendsState)();
-        $previousExtends  = $extends->enterModuleScope($moduleId);
-        $previousModuleId = $state->currentModuleId;
+        $extends                 = ($this->extendsState)();
+        $previousExtends         = $extends->enterModuleScope($moduleId);
+        $previousModuleId        = $state->currentModuleId;
+        $previousImportDirectory = $state->importDirectory;
 
         $state->currentModuleId = $moduleId;
+        $state->importDirectory = dirname($moduleId);
 
         try {
             $compiledCss = $this->captureModuleBody($moduleAst, $moduleEnv, $syntax);
         } finally {
             $state->currentModuleId = $previousModuleId;
+            $state->importDirectory = $previousImportDirectory;
 
             $extends->leaveModuleScope($previousExtends);
 
@@ -349,7 +348,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $state->forwardedModules[$forwardKey] = $moduleData;
 
             $namespace    = ModuleUrl::deriveNamespace($path);
-            $moduleId     = $this->loader->load($path)->path;
+            $moduleId     = $this->paths->load($path)->path;
             $loadedModule = new LoadedModule($moduleId, $moduleData['scope'], $moduleData['css']);
 
             if ($node->configuration !== [] || ! $state->hasNamespace($namespace)) {
@@ -409,8 +408,9 @@ final readonly class Module implements ModuleReferenceLoaderInterface
     public function loadModuleReference(
         string $path,
         array $configuration = [],
+        ?string $callableDirectory = null,
     ): SassModule {
-        $resolvedPath = $this->paths->resolve($path) ?? $path;
+        $resolvedPath = $this->paths->load($path, callableDirectory: $callableDirectory)->path;
         $loaded       = $this->state()->getById($resolvedPath);
 
         if ($loaded !== null) {
@@ -427,9 +427,11 @@ final readonly class Module implements ModuleReferenceLoaderInterface
     }
 
     /** @param array<string, VariableEntry> $configuration */
-    public function loadIncludedCss(string $url, array $configuration): OutputChunk
+    public function loadIncludedCss(string $url, array $configuration, ?string $callableDirectory = null): OutputChunk
     {
-        $path = str_starts_with($url, 'sass:') ? $url : ($this->paths->resolve($url) ?? $url);
+        $path = str_starts_with($url, 'sass:')
+            ? $url
+            : $this->paths->load($url, callableDirectory: $callableDirectory)->path;
 
         $result = $this->evaluateAtImportRoot($path, $configuration, $this->state());
         $css    = $result['css'];
@@ -469,6 +471,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         bool $fromImport = false,
         bool $compileCss = true,
         array $initialVariables = [],
+        ?Scope $importingScope = null,
     ): array {
         if (str_starts_with($path, 'sass:')) {
             if ($configuration !== []) {
@@ -478,10 +481,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             return ['scope' => $this->builtinModuleScope(substr($path, 5)), 'css' => new RawChunk('')];
         }
 
-        $file = $fromImport ? $this->loader->load($path, true) : $this->paths->load($path);
-
-        $this->loader->addPath(dirname($file->path));
-
+        $file  = $this->paths->load($path, $fromImport);
         $state = $this->state();
 
         if ($fromImport && ModuleUrl::isImportOnly($file->path)) {
@@ -497,7 +497,10 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $this->render->registerSource($file->path, $file->content, $moduleAst);
 
-        $moduleEnv = new Environment(keywordAccess: ($this->keywordAccess)());
+        $moduleEnv = new Environment(
+            new Scope(importingScope: $fromImport && $syntax !== Syntax::CSS ? $importingScope : null),
+            ($this->keywordAccess)(),
+        );
 
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
 
@@ -548,7 +551,8 @@ final readonly class Module implements ModuleReferenceLoaderInterface
                     : null)
                 : $extends->enterModuleScope($file->path));
 
-        $previousModuleId = $state->currentModuleId;
+        $previousModuleId        = $state->currentModuleId;
+        $previousImportDirectory = $state->importDirectory;
 
         if (! $fromImport) {
             $state->currentModuleId = $file->path;
@@ -559,12 +563,15 @@ final readonly class Module implements ModuleReferenceLoaderInterface
             $moduleEnv->getCurrentScope(),
         );
 
+        $state->importDirectory = dirname($file->path);
+
         try {
             $css = $compileCss
                 ? $this->captureModuleBody($moduleAst, $moduleEnv, $syntax)
                 : new RawChunk('');
         } finally {
             $state->currentModuleId = $previousModuleId;
+            $state->importDirectory = $previousImportDirectory;
 
             $extends->leaveModuleScope($previousExtends);
 
@@ -623,13 +630,15 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $moduleEnv = new Environment(keywordAccess: ($this->keywordAccess)());
         $moduleEnv->getCurrentScope()->markAsModuleRootScope();
 
-        $extends            = ($this->extendsState)();
-        $previousImportRoot = $state->currentImportRoot;
-        $previousModuleId   = $state->currentModuleId;
-        $previousExtends    = $extends->enterImportModuleScope($branchRoot, $moduleId);
+        $extends                 = ($this->extendsState)();
+        $previousImportRoot      = $state->currentImportRoot;
+        $previousModuleId        = $state->currentModuleId;
+        $previousImportDirectory = $state->importDirectory;
+        $previousExtends         = $extends->enterImportModuleScope($branchRoot, $moduleId);
 
         $state->currentImportRoot = $branchRoot;
         $state->currentModuleId   = $moduleId;
+        $state->importDirectory   = dirname($file->path);
 
         try {
             $css = $this->captureModuleBody($ast, $moduleEnv, $syntax);
@@ -638,6 +647,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
             $state->currentImportRoot = $previousImportRoot;
             $state->currentModuleId   = $previousModuleId;
+            $state->importDirectory   = $previousImportDirectory;
 
             $extends->leaveModuleScope($previousExtends);
         }
@@ -653,10 +663,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         Scope $targetScope,
         callable $compileChildren,
     ): ?OutputChunk {
-        $file = $this->loader->load($path, true);
-
-        $this->loader->addPath(dirname($file->path));
-
+        $file         = $this->paths->load($path, true);
         $resolvedPath = $file->path;
         $syntax       = SyntaxDetector::detect($resolvedPath, $file->content);
 
@@ -681,6 +688,9 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         $state->inlineForwardContexts[] = ['target' => $targetScope, 'exports' => null];
 
+        $previousImportDirectory = $state->importDirectory;
+        $state->importDirectory   = dirname($resolvedPath);
+
         try {
             $css = $this->render->captureOutput(
                 fn(): string => $compileChildren($ast->children),
@@ -698,6 +708,8 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
             return $css;
         } finally {
+            $state->importDirectory = $previousImportDirectory;
+
             array_pop($state->inlineForwardContexts);
 
             $state->importEvaluationDepth--;
@@ -782,7 +794,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
     private function findLoadedByPath(string $path): ?LoadedModule
     {
         try {
-            $moduleId = $this->loader->load($path)->path;
+            $moduleId = $this->paths->load($path)->path;
         } catch (Throwable) {
             return null;
         }

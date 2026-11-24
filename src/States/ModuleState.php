@@ -55,6 +55,8 @@ final class ModuleState
 
     public string $currentModuleId = '';
 
+    public ?string $importDirectory = null;
+
     public string $currentImportRoot = '';
 
     /** @var array<string, array<string, OutputChunk>> */
