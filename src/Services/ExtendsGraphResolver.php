@@ -26,9 +26,12 @@ use Bugo\SCSS\States\ExtendsState;
 use Closure;
 use Throwable;
 
+use function array_diff;
+use function array_diff_key;
 use function array_keys;
 use function array_reverse;
 use function array_shift;
+use function array_values;
 use function dirname;
 use function str_contains;
 use function str_starts_with;
@@ -95,10 +98,13 @@ final readonly class ExtendsGraphResolver
     public function finalize(RootNode $rootAst, ?string $importDirectory): void
     {
         $state    = ($this->extendsState)();
-        $snapshot = $this->captureCollection();
-        $graph    = $this->buildGraph($rootAst, $snapshot['events'] !== [], $importDirectory);
+        $snapshot = $this->captureCollection($state);
 
-        $this->restoreCollection($snapshot);
+        try {
+            $graph = $this->buildGraph($rootAst, $snapshot['events'] !== [], $importDirectory, $state);
+        } finally {
+            $this->restoreCollection($state, $snapshot);
+        }
 
         if ($graph === null) {
             $this->extends->finalizeCollectedExtends();
@@ -241,8 +247,12 @@ final readonly class ExtendsGraphResolver
     /**
      * @return ModuleGraph|null
      */
-    private function buildGraph(RootNode $rootAst, bool $rootHasExtends, ?string $importDirectory): ?array
-    {
+    private function buildGraph(
+        RootNode $rootAst,
+        bool $rootHasExtends,
+        ?string $importDirectory,
+        ExtendsState $state,
+    ): ?array {
         /** @var ModuleGraph $graph */
         $graph = [
             'post'         => [],
@@ -268,20 +278,65 @@ final readonly class ExtendsGraphResolver
             return null;
         }
 
-        try {
-            foreach ($graph['post'] as $moduleId) {
-                $collected = $this->collectModuleStore($graph['asts'][$moduleId]);
+        $imports       = $this->transitiveClosure(self::ROOT_ID, $graph['importEdges'], []);
+        $importEnv     = new Environment();
+        $failedModules = [];
 
-                $graph['stores'][$moduleId]   = $collected['store'];
-                $graph['metas'][$moduleId]    = $collected['meta'];
-                $graph['contexts'][$moduleId] = $collected['contexts'];
-                $graph['breaks'][$moduleId]   = $collected['breaks'];
+        $this->extends->seedCollectionScope($rootAst, $importEnv);
+
+        foreach ($graph['post'] as $moduleId) {
+            $sharesImportScope = isset($imports[$moduleId]);
+            $env               = $sharesImportScope ? $importEnv : new Environment();
+
+            try {
+                $collected = $this->collectModuleStore($graph['asts'][$moduleId], $env, $state, $sharesImportScope);
+            } catch (Throwable) {
+                $failedModules[$moduleId] = true;
+
+                continue;
             }
-        } catch (Throwable) {
-            return null;
+
+            $graph['stores'][$moduleId]   = $collected['store'];
+            $graph['metas'][$moduleId]    = $collected['meta'];
+            $graph['contexts'][$moduleId] = $collected['contexts'];
+            $graph['breaks'][$moduleId]   = $collected['breaks'];
         }
 
-        return $graph;
+        if ($failedModules !== []) {
+            $this->dropModules($graph, $failedModules);
+        }
+
+        return $graph['asts'] === [] ? null : $graph;
+    }
+
+    /**
+     * @param ModuleGraph $graph
+     * @param-out ModuleGraph $graph
+     * @param array<string, true> $failedModules
+     */
+    private function dropModules(array &$graph, array $failedModules): void
+    {
+        $graph['asts']         = array_diff_key($graph['asts'], $failedModules);
+        $graph['post']         = array_values(array_diff($graph['post'], array_keys($failedModules)));
+        $graph['loadCssRoots'] = array_diff_key($graph['loadCssRoots'], $failedModules);
+
+        foreach (['upstream', 'importEdges'] as $edgeKind) {
+            $edges = [];
+
+            foreach ($graph[$edgeKind] as $from => $targets) {
+                if (isset($failedModules[$from])) {
+                    continue;
+                }
+
+                $remaining = array_diff_key($targets, $failedModules);
+
+                if ($remaining !== []) {
+                    $edges[$from] = $remaining;
+                }
+            }
+
+            $graph[$edgeKind] = $edges;
+        }
     }
 
     /**
@@ -518,13 +573,15 @@ final readonly class ExtendsGraphResolver
      *     breaks: array<string, bool>
      * }
      */
-    private function collectModuleStore(RootNode $ast): array
-    {
-        $state = ($this->extendsState)();
-
+    private function collectModuleStore(
+        RootNode $ast,
+        Environment $env,
+        ExtendsState $state,
+        bool $evaluateRootVariables,
+    ): array {
         $state->resetCollection();
 
-        $this->extends->collectExtends($ast, new Environment());
+        $this->extends->collectExtends($ast, $env, $evaluateRootVariables);
 
         $built = $this->extends->buildExtensionStore();
 
@@ -772,10 +829,8 @@ final readonly class ExtendsGraphResolver
     /**
      * @return CollectionSnapshot
      */
-    private function captureCollection(): array
+    private function captureCollection(ExtendsState $state): array
     {
-        $state = ($this->extendsState)();
-
         return [
             'events'           => $state->events,
             'pendingExtends'   => $state->pendingExtends,
@@ -789,10 +844,8 @@ final readonly class ExtendsGraphResolver
     /**
      * @param CollectionSnapshot $snapshot
      */
-    private function restoreCollection(array $snapshot): void
+    private function restoreCollection(ExtendsState $state, array $snapshot): void
     {
-        $state = ($this->extendsState)();
-
         $state->resetCollection();
 
         $state->events           = $snapshot['events'];

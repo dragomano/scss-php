@@ -107,10 +107,10 @@ final readonly class ExtendsResolver
         private Text $text,
     ) {}
 
-    public function collectExtends(AstNode $node, Environment $env): void
+    public function collectExtends(AstNode $node, Environment $env, bool $evaluateRootVariables = false): void
     {
         if ($node instanceof RootNode) {
-            $this->collectRootExtends($node, $env);
+            $this->collectRootExtends($node, $env, $evaluateRootVariables);
 
             return;
         }
@@ -186,6 +186,17 @@ final readonly class ExtendsResolver
         }
 
         $this->collectChildren($node->body, $env);
+    }
+
+    public function seedCollectionScope(RootNode $ast, Environment $env): void
+    {
+        foreach ($ast->children as $child) {
+            if ($child instanceof VariableDeclarationNode) {
+                $this->recordRootVariable($child, $env);
+            } elseif ($child instanceof FunctionDeclarationNode || $child instanceof MixinNode) {
+                $this->collectExtends($child, $env);
+            }
+        }
     }
 
     public function finalizeCollectedExtends(): void
@@ -1988,24 +1999,28 @@ final readonly class ExtendsResolver
         return $extends;
     }
 
-    private function collectRootExtends(RootNode $node, Environment $env): void
+    private function collectRootExtends(RootNode $node, Environment $env, bool $evaluateVariables): void
     {
         foreach ($node->children as $child) {
             if ($child instanceof VariableDeclarationNode) {
-                $scope = $child->global ? $env->getGlobalScope() : $env->getCurrentScope();
-
-                $scope->setVariableExpression(
-                    $child->name,
-                    $child->value,
-                    $child->default,
-                    $child->line,
-                );
+                if ($evaluateVariables) {
+                    $this->variableDeclarationApplier->apply($child, $env);
+                } else {
+                    $this->recordRootVariable($child, $env);
+                }
 
                 continue;
             }
 
             $this->collectExtends($child, $env);
         }
+    }
+
+    private function recordRootVariable(VariableDeclarationNode $node, Environment $env): void
+    {
+        $scope = $node->global ? $env->getGlobalScope() : $env->getCurrentScope();
+
+        $scope->setVariableExpression($node->name, $node->value, $node->default, $node->line);
     }
 
     private function collectRuleExtends(RuleNode $node, Environment $env): void

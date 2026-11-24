@@ -8,6 +8,7 @@ use Bugo\SCSS\Exceptions\InvalidLoopBoundaryException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Loader;
 use Tests\Support\ArrayLogger;
+use Tests\Support\MemoryLoader;
 
 describe('Compiler extend module graph', function () {
     beforeEach(function () {
@@ -367,7 +368,76 @@ describe('Compiler extend module graph', function () {
             ->toThrow(CompilationSyntaxException::class);
     });
 
-    it('abandons the extend graph when collecting a module store raises a loop boundary error', function () {
+    it('collects extends in the shared scope of a legacy import chain', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_names.scss' => <<<'SCSS'
+            @function infix-for($name) {
+              @return name-suffix($name);
+            }
+            SCSS,
+            '/_settings.scss' => <<<'SCSS'
+            $breakpoints: (sm: 576px, md: 768px) !default;
+            $enable-dark-mode: true !default;
+            SCSS,
+            '/_theme.scss' => <<<'SCSS'
+            @if $enable-dark-mode {
+              $dark-colors: (bg: #111) !default;
+            }
+            SCSS,
+            '/_boxes.scss' => <<<'SCSS'
+            %box-vars {
+              --box-color: #{map-get($dark-colors, bg)};
+            }
+
+            @each $name in map-keys($breakpoints) {
+              .box#{infix-for($name)} {
+                @extend %box-vars;
+              }
+            }
+            SCSS,
+        ]));
+
+        $source = <<<'SCSS'
+        @function name-suffix($name) {
+          @return "-" + $name;
+        }
+
+        $dark-colors: (bg: #222) !default;
+        @import 'names', 'settings', 'theme', 'boxes';
+        SCSS;
+
+        expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+        .box-md, .box-sm {
+          --box-color: #222;
+        }
+        CSS);
+    });
+
+    it('keeps sibling import extensions when another module cannot be collected', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_bounds.scss' => '$start: 1;',
+            '/_module.scss' => <<<'SCSS'
+            @use 'bounds';
+
+            @for $i from bounds.$start through 1 {
+              .module-#{$i} { color: blue; }
+            }
+            SCSS,
+            '/_notice.scss' => '%base { color: red; } .notice { @extend %base; }',
+        ]));
+
+        expect($compiler->compileString('@use "module"; @import "notice";'))->toEqualCss(/** @lang text */ <<<'CSS'
+        .module-1 {
+          color: blue;
+        }
+
+        .notice {
+          color: red;
+        }
+        CSS);
+    });
+
+    it('reports a loop boundary error during rendering after the module is dropped from the extend graph', function () {
         $tmpDir = sys_get_temp_dir() . '/scss-php-modfor-' . uniqid('', true);
 
         mkdir($tmpDir, 0777, true);

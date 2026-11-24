@@ -33,5 +33,25 @@ describe('Compiler', function () {
 
             expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
+
+        it('keeps selector list entries and line breaks across an inline silent comment', function () {
+            $source = <<<'SCSS'
+            button,
+            [type="button"], // note
+            [type="reset"],
+            [type="submit"] {
+              -webkit-appearance: button;
+            }
+            SCSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            button,
+            [type=button],
+            [type=reset],
+            [type=submit] {
+              -webkit-appearance: button;
+            }
+            CSS);
+        });
     });
 });

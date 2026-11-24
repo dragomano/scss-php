@@ -488,7 +488,7 @@ describe('RuleParser', function () {
             expect($ruleParser->parseSelectorOrProperty())->toBe('p::before');
         });
 
-        it('stops selector parsing before a trailing comment token', function () {
+        it('consumes a trailing silent comment like whitespace', function () {
             [$ruleParser, $stream] = createRuleParserForTest([
                 ruleParserTestToken(TokenType::IDENTIFIER, 'color'),
                 ruleParserTestToken(TokenType::COMMENT_SILENT, '// note'),
@@ -496,7 +496,7 @@ describe('RuleParser', function () {
             ]);
 
             expect($ruleParser->parseSelectorOrProperty())->toBe('color')
-                ->and($stream->current()->type)->toBe(TokenType::COMMENT_SILENT);
+                ->and($stream->current()->type)->toBe(TokenType::EOF);
         });
     });
 
@@ -621,7 +621,7 @@ describe('RuleParser', function () {
     });
 
     describe('comment and selector edge cases', function () {
-        it('skips loud comments left after a silent comment in a declaration head', function () {
+        it('treats consecutive silent and loud comments as whitespace in a declaration head', function () {
             [$ruleParser] = createRuleParserForTest([
                 ruleParserTestToken(TokenType::IDENTIFIER, 'color'),
                 ruleParserTestToken(TokenType::WHITESPACE, ' '),

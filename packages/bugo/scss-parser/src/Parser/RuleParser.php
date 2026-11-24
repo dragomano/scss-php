@@ -142,14 +142,6 @@ final readonly class RuleParser
 
         $this->stream->skipWhitespace();
 
-        while (
-            $this->stream->is(TokenType::COMMENT_LOUD)
-            || $this->stream->is(TokenType::COMMENT_PRESERVED)
-        ) {
-            $this->stream->advance();
-            $this->stream->skipWhitespace();
-        }
-
         if ($this->stream->is(TokenType::LBRACE)) {
             return $this->context->parseRuleFromSelector(
                 $selectorOrProperty,
@@ -443,8 +435,10 @@ final readonly class RuleParser
             if (in_array($token->type, [
                 TokenType::COMMENT_LOUD,
                 TokenType::COMMENT_PRESERVED,
+                TokenType::COMMENT_SILENT,
             ], true)) {
-                $attachedComment = $this->context->isInsideBraces()
+                $attachedComment = $token->type !== TokenType::COMMENT_SILENT
+                    && $this->context->isInsideBraces()
                     && $buffer !== ''
                     && $buffer[-1] !== ' ';
 
@@ -472,10 +466,6 @@ final readonly class RuleParser
                 }
 
                 continue;
-            }
-
-            if ($token->type === TokenType::COMMENT_SILENT) {
-                break;
             }
 
             if ($token->type === TokenType::LPAREN) {
