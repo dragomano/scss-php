@@ -90,7 +90,7 @@ final readonly class ColorGamutMapper
             && $channels[1] !== null
             && $this->math->fuzzyEquals($channels[1], 0.0);
 
-        $legacyMissing = in_array($source, ['rgb', 'hsl', 'hwb'], true)
+        $legacyMissing = ColorChannelSchema::isLegacySpace($source)
             && ($working[0] === null || $working[1] === null || $working[2] === null
                 || ($source !== $target && in_array(null, $channels, true)));
 
@@ -105,7 +105,7 @@ final readonly class ColorGamutMapper
                 $working,
             );
 
-            if (in_array($source, ['rgb', 'hsl', 'hwb'], true)) {
+            if (ColorChannelSchema::isLegacySpace($source)) {
                 $working = [$working[0] ?? 0.0, $working[1] ?? 0.0, $working[2] ?? 0.0];
             }
         }

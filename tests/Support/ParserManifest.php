@@ -91,6 +91,7 @@ final class ParserManifest
         'Parser/SassSourcePositions.php',
         'Parser/SourceSpan.php',
         'Parser/SourceTracking.php',
+        'Parser/Support/CssColorLiteral.php',
         'Parser/Support/CssNamedColors.php',
         'Parser/Support/NameHelper.php',
         'Parser/Support/StringEscapeDecoder.php',

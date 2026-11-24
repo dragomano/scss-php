@@ -448,6 +448,33 @@ describe('FunctionCallParser edge cases', function () {
         }
     })->with(['var', 'sample']);
 
+    it('retries the whole var argument when the variable reference ends before the probed colon', function () {
+        $stream = null;
+        [$parser, $stream] = createFunctionCallParser([
+            functionCallToken(TokenType::LPAREN, '('),
+            functionCallToken(TokenType::DOLLAR, '$'),
+            functionCallToken(TokenType::IDENTIFIER, 'value'),
+            functionCallToken(TokenType::WHITESPACE, ' '),
+            functionCallToken(TokenType::IDENTIFIER, 'suffix'),
+            functionCallToken(TokenType::COLON, ':'),
+            functionCallToken(TokenType::WHITESPACE, ' '),
+            functionCallToken(TokenType::NUMBER, '1'),
+            functionCallToken(TokenType::RPAREN, ')'),
+            functionCallToken(TokenType::EOF),
+        ], [
+            'parseSingleValue' => function () use (&$stream): AstNode {
+                $stream?->advance(4);
+
+                return new StringNode('$value suffix');
+            },
+        ]);
+
+        $node = $parser->parseVarFunction();
+
+        expect($node->arguments)->toEqual([new StringNode('$value suffix: 1')])
+            ->and($stream->isEof())->toBeTrue();
+    });
+
     it('stops reading var arguments when a parsed value cannot be consumed as an argument', function () {
         [$parser, $stream] = createFunctionCallParser([
             functionCallToken(TokenType::LPAREN, '('),

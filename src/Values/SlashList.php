@@ -16,7 +16,7 @@ final class SlashList
 {
     public static function divisionLeftOperand(AstNode $input): ?AstNode
     {
-        if (! $input instanceof ListNode || $input->separator !== 'space' || $input->bracketed
+        if (! $input instanceof ListNode || ! $input->isUnbracketedSpaceSeparated()
             || count($input->items) < 3 || count($input->items) % 2 === 0
         ) {
             return null;
@@ -33,6 +33,12 @@ final class SlashList
         }
 
         return $items[0];
+    }
+
+    public static function isDivisionOperator(?SassValue $value): bool
+    {
+        return $value instanceof SassSlashOperator
+            || ($value instanceof SassString && $value->value === '/');
     }
 
     public static function isValueToken(SassValue $value): bool

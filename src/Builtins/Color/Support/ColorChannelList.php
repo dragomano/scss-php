@@ -29,7 +29,7 @@ final readonly class ColorChannelList
             return new NamedArgumentNode($input->name, self::preserveAlpha($input->value));
         }
 
-        if (! $input instanceof ListNode || $input->separator !== 'space' || $input->bracketed) {
+        if (! $input instanceof ListNode || ! $input->isUnbracketedSpaceSeparated()) {
             return $input;
         }
 

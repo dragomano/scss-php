@@ -11,7 +11,6 @@ use Bugo\SCSS\Exceptions\InvalidColorChannelsException;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
 
 use function fmod;
-use function in_array;
 
 final readonly class ColorInverter
 {
@@ -33,7 +32,7 @@ final readonly class ColorInverter
         $source   = $this->requireSpace($source);
         $explicit = $space !== null;
 
-        if (! $explicit && ! in_array($source, ['rgb', 'hsl', 'hwb'], true)) {
+        if (! $explicit && ! ColorChannelSchema::isLegacySpace($source)) {
             throw InvalidColorChannelsException::invertSpaceRequired();
         }
 

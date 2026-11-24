@@ -51,14 +51,13 @@ final class CssValueValidator
             return;
         }
 
-        if (! $allowEmptyList && ! $argument->bracketed && $argument->items === []) {
+        if (! $allowEmptyList && $argument->isEmptyAndUnbracketed()) {
             throw new InvalidCssValueException("() isn't a valid CSS value.");
         }
 
         $strict = count($argument->items) === 3
             && in_array($argument->separator, ['space', '/'], true)
-            && ($argument->items[1] instanceof SassSlashOperator
-                || ($argument->items[1] instanceof SassString && $argument->items[1]->value === '/'));
+            && SlashList::isDivisionOperator($argument->items[1]);
 
         foreach ($argument->items as $item) {
             self::validateArgument($item, ! $strict);

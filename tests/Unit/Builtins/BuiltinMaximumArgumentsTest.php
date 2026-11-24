@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Builtins\BuiltinArgumentBinder;
 use Bugo\SCSS\Builtins\SassMetaModule;
 use Bugo\SCSS\Builtins\SassStringModule;
 use Bugo\SCSS\Exceptions\DuplicateArgumentException;
@@ -44,6 +45,17 @@ describe('Builtin positional argument limit binding', function () {
         [fn(): SassValue => new SassNumber(0)],
         [fn(): SassValue => new SassString('#{$not_evaluated}', true)],
     ])->with([false, true]);
+
+    it('distinguishes zero parameters, no signature and a variadic tail', function () {
+        $value = new SassNumber(1);
+        $tail = new SassNumber(2);
+
+        expect(fn() => BuiltinArgumentBinder::bind([$value], [], []))
+            ->toThrow(TooManyArgumentsException::class, 'Only 0 arguments allowed, but 1 was passed.')
+            ->and(BuiltinArgumentBinder::bind([$value], [], null)->validatedPositional())->toBe([$value])
+            ->and(BuiltinArgumentBinder::bind([$value, $tail], [], ['first' => true], variadic: true)->validatedPositional())
+            ->toBe([$value, $tail]);
+    });
 
     it('preserves missing and duplicate priority before the maximum', function () {
         $module = new SassStringModule();

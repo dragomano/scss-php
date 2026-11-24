@@ -54,8 +54,8 @@ final readonly class ColorMixer
         $weight = ColorChannelDecoder::requireRange('weight', $weight, '%', 0.0, 100.0) / 100.0;
 
         if ($target === null) {
-            if (! in_array($source, ['rgb', 'hsl', 'hwb'], true)
-                || ! in_array($other, ['rgb', 'hsl', 'hwb'], true)
+            if (! ColorChannelSchema::isLegacySpace($source)
+                || ! ColorChannelSchema::isLegacySpace($other)
             ) {
                 throw InvalidColorChannelsException::mixMethodRequired();
             }

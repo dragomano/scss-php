@@ -19,13 +19,11 @@ use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\BuiltinModuleBindings;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Bugo\SCSS\Values\SassValue;
-use Closure;
 use Generator;
 use LogicException;
 use WeakMap;
 
 use function in_array;
-use function is_string;
 use function str_starts_with;
 use function strtolower;
 use function substr;
@@ -38,9 +36,6 @@ final class FunctionRegistry
 {
     /** @var array<string, ModuleInterface> */
     private array $modules = [];
-
-    /** @var array<string, class-string<ModuleInterface>|Closure(): ModuleInterface> */
-    private array $moduleFactories = [];
 
     /** @var array<string, array{0: string, 1: string}> */
     private array $globalAliases = [];
@@ -75,10 +70,6 @@ final class FunctionRegistry
 
         $this->boundModules = $boundModules;
 
-        foreach (self::DEFAULT_MODULE_CLASSES as $moduleName => $class) {
-            $this->moduleFactories[$moduleName] = $class;
-        }
-
         foreach ($modules as $module) {
             $this->registerModule($module);
         }
@@ -87,9 +78,16 @@ final class FunctionRegistry
     public function registerModule(ModuleInterface $module): void
     {
         $moduleName = $module->getName();
+        $registered = $this->modules[$moduleName] ?? null;
 
-        if (($this->modules[$moduleName] ?? null) !== $module) {
+        if ($registered !== null && $registered !== $module) {
             unset($this->functionBindings[$moduleName]);
+
+            foreach ($this->globalAliases as $alias => [$owner]) {
+                if ($owner === $moduleName) {
+                    unset($this->globalAliases[$alias]);
+                }
+            }
         }
 
         $this->modules[$moduleName] = $module;
@@ -456,7 +454,7 @@ final class FunctionRegistry
 
     private function hasModule(string $moduleName): bool
     {
-        return isset($this->modules[$moduleName]) || isset($this->moduleFactories[$moduleName]);
+        return isset($this->modules[$moduleName]) || isset(self::DEFAULT_MODULE_CLASSES[$moduleName]);
     }
 
     private function areAllDefaultModulesLoaded(): bool
@@ -485,8 +483,8 @@ final class FunctionRegistry
             return $this->modules[$moduleName];
         }
 
-        $factory = $this->moduleFactories[$moduleName];
-        $module  = is_string($factory) ? new $factory() : $factory();
+        $class  = self::DEFAULT_MODULE_CLASSES[$moduleName];
+        $module = new $class();
 
         $this->registerModule($module);
 

@@ -6,6 +6,7 @@ use Bugo\SCSS\Lexer\Token;
 use Bugo\SCSS\Lexer\Tokenizer;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\NamedArgumentNode;
+use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\ParseOptions;
@@ -76,6 +77,20 @@ describe('Duplicate named argument syntax', function () {
         expect(fn() => $parser->parseInlineExpression('f($a: 1, $a: 2)'))->toThrow(SassSyntaxException::class);
         expect($parser->parseInlineExpression('f($a: 3)'))->toBeInstanceOf(FunctionNode::class);
     });
+
+    it('keeps a named argument before the closing comma of a call', function (string $name) {
+        $node = (new Parser())->parseInlineExpression($name . '($some_name: 1,)');
+
+        expect($node)->toBeInstanceOf(FunctionNode::class);
+        /** @var FunctionNode $node */
+        expect($node->arguments)->toHaveCount(1);
+
+        $argument = $node->arguments[0];
+        expect($argument)->toBeInstanceOf(NamedArgumentNode::class);
+        /** @var NamedArgumentNode $argument */
+        expect($argument->name)->toBe('some-name')
+            ->and($argument->value)->toEqual(new NumberNode(1));
+    })->with(['f', 'var']);
 
     it('does not infer duplicates from a spread expression', function () {
         $parser = new Parser();

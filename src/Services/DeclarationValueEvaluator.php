@@ -12,6 +12,7 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\NumberArithmetic;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SlashList;
@@ -26,7 +27,6 @@ final readonly class DeclarationValueEvaluator
     public function __construct(
         private Style $style,
         private AstValueEvaluatorInterface $evaluation,
-        private ArithmeticEvaluator $arithmetic,
         private AstValueEvaluatorInterface $slashDivision,
         private bool $compressNamedColors = true,
     ) {}
@@ -66,7 +66,7 @@ final readonly class DeclarationValueEvaluator
         $items = $value instanceof ListNode ? $value->items : [$value];
 
         foreach ($items as $item) {
-            if ($item instanceof ListNode && $item->separator === 'space' && SlashList::containsToken($item)) {
+            if ($item instanceof ListNode && SlashList::containsToken($item)) {
                 return $this->slashDivision->evaluate($value, $env);
             }
         }
@@ -177,7 +177,7 @@ final readonly class DeclarationValueEvaluator
         $result = $operands[0];
 
         for ($i = 1, $count = count($operands); $i < $count; $i++) {
-            $result = $this->arithmetic->applyOperator($result, '/', $operands[$i]);
+            $result = NumberArithmetic::applyOperator($result, '/', $operands[$i], isLiteral: false);
         }
 
         return $result;

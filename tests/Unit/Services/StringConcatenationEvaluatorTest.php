@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Output\ValueSerializer;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\StringConcatenationEvaluator;
 use Bugo\SCSS\Values\SassList;
@@ -12,10 +11,7 @@ use Bugo\SCSS\Values\SassString;
 
 describe('StringConcatenationEvaluator', function () {
     beforeEach(function () {
-        $this->evaluator = new StringConcatenationEvaluator(
-            new ValueSerializer(),
-            new ArithmeticEvaluator(),
-        );
+        $this->evaluator = new StringConcatenationEvaluator(new ValueSerializer());
     });
 
     describe('evaluate()', function () {

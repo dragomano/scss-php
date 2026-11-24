@@ -27,7 +27,7 @@ final readonly class MetaModuleConfiguration
 
         if (! $value instanceof SassMap) {
             if ($strictCall !== null && $value !== null && ! $value instanceof SassNull
-                && ! ($value instanceof SassList && ! $value->bracketed && $value->items === [])
+                && ! ($value instanceof SassList && $value->isEmptyAndUnbracketed())
             ) {
                 throw new InvalidArgumentTypeException(
                     $strictCall . ' $with',

@@ -7,12 +7,13 @@ use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
+use Bugo\SCSS\Values\NumberArithmetic;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
@@ -25,7 +26,7 @@ function createSlashDivisionEvaluator(?ValueEvaluatorInterface $evaluation = nul
         }
     };
 
-    return new SlashDivisionEvaluator($evaluation, new ArithmeticEvaluator(), $options);
+    return new SlashDivisionEvaluator($evaluation, $options);
 }
 
 describe('SlashDivisionEvaluator', function () {
@@ -79,6 +80,28 @@ describe('SlashDivisionEvaluator', function () {
         $evaluator = createSlashDivisionEvaluator($evaluation, $options);
 
         expect($evaluator->evaluate($source, $env))->toBe($ready);
+    });
+
+    it('preserves the sign of a zero divisor and cancels compatible units', function () {
+        $division = new SassList([
+            new SassNumber(1, 'in'),
+            new SassSlashOperator(),
+            new SassNumber(NumberArithmetic::signedZero(true), 'px'),
+        ], '/');
+
+        expect(createSlashDivisionEvaluator()->applySlashArithmetic($division))
+            ->toEqual(new SassNumber(-INF, isLiteral: false));
+    });
+
+    it('distinguishes an exact slash from a string containing whitespace', function () {
+        $left = new SassNumber(10, 'px');
+        $right = new SassNumber(2);
+        $division = new SassList([$left, new SassString('/', true), $right], 'space');
+        $preserved = new SassList([$left, new SassString(' / '), $right], 'space');
+        $evaluator = createSlashDivisionEvaluator();
+
+        expect($evaluator->applySlashArithmetic($division))->toEqual(new SassNumber(5.0, 'px', false))
+            ->and($evaluator->applySlashArithmetic($preserved))->toBe($preserved);
     });
 
     it('preserves non-finite division and remainder results', function () {

@@ -57,7 +57,7 @@ final class CssArgumentSerializer
         }
 
         if ($value instanceof SassList) {
-            if ($value->items === [] && ! $value->bracketed) {
+            if ($value->isEmptyAndUnbracketed()) {
                 return $isListItem ? '' : '()';
             }
 

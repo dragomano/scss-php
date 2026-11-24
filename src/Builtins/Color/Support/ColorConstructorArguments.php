@@ -159,7 +159,7 @@ final readonly class ColorConstructorArguments
 
             $space = ColorChannelSchema::canonicalSpace($first->value);
 
-            if (! in_array($space, ColorChannelSchema::GENERIC_COLOR_SPACES, true)) {
+            if (! ColorChannelSchema::isGenericSpace($space)) {
                 throw new UnsupportedColorSpaceException($space, $context);
             }
 
@@ -344,8 +344,7 @@ final readonly class ColorConstructorArguments
 
         if (
             $tail instanceof SassList
-            && ! $tail->bracketed
-            && $tail->separator === 'space'
+            && $tail->isUnbracketedSpaceSeparated()
             && count($tail->items) === 3
             && SlashList::isValueToken($tail->items[1])
         ) {
@@ -369,8 +368,7 @@ final readonly class ColorConstructorArguments
         foreach ($values as $value) {
             if (
                 $value instanceof SassList
-                && ! $value->bracketed
-                && $value->separator === 'space'
+                && $value->isUnbracketedSpaceSeparated()
             ) {
                 $items = $this->evaluateChannelDivision($value->items);
 
@@ -397,18 +395,11 @@ final readonly class ColorConstructorArguments
                 continue;
             }
 
-            [$value, $unit] = NumberArithmetic::calculate(
-                $left->value,
-                $left->unit,
-                '/',
-                $right->value,
-                $right->unit,
-                true,
-            );
+            $division = NumberArithmetic::applyOperator($left, '/', $right, insideCalc: true, isLiteral: false);
 
             $resolved = [
                 ...array_slice($resolved, 0, $index),
-                new SassNumber($value, $unit, false),
+                $division,
                 ...array_slice($resolved, $index + 3),
             ];
 
@@ -532,8 +523,7 @@ final readonly class ColorConstructorArguments
     {
         if (
             $value instanceof SassList
-            && ! $value->bracketed
-            && $value->separator === 'space'
+            && $value->isUnbracketedSpaceSeparated()
         ) {
             $value = $this->divisionHead($value->items) ?? $value;
         }

@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\EachLoopBinder;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
@@ -20,7 +19,7 @@ describe('EachLoopBinder', function () {
     beforeEach(function () {
         $recursive = mock(ValueEvaluatorInterface::class);
         $recursive->shouldNotReceive('evaluate');
-        $this->binder = new EachLoopBinder(new SlashDivisionEvaluator($recursive, new ArithmeticEvaluator()));
+        $this->binder = new EachLoopBinder(new SlashDivisionEvaluator($recursive));
     });
 
     it('returns iterable items for lists argument lists maps and scalars', function () {

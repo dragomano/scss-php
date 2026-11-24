@@ -10,7 +10,6 @@ use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
@@ -93,7 +92,7 @@ describe('CallArgumentResolver', function () {
 
         $resolver = new CallArgumentResolver(
             $evaluation,
-            new SlashDivisionEvaluator($recursive, new ArithmeticEvaluator()),
+            new SlashDivisionEvaluator($recursive),
         );
 
         $raw = [
@@ -133,7 +132,7 @@ describe('CallArgumentResolver', function () {
 
         $resolver = new CallArgumentResolver(
             $normal,
-            new SlashDivisionEvaluator($recursive, new ArithmeticEvaluator()),
+            new SlashDivisionEvaluator($recursive),
             $special,
         );
 

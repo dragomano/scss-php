@@ -61,7 +61,7 @@ final readonly class ColorModifier
             return $this->requireSpace($space, $context);
         }
 
-        if (in_array($source, ['rgb', 'hsl', 'hwb'], true)) {
+        if (ColorChannelSchema::isLegacySpace($source)) {
             foreach ($channels as $channel) {
                 if (in_array($channel, ['red', 'green', 'blue'], true)) {
                     return 'rgb';
@@ -107,7 +107,7 @@ final readonly class ColorModifier
         $target = $this->resolveSpace($source, array_keys($provided), $space, $mode . '-color');
 
         if ($source !== $target) {
-            if ($space === null && in_array($source, ['rgb', 'hsl', 'hwb'], true)) {
+            if ($space === null && ColorChannelSchema::isLegacySpace($source)) {
                 [$channels, $alpha] = ColorConversion::convertComponents(
                     $source,
                     $channels,

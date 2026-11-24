@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\Iris\Serializers\Serializer;
 use Bugo\SCSS\Builtins\Color\Conversion\HexColorConverter;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
@@ -131,7 +132,9 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
                 fn(AstNode $inner): string => $this->format($inner, $env),
             ), $this->style);
 
-            if (in_array($node->name, ['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'color'], true)) {
+            $space = ColorChannelSchema::spaceForFunction($node->name, caseSensitive: true);
+
+            if ($space === 'color' || ColorChannelSchema::isLegacySpace($space ?? '')) {
                 return $this->colorSerializer->serialize($formatted, $this->style === Style::COMPRESSED);
             }
 

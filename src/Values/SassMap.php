@@ -22,7 +22,7 @@ final readonly class SassMap implements SassValue
             return $value;
         }
 
-        if ($value instanceof SassList && $value->items === []) {
+        if ($value instanceof SassList && $value->isEmpty()) {
             return new self([]);
         }
 
@@ -105,7 +105,7 @@ final readonly class SassMap implements SassValue
                 $existing instanceof self
                 && (
                     $value instanceof self
-                    || ($value instanceof SassList && $value->items === [])
+                    || ($value instanceof SassList && $value->isEmpty())
                 )
             ) {
                 $value = $existing->deepMerge(self::fromValue($value));

@@ -10,6 +10,7 @@ use Bugo\SCSS\Values\SassValue;
 
 interface EvaluationStrategyInterface
 {
+    /** The result must be the same for every instance of a concrete node class. */
     public function supports(AstNode $node): bool;
 
     public function evaluate(

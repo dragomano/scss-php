@@ -7,7 +7,6 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\DeclarationValueEvaluator;
 use Bugo\SCSS\Style;
@@ -96,11 +95,9 @@ describe('DeclarationValueEvaluator with explicit ports', function () {
         $this->env           = new Environment();
         $this->evaluation    = mock(AstValueEvaluatorInterface::class);
         $this->slashDivision = mock(AstValueEvaluatorInterface::class);
-        $this->arithmetic    = new ArithmeticEvaluator();
         $this->declarations  = new DeclarationValueEvaluator(
             Style::EXPANDED,
             $this->evaluation,
-            $this->arithmetic,
             $this->slashDivision,
         );
     });
@@ -154,7 +151,6 @@ describe('DeclarationValueEvaluator with explicit ports', function () {
         $compressed = new DeclarationValueEvaluator(
             Style::COMPRESSED,
             $this->evaluation,
-            $this->arithmetic,
             $this->slashDivision,
         );
 

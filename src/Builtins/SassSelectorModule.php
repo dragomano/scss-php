@@ -127,10 +127,7 @@ final class SassSelectorModule extends AbstractModule
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters ?? [],
-                $parameters === null
-                    ? null
-                    : count($parameters),
+                $parameters,
             )->validatedPositional();
 
             return match ($name) {

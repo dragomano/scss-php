@@ -257,10 +257,7 @@ final class CompilerRuntimeFactory
             $this->options->style,
         );
 
-        $this->slashDivision = new SlashDivisionEvaluator(
-            $this->recursiveEvaluation,
-            $this->arithmetic,
-        );
+        $this->slashDivision = new SlashDivisionEvaluator($this->recursiveEvaluation);
 
         $this->eachLoopBinder = new EachLoopBinder($this->slashDivision);
 
@@ -298,7 +295,6 @@ final class CompilerRuntimeFactory
 
         $skipConcatenation = new SlashDivisionEvaluator(
             $this->recursiveEvaluation,
-            $this->arithmetic,
             EvaluationOptions::default()->withSkipConcatenation(),
         );
 
@@ -417,7 +413,6 @@ final class CompilerRuntimeFactory
 
         $concatenation = new StringConcatenationEvaluator(
             $this->valueSerializer,
-            $this->arithmetic,
             Truthiness::isTruthy(...),
             $this->options->style,
             $this->options->outputRules->dartSassCompatibility,
@@ -696,7 +691,6 @@ final class CompilerRuntimeFactory
             new DeclarationValueEvaluator(
                 $this->options->style,
                 $this->recursiveEvaluation,
-                $this->arithmetic,
                 $this->slashDivision,
                 $this->options->outputRules->quantizeColors,
             ),

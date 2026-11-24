@@ -49,11 +49,14 @@ final class ArgumentListKeywordAccess
         $this->accessed[$arguments] = true;
     }
 
-    public function markForwarded(SassValue $value): void
+    public function forwardSpreadValue(SassValue $value): ResolvedCallArguments
     {
+        $resolved = ResolvedCallArguments::fromSpreadValue($value);
         if ($value instanceof SassArgumentList) {
             $this->markAccessed($value);
         }
+
+        return $resolved;
     }
 
     public function requireUsed(?SassArgumentList $arguments): void

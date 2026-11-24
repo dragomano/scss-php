@@ -19,6 +19,7 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
+use Bugo\SCSS\Parser\Support\CssColorLiteral;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 
 use function abs;
@@ -288,10 +289,7 @@ final readonly class ValueParser implements
 
             $this->stream->advance();
 
-            if (
-                ($token->value !== '' && ctype_xdigit($token->value))
-                && in_array(strlen($token->value), [3, 4, 6, 8], true)
-            ) {
+            if (CssColorLiteral::isHexColorDigits($token->value)) {
                 return new ColorNode('#' . $token->value, $token->line, $token->column);
             }
 

@@ -17,7 +17,6 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 use function array_map;
-use function count;
 use function floor;
 use function implode;
 use function is_infinite;
@@ -104,10 +103,7 @@ final class SassStringModule extends AbstractModule
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters ?? [],
-                $parameters === null
-                    ? null
-                    : count($parameters),
+                $parameters,
             )->validatedPositional();
 
             return match ($name) {

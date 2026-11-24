@@ -5,9 +5,12 @@ declare(strict_types=1);
 use Bugo\Iris\LiteralParser;
 use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
 use Bugo\SCSS\Nodes\ColorNode;
+use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
+use Bugo\SCSS\Parser;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassColor;
 use Bugo\SCSS\Values\SassCssFunction;
@@ -44,6 +47,24 @@ describe('Color data', function () {
     it('does not invent channels for non-color or malformed literals', function (string $literal) {
         expect((new ColorValueConverter())->fromLiteral($literal))->toBeNull();
     })->with(['currentColor', '#12', '#zzzz', '#zzzzzzzz', '#éé', 'var(--color)']);
+
+    it('classifies hex literals consistently in the parser and ready values', function (string $literal, bool $isColor) {
+        $node = (new Parser())->parseInlineExpression($literal);
+        $value = (new ColorValueConverter())->fromLiteral($literal);
+
+        expect($node)->toBeInstanceOf($isColor ? ColorNode::class : StringNode::class)
+            ->and($value instanceof SassColor)->toBe($isColor);
+    })->with([
+        'mixed case with alpha' => ['#AbC8', true],
+        'five digits'           => ['#abcde', false],
+        'invalid hex character' => ['#12345x', false],
+    ]);
+
+    it('maps color aliases with the case rules of each consumer', function () {
+        expect(ColorChannelSchema::spaceForFunction('RGBA'))->toBe('rgb')
+            ->and(ColorChannelSchema::spaceForFunction('hsla', caseSensitive: true))->toBe('hsl')
+            ->and(ColorChannelSchema::spaceForFunction('RGBA', caseSensitive: true))->toBeNull();
+    });
 
     it('handles an unavailable literal conversion without creating fake channels', function () {
         $parser = mock(LiteralParser::class);

@@ -8,6 +8,7 @@ use Bugo\Iris\Converters\SpaceConverter;
 use Bugo\Iris\SpaceRouter;
 use Bugo\Iris\Spaces\RgbColor;
 use Bugo\Iris\Spaces\XyzColor;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Builtins\Color\Support\ColorFunctionArgumentList;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
@@ -17,7 +18,6 @@ use Bugo\SCSS\Values\AstValueInspector;
 
 use function abs;
 use function count;
-use function in_array;
 use function round;
 use function strtolower;
 
@@ -33,13 +33,11 @@ final readonly class CssColorFunctionConverter
 
     public function tryConvertToRgba(FunctionNode $function): ?RgbColor
     {
-        $name = strtolower($function->name);
-
-        return match ($name) {
+        return match (ColorChannelSchema::spaceForFunction($function->name)) {
             'oklab', 'lab',
             'oklch', 'lch' => $this->parseCssPerceptualFunction($function),
-            'rgb', 'rgba'  => $this->parseCssRgbFunction($function),
-            'hsl', 'hsla'  => $this->parseCssHslFunction($function),
+            'rgb'          => $this->parseCssRgbFunction($function),
+            'hsl'          => $this->parseCssHslFunction($function),
             'hwb'          => $this->parseCssHwbFunction($function),
             'color'        => $this->parseCssColorFunction($function),
             default        => null,
@@ -568,22 +566,7 @@ final readonly class CssColorFunctionConverter
 
     private function isSupportedColorFunctionSpace(string $space): bool
     {
-        return in_array($space, [
-            'srgb',
-            'srgb-linear',
-            'display-p3',
-            'display-p3-linear',
-            'a98-rgb',
-            'prophoto-rgb',
-            'rec2020',
-            'xyz',
-            'xyz-d65',
-            'xyz-d50',
-            'lab',
-            'lch',
-            'oklab',
-            'oklch',
-        ], true);
+        return ColorChannelSchema::isGenericSpace($space) || ColorChannelSchema::isPerceptualSpace($space);
     }
 
     private function snapNearShortHexRgbChannels(RgbColor $rgba): RgbColor

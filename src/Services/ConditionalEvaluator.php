@@ -344,7 +344,7 @@ final readonly class ConditionalEvaluator
         if (
             $value instanceof SassList
             && $value->separator === 'space'
-            && $value->items !== []
+            && ! $value->isEmpty()
         ) {
             return $this->evaluateInlineIfListCondition($value->items, $env);
         }

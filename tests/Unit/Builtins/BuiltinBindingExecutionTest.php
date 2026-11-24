@@ -145,6 +145,46 @@ describe('Builtin binding execution', function () {
         expect($weakModule->get())->toBeNull();
     });
 
+    it('retires withdrawn global aliases when a module is replaced', function () {
+        $original = mock(ModuleInterface::class);
+        $original->shouldReceive('getName')->andReturn('custom');
+        $original->shouldReceive('getGlobalAliases')->andReturn([
+            'withdrawn-test' => 'read',
+            'kept-test' => 'read',
+            'shared-test' => 'read',
+        ]);
+        $original->shouldReceive('call')->once()->with('read', [], [], Mockery::type(BuiltinCallContext::class))
+            ->andReturn(new SassString('original'));
+
+        $other = mock(ModuleInterface::class);
+        $other->shouldReceive('getName')->andReturn('other');
+        $other->shouldReceive('getGlobalAliases')->andReturn(['shared-test' => 'read']);
+
+        $replacement = mock(ModuleInterface::class);
+        $replacement->shouldReceive('getName')->andReturn('custom');
+        $replacement->shouldReceive('getGlobalAliases')->andReturn(['kept-test' => 'read']);
+        $replacement->shouldReceive('call')->once()->with('read', [], [], Mockery::type(BuiltinCallContext::class))
+            ->andReturn(new SassString('replacement'));
+
+        $registry = new FunctionRegistry([$original, $other]);
+        $saved = $registry->resolveBuiltinFunctionBinding('withdrawn_test');
+        $shared = $registry->resolveBuiltinFunctionBinding('shared-test');
+
+        expect($saved)->toBeInstanceOf(BuiltinFunctionBinding::class)
+            ->and($shared)->toBeInstanceOf(BuiltinFunctionBinding::class)
+            ->and($shared?->module)->toBe('other');
+        /** @var BuiltinFunctionBinding $saved */
+        $registry->registerModule($replacement);
+        $arguments = new ResolvedCallArguments([], []);
+
+        expect($registry->hasFunction('withdrawn-test'))->toBeFalse()
+            ->and($registry->resolveBuiltinFunctionBinding('withdrawn_test'))->toBeNull()
+            ->and($registry->tryCall('withdrawn-test', $arguments))->toBeNull()
+            ->and($registry->tryCall('kept-test', $arguments))->toEqual(new SassString('replacement'))
+            ->and($registry->resolveBuiltinFunctionBinding('shared-test'))->toBe($shared)
+            ->and($registry->tryCallBinding($saved, $arguments))->toEqual(new SassString('original'));
+    });
+
     it('rejects fabricated bindings and bindings owned by another registry', function (bool $foreign) {
         $registry = new FunctionRegistry();
 

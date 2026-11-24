@@ -158,31 +158,15 @@ final readonly class FunctionCallParser
                 if ($this->stream->is(TokenType::COLON)) {
                     $this->stream->setPosition($savedPos);
 
-                    if ($this->stream->is(TokenType::DOLLAR)) {
-                        $argumentToken = $this->stream->current();
-                        $varRef        = $this->parsingContext->parseVariableReference();
+                    if (
+                        $this->stream->is(TokenType::DOLLAR)
+                        && ($argument = $this->parseNamedArgument($namedArguments)) !== null
+                    ) {
+                        $this->stream->requireProgress($savedPos, 'var() argument');
 
-                        $this->stream->skipWhitespace();
+                        $arguments[] = $argument;
 
-                        if ($this->stream->consume(TokenType::COLON)) {
-                            $argumentName = TokenStreamHelper::registerNamedArgument(
-                                $varRef->name,
-                                $namedArguments,
-                                $argumentToken,
-                            );
-
-                            $this->stream->skipWhitespace();
-
-                            $value = $this->parsingContext->parseCommaSeparatedValue();
-
-                            if ($value !== null) {
-                                $this->stream->requireProgress($savedPos, 'var() argument');
-
-                                $arguments[] = new NamedArgumentNode($argumentName, $value);
-
-                                continue;
-                            }
-                        }
+                        continue;
                     }
                 }
             }
@@ -375,55 +359,19 @@ final readonly class FunctionCallParser
                         continue;
                     }
                 }
+            }
 
-                if ($this->stream->is(TokenType::COLON)) {
-                    $this->stream->setPosition($savedPos);
+            $hasNamedSeparator = $potentialArg !== null
+                && $this->stream->is(TokenType::COLON);
 
-                    if ($this->stream->is(TokenType::DOLLAR)) {
-                        $argumentToken = $this->stream->current();
-                        $varRef        = $this->parsingContext->parseVariableReference();
+            $this->stream->setPosition($savedPos);
 
-                        $this->stream->skipWhitespace();
+            $argument = $hasNamedSeparator && $this->stream->is(TokenType::DOLLAR)
+                ? $this->parseNamedArgument($namedArguments)
+                : $this->parseFunctionArgument();
 
-                        if ($this->stream->consume(TokenType::COLON)) {
-                            $argumentName = TokenStreamHelper::registerNamedArgument(
-                                $varRef->name,
-                                $namedArguments,
-                                $argumentToken,
-                            );
-
-                            $this->stream->skipWhitespace();
-
-                            $value = $this->parsingContext->parseCommaSeparatedValue();
-
-                            if ($value !== null) {
-                                $arguments[] = new NamedArgumentNode($argumentName, $value);
-                            }
-                        }
-                    } else {
-                        $arg = $this->parseFunctionArgument();
-
-                        if ($arg !== null) {
-                            $arguments[] = $arg;
-                        }
-                    }
-                } else {
-                    $this->stream->setPosition($savedPos);
-
-                    $arg = $this->parseFunctionArgument();
-
-                    if ($arg !== null) {
-                        $arguments[] = $arg;
-                    }
-                }
-            } else {
-                $this->stream->setPosition($savedPos);
-
-                $arg = $this->parseFunctionArgument();
-
-                if ($arg !== null) {
-                    $arguments[] = $arg;
-                }
+            if ($argument !== null) {
+                $arguments[] = $argument;
             }
 
             if (
@@ -437,6 +385,31 @@ final readonly class FunctionCallParser
         }
 
         return $arguments;
+    }
+
+    /** @param array<string, true> $namedArguments */
+    private function parseNamedArgument(array &$namedArguments): ?NamedArgumentNode
+    {
+        $argumentToken = $this->stream->current();
+        $varRef        = $this->parsingContext->parseVariableReference();
+
+        $this->stream->skipWhitespace();
+
+        if (! $this->stream->consume(TokenType::COLON)) {
+            return null;
+        }
+
+        $name = TokenStreamHelper::registerNamedArgument(
+            $varRef->name,
+            $namedArguments,
+            $argumentToken,
+        );
+
+        $this->stream->skipWhitespace();
+
+        $value = $this->parsingContext->parseCommaSeparatedValue();
+
+        return $value === null ? null : new NamedArgumentNode($name, $value);
     }
 
     private function parseSingleValueNode(): ?AstNode
@@ -828,9 +801,8 @@ final readonly class FunctionCallParser
     private function tryParseInlineIfExpressionArguments(): ?array
     {
         $savedPosition = $this->stream->getPosition();
-
-        $clauses = [];
-        $else    = null;
+        $clauses       = [];
+        $else          = null;
 
         while (true) {
             $this->stream->skipWhitespace();
@@ -848,7 +820,9 @@ final readonly class FunctionCallParser
                 $this->stream->consume(TokenType::COLON);
                 $this->stream->skipWhitespace();
 
-                $else ??= $this->parsingContext->parseValueUntil([TokenType::RPAREN, TokenType::SEMICOLON]);
+                $else ??= $this->parsingContext->parseValueUntil(
+                    [TokenType::RPAREN, TokenType::SEMICOLON],
+                );
 
                 continue;
             }

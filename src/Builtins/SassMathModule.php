@@ -209,10 +209,8 @@ final class SassMathModule extends AbstractModule
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters ?? [],
-                $parameters === null || $isVariadic
-                    ? null
-                    : count($parameters),
+                $parameters,
+                variadic: $isVariadic,
             )->validatedPositional();
 
             return match ($name) {
@@ -460,9 +458,7 @@ final class SassMathModule extends AbstractModule
             throw $invalidArgumentTypeException;
         }
 
-        return new SassNumber(
-            ...NumberArithmetic::calculate($a->value, $a->unit, '/', $b->value, $b->unit, true),
-        );
+        return NumberArithmetic::applyOperator($a, '/', $b, insideCalc: true);
     }
 
     /**

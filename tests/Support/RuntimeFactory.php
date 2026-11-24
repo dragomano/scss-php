@@ -23,7 +23,6 @@ use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Selector\NestedSelectorCombiner;
 use Bugo\SCSS\Selector\SelectorTokenizer;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\CompilerFrontend;
@@ -89,7 +88,7 @@ final class RuntimeFactory
             $runtime->frontend(),
             $runtime->evaluation(),
             new ValueSerializer(),
-            new SlashDivisionEvaluator($runtime->evaluation(), new ArithmeticEvaluator()),
+            new SlashDivisionEvaluator($runtime->evaluation()),
             $style,
             new VariableResolver($runtime->evaluation()),
         );
@@ -99,28 +98,23 @@ final class RuntimeFactory
         CompilerRuntime $runtime,
         Style $style = Style::EXPANDED,
     ): DeclarationValueEvaluator {
-        $arithmetic = new ArithmeticEvaluator();
-
         return new DeclarationValueEvaluator(
             $style,
             $runtime->evaluation(),
-            $arithmetic,
-            new SlashDivisionEvaluator($runtime->evaluation(), $arithmetic),
+            new SlashDivisionEvaluator($runtime->evaluation()),
         );
     }
 
     public static function createCallArgumentResolver(
         CompilerRuntime $runtime,
     ): CallArgumentResolver {
-        $arithmetic = new ArithmeticEvaluator();
-        $values     = new SlashDivisionEvaluator($runtime->evaluation(), $arithmetic);
+        $values = new SlashDivisionEvaluator($runtime->evaluation());
 
         return new CallArgumentResolver(
             $values,
             $values,
             new SlashDivisionEvaluator(
                 $runtime->evaluation(),
-                $arithmetic,
                 EvaluationOptions::default()->withSkipConcatenation(),
             ),
         );
@@ -129,14 +123,12 @@ final class RuntimeFactory
     public static function createCssArgumentEvaluator(
         CompilerRuntime $runtime,
     ): CssArgumentEvaluator {
-        $arithmetic = new ArithmeticEvaluator();
-        $values     = new SlashDivisionEvaluator($runtime->evaluation(), $arithmetic);
+        $values = new SlashDivisionEvaluator($runtime->evaluation());
 
         return new CssArgumentEvaluator(
             $values,
             new SlashDivisionEvaluator(
                 $runtime->evaluation(),
-                $arithmetic,
                 EvaluationOptions::default()->withSkipConcatenation(),
             ),
         );

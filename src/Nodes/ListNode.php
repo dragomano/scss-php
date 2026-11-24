@@ -19,4 +19,9 @@ final class ListNode extends AstNode
         public int $parenthesized = 0,
         public bool $isComputed = false,
     ) {}
+
+    public function isUnbracketedSpaceSeparated(): bool
+    {
+        return ! $this->bracketed && $this->separator === 'space';
+    }
 }

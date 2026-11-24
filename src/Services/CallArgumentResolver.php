@@ -43,9 +43,7 @@ final readonly class CallArgumentResolver
         foreach ($arguments as $argument) {
             if ($argument instanceof SpreadArgumentNode) {
                 $value    = $evaluator->evaluate($argument->value, $env);
-                $expanded = ResolvedCallArguments::fromSpreadValue($value);
-
-                $env->keywordAccess->markForwarded($value);
+                $expanded = $env->keywordAccess->forwardSpreadValue($value);
 
                 $spreadCount++;
 

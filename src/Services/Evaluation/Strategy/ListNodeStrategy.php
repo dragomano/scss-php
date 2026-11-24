@@ -62,8 +62,7 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
 
         foreach ($sourceItems as $item) {
             if ($item instanceof ListNode
-                && $item->separator === 'space'
-                && ! $item->bracketed
+                && $item->isUnbracketedSpaceSeparated()
                 && count($item->items) === 3
             ) {
                 [$itemFirst, $itemMid, $itemLast] = $item->items;
@@ -132,8 +131,7 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
     private function foldSlashTriples(ListNode $node): array
     {
         if (
-            $node->separator !== 'space'
-            || $node->bracketed
+            ! $node->isUnbracketedSpaceSeparated()
             || $node->isComputed
             || count($node->items) <= 3
         ) {

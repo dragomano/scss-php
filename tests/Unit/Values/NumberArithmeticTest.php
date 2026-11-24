@@ -14,6 +14,7 @@ describe(NumberArithmetic::class, function () {
         expect($result)->toBeInstanceOf(SassNumber::class)
             ->and($result->value)->toBeCloseTo($value, 12)
             ->and($result->unit)->toBe($unit)
+            ->and($result->isLiteral)->toBeTrue()
             ->and($result)->not->toBe($left)
             ->and($result)->not->toBe($right);
     })->with([

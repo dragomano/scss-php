@@ -100,18 +100,6 @@ final readonly class CallableParameterBinder
         foreach ($parameters as $index => $parameter) {
             $parameterName = $parameterNames[$index];
 
-            if (! $parameter->rest && isset($resolvedNamed[$parameterName])) {
-                $scope->setVariableLocal($parameterName, $resolvedNamed[$parameterName]);
-
-                continue;
-            }
-
-            if (! $parameter->rest && isset($resolvedPositional[$index])) {
-                $scope->setVariableLocal($parameterName, $resolvedPositional[$index]);
-
-                continue;
-            }
-
             if ($parameter->rest) {
                 $rest = new SassArgumentList(
                     array_slice($resolvedPositional, $index),
@@ -125,7 +113,11 @@ final readonly class CallableParameterBinder
                 continue;
             }
 
-            $scope->setVariableLocal($parameterName, $resolveDefault($defaults[$index]));
+            $value = $resolvedNamed[$parameterName]
+                ?? $resolvedPositional[$index]
+                ?? $resolveDefault($defaults[$index]);
+
+            $scope->setVariableLocal($parameterName, $value);
         }
 
         return $rest;

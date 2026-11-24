@@ -8,7 +8,7 @@ use Bugo\Iris\LiteralParser;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
-use Bugo\SCSS\Parser\Support\CssNamedColors;
+use Bugo\SCSS\Parser\Support\CssColorLiteral;
 use Bugo\SCSS\Values\SassColor;
 use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassList;
@@ -22,12 +22,7 @@ use function array_pop;
 use function array_shift;
 use function array_slice;
 use function count;
-use function ctype_xdigit;
-use function in_array;
-use function str_starts_with;
-use function strlen;
 use function strtolower;
-use function trim;
 
 final readonly class ColorValueConverter
 {
@@ -35,7 +30,7 @@ final readonly class ColorValueConverter
 
     public function fromLiteral(string $literal): ?SassColor
     {
-        $hex = self::literalHex($literal);
+        $hex = CssColorLiteral::toHex($literal);
 
         if ($hex === null) {
             return null;
@@ -61,11 +56,6 @@ final readonly class ColorValueConverter
         );
     }
 
-    public static function isLiteral(string $literal): bool
-    {
-        return self::literalHex($literal) !== null;
-    }
-
     public function fromFunction(SassCssFunction $function): ?SassColor
     {
         $space = ColorChannelSchema::spaceForFunction($function->name);
@@ -83,7 +73,7 @@ final readonly class ColorValueConverter
             } elseif ($first->separator === 'slash' && count($first->items) === 2) {
                 [$channels, $alpha] = $first->items;
 
-                if ($channels instanceof SassList && ! $channels->bracketed && $channels->separator === 'space') {
+                if ($channels instanceof SassList && $channels->isUnbracketedSpaceSeparated()) {
                     $items = [...$channels->items, new SassSlashOperator(), $alpha];
                 }
             }
@@ -98,7 +88,7 @@ final readonly class ColorValueConverter
 
             $space = strtolower($spaceName->value);
 
-            if (! in_array($space, ColorChannelSchema::GENERIC_COLOR_SPACES, true)) {
+            if (! ColorChannelSchema::isGenericSpace($space)) {
                 return null;
             }
 
@@ -109,8 +99,8 @@ final readonly class ColorValueConverter
 
         $tail = $items[2] ?? null;
 
-        if (count($items) === 3 && $tail instanceof SassList && ! $tail->bracketed
-            && $tail->separator === 'space' && count($tail->items) === 3 && $this->isSlash($tail->items[1])
+        if (count($items) === 3 && $tail instanceof SassList && $tail->isUnbracketedSpaceSeparated()
+            && count($tail->items) === 3 && $this->isSlash($tail->items[1])
         ) {
             $items = array_merge(array_slice($items, 0, 2), $tail->items);
         }
@@ -168,24 +158,6 @@ final readonly class ColorValueConverter
             $alphaNode === null ? 1.0 : $this->channel($alphaNode, 'alpha'),
             representation: $function,
         );
-    }
-
-    private static function literalHex(string $literal): ?string
-    {
-        $normalized = strtolower(trim($literal));
-        $hex        = CssNamedColors::NAMED_HEX[$normalized] ?? $normalized;
-
-        if (! str_starts_with($hex, '#') || ! in_array(strlen($hex), [4, 5, 7, 9], true)) {
-            return null;
-        }
-
-        for ($index = 1, $length = strlen($hex); $index < $length; $index++) {
-            if ($hex[$index] >= "\x80" || ! ctype_xdigit($hex[$index])) {
-                return null;
-            }
-        }
-
-        return $hex;
     }
 
     private function isSlash(SassValue $value): bool

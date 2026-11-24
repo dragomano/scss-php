@@ -56,9 +56,11 @@ final readonly class ColorChannelSchema
         'lab'   => ['lightness' => 0, 'a' => 1, 'b' => 2, 'alpha' => 3],
     ];
 
-    public static function spaceForFunction(string $name): ?string
+    public static function spaceForFunction(string $name, bool $caseSensitive = false): ?string
     {
-        return match (strtolower($name)) {
+        $name = $caseSensitive ? $name : strtolower($name);
+
+        return match ($name) {
             'rgb',
             'rgba'  => 'rgb',
             'hsl',
@@ -68,7 +70,7 @@ final readonly class ColorChannelSchema
             'lch',
             'oklab',
             'oklch',
-            'color' => strtolower($name),
+            'color' => $name,
             default => null,
         };
     }
@@ -76,6 +78,16 @@ final readonly class ColorChannelSchema
     public static function isLegacySpace(string $space): bool
     {
         return in_array($space, ['rgb', 'hsl', 'hwb'], true);
+    }
+
+    public static function isGenericSpace(string $space): bool
+    {
+        return in_array($space, self::GENERIC_COLOR_SPACES, true);
+    }
+
+    public static function isPerceptualSpace(string $space): bool
+    {
+        return in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true);
     }
 
     public static function canonicalSpace(string $space): string

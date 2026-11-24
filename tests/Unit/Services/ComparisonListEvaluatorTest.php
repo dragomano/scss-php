@@ -19,7 +19,7 @@ describe('ComparisonListEvaluator', function () {
         $this->comparisons = new ComparisonListEvaluator(
             new ValueComparator(),
             $arithmetic,
-            new SlashDivisionEvaluator(mock(ValueEvaluatorInterface::class), $arithmetic),
+            new SlashDivisionEvaluator(mock(ValueEvaluatorInterface::class)),
         );
 
         $this->env = new Environment();

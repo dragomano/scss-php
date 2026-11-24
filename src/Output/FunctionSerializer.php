@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Output;
 
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Values\CssFunctionResult;
 
 use function array_pop;
@@ -15,9 +16,6 @@ use function strtolower;
 
 final readonly class FunctionSerializer
 {
-    /** @var list<string> */
-    private const MODERN_COLOR_FUNCTIONS = ['hwb', 'lab', 'lch', 'oklab', 'oklch', 'color'];
-
     /**
      * @param list<string> $arguments
      */
@@ -25,8 +23,10 @@ final readonly class FunctionSerializer
     {
         $normalizedName = strtolower($name);
 
-        if (in_array($normalizedName, self::MODERN_COLOR_FUNCTIONS, true)) {
-            $channels = $normalizedName === 'color' ? 4 : 3;
+        $space = ColorChannelSchema::spaceForFunction($normalizedName, caseSensitive: true);
+
+        if (! in_array($space, [null, 'rgb', 'hsl'], true)) {
+            $channels = $space === 'color' ? 4 : 3;
 
             $alpha = $arguments !== [] && count($arguments) > $channels
                 ? array_pop($arguments)

@@ -15,7 +15,6 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassList;
@@ -59,9 +58,7 @@ final readonly class CssArgumentEvaluator
 
             if ($argument instanceof SpreadArgumentNode) {
                 $value    = $evaluator->evaluate($argument->value, $env);
-                $resolved = ResolvedCallArguments::fromSpreadValue($value);
-
-                $env->keywordAccess->markForwarded($value);
+                $resolved = $env->keywordAccess->forwardSpreadValue($value);
 
                 if ($resolved->named !== []) {
                     throw InvalidCssValueException::keywordArguments();

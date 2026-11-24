@@ -110,24 +110,6 @@ final readonly class ArithmeticEvaluator
         }
     }
 
-    public function applyOperator(
-        SassNumber $left,
-        string $operator,
-        SassNumber $right,
-        bool $insideCalc = false,
-    ): SassNumber {
-        [$value, $unit] = NumberArithmetic::calculate(
-            $left->value,
-            $left->unit,
-            $operator,
-            $right->value,
-            $right->unit,
-            $insideCalc,
-        );
-
-        return new SassNumber($value, $unit, false);
-    }
-
     /**
      * @param list<SassValue> $items
      * @return list<SassValue>
@@ -291,18 +273,13 @@ final readonly class ArithmeticEvaluator
                 $leftOperand = $current;
 
                 try {
-                    $current = $this->applyOperator(
-                        $current,
-                        $operator,
-                        $next,
-                        $insideCalc,
-                    );
+                    $current = NumberArithmetic::applyOperator($current, $operator, $next, $insideCalc, isLiteral: false);
                 } catch (DivisionByZeroException $divisionByZero) {
                     if ($strict) {
                         throw $divisionByZero;
                     }
 
-                    return $this->applyOperator($leftOperand, $operator, $next, true);
+                    return NumberArithmetic::applyOperator($leftOperand, $operator, $next, insideCalc: true, isLiteral: false);
                 }
 
                 continue;
@@ -326,7 +303,7 @@ final readonly class ArithmeticEvaluator
             /** @var SassNumber $next */
             $next = $collapsed[$i + 1];
 
-            $result = $this->applyOperator($result, $operator, $next, $insideCalc);
+            $result = NumberArithmetic::applyOperator($result, $operator, $next, $insideCalc, isLiteral: false);
         }
 
         return $result;
@@ -436,7 +413,7 @@ final readonly class ArithmeticEvaluator
                     break;
                 }
 
-                $value   = $this->applyOperator($value, $op, $nextItem, $insideCalc);
+                $value   = NumberArithmetic::applyOperator($value, $op, $nextItem, $insideCalc, isLiteral: false);
                 $changed = true;
 
                 $i += 2;
@@ -491,7 +468,7 @@ final readonly class ArithmeticEvaluator
                 && ($nextItem = $items[$j + 2]) instanceof SassNumber
             ) {
                 try {
-                    $value   = $this->applyOperator($value, $op->value, $nextItem);
+                    $value   = NumberArithmetic::applyOperator($value, $op->value, $nextItem, isLiteral: false);
                     $changed = true;
 
                     $j += 2;

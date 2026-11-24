@@ -10,6 +10,7 @@ use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Style;
+use Bugo\SCSS\Values\NumberArithmetic;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassColor;
@@ -20,6 +21,7 @@ use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\SlashList;
 use Bugo\SCSS\Values\StringConcatenation;
 use Closure;
 
@@ -37,12 +39,10 @@ final readonly class StringConcatenationEvaluator
     private const OPERATOR_WORDS = ['+', '-', '*', '/', '%', 'and', 'or', 'not'];
 
     /**
-     * @param ArithmeticEvaluator $arithmetic
      * @param (Closure(SassValue): bool)|null $isTruthy
      */
     public function __construct(
         private ValueSerializerInterface $serializer,
-        private ArithmeticEvaluator $arithmetic,
         private ?Closure $isTruthy = null,
         private Style $style = Style::EXPANDED,
         private bool $dartSassCompatibility = false,
@@ -341,13 +341,13 @@ final readonly class StringConcatenationEvaluator
             $after    = $items[$i + 3] ?? null;
 
             if ($item instanceof SassNumber
-                && ($operator instanceof SassSlashOperator || ($operator instanceof SassString && $operator->value === '/'))
+                && SlashList::isDivisionOperator($operator)
                 && $right instanceof SassNumber
                 && $this->isConcatBoundary($i === 0 ? null : $items[$i - 1])
                 && $this->isConcatBoundary($after)
             ) {
                 try {
-                    $folded[] = $this->arithmetic->applyOperator($item, '/', $right);
+                    $folded[] = NumberArithmetic::applyOperator($item, '/', $right, isLiteral: false);
                     $changed  = true;
 
                     $i += 2;
@@ -386,14 +386,8 @@ final readonly class StringConcatenationEvaluator
                 continue;
             }
 
-            if (
-                $item instanceof SassList
-                && $item->parenthesized > 0
-                && ! $item->bracketed
-                && count($item->items) === 1
-                && $item->items[0] instanceof SassString
-            ) {
-                $items[$index] = $item->items[0];
+            if ($item instanceof SassList && ($operand = $item->singleParenthesizedItem()) instanceof SassString) {
+                $items[$index] = $operand;
                 $changed       = true;
             }
         }

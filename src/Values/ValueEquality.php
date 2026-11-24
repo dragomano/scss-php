@@ -51,7 +51,11 @@ final class ValueEquality
         if ($left instanceof SassCssFunction || $right instanceof SassCssFunction) {
             if ($left instanceof SassCssFunction && $right instanceof SassCssFunction) {
                 return $left->name === $right->name
-                    && self::listsEqual(new SassList($left->arguments, 'comma'), new SassList($right->arguments, 'comma'), $profile);
+                    && self::listsEqual(
+                        new SassList($left->arguments, 'comma'),
+                        new SassList($right->arguments, 'comma'),
+                        $profile,
+                    );
             }
 
             if ($profile !== EqualityProfile::Comparison) {
@@ -68,11 +72,11 @@ final class ValueEquality
         }
 
         if ($left instanceof SassMap && $right instanceof SassList) {
-            return $left->pairs === [] && $right->items === [];
+            return $left->pairs === [] && $right->isEmpty();
         }
 
         if ($left instanceof SassList && $right instanceof SassMap) {
-            return $left->items === [] && $right->pairs === [];
+            return $left->isEmpty() && $right->pairs === [];
         }
 
         if ($left instanceof SassList && $right instanceof SassList) {
@@ -142,9 +146,8 @@ final class ValueEquality
 
     private static function unwrapSingleParenthesizedList(SassValue $value): SassValue
     {
-        return $value instanceof SassList && $value->parenthesized > 0
-            && ! $value->bracketed && count($value->items) === 1
-            ? $value->items[0]
+        return $value instanceof SassList
+            ? ($value->singleParenthesizedItem() ?? $value)
             : $value;
     }
 

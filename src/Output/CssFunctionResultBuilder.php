@@ -244,7 +244,7 @@ final readonly class CssFunctionResultBuilder
         }
 
         if ($value instanceof SassList && ! $value instanceof SassArgumentList) {
-            if (! $value->bracketed && $value->items === []) {
+            if ($value->isEmptyAndUnbracketed()) {
                 throw new InvalidCssValueException("() isn't a valid CSS value.");
             }
 

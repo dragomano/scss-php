@@ -21,7 +21,6 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\VariableEntry;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CalculationEvaluator;
 use Bugo\SCSS\Services\CallableParameterBinder;
@@ -92,7 +91,7 @@ describe('FunctionCallEvaluator', function () {
             mock(ConditionalEvaluator::class),
             mock(DiagnosticService::class),
             $values,
-            new SlashDivisionEvaluator(mock(ValueEvaluatorInterface::class), new ArithmeticEvaluator()),
+            new SlashDivisionEvaluator(mock(ValueEvaluatorInterface::class)),
             new NullLogger(),
             $this->modules,
             $serializer ?? new ValueSerializer($context->colorSerializer),

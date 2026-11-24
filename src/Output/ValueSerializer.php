@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Output;
 
 use Bugo\Iris\Serializers\Serializer;
 use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Parser\Support\CssNamedColors;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Style;
@@ -168,7 +169,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
 
             if ($style !== Style::COMPRESSED || $color->alpha === null
                 || in_array(null, $color->channels, true) || str_contains($css, 'calc(')
-                || in_array($color->space, ['lab', 'lch', 'oklab', 'oklch'], true)
+                || ColorChannelSchema::isPerceptualSpace($color->space)
             ) {
                 return $css;
             }
@@ -219,7 +220,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         $operators = [];
 
         foreach ($list->items as $item) {
-            $items[] = $item instanceof SassList && $item->items === [] && ! $item->bracketed
+            $items[] = $item instanceof SassList && $item->isEmptyAndUnbracketed()
                 ? ''
                 : $this->serializeValue($item, $style, $compactSlash);
 

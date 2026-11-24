@@ -6,13 +6,13 @@ namespace Bugo\SCSS\Output;
 
 use Bugo\Iris\Serializers\LiteralSerializer;
 use Bugo\Iris\Spaces\RgbColor;
-use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Builtins\Color\Conversion\DartColorMath;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Builtins\Color\Support\ColorCssChannels;
 use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
+use Bugo\SCSS\Parser\Support\CssColorLiteral;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\ColorConversion;
 use Bugo\SCSS\Values\CssFunctionResult;
@@ -42,34 +42,17 @@ final readonly class CssColorArgumentSerializer
 
     public function validate(SassColor $color): void
     {
-        $space = ColorChannelSchema::canonicalSpace($color->space);
-
-        if (! isset(ColorChannelSchema::SPACE_CHANNEL_TYPES[$space])) {
-            throw new UnsupportedColorSpaceException($color->space, 'CSS argument');
-        }
-
-        if (
-            is_string($color->representation)
-            && ! ColorValueConverter::isLiteral($color->representation)
-            && ! $this->isFunctionHint($color->representation)
-        ) {
-            throw new LogicException(
-                'Canonical CSS argument is not prepared: ' . SassColor::class,
-            );
-        }
+        $this->validatedLiteral($color);
     }
 
     public function serialize(
         SassColor $color,
         ValueSerializerInterface $literalSerializer,
     ): string {
-        $this->validate($color);
+        $literal = $this->validatedLiteral($color);
 
-        if (
-            is_string($color->representation)
-            && ColorValueConverter::isLiteral($color->representation)
-        ) {
-            $literal = trim($color->representation);
+        if ($literal !== null) {
+            $literal = trim($literal);
 
             if (
                 $color->alpha === 1.0
@@ -135,6 +118,30 @@ final readonly class CssColorArgumentSerializer
                 $dartCompressed,
             ),
         };
+    }
+
+    private function validatedLiteral(SassColor $color): ?string
+    {
+        $space = ColorChannelSchema::canonicalSpace($color->space);
+
+        if (! isset(ColorChannelSchema::SPACE_CHANNEL_TYPES[$space])) {
+            throw new UnsupportedColorSpaceException($color->space, 'CSS argument');
+        }
+
+        $representation = $color->representation;
+        if (! is_string($representation)) {
+            return null;
+        }
+
+        if (CssColorLiteral::toHex($representation) !== null) {
+            return $representation;
+        }
+
+        if (! $this->isFunctionHint($representation)) {
+            throw new LogicException('Canonical CSS argument is not prepared: ' . SassColor::class);
+        }
+
+        return null;
     }
 
     /**
@@ -310,7 +317,7 @@ final readonly class CssColorArgumentSerializer
         Style $style,
         bool $dartCompressed,
     ): string {
-        if (in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true)) {
+        if (ColorChannelSchema::isPerceptualSpace($space)) {
             $lightness = $channels[0];
             $units     = ['%', null, $space === 'lch' || $space === 'oklch' ? 'deg' : null];
 

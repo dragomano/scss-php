@@ -15,7 +15,6 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueFormatterInterface;
 use Bugo\SCSS\Services\ComparisonListEvaluatorInterface;
 use Bugo\SCSS\Services\ConditionalEvaluator;
@@ -59,7 +58,6 @@ describe('ConditionalEvaluator', function () {
 
             return $this->evaluatedValues[spl_object_id($node)] ?? $valueFactory->fromAst($node);
         });
-        $arithmetic = new ArithmeticEvaluator();
         $comparison = mock(ComparisonListEvaluatorInterface::class);
         $comparison->shouldReceive('evaluate')->andReturnNull();
 
@@ -105,11 +103,11 @@ describe('ConditionalEvaluator', function () {
             new ValueComparator(),
             $runtime->text(),
             RuntimeFactory::createInterpolation($runtime),
-            new SlashDivisionEvaluator($values, $arithmetic),
+            new SlashDivisionEvaluator($values),
             $formatter,
             $comparison,
             $output,
-            new StringConcatenationEvaluator($output, $arithmetic),
+            new StringConcatenationEvaluator($output),
         );
     });
 

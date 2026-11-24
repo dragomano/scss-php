@@ -76,6 +76,28 @@ readonly class SassList implements SassValue
         return new self($items, 'comma');
     }
 
+    public function isEmpty(): bool
+    {
+        return $this->items === [];
+    }
+
+    public function isEmptyAndUnbracketed(): bool
+    {
+        return ! $this->bracketed && $this->isEmpty();
+    }
+
+    public function isUnbracketedSpaceSeparated(): bool
+    {
+        return ! $this->bracketed && $this->separator === 'space';
+    }
+
+    public function singleParenthesizedItem(): ?SassValue
+    {
+        return $this->parenthesized > 0 && ! $this->bracketed && count($this->items) === 1
+            ? $this->items[0]
+            : null;
+    }
+
     public function nth(int $index, string $context = 'list.nth'): SassValue
     {
         return $this->items[ListIndex::resolve($index, count($this->items), $context)];

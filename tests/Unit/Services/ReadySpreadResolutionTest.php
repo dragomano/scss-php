@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\ArithmeticEvaluator;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
@@ -30,7 +29,7 @@ describe('Ready spread resolution', function () {
         $recursive = mock(ValueEvaluatorInterface::class);
         $recursive->shouldNotReceive('evaluate');
 
-        $spreadValues = new SlashDivisionEvaluator($recursive, new ArithmeticEvaluator());
+        $spreadValues = new SlashDivisionEvaluator($recursive);
         $resolver     = new CallArgumentResolver($evaluation, $spreadValues);
 
         $arguments = $resolver->resolveCallArguments([new SpreadArgumentNode($source)], $env, explicitKeywordsWin: $builtin);
@@ -58,7 +57,7 @@ describe('Ready spread resolution', function () {
         $recursive = mock(ValueEvaluatorInterface::class);
         $recursive->shouldNotReceive('evaluate');
 
-        $spreadValues = new SlashDivisionEvaluator($recursive, new ArithmeticEvaluator());
+        $spreadValues = new SlashDivisionEvaluator($recursive);
         $resolver     = new CallArgumentResolver($evaluation, $spreadValues);
 
         $resolved = $resolver->resolveCallArguments([new SpreadArgumentNode($source)], $env, explicitKeywordsWin: $builtin);

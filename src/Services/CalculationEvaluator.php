@@ -150,8 +150,7 @@ final readonly class CalculationEvaluator
 
         if (
             $value instanceof SassList
-            && ! $value->bracketed
-            && $value->separator === 'space'
+            && $value->isUnbracketedSpaceSeparated()
             && count($value->items) === 2
         ) {
             [$sign, $operand] = $value->items;

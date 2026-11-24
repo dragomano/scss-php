@@ -224,7 +224,6 @@ final class SassColorModule extends AbstractModule
                 $positional,
                 $named,
                 $parameters,
-                count($parameters),
             )->validatedPositional();
 
             $color = $this->requireColor($args[0], $name);
@@ -348,8 +347,9 @@ final class SassColorModule extends AbstractModule
      */
     private function construct(string $name, array $positional, array $named): SassValue
     {
-        $arguments = $this->bindConstructor($name, $positional, $named);
-        $isRgb     = $name === 'rgb' || $name === 'rgba';
+        $space     = ColorChannelSchema::spaceForFunction($name, caseSensitive: true);
+        $arguments = $this->bindConstructor($name, $space, $positional, $named);
+        $isRgb     = $space === 'rgb';
 
         if ($isRgb && count($arguments) === 2) {
             return $this->rgbWithAlpha($name, $arguments[0], $arguments[1]);
@@ -383,26 +383,25 @@ final class SassColorModule extends AbstractModule
      * @param array<array-key, SassValue> $named
      * @return non-empty-list<SassValue>
      */
-    private function bindConstructor(string $name, array $positional, array $named): array
+    private function bindConstructor(string $name, ?string $space, array $positional, array $named): array
     {
         $count  = count($positional) + count($named);
-        $legacy = in_array($name, ['rgb', 'rgba', 'hsl', 'hsla', 'hwb'], true);
+        $legacy = ColorChannelSchema::isLegacySpace($space ?? '');
 
-        $channelsOnly = $name === 'hwb'
+        $channelsOnly = $space === 'hwb'
             && ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true);
 
-        $parameter = $name === 'color' ? 'description' : 'channels';
+        $parameter = $space === 'color' ? 'description' : 'channels';
 
         [$parameters, $required] = match (true) {
             ! $legacy || $channelsOnly => [[$parameter], 1],
-            $count >= 3 => [match ($name) {
-                'rgb',
-                'rgba'  => ['red', 'green', 'blue', 'alpha'],
+            $count >= 3 => [match ($space) {
+                'rgb'   => ['red', 'green', 'blue', 'alpha'],
                 'hwb'   => ['hue', 'whiteness', 'blackness', 'alpha'],
                 default => ['hue', 'saturation', 'lightness', 'alpha'],
             }, 3],
-            $count === 2 && ($name === 'rgb' || $name === 'rgba') => [['color', 'alpha'], 2],
-            $count === 2 && ($name === 'hsl' || $name === 'hsla') => [['hue', 'saturation'], 2],
+            $count === 2 && $space === 'rgb' => [['color', 'alpha'], 2],
+            $count === 2 && $space === 'hsl' => [['hue', 'saturation'], 2],
             default => [['channels'], 1],
         };
 
@@ -458,7 +457,7 @@ final class SassColorModule extends AbstractModule
             return new SassCssFunction($name, [$input, $alpha]);
         }
 
-        if (! in_array($input->space, ['rgb', 'hsl', 'hwb'], true)) {
+        if (! ColorChannelSchema::isLegacySpace($input->space)) {
             throw new UnsupportedColorSpaceException(
                 $input->space,
                 $this->builtinCallReference($name),

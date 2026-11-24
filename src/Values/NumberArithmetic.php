@@ -21,6 +21,7 @@ final class NumberArithmetic
         string $operator,
         SassNumber $right,
         bool $insideCalc = false,
+        bool $isLiteral = true,
     ): SassNumber {
         [$value, $unit] = self::calculate(
             $left->value,
@@ -31,7 +32,7 @@ final class NumberArithmetic
             $insideCalc,
         );
 
-        return new SassNumber($value, $unit);
+        return new SassNumber($value, $unit, $isLiteral);
     }
 
     public static function negate(SassNumber $number): SassNumber

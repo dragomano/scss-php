@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Builtins\Color\Conversion;
 
 use Bugo\Iris\Encoders\HexEncoder;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Builtins\Color\Support\ColorFunctionArgumentList;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ColorNode;
@@ -13,11 +14,9 @@ use Bugo\SCSS\Nodes\NumberNode;
 
 use function abs;
 use function count;
-use function in_array;
 use function max;
 use function min;
 use function round;
-use function strtolower;
 
 final readonly class HexColorConverter
 {
@@ -63,17 +62,13 @@ final readonly class HexColorConverter
 
     private function canConvertWithoutPrecisionLoss(FunctionNode $function): bool
     {
-        $name = strtolower($function->name);
+        $space = ColorChannelSchema::spaceForFunction($function->name);
 
-        if (in_array($name, ['color', 'lab', 'lch', 'oklab', 'oklch'], true)) {
+        if ($space === 'color' || ($space !== null && ColorChannelSchema::isPerceptualSpace($space))) {
             return false;
         }
 
-        if ($name === 'rgb' || $name === 'rgba') {
-            return $this->hasLosslessRgbChannels($function);
-        }
-
-        return true;
+        return $space !== 'rgb' || $this->hasLosslessRgbChannels($function);
     }
 
     private function hasLosslessRgbChannels(FunctionNode $function): bool

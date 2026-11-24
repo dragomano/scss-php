@@ -50,7 +50,6 @@ use function array_diff;
 use function array_map;
 use function array_slice;
 use function array_values;
-use function count;
 use function get_debug_type;
 use function implode;
 use function in_array;
@@ -159,10 +158,7 @@ final class SassMetaModule extends AbstractModule
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters ?? [],
-                $parameters === null
-                    ? null
-                    : count($parameters),
+                $parameters,
             )->validatedPositional();
 
             return match ($name) {

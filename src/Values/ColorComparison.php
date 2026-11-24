@@ -8,7 +8,6 @@ use Bugo\SCSS\Builtins\Color\Conversion\DartColorMath;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 
 use function abs;
-use function in_array;
 use function round;
 
 final class ColorComparison
@@ -27,8 +26,8 @@ final class ColorComparison
         }
 
         if (
-            ! in_array($leftSpace, ['rgb', 'hsl', 'hwb'], true)
-            || ! in_array($rightSpace, ['rgb', 'hsl', 'hwb'], true)
+            ! ColorChannelSchema::isLegacySpace($leftSpace)
+            || ! ColorChannelSchema::isLegacySpace($rightSpace)
         ) {
             return false;
         }

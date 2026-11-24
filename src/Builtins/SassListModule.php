@@ -111,10 +111,8 @@ final class SassListModule extends AbstractModule
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters ?? [],
-                $parameters === null || in_array($name, ['slash', 'zip'], true)
-                    ? null
-                    : count($parameters),
+                $parameters,
+                variadic: in_array($name, ['slash', 'zip'], true),
             )->validatedPositional();
 
             return match ($name) {
@@ -369,7 +367,7 @@ final class SassListModule extends AbstractModule
 
         return $value instanceof SassList
             && ! $value->bracketed
-            && $value->items !== []
+            && ! $value->isEmpty()
             && $value->separator !== 'space'
                 ? '(' . $text . ')'
                 : $text;

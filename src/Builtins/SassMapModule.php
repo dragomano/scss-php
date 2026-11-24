@@ -127,10 +127,8 @@ final class SassMapModule extends AbstractModule
             $binding = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters ?? [],
-                $parameters === null || $hasVariadicArguments
-                    ? null
-                    : count($parameters),
+                $parameters,
+                variadic: $hasVariadicArguments,
             );
 
             if ($hasVariadicArguments) {
@@ -334,7 +332,7 @@ final class SassMapModule extends AbstractModule
 
     private function asMap(SassValue $value, string $context): SassMap
     {
-        if ($value instanceof SassList && $value->items === [] && ! $value->bracketed) {
+        if ($value instanceof SassList && $value->isEmptyAndUnbracketed()) {
             return new SassMap([]);
         }
 

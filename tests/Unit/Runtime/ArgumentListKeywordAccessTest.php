@@ -81,13 +81,17 @@ describe('Argument list keyword access', function () {
 
     it('marks keyword forwarding explicitly without constructing a map or consuming a fresh rest list', function () {
         $access = new ArgumentListKeywordAccess();
-        $outer  = new SassArgumentList(keywords: ['unused' => new SassNumber(1)]);
+        $item   = new SassNumber(1);
+        $outer  = new SassArgumentList([$item], 'space', keywords: ['raw_name' => $item]);
         $inner  = new SassArgumentList(keywords: $outer->keywords);
 
-        $access->markAccessed($outer);
+        $forwarded = $access->forwardSpreadValue($outer);
 
-        expect($access->unusedKeywordNames($outer))->toBe([])
-            ->and($access->unusedKeywordNames($inner))->toBe(['unused']);
+        expect($forwarded->positional)->toBe([$item])
+            ->and($forwarded->named)->toBe(['raw_name' => $item])
+            ->and($forwarded->separator)->toBe('space')
+            ->and($access->unusedKeywordNames($outer))->toBe([])
+            ->and($access->unusedKeywordNames($inner))->toBe(['raw_name']);
         $access->keywords($inner);
         expect($access->unusedKeywordNames($inner))->toBe([]);
     });

@@ -68,7 +68,7 @@ final class ColorConversion
             return [$channels, $alpha];
         }
 
-        if (in_array($target, ['rgb', 'hsl', 'hwb'], true)) {
+        if (ColorChannelSchema::isLegacySpace($target)) {
             $channels = [$channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0];
         }
 
