@@ -119,14 +119,7 @@ final readonly class Compiler implements CompilerInterface
 
     private function buildEnvironment(RootNode $ast, bool $collectExtends, ?string $importDirectory): Environment
     {
-        if ($collectExtends) {
-            $this->runtime->selector()->collectExtends(
-                $ast,
-                new Environment(keywordAccess: $this->ctx->session()->keywordAccess),
-            );
-        }
-
-        $this->runtime->extendsGraph()->finalize($ast, $importDirectory);
+        $this->runtime->extendsGraph()->finalize($ast, $importDirectory, $collectExtends);
 
         return new Environment(keywordAccess: $this->ctx->session()->keywordAccess);
     }

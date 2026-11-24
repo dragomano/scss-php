@@ -7,6 +7,7 @@ namespace Bugo\SCSS\Services;
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Exceptions\SassThrowable;
+use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
@@ -15,13 +16,17 @@ use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForNode;
+use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\FunctionDeclarationNode;
 use Bugo\SCSS\Nodes\IfNode;
+use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\IncludeNode;
 use Bugo\SCSS\Nodes\MixinNode;
+use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\SupportsNode;
+use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Output\ValueSerializerInterface;
@@ -105,12 +110,19 @@ final readonly class ExtendsResolver
         private AstValueEvaluatorInterface $defaultValues,
         private Closure $callableDepth,
         private Text $text,
+        private ?NodeDispatcherInterface $moduleDispatcher = null,
     ) {}
 
     public function collectExtends(AstNode $node, Environment $env, bool $evaluateRootVariables = false): void
     {
         if ($node instanceof RootNode) {
             $this->collectRootExtends($node, $env, $evaluateRootVariables);
+
+            return;
+        }
+
+        if ($node instanceof UseNode || $node instanceof ForwardNode || $node instanceof ImportNode) {
+            $this->moduleDispatcher?->compile($node, $env);
 
             return;
         }
@@ -2002,17 +2014,13 @@ final readonly class ExtendsResolver
     private function collectRootExtends(RootNode $node, Environment $env, bool $evaluateVariables): void
     {
         foreach ($node->children as $child) {
-            if ($child instanceof VariableDeclarationNode) {
-                if ($evaluateVariables) {
-                    $this->variableDeclarationApplier->apply($child, $env);
-                } else {
-                    $this->recordRootVariable($child, $env);
-                }
-
-                continue;
+            if ($evaluateVariables && ($child instanceof VariableDeclarationNode || $child instanceof ModuleVarDeclarationNode)) {
+                $this->variableDeclarationApplier->apply($child, $env);
+            } elseif ($child instanceof VariableDeclarationNode) {
+                $this->recordRootVariable($child, $env);
+            } else {
+                $this->collectExtends($child, $env);
             }
-
-            $this->collectExtends($child, $env);
         }
     }
 
@@ -2111,7 +2119,7 @@ final readonly class ExtendsResolver
             $prelude = $this->text->resolveDirectivePrelude($prelude, $env, $node);
         }
 
-        $contextSegment = '@' . $name . ($prelude !== '' ? ' ' . $prelude : '');
+        $contextSegment = $name === 'layer' ? '' : '@' . $name . ($prelude !== '' ? ' ' . $prelude : '');
 
         /** @var array<int, AstNode> $body */
         $body = $node->body;
@@ -2522,7 +2530,9 @@ final readonly class ExtendsResolver
     {
         $parentContext = $env->getCurrentScope()->ruleExecutionState()->extendDirectiveContext();
 
-        $context = $parentContext === '' ? $contextSegment : $parentContext . '|' . $contextSegment;
+        $context = $contextSegment === '' || $parentContext === ''
+            ? $parentContext . $contextSegment
+            : $parentContext . '|' . $contextSegment;
 
         $env->enterScope();
         $env->getCurrentScope()->ruleExecutionState()->setExtendDirectiveContext($context);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
+use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\LoaderInterface;
 use Bugo\SCSS\Nodes\AstNode;
@@ -21,6 +22,7 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\UseNode;
 use Bugo\SCSS\Nodes\WhileNode;
+use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\States\ExtendsState;
 use Closure;
@@ -70,6 +72,7 @@ use function str_starts_with;
  *     pendingExtends: array<int, array{target: string, source: string, context: string, optional: bool, priority: int}>,
  *     selectorContexts: array<string, array<string, true>>,
  *     partLineBreaks: array<string, bool>,
+ *     ruleStack: array<int, int>,
  *     ruleCount: int,
  *     extendSequence: int
  * }
@@ -86,6 +89,7 @@ final readonly class ExtendsGraphResolver
     /**
      * @param Closure(): ExtendsState $extendsState
      * @param Closure(string, string, string, string, RootNode): void $prefetchModule
+     * @param Closure(CompilationSession, Closure(ExtendsResolver, RootNode, Environment, string): void): array{ExtendsResolver, Module} $createCollectionServices
      */
     public function __construct(
         private Closure $extendsState,
@@ -93,15 +97,16 @@ final readonly class ExtendsGraphResolver
         private LoaderInterface $loader,
         private CompilerFrontend $frontend,
         private ExtendsResolver $extends,
+        private Closure $createCollectionServices,
     ) {}
 
-    public function finalize(RootNode $rootAst, ?string $importDirectory): void
+    public function finalize(RootNode $rootAst, ?string $importDirectory, bool $rootHasExtends = false): void
     {
         $state    = ($this->extendsState)();
         $snapshot = $this->captureCollection($state);
 
         try {
-            $graph = $this->buildGraph($rootAst, $snapshot['events'] !== [], $importDirectory, $state);
+            $graph = $this->buildGraph($rootAst, $rootHasExtends || $snapshot['events'] !== [], $importDirectory, $state, $snapshot);
         } finally {
             $this->restoreCollection($state, $snapshot);
         }
@@ -245,6 +250,7 @@ final readonly class ExtendsGraphResolver
     }
 
     /**
+     * @param CollectionSnapshot $rootSnapshot
      * @return ModuleGraph|null
      */
     private function buildGraph(
@@ -252,6 +258,7 @@ final readonly class ExtendsGraphResolver
         bool $rootHasExtends,
         ?string $importDirectory,
         ExtendsState $state,
+        array &$rootSnapshot,
     ): ?array {
         /** @var ModuleGraph $graph */
         $graph = [
@@ -271,10 +278,36 @@ final readonly class ExtendsGraphResolver
         try {
             $this->visitDependencies(self::ROOT_ID, $rootAst, 0, $graph, $importDirectory);
         } catch (Throwable) {
+            $this->collectRootWithoutModules($rootAst, $rootHasExtends, $state, $rootSnapshot);
+
             return null;
         }
 
-        if ($graph['asts'] === [] || ! $graph['hasExtend']) {
+        if (! $graph['hasExtend']) {
+            return null;
+        }
+
+        $hasModules = $graph['upstream'] !== [] || $graph['loadCssRoots'] !== [];
+
+        foreach ($rootAst->children as $child) {
+            $hasModules = $hasModules || $child instanceof UseNode || $child instanceof ForwardNode;
+        }
+
+        if ($hasModules) {
+            $moduleGraph = $graph;
+
+            try {
+                $this->collectModuleGraph($rootAst, $moduleGraph, $rootSnapshot, $importDirectory);
+
+                return $moduleGraph['asts'] === [] ? null : $moduleGraph;
+            } catch (Throwable) {
+                // Keep dependency errors for the regular compiler pass.
+            }
+        }
+
+        $this->collectRootWithoutModules($rootAst, $rootHasExtends, $state, $rootSnapshot);
+
+        if ($graph['asts'] === []) {
             return null;
         }
 
@@ -307,6 +340,80 @@ final readonly class ExtendsGraphResolver
         }
 
         return $graph['asts'] === [] ? null : $graph;
+    }
+
+    /** @param CollectionSnapshot $rootSnapshot */
+    private function collectRootWithoutModules(RootNode $rootAst, bool $rootHasExtends, ExtendsState $state, array &$rootSnapshot): void
+    {
+        if ($rootHasExtends && $rootSnapshot['events'] === []) {
+            $this->extends->collectExtends($rootAst, new Environment());
+
+            $rootSnapshot = $this->captureCollection($state);
+        }
+    }
+
+    /**
+     * @param ModuleGraph $graph
+     * @param CollectionSnapshot $rootSnapshot
+     */
+    private function collectModuleGraph(RootNode $rootAst, array &$graph, array &$rootSnapshot, ?string $importDirectory): void
+    {
+        $session = new CompilationSession();
+        $state   = $session->outputState->extends;
+        $active  = [];
+
+        $session->moduleState->importDirectory = $importDirectory;
+
+        $collect = function (ExtendsResolver $resolver, RootNode $ast, Environment $env, string $moduleId) use ($state, &$graph, &$rootSnapshot, &$active): void {
+            if (isset($active[$moduleId])) {
+                throw ModuleResolutionException::circularDependency($moduleId);
+            }
+
+            $active[$moduleId] = true;
+            $saved             = $this->captureCollection($state);
+
+            try {
+                $state->resetCollection();
+                $resolver->collectExtends($ast, $env, true);
+
+                if ($moduleId === self::ROOT_ID) {
+                    $rootSnapshot = $this->captureCollection($state);
+
+                    return;
+                }
+
+                $built = $resolver->buildExtensionStore();
+
+                $graph['stores'][$moduleId]   = $built['store'];
+                $graph['metas'][$moduleId]    = $built['meta'];
+                $graph['contexts'][$moduleId] = $state->selectorContexts;
+                $graph['breaks'][$moduleId]   = $state->partLineBreaks;
+            } finally {
+                $this->restoreCollection($state, $saved);
+                unset($active[$moduleId]);
+            }
+        };
+
+        [$resolver, $module] = ($this->createCollectionServices)($session, $collect);
+        $collect($resolver, $rootAst, new Environment(keywordAccess: $session->keywordAccess), self::ROOT_ID);
+
+        $failedModules = [];
+
+        foreach ($graph['post'] as $moduleId) {
+            if (isset($graph['stores'][$moduleId])) {
+                continue;
+            }
+
+            try {
+                $module->loadAndEvaluateModule($moduleId);
+            } catch (Throwable) {
+                $failedModules[$moduleId] = true;
+            }
+        }
+
+        if ($failedModules !== []) {
+            $this->dropModules($graph, $failedModules);
+        }
     }
 
     /**
@@ -836,6 +943,7 @@ final readonly class ExtendsGraphResolver
             'pendingExtends'   => $state->pendingExtends,
             'selectorContexts' => $state->selectorContexts,
             'partLineBreaks'   => $state->partLineBreaks,
+            'ruleStack'        => $state->ruleStack,
             'ruleCount'        => $state->ruleCount,
             'extendSequence'   => $state->extendSequence,
         ];
@@ -852,6 +960,7 @@ final readonly class ExtendsGraphResolver
         $state->pendingExtends   = $snapshot['pendingExtends'];
         $state->selectorContexts = $snapshot['selectorContexts'];
         $state->partLineBreaks   = $snapshot['partLineBreaks'];
+        $state->ruleStack        = $snapshot['ruleStack'];
         $state->ruleCount        = $snapshot['ruleCount'];
         $state->extendSequence   = $snapshot['extendSequence'];
     }

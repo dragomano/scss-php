@@ -20,6 +20,7 @@ use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\ArgumentListKeywordAccess;
+use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Selector\NestedSelectorCombiner;
@@ -87,7 +88,9 @@ use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\Truthiness;
 use Bugo\SCSS\Values\ValueFactory;
+use Closure;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 final class CompilerRuntimeFactory
 {
@@ -167,14 +170,16 @@ final class CompilerRuntimeFactory
 
     private ?PlainCssRenderer $plainCssRenderer = null;
 
+    /** @param (Closure(ExtendsResolver, RootNode, Environment, string): void)|null $collectModule */
     public static function create(
         CompilerContext $ctx,
         CompilerOptions $options,
         LoaderInterface $loader,
         StylesheetParserInterface&ExpressionParserInterface $parser,
         LoggerInterface $logger,
+        ?Closure $collectModule = null,
     ): CompilerRuntime {
-        $factory      = new self($ctx, $options, $loader, $parser, $logger);
+        $factory      = new self($ctx, $options, $loader, $parser, $logger, $collectModule);
         $extendsGraph = $factory->createExtendsGraphResolver();
         $comment      = $factory->createCommentHandler();
         $atRule       = $factory->createAtRuleHandler();
@@ -215,12 +220,14 @@ final class CompilerRuntimeFactory
         );
     }
 
+    /** @param (Closure(ExtendsResolver, RootNode, Environment, string): void)|null $collectModule */
     private function __construct(
         private readonly CompilerContext $ctx,
         private readonly CompilerOptions $options,
         private readonly LoaderInterface $loader,
-        StylesheetParserInterface&ExpressionParserInterface $parser,
+        private readonly StylesheetParserInterface&ExpressionParserInterface $parser,
         private readonly LoggerInterface $logger,
+        private readonly ?Closure $collectModule,
     ) {
         $this->frontend            = new CompilerFrontend($parser, $ctx->sourceMapState(...));
         $this->recursiveEvaluation = new RecursiveValueEvaluator();
@@ -371,6 +378,8 @@ final class CompilerRuntimeFactory
     {
         $dispatcher       = $this->dispatcher;
         $plainCssRenderer = $this->plainCssRenderer();
+        $collector        = $this->collectModule;
+        $extends          = $this->extends();
 
         return new Module(
             $this->ctx->functionRegistry,
@@ -379,13 +388,22 @@ final class CompilerRuntimeFactory
             $this->ctx->extendsState(...),
             $this->modulePaths,
             $this->frontend,
-            static fn(
+            static function (
                 RootNode $ast,
                 Environment $env,
                 Syntax $syntax,
-            ): string => $syntax === Syntax::CSS
-                ? $plainCssRenderer->render($ast, $env)
-                : $dispatcher->compile($ast, $env),
+                string $moduleId,
+            ) use ($dispatcher, $plainCssRenderer, $collector, $extends): string {
+                if ($collector !== null) {
+                    $collector($extends, $ast, $env, $moduleId);
+
+                    return '';
+                }
+
+                return $syntax === Syntax::CSS
+                    ? $plainCssRenderer->render($ast, $env)
+                    : $dispatcher->compile($ast, $env);
+            },
             new ForwardConfigurationResolver($this->slashDivision, $this->variables),
             $this->moduleExports,
             new ConfigurableVariableCollector($this->loader, $this->frontend),
@@ -526,12 +544,16 @@ final class CompilerRuntimeFactory
             $this->slashDivision,
             $this->ctx->callableDepth(...),
             $this->text(),
+            $this->collectModule !== null ? $this->dispatcher : null,
         );
     }
 
     private function createExtendsGraphResolver(): ExtendsGraphResolver
     {
-        $ctx = $this->ctx;
+        $ctx     = $this->ctx;
+        $options = $this->options;
+        $loader  = $this->loader;
+        $parser  = $this->parser;
 
         return new ExtendsGraphResolver(
             $ctx->extendsState(...),
@@ -553,6 +575,14 @@ final class CompilerRuntimeFactory
             $this->loader,
             $this->frontend,
             $this->extends(),
+            static function (CompilationSession $session, Closure $collectModule) use ($ctx, $options, $loader, $parser): array {
+                $session->moduleState->prefetchedFiles = $ctx->moduleState()->prefetchedFiles;
+                $session->moduleState->prefetchedAsts  = $ctx->moduleState()->prefetchedAsts;
+
+                $runtime = self::create(new CompilerContext(currentSession: $session), $options, $loader, $parser, new NullLogger(), $collectModule);
+
+                return [$runtime->extends(), $runtime->module()];
+            },
         );
     }
 

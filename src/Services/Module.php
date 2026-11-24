@@ -44,7 +44,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
      * @param Closure(): ArgumentListKeywordAccess $keywordAccess
      * @param Closure(): ModuleState $moduleState
      * @param Closure(): ExtendsState $extendsState
-     * @param Closure(RootNode, Environment, Syntax): string $compileModuleBody
+     * @param Closure(RootNode, Environment, Syntax, string): string $compileModuleBody
      */
     public function __construct(
         private FunctionRegistry $functionRegistry,
@@ -223,7 +223,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $state->importDirectory = dirname($moduleId);
 
         try {
-            $compiledCss = $this->captureModuleBody($moduleAst, $moduleEnv, $syntax);
+            $compiledCss = $this->captureModuleBody($moduleAst, $moduleEnv, $syntax, $moduleId);
         } finally {
             $state->currentModuleId = $previousModuleId;
             $state->importDirectory = $previousImportDirectory;
@@ -567,7 +567,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
 
         try {
             $css = $compileCss
-                ? $this->captureModuleBody($moduleAst, $moduleEnv, $syntax)
+                ? $this->captureModuleBody($moduleAst, $moduleEnv, $syntax, $file->path)
                 : new RawChunk('');
         } finally {
             $state->currentModuleId = $previousModuleId;
@@ -641,7 +641,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         $state->importDirectory   = dirname($file->path);
 
         try {
-            $css = $this->captureModuleBody($ast, $moduleEnv, $syntax);
+            $css = $this->captureModuleBody($ast, $moduleEnv, $syntax, $moduleId);
         } finally {
             $state->branchSessionDepth--;
 
@@ -816,9 +816,10 @@ final readonly class Module implements ModuleReferenceLoaderInterface
         RootNode $ast,
         Environment $env,
         Syntax $syntax,
+        string $moduleId,
     ): OutputChunk {
         return $this->render->captureOutput(
-            fn(): string => ($this->compileModuleBody)($ast, $env, $syntax),
+            fn(): string => ($this->compileModuleBody)($ast, $env, $syntax, $moduleId),
         );
     }
 }

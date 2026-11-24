@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Selector\SelectorHelper;
@@ -67,11 +66,6 @@ final readonly class Selector
     public function normalizeAdjacentSelectorCompounds(string $selector): string
     {
         return $this->tokenizer->normalizeAdjacentSelectorCompounds($selector);
-    }
-
-    public function collectExtends(AstNode $node, Environment $env): void
-    {
-        $this->extends->collectExtends($node, $env);
     }
 
     public function getCurrentParentSelector(Environment $env): ?string
