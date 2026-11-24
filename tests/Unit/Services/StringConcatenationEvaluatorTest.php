@@ -60,6 +60,25 @@ describe('StringConcatenationEvaluator', function () {
                 ->and($result->value)->toBe('-+moz');
         });
 
+        it('returns null when the operand after a unary prefix is not foldable', function () {
+            $list = new SassList([new SassString('-'), new SassString('and'), new SassString('x')], 'space');
+
+            expect($this->evaluator->evaluate($list))->toBeNull();
+        });
+
+        it('keeps a non-operator tail attached after folding a unary prefix', function () {
+            $list = new SassList([
+                new SassString('-'),
+                new SassNumber(3, 'rem'),
+                new SassString('!important'),
+            ], 'space', parenthesized: 1);
+
+            expect($this->evaluator->evaluate($list))->toEqual(new SassList([
+                new SassString('-3rem'),
+                new SassString('!important'),
+            ], 'space', parenthesized: 1));
+        });
+
         it('collapses number plus unit suffix into dimension', function () {
             $list = new SassList([new SassNumber(42), new SassString('+'), new SassString('px')], 'space');
 

@@ -1018,13 +1018,13 @@ final readonly class DeferredChunkManager
             return false;
         }
 
-        return $this->hasRenderableSiblingAfter($body, $childIndex);
+        return $this->hasNonRuleSiblingAfter($body, $childIndex);
     }
 
     /**
      * @param array<int, AstNode> $body
      */
-    private function hasRenderableSiblingAfter(array $body, int $childIndex): bool
+    private function hasNonRuleSiblingAfter(array $body, int $childIndex): bool
     {
         $siblings = array_slice($body, $childIndex + 1, null, true);
 
@@ -1032,6 +1032,7 @@ final readonly class DeferredChunkManager
             if (
                 $sibling instanceof VariableDeclarationNode
                 || $sibling instanceof ModuleVarDeclarationNode
+                || $sibling instanceof RuleNode
             ) {
                 continue;
             }

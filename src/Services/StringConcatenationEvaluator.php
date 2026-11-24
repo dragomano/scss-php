@@ -59,7 +59,6 @@ final readonly class StringConcatenationEvaluator
         }
 
         $count = count($list->items);
-        $env ??= new Environment();
 
         if ($count === 2
             && $list->items[0] instanceof SassString
@@ -69,7 +68,7 @@ final readonly class StringConcatenationEvaluator
         }
 
         if ($count >= 3) {
-            $unaryChain = $this->foldLeadingUnaryChain($list->items, $env);
+            $unaryChain = $this->foldLeadingUnaryChain($list);
 
             if ($unaryChain !== null) {
                 return $unaryChain;
@@ -121,35 +120,35 @@ final readonly class StringConcatenationEvaluator
         return new SassList($items, $list->separator, $list->bracketed, $list->parenthesized);
     }
 
-    /**
-     * @param array<int, SassValue> $items
-     */
-    private function foldLeadingUnaryChain(array $items, Environment $env): ?SassValue
+    private function foldLeadingUnaryChain(SassList $list): ?SassValue
     {
-        $count = count($items);
-
         $operators = '';
 
-        foreach (array_slice($items, 0, $count - 1) as $item) {
+        foreach ($list->items as $index => $item) {
             if (
-                ! $item instanceof SassString
-                || $item->quoted
-                || $item->isSpecialString
-                || ! in_array($item->value, ['+', '-'], true)
+                $item instanceof SassString
+                && ! $item->quoted
+                && ! $item->isSpecialString
+                && in_array($item->value, ['+', '-'], true)
             ) {
+                $operators .= $item->value;
+
+                continue;
+            }
+
+            if ($operators === '' || ! $this->isFoldableOperand($item)) {
                 return null;
             }
 
-            $operators .= $item->value;
+            $folded = new SassString($operators . $this->serialize($item));
+            $tail   = array_slice($list->items, $index + 1);
+
+            return $tail === []
+                ? $folded
+                : new SassList([$folded, ...$tail], $list->separator, $list->bracketed, $list->parenthesized);
         }
 
-        $operand = $items[$count - 1];
-
-        if (! $this->isFoldableOperand($operand)) {
-            return null;
-        }
-
-        return new SassString($operators . $this->serialize($operand));
+        return null;
     }
 
     private function isBareOperator(SassValue $node): bool
