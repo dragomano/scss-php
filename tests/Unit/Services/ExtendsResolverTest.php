@@ -9,12 +9,14 @@ use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ElseIfNode;
 use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\IfNode;
+use Bugo\SCSS\Nodes\IncludeNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
@@ -26,10 +28,13 @@ use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Parser\ParseOptions;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\RawVariableBinding;
+use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\VariableDefinition;
 use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\CallableParameterBinder;
+use Bugo\SCSS\Services\CallArgumentResolver;
 use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Services\ExtendsResolver;
@@ -37,6 +42,7 @@ use Bugo\SCSS\Services\FunctionConditionEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\SlashDivisionEvaluator;
+use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
 use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
@@ -90,6 +96,43 @@ describe('ExtendsResolver', function () {
 
         expect($context->extendsState()->pendingExtends[0]['context'])->toBe('@layer outer');
     })->with(['each', 'for']);
+
+    it('collects content through a namespaced mixin with the module global target', function () {
+        $context  = new CompilerContext();
+        $resolver = RuntimeFactory::createRuntime(context: $context)->extends();
+        $env      = new Environment();
+        $scope    = $env->getCurrentScope();
+        $module   = new Scope();
+        $module->setVariableLocal('value', new SassNumber(0));
+        $module->defineMixin('wrapper', [], [new ContentNode()]);
+        $scope->addModule('lib', $module);
+
+        $resolver->collectExtends(new IncludeNode('lib', 'wrapper'), $env);
+
+        $resolver->collectExtends(new IncludeNode('lib', 'wrapper', contentBlock: [
+            new VariableDeclarationNode('value', new NumberNode(1), global: true),
+            new RuleNode('.item', [new ExtendNode('%panel')]),
+        ], hasContent: true), $env);
+
+        expect(array_column($context->extendsState()->pendingExtends, 'target'))->toBe(['%panel'])
+            ->and($module->getVariable('value'))->toEqual(new SassNumber(1))
+            ->and($env->getCurrentScope())->toBe($scope);
+    });
+
+    it('stops recursive mixin collection without retaining its callable depth', function () {
+        $context  = new CompilerContext();
+        $resolver = RuntimeFactory::createRuntime(context: $context)->extends();
+        $env      = new Environment();
+        $scope    = $env->getCurrentScope();
+        $scope->defineMixin('recursive', [], [new IncludeNode(null, 'recursive')]);
+
+        $resolver->collectExtends(new IncludeNode(null, 'recursive'), $env);
+        $resolver->collectExtends(new RuleNode('.ready', [new ExtendNode('%panel')]), $env);
+
+        expect($context->callableDepth()->depth())->toBe(0)
+            ->and($env->getCurrentScope())->toBe($scope)
+            ->and(array_column($context->extendsState()->pendingExtends, 'source'))->toBe(['.ready']);
+    });
 
     beforeEach(function () {
         $this->ctx = new CompilerContext();
@@ -171,6 +214,11 @@ describe('ExtendsResolver', function () {
                 },
                 new ValueSerializer(),
                 new LoopIterator(),
+                mock(CallArgumentResolver::class),
+                new CallableParameterBinder(),
+                mock(AstValueEvaluatorInterface::class),
+                $this->ctx->callableDepth(...),
+                mock(Text::class),
             );
         };
 
@@ -405,6 +453,11 @@ describe('ExtendsResolver', function () {
             },
             new ValueSerializer(),
             new LoopIterator(),
+            mock(CallArgumentResolver::class),
+            new CallableParameterBinder(),
+            mock(AstValueEvaluatorInterface::class),
+            $this->ctx->callableDepth(...),
+            mock(Text::class),
         );
 
         $resolver->collectExtends(
@@ -652,6 +705,11 @@ describe('ExtendsResolver', function () {
             },
             new ValueSerializer(),
             new LoopIterator(),
+            mock(CallArgumentResolver::class),
+            new CallableParameterBinder(),
+            mock(AstValueEvaluatorInterface::class),
+            $this->ctx->callableDepth(...),
+            mock(Text::class),
         );
 
         $resolver->collectExtends(

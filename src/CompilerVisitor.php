@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS;
 
+use Bugo\SCSS\Exceptions\ExtendOutsideStyleRuleException;
 use Bugo\SCSS\Handlers\AtRuleNodeHandler;
 use Bugo\SCSS\Handlers\BlockNodeHandler;
 use Bugo\SCSS\Handlers\CommentNodeHandler;
@@ -22,6 +23,7 @@ use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ErrorNode;
+use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForNode;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\FunctionDeclarationNode;
@@ -80,6 +82,9 @@ final readonly class CompilerVisitor
             $node instanceof ModuleVarDeclarationNode => $this->definition->handleModuleVarDeclaration($node, $ctx),
             $node instanceof MixinNode                => $this->definition->handleMixin($node, $ctx),
             $node instanceof FunctionDeclarationNode  => $this->definition->handleFunction($node, $ctx),
+            $node instanceof ExtendNode               => $ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector() === null
+                ? throw new ExtendOutsideStyleRuleException()
+                : '',
             default                                   => throw new LogicException('Unsupported statement node: ' . $node::class),
         };
     }

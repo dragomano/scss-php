@@ -292,8 +292,6 @@ final class CompilerRuntimeFactory
             $this->variableAssignment,
         );
 
-        $this->module = $this->createModule();
-
         $skipConcatenation = new SlashDivisionEvaluator(
             $this->recursiveEvaluation,
             EvaluationOptions::default()->withSkipConcatenation(),
@@ -312,6 +310,7 @@ final class CompilerRuntimeFactory
         );
 
         $this->parameterBinder = new CallableParameterBinder();
+        $this->module          = $this->createModule();
 
         $this->bindEvaluationStrategies();
     }
@@ -522,6 +521,11 @@ final class CompilerRuntimeFactory
             $this->eachLoopBinder,
             $this->valueSerializer,
             new LoopIterator(),
+            $this->callArguments,
+            $this->parameterBinder,
+            $this->slashDivision,
+            $this->ctx->callableDepth(...),
+            $this->text(),
         );
     }
 

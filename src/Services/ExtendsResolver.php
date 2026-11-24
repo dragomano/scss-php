@@ -4,27 +4,39 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
+use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Exceptions\SassThrowable;
+use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\AtRootNode;
+use Bugo\SCSS\Nodes\ContentNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForNode;
+use Bugo\SCSS\Nodes\FunctionDeclarationNode;
 use Bugo\SCSS\Nodes\IfNode;
+use Bugo\SCSS\Nodes\IncludeNode;
+use Bugo\SCSS\Nodes\MixinNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\WhileNode;
 use Bugo\SCSS\Output\ValueSerializerInterface;
+use Bugo\SCSS\Runtime\ContentBlock;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Runtime\ResolvedCallArguments;
+use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Selector\SelectorTokenizer;
+use Bugo\SCSS\States\CallableDepth;
 use Bugo\SCSS\States\ExtendsState;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassValue;
 use Closure;
 
 use function array_flip;
@@ -76,6 +88,7 @@ final readonly class ExtendsResolver
 {
     /**
      * @param Closure(): ExtendsState $extendsState
+     * @param Closure(): CallableDepth $callableDepth
      */
     public function __construct(
         private Closure $extendsState,
@@ -87,6 +100,11 @@ final readonly class ExtendsResolver
         private EachLoopBinderInterface $eachLoopBinder,
         private ValueSerializerInterface $valueSerializer,
         private LoopIterator $loopIterator,
+        private CallArgumentResolver $callArguments,
+        private CallableParameterBinder $parameterBinder,
+        private AstValueEvaluatorInterface $defaultValues,
+        private Closure $callableDepth,
+        private Text $text,
     ) {}
 
     public function collectExtends(AstNode $node, Environment $env): void
@@ -111,6 +129,30 @@ final readonly class ExtendsResolver
 
         if ($node instanceof DirectiveNode) {
             $this->collectDirectiveExtends($node, $env);
+
+            return;
+        }
+
+        if ($node instanceof MixinNode) {
+            $env->getCurrentScope()->defineMixin($node->name, $node->arguments, $node->body, line: $node->line);
+
+            return;
+        }
+
+        if ($node instanceof FunctionDeclarationNode) {
+            $env->getCurrentScope()->defineFunction($node->name, $node->arguments, $node->body, line: $node->line);
+
+            return;
+        }
+
+        if ($node instanceof IncludeNode) {
+            $this->collectIncludeExtends($node, $env);
+
+            return;
+        }
+
+        if ($node instanceof ContentNode) {
+            $this->collectContentExtends($node, $env);
 
             return;
         }
@@ -2047,14 +2089,135 @@ final readonly class ExtendsResolver
             return;
         }
 
-        $name           = strtolower(trim($node->name));
-        $prelude        = trim($node->prelude);
+        $name   = strtolower(trim($node->name));
+        $prelude = trim($node->prelude);
+
+        if ($name === 'media' && (str_contains($prelude, '$') || str_contains($prelude, '#{'))) {
+            $prelude = $this->text->resolveDirectivePrelude($prelude, $env, $node);
+        }
+
         $contextSegment = '@' . $name . ($prelude !== '' ? ' ' . $prelude : '');
 
         /** @var array<int, AstNode> $body */
         $body = $node->body;
 
         $this->collectExtendsInDirectiveContext($body, $contextSegment, $env);
+    }
+
+    private function collectIncludeExtends(IncludeNode $node, Environment $env): void
+    {
+        $caller = $env->getCurrentScope();
+        $module = null;
+
+        if ($node->namespace === null || $node->namespace === '') {
+            $definition = $caller->findMixin($node->name)?->definition;
+        } else {
+            $module     = $caller->getModule($node->namespace);
+            $definition = $module?->findModuleMixin($node->name);
+        }
+
+        if ($definition === null) {
+            return;
+        }
+
+        $depth = ($this->callableDepth)();
+
+        try {
+            $depth->enter('@include');
+        } catch (MaxIterationsExceededException) {
+            return;
+        }
+
+        try {
+            $arguments = $this->callArguments->resolveCallArguments($node->arguments, $env);
+
+            $env->enterScope($definition->closureScope, $definition->importDirectory);
+
+            try {
+                $scope = $env->getCurrentScope();
+                $scope->setContentBlock(new ContentBlock($node->hasContent, $node->contentBlock, $node->contentArguments, $caller));
+
+                if ($module !== null) {
+                    $scope->setModuleGlobalTarget($module);
+                }
+
+                $this->collectCallableBody($definition->body, $definition->arguments, $arguments, $caller, $env, $arguments->separator);
+            } finally {
+                $env->exitScope();
+            }
+        } catch (SassThrowable $sassThrowable) {
+            if ($sassThrowable instanceof SassErrorException) {
+                throw $sassThrowable;
+            }
+
+            // Rendering evaluates the call again with the stylesheet's module bindings.
+        } finally {
+            $depth->leave();
+        }
+    }
+
+    private function collectContentExtends(ContentNode $node, Environment $env): void
+    {
+        $caller  = $env->getCurrentScope();
+        $content = $caller->contentBlock();
+
+        if ($content === null || ! $content->hasContent) {
+            return;
+        }
+
+        $arguments = $this->callArguments->resolveCallArguments($node->arguments, $env);
+
+        $env->enterScope($content->closureScope);
+
+        try {
+            $target = $caller->moduleGlobalTarget();
+
+            if ($target !== null) {
+                $env->getCurrentScope()->setModuleGlobalTarget($target);
+            }
+
+            $this->collectCallableBody($content->body, $content->arguments, $arguments, $caller, $env);
+        } finally {
+            $env->exitScope();
+        }
+    }
+
+    /**
+     * @param array<int, AstNode> $body
+     * @param array<int, ArgumentNode> $parameters
+     */
+    private function collectCallableBody(
+        array $body,
+        array $parameters,
+        ResolvedCallArguments $arguments,
+        Scope $caller,
+        Environment $env,
+        string $restSeparator = 'comma',
+    ): void {
+        $scope = $env->getCurrentScope();
+        $scope->markAsCallableBody();
+
+        $callerState = $caller->ruleExecutionState();
+        $selector    = $callerState->parentSelector();
+        $context     = $callerState->extendDirectiveContext();
+        $ruleState   = $scope->ruleExecutionState();
+
+        if ($selector !== null) {
+            $ruleState->setParentSelector($selector);
+        }
+
+        $ruleState->setExtendDirectiveContext($context);
+
+        $this->parameterBinder->bind(
+            $parameters,
+            $arguments->positional,
+            $arguments->named,
+            $scope,
+            fn(AstNode $default): SassValue => $this->defaultValues->evaluate($default, $env),
+            $restSeparator,
+        );
+
+        $this->collectChildren($body, $env, $selector, $context, applyDeclarations: true);
     }
 
     private function collectIfExtends(IfNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void

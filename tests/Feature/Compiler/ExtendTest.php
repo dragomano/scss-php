@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\Exceptions\ExtendOutsideStyleRuleException;
+use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Loader;
 use Tests\Support\ArrayLogger;
@@ -840,6 +842,133 @@ describe('Compiler', function () {
                     rmdir($tmpDir);
                 }
             }
+        });
+
+        it('collects extensions through mixin content with its call-site variables and media context', function () {
+            $scss = <<<'SCSS'
+            @function viewport($limit) {
+              @return $limit + 36px;
+            }
+
+            @mixin media-up($min, $width: $min) {
+              @media (min-width: $width) {
+                @content($min);
+              }
+            }
+
+            @each $name, $limit in (sm: 540px, md: 720px) {
+              $min: viewport($limit);
+
+              @include media-up($min: $min) using ($min) {
+                %container-#{$name} {
+                  min-width: $min;
+                  max-width: $limit;
+                }
+
+                .container {
+                  @extend %container-#{$name};
+                }
+              }
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            @media (min-width: 576px) {
+              .container {
+                min-width: 576px;
+                max-width: 540px;
+              }
+            }
+            @media (min-width: 756px) {
+              .container {
+                min-width: 756px;
+                max-width: 720px;
+              }
+            }
+            CSS;
+
+            expect($this->compiler->compileString($scss))->toEqualCss($expected);
+        });
+
+        it('extends a placeholder from content directly inside the including rule', function () {
+            $scss = <<<'SCSS'
+            @mixin wrapper {
+              @content;
+            }
+
+            %panel { color: red; }
+
+            .panel {
+              @include wrapper {
+                @extend %panel;
+              }
+            }
+            SCSS;
+
+            expect($this->compiler->compileString($scss))->toEqualCss(/** @lang text */ <<<'CSS'
+            .panel {
+              color: red;
+            }
+            CSS);
+        });
+
+        it('rejects extensions emitted by a mixin without a style rule', function () {
+            $scss = <<<'SCSS'
+            @mixin extend-panel { @extend %panel; }
+            %panel { color: red; }
+            @include extend-panel;
+            SCSS;
+
+            expect(fn() => $this->compiler->compileString($scss))
+                ->toThrow(ExtendOutsideStyleRuleException::class);
+        });
+
+        it('reports a missing mixin argument when rendering a call that could not be collected', function () {
+            $scss = <<<'SCSS'
+            @mixin wrapper($required) { @content; }
+            %panel { color: red; }
+            @include wrapper {
+              .panel { @extend %panel; }
+            }
+            SCSS;
+
+            expect(fn() => $this->compiler->compileString($scss))
+                ->toThrow(MissingArgumentException::class);
+        });
+
+        it('rejects a compound extend target inside mixin content', function () {
+            $scss = <<<'SCSS'
+            @mixin wrapper { @content; }
+            .base.active { color: red; }
+
+            .panel {
+              @include wrapper { @extend .base.active; }
+            }
+            SCSS;
+
+            expect(fn() => $this->compiler->compileString($scss))
+                ->toThrow(SassErrorException::class, 'Compound selectors may not be extended.');
+        });
+
+        it('keeps different media arguments in separate extend contexts', function () {
+            $scss = <<<'SCSS'
+            @mixin media-up($min) {
+              @media (min-width: $min) { @content; }
+            }
+
+            @include media-up(576px) {
+              %panel { color: red; }
+              .first { @extend %panel; }
+            }
+
+            @include media-up(768px) {
+              %panel { color: blue; }
+              .second { @extend %panel; }
+            }
+            SCSS;
+
+            expect(fn() => $this->compiler->compileString($scss))
+                ->toThrow(SassErrorException::class, 'You may not @extend selectors across media queries.');
         });
 
         it('compiles many @extend directives without performance regression', function () {
