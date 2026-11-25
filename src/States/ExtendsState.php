@@ -8,6 +8,8 @@ namespace Bugo\SCSS\States;
  * @phpstan-type ExtendsBox array{
  *     rawParts: array<int, string>,
  *     selectors: array<int, string>,
+ *     lineBreaks: array<string, true>,
+ *     originalLineBreaks: array<string, bool>,
  *     originals: array<int, string>,
  *     context: string
  * }
@@ -21,6 +23,8 @@ namespace Bugo\SCSS\States;
  * @psalm-type ExtendsBox=array{
  *     rawParts: array<int, string>,
  *     selectors: array<int, string>,
+ *     lineBreaks: array<string, true>,
+ *     originalLineBreaks: array<string, bool>,
  *     originals: array<int, string>,
  *     context: string
  * }
@@ -51,6 +55,7 @@ final class ExtendsState
      *     boxId: int,
      *     rawParts: array<int, string>,
      *     resolvedParts: array<int, string>,
+     *     lineBreaks: array<string, bool>,
      *     context: string
      * }|array{
      *     type: 'extend',

@@ -533,6 +533,7 @@ final class CompilerRuntimeFactory
             $this->ctx->extendsState(...),
             $this->interpolation,
             $this->selectorTokenizer(),
+            $this->nestedSelectors,
             $this->recursiveEvaluation,
             new FunctionConditionEvaluator($this->condition()),
             $this->variableDeclarationApplier,

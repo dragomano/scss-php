@@ -60,6 +60,7 @@ use function str_starts_with;
  *         boxId: int,
  *         rawParts: array<int, string>,
  *         resolvedParts: array<int, string>,
+ *         lineBreaks: array<string, bool>,
  *         context: string
  *     }|array{
  *         type: 'extend',

@@ -34,6 +34,7 @@ use Bugo\SCSS\Runtime\ContentBlock;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Selector\NestedSelectorCombiner;
 use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorHelper;
 use Bugo\SCSS\Selector\SelectorTokenizer;
@@ -47,7 +48,6 @@ use Closure;
 use function array_flip;
 use function array_key_exists;
 use function array_keys;
-use function array_merge;
 use function array_pop;
 use function array_reverse;
 use function array_slice;
@@ -78,7 +78,7 @@ use function usort;
  * @psalm-type Extension=array{extender: Complex, target: string, context: string, optional: bool, priority: int}
  * @psalm-type Extender=array{selector: Complex, original: bool, context: string}
  * @psalm-type ExtensionMap=array<string, array<string, Extension>>
- * @psalm-type BoxMeta=array<int, array{rawParts: array<int, string>, originals: array<int, string>, context: string}>
+ * @psalm-type BoxMeta=array<int, array{rawParts: array<int, string>, originals: array<int, string>, lineBreaks: array<string, bool>, context: string}>
  * @psalm-type ExtensionStore=array{
  *     selectors: array<string, array<int, true>>,
  *     extensions: ExtensionMap,
@@ -86,7 +86,8 @@ use function usort;
  *     contexts: array<int, string>,
  *     sourceSpecificity: array<string, int>,
  *     originals: array<string, true>,
- *     boxes: array<int, array<int, Complex>>
+ *     boxes: array<int, array<int, Complex>>,
+ *     boxLineBreaks: array<int, array<string, true>>
  * }
  */
 final readonly class ExtendsResolver
@@ -99,6 +100,7 @@ final readonly class ExtendsResolver
         private Closure $extendsState,
         private Interpolation $interpolation,
         private SelectorTokenizer $tokenizer,
+        private NestedSelectorCombiner $nestedSelectors,
         private AstValueEvaluatorInterface $valueEvaluator,
         private FunctionConditionEvaluatorInterface $conditionEvaluator,
         private VariableDeclarationApplierInterface $variableDeclarationApplier,
@@ -257,6 +259,7 @@ final readonly class ExtendsResolver
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [],
+            'boxLineBreaks'     => [],
         ];
 
         /** @var BoxMeta $boxMeta */
@@ -267,12 +270,21 @@ final readonly class ExtendsResolver
 
         foreach ($state->events as $event) {
             if ($event['type'] === 'rule') {
-                /** @var array{type: 'rule', boxId: int, rawParts: array<int, string>, resolvedParts: array<int, string>, context: string} $event */
-                $boxMeta[$event['boxId']] = [
+                /** @var array{type: 'rule', boxId: int, rawParts: array<int, string>, resolvedParts: array<int, string>, lineBreaks: array<string, bool>, context: string} $event */
+                $boxId = $event['boxId'];
+
+                $boxMeta[$boxId] = [
                     'rawParts'  => $event['rawParts'],
                     'originals' => $event['resolvedParts'],
+                    'lineBreaks' => $event['lineBreaks'],
                     'context'   => $event['context'],
                 ];
+
+                foreach ($event['lineBreaks'] as $part => $hasBreak) {
+                    if ($hasBreak) {
+                        $store['boxLineBreaks'][$boxId][$part] = true;
+                    }
+                }
 
                 $complexes = [];
 
@@ -282,7 +294,7 @@ final readonly class ExtendsResolver
                     }
                 }
 
-                $this->addSelectorToStore($store, $event['boxId'], $complexes, $event['context']);
+                $this->addSelectorToStore($store, $boxId, $complexes, $event['context']);
 
                 continue;
             }
@@ -334,10 +346,12 @@ final readonly class ExtendsResolver
             }
 
             $boxes[$boxId] = [
-                'rawParts'  => $boxMeta['rawParts'],
-                'selectors' => $selectors,
-                'originals' => $boxMeta['originals'],
-                'context'   => $boxMeta['context'],
+                'rawParts'           => $boxMeta['rawParts'],
+                'selectors'          => $selectors,
+                'lineBreaks'         => $store['boxLineBreaks'][$boxId] ?? [],
+                'originalLineBreaks' => $boxMeta['lineBreaks'],
+                'originals'          => $boxMeta['originals'],
+                'context'            => $boxMeta['context'],
             ];
         }
 
@@ -484,26 +498,24 @@ final readonly class ExtendsResolver
 
     public function applyExtendsToSelector(string $selector): string
     {
-        $state = ($this->extendsState)();
-        $lineBreaks = array_merge(
-            $state->partLineBreaks,
-            $this->collectLineBreakMap($selector),
-        );
-
         $selector = $this->tokenizer->canonicalizeSelectorEscapes($selector);
 
         if (! $this->hasCollectedExtends() && ! str_contains($selector, '%')) {
             return $selector;
         }
 
+        $state         = ($this->extendsState)();
+        $ownLineBreaks = $this->collectLineBreakMap($selector);
+
         if ($state->boxes !== []) {
             $parts = $this->splitTopLevelSelectorList($selector);
 
             foreach ($state->boxes as $box) {
-                if ($box['originals'] === $parts) {
+                if ($box['originals'] === $parts && $box['originalLineBreaks'] === $ownLineBreaks) {
                     return $this->joinSelectorListWithLineBreaks(
                         $this->renderBoxSelectors($box['selectors']),
-                        $lineBreaks,
+                        $ownLineBreaks,
+                        $box['lineBreaks'],
                     );
                 }
             }
@@ -518,6 +530,7 @@ final readonly class ExtendsResolver
         $parts  = SelectorHelper::splitList($selector, false);
         $result = [];
         $exact  = [];
+        $breaks = [];
 
         foreach ($parts as $part) {
             if ($part === '') {
@@ -533,12 +546,19 @@ final readonly class ExtendsResolver
                 $exact[]  = $part;
             }
 
+            $partKey      = $this->canonicalBreakKey($part);
+            $hasLineBreak = $ownLineBreaks[$partKey] ?? $state->partLineBreaks[$partKey] ?? false;
+
             foreach ($this->applyExtendsIncrementally($part) as $candidate) {
                 if (str_contains($candidate, '%')) {
                     continue;
                 }
 
                 $result[] = $candidate;
+
+                if ($hasLineBreak) {
+                    $breaks[$this->canonicalBreakKey($candidate)] = true;
+                }
             }
 
             if ($isPlaceholderPart) {
@@ -547,6 +567,10 @@ final readonly class ExtendsResolver
                 if ($cleaned !== null && $cleaned !== '') {
                     $result[] = $cleaned;
                     $exact[]  = $cleaned;
+
+                    if ($hasLineBreak) {
+                        $breaks[$this->canonicalBreakKey($cleaned)] = true;
+                    }
                 }
             }
         }
@@ -556,7 +580,8 @@ final readonly class ExtendsResolver
 
         return $this->joinSelectorListWithLineBreaks(
             $this->trimRedundantSelectors($unique, $uniqueExact),
-            $lineBreaks,
+            $ownLineBreaks,
+            $breaks,
         );
     }
 
@@ -594,7 +619,7 @@ final readonly class ExtendsResolver
 
         $extended = $store['extensions'] === []
             ? $complexes
-            : ($this->extendComplexListInStore($store, $complexes, $store['extensions'], $context) ?? $complexes);
+            : ($this->extendComplexListInStore($store, $complexes, $store['extensions'], $context, $boxId) ?? $complexes);
 
         $store['boxes'][$boxId]    = $extended;
         $store['contexts'][$boxId] = $context;
@@ -810,7 +835,7 @@ final readonly class ExtendsResolver
             $oldValue = $store['boxes'][$boxId] ?? [];
             $context  = $store['contexts'][$boxId] ?? '';
 
-            $newValue = $this->extendComplexListInStore($store, $oldValue, $newExtensions, $context);
+            $newValue = $this->extendComplexListInStore($store, $oldValue, $newExtensions, $context, $boxId);
 
             if ($newValue === null) {
                 continue;
@@ -828,8 +853,13 @@ final readonly class ExtendsResolver
      * @param ExtensionMap $extensionsMap
      * @return array<int, Complex>|null
      */
-    private function extendComplexListInStore(array &$store, array $list, array $extensionsMap, string $context): ?array
-    {
+    private function extendComplexListInStore(
+        array &$store,
+        array $list,
+        array $extensionsMap,
+        string $context,
+        ?int $boxId = null,
+    ): ?array {
         $extended  = null;
         $unchanged = [];
 
@@ -848,8 +878,14 @@ final readonly class ExtendsResolver
 
             $extended ??= $unchanged;
 
+            $hasLineBreak = $boxId !== null && isset($store['boxLineBreaks'][$boxId][$this->complexKey($complex)]);
+
             foreach ($result as $item) {
                 $extended[] = $item;
+
+                if ($hasLineBreak) {
+                    $store['boxLineBreaks'][$boxId][$this->complexKey($item)] = true;
+                }
             }
         }
 
@@ -1777,23 +1813,23 @@ final readonly class ExtendsResolver
 
     /**
      * @param array<int, string> $parts
-     * @param array<string, bool> $lineBreaks
+     * @param array<string, bool> $ownLineBreaks
+     * @param array<string, true> $inheritedLineBreaks
      */
-    private function joinSelectorListWithLineBreaks(array $parts, array $lineBreaks): string
+    private function joinSelectorListWithLineBreaks(array $parts, array $ownLineBreaks, array $inheritedLineBreaks): string
     {
         if ($parts === []) {
             return '';
         }
 
-        $result        = $parts[0];
-        $previousBreak = $lineBreaks[$this->canonicalBreakKey($parts[0])] ?? false;
+        $result         = $parts[0];
+        $partLineBreaks = ($this->extendsState)()->partLineBreaks;
 
         foreach (array_slice($parts, 1) as $part) {
-            $currentBreak = $lineBreaks[$this->canonicalBreakKey($part)] ?? false;
+            $key = $this->canonicalBreakKey($part);
+            $hasLineBreak = $ownLineBreaks[$key] ?? (isset($inheritedLineBreaks[$key]) || ($partLineBreaks[$key] ?? false));
 
-            $result .= ($previousBreak || $currentBreak ? ",\n" : ', ') . $part;
-
-            $previousBreak = $currentBreak;
+            $result .= ($hasLineBreak ? ",\n" : ', ') . $part;
         }
 
         return $result;
@@ -1801,7 +1837,7 @@ final readonly class ExtendsResolver
 
     private function canonicalBreakKey(string $selectorPart): string
     {
-        $trimmed   = trim($selectorPart);
+        $trimmed    = $this->tokenizer->normalizeSelectorAttributes(trim($selectorPart));
         $complexes = $this->tokenizer->parseSelectorList($trimmed);
 
         return $this->tokenizer->complexComponentsToString($complexes[0] ?? []);
@@ -2041,7 +2077,7 @@ final readonly class ExtendsResolver
         if ($parentSelector !== null) {
             $selector = str_contains($selector, '&')
                 ? SelectorHelper::resolveNested($selector, $parentSelector)
-                : $this->combineNestedSelectorWithParent($selector, $parentSelector);
+                : $this->nestedSelectors->combine($selector, $parentSelector);
         }
 
         $rawSelector = $this->tokenizer->canonicalizeSelectorEscapes($rawSelector);
@@ -2049,10 +2085,9 @@ final readonly class ExtendsResolver
 
         $currentContext = $env->getCurrentScope()->ruleExecutionState()->extendDirectiveContext();
         $state          = ($this->extendsState)();
+        $lineBreaks     = $this->collectLineBreakMap($selector);
 
-        foreach ($this->collectLineBreakMap($selector) as $part => $hasBreak) {
-            $state->partLineBreaks += [$part => $hasBreak];
-        }
+        $state->partLineBreaks += $lineBreaks;
 
         $rawParts = $this->splitTopLevelSelectorList($rawSelector);
 
@@ -2081,6 +2116,7 @@ final readonly class ExtendsResolver
             'boxId'         => $state->ruleCount - 1,
             'rawParts'      => $rawParts,
             'resolvedParts' => $resolvedParts,
+            'lineBreaks'    => $lineBreaks,
             'context'       => $currentContext,
         ];
 
@@ -2853,23 +2889,4 @@ final readonly class ExtendsResolver
         return $this->tokenizer->splitAtTopLevel($selector, [','], handleQuotes: true);
     }
 
-    private function combineNestedSelectorWithParent(string $selector, string $parentSelector): string
-    {
-        $selectorParts = $this->splitTopLevelSelectorList($selector);
-        $parentParts   = $this->splitTopLevelSelectorList($parentSelector);
-
-        if ($selectorParts === [] || $parentParts === []) {
-            return $selector;
-        }
-
-        $combined = [];
-
-        foreach ($parentParts as $parentPart) {
-            foreach ($selectorParts as $selectorPart) {
-                $combined[] = $parentPart . ' ' . $selectorPart;
-            }
-        }
-
-        return implode(', ', array_values(array_unique($combined)));
-    }
 }

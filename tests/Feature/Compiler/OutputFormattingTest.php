@@ -198,4 +198,153 @@ describe('Output Formatting', function () {
 
         expect($compiler->compileString($imported ? '@import "layout";' : $scss))->toEqualCss($expected);
     })->with(['inline' => false, 'imported' => true]);
+
+    it('keeps multi-line selector lists wrapped', function () {
+        $scss = <<<'SCSS'
+        .a1,
+        .a2,
+        .a3 {
+          color: red;
+        }
+        SCSS;
+
+        $expected = /** @lang text */ <<<'CSS'
+        .a1,
+        .a2,
+        .a3 {
+          color: red;
+        }
+        CSS;
+
+        expect($this->compiler->compileString($scss))->toEqualCss($expected);
+    });
+
+    it('does not wrap selector lists written on one line', function () {
+        $scss = <<<'SCSS'
+        .a, .b {
+          color: red;
+        }
+
+        .c {
+          @extend .b;
+        }
+        SCSS;
+
+        $expected = /** @lang text */ <<<'CSS'
+        .a, .b, .c {
+          color: red;
+        }
+        CSS;
+
+        expect($this->compiler->compileString($scss))->toEqualCss($expected);
+    });
+
+    it('keeps extended selectors of a wrapped list wrapped', function () {
+        $scss = <<<'SCSS'
+        .a,
+        .b {
+          color: red;
+        }
+
+        .c {
+          @extend .b;
+        }
+
+        .d {
+          @extend .b;
+        }
+        SCSS;
+
+        $expected = /** @lang text */ <<<'CSS'
+        .a,
+        .b,
+        .d,
+        .c {
+          color: red;
+        }
+        CSS;
+
+        expect($this->compiler->compileString($scss))->toEqualCss($expected);
+    });
+
+    it('keeps wrapped lists wrapped when the parent selector is resolved inside a mixin', function () {
+        $scss = <<<'SCSS'
+        @mixin hover-focus() {
+          &:hover,
+          &:focus {
+            @content;
+          }
+        }
+
+        @mixin bg-variant($parent) {
+          a#{$parent},
+          button#{$parent} {
+            @include hover-focus() {
+              background-color: blue;
+            }
+          }
+        }
+
+        @include bg-variant(".bg-primary");
+        SCSS;
+
+        $expected = /** @lang text */ <<<'CSS'
+        a.bg-primary:hover, a.bg-primary:focus,
+        button.bg-primary:hover,
+        button.bg-primary:focus {
+          background-color: blue;
+        }
+        CSS;
+
+        expect($this->compiler->compileString($scss))->toEqualCss($expected);
+    });
+
+    it('keeps wrapped selectors when extensions are collected across stylesheet boundaries', function (
+        string $entry,
+        string $extension,
+        string $extendedSelectors,
+    ) {
+        $stylesheet = <<<'SCSS'
+        .a,
+        .b {
+          color: red;
+        }
+        SCSS;
+
+        $compiler = new Compiler(loader: new MemoryLoader(['/_parts.scss' => $stylesheet . "\n" . $extension]));
+
+        expect($compiler->compileString($entry))->toEqualCss(/** @lang text */ <<<CSS
+        .a,
+        .b,
+        $extendedSelectors {
+          color: red;
+        }
+        CSS);
+    })->with([
+        'inside an import' => ['@import "parts";', '.c { @extend .b; } .d { @extend .b; }', ".d,\n.c"],
+        'across modules'   => ['@use "parts"; .c { @extend .b; } .d { @extend .b; }', '', ".c,\n.d"],
+    ]);
+
+    it('keeps line breaks local to each rule when selectors repeat', function () {
+        $scss = <<<'SCSS'
+        .a, .b { color: red; }
+        .a,
+        .b { color: blue; }
+        .c { @extend .b; }
+        .d { @extend .b; }
+        SCSS;
+
+        expect($this->compiler->compileString($scss))->toEqualCss(/** @lang text */ <<<'CSS'
+        .a, .b, .d, .c {
+          color: red;
+        }
+
+        .a,
+        .b,
+        .d,
+        .c {
+          color: blue;
+        }
+        CSS);
+    });
 });

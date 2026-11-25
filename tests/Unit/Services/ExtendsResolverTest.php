@@ -30,6 +30,7 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\RawVariableBinding;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\VariableDefinition;
+use Bugo\SCSS\Selector\NestedSelectorCombiner;
 use Bugo\SCSS\Selector\SelectorComponent;
 use Bugo\SCSS\Selector\SelectorTokenizer;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
@@ -170,6 +171,7 @@ describe('ExtendsResolver', function () {
                 $this->ctx->extendsState(...),
                 $interpolation,
                 $tokenizer,
+                new NestedSelectorCombiner($tokenizer),
                 new class ($evaluateValue) implements AstValueEvaluatorInterface {
                     public function __construct(private readonly Closure $evaluateValue) {}
 
@@ -417,6 +419,7 @@ describe('ExtendsResolver', function () {
                 new VariableResolver(mock(ValueEvaluatorInterface::class)),
             ),
             new SelectorTokenizer(),
+            new NestedSelectorCombiner(new SelectorTokenizer()),
             new class implements AstValueEvaluatorInterface {
                 public function evaluate(AstNode $node, Environment $env): SassValue
                 {
@@ -669,6 +672,7 @@ describe('ExtendsResolver', function () {
                 new VariableResolver(mock(ValueEvaluatorInterface::class)),
             ),
             new SelectorTokenizer(),
+            new NestedSelectorCombiner(new SelectorTokenizer()),
             new class implements AstValueEvaluatorInterface {
                 public function evaluate(AstNode $node, Environment $env): SassValue
                 {
@@ -875,7 +879,7 @@ describe('ExtendsResolver', function () {
 
     it('returns a selector unchanged when it is already one of the rendered box selectors', function () {
         $this->ctx->session()->outputState->extends->boxes = [
-            ['rawParts' => ['.a'], 'selectors' => ['.a', '.b'], 'originals' => ['.a'], 'context' => ''],
+            ['rawParts' => ['.a'], 'selectors' => ['.a', '.b'], 'lineBreaks' => [], 'originalLineBreaks' => [], 'originals' => ['.a'], 'context' => ''],
         ];
 
         expect($this->resolver->applyExtendsToSelector('.b'))->toBe('.b');
@@ -906,6 +910,20 @@ describe('ExtendsResolver', function () {
         $this->resolver->registerExtend('%p', '.x');
 
         expect($this->resolver->applyExtendsToSelector('.a, ,.b'))->toBe('.a, .b');
+    });
+
+    it('carries a line break through incremental extensions of a selector', function () {
+        $this->resolver->registerExtend('.b', '.c', 1);
+        $this->resolver->registerExtend('.c', '.d', 2);
+
+        expect($this->resolver->applyExtendsToSelector(".a,\n.b, .e"))->toBe(".a,\n.b,\n.c,\n.d, .e");
+    });
+
+    it('keeps the line break when hidden alternatives are removed from a selector', function () {
+        $this->resolver->registerExtend('.base', '.extender');
+
+        expect($this->resolver->applyExtendsToSelector(".base,\n:is(%hidden, .b)"))
+            ->toBe(".base, .extender,\n:is(.b)");
     });
 
     it('drops a rule whose placeholder survives inside a non-selector functional pseudo', function () {
@@ -1016,6 +1034,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [5 => [[new SelectorComponent('.t', '')]]],
+            'boxLineBreaks'     => [],
         ];
 
         $foreign = [
@@ -1034,6 +1053,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [],
+            'boxLineBreaks'     => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1047,10 +1067,10 @@ describe('ExtendsResolver', function () {
         $state->resetCollection();
 
         $state->events = [
-            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a'], 'resolvedParts' => ['.a'], 'context' => ''],
-            ['type' => 'rule', 'boxId' => 1, 'rawParts' => ['.b'], 'resolvedParts' => ['.b'], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a'], 'resolvedParts' => ['.a'], 'lineBreaks' => [], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 1, 'rawParts' => ['.b'], 'resolvedParts' => ['.b'], 'lineBreaks' => [], 'context' => ''],
             ['type' => 'extend', 'boxId' => 1, 'target' => '.a', 'context' => '', 'optional' => false, 'priority' => 1],
-            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['.c'], 'resolvedParts' => ['.c'], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['.c'], 'resolvedParts' => ['.c'], 'lineBreaks' => [], 'context' => ''],
             ['type' => 'extend', 'boxId' => 2, 'target' => '.b', 'context' => '', 'optional' => false, 'priority' => 2],
         ];
 
@@ -1066,10 +1086,10 @@ describe('ExtendsResolver', function () {
         $state->resetCollection();
 
         $state->events = [
-            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a.b'], 'resolvedParts' => ['.a.b'], 'context' => ''],
-            ['type' => 'rule', 'boxId' => 1, 'rawParts' => ['> .x'], 'resolvedParts' => ['> .x'], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a.b'], 'resolvedParts' => ['.a.b'], 'lineBreaks' => [], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 1, 'rawParts' => ['> .x'], 'resolvedParts' => ['> .x'], 'lineBreaks' => [], 'context' => ''],
             ['type' => 'extend', 'boxId' => 1, 'target' => '.a', 'context' => '', 'optional' => false, 'priority' => 1],
-            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['+ .z'], 'resolvedParts' => ['+ .z'], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['+ .z'], 'resolvedParts' => ['+ .z'], 'lineBreaks' => [], 'context' => ''],
             ['type' => 'extend', 'boxId' => 2, 'target' => '.b', 'context' => '', 'optional' => false, 'priority' => 2],
         ];
 
@@ -1084,10 +1104,10 @@ describe('ExtendsResolver', function () {
         $state->resetCollection();
 
         $state->events = [
-            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a.b'], 'resolvedParts' => ['.a.b'], 'context' => ''],
-            ['type' => 'rule', 'boxId' => 1, 'rawParts' => ['.x >'], 'resolvedParts' => ['.x >'], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a.b'], 'resolvedParts' => ['.a.b'], 'lineBreaks' => [], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 1, 'rawParts' => ['.x >'], 'resolvedParts' => ['.x >'], 'lineBreaks' => [], 'context' => ''],
             ['type' => 'extend', 'boxId' => 1, 'target' => '.a', 'context' => '', 'optional' => false, 'priority' => 1],
-            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['.z +'], 'resolvedParts' => ['.z +'], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['.z +'], 'resolvedParts' => ['.z +'], 'lineBreaks' => [], 'context' => ''],
             ['type' => 'extend', 'boxId' => 2, 'target' => '.b', 'context' => '', 'optional' => false, 'priority' => 2],
         ];
 
@@ -1102,9 +1122,9 @@ describe('ExtendsResolver', function () {
         $state->resetCollection();
 
         $state->events = [
-            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a'], 'resolvedParts' => ['.a'], 'context' => ''],
-            ['type' => 'rule', 'boxId' => 1, 'rawParts' => [':nth-child(2 of :nth-child(2 of .a))'], 'resolvedParts' => [':nth-child(2 of :nth-child(2 of .a))'], 'context' => ''],
-            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['.x'], 'resolvedParts' => ['.x'], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 0, 'rawParts' => ['.a'], 'resolvedParts' => ['.a'], 'lineBreaks' => [], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 1, 'rawParts' => [':nth-child(2 of :nth-child(2 of .a))'], 'resolvedParts' => [':nth-child(2 of :nth-child(2 of .a))'], 'lineBreaks' => [], 'context' => ''],
+            ['type' => 'rule', 'boxId' => 2, 'rawParts' => ['.x'], 'resolvedParts' => ['.x'], 'lineBreaks' => [], 'context' => ''],
             ['type' => 'extend', 'boxId' => 2, 'target' => '.a', 'context' => '', 'optional' => false, 'priority' => 1],
         ];
 
@@ -1123,6 +1143,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a', '')]]],
+            'boxLineBreaks'     => [],
         ];
 
         $foreign = [
@@ -1141,6 +1162,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [],
+            'boxLineBreaks'     => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1157,6 +1179,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a.b', '')]]],
+            'boxLineBreaks'     => [],
         ];
 
         $foreign = [
@@ -1170,6 +1193,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [],
+            'boxLineBreaks'     => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1187,6 +1211,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a.b', '')]]],
+            'boxLineBreaks'     => [],
         ];
 
         $foreign = [
@@ -1200,6 +1225,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [],
+            'boxLineBreaks'     => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1217,6 +1243,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a.b', '')]]],
+            'boxLineBreaks'     => [],
         ];
 
         $foreign = [
@@ -1230,6 +1257,7 @@ describe('ExtendsResolver', function () {
             'sourceSpecificity' => [],
             'originals'         => [],
             'boxes'             => [],
+            'boxLineBreaks'     => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);

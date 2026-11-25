@@ -19,6 +19,7 @@ use function str_contains;
 use function str_ends_with;
 use function str_replace;
 use function str_split;
+use function str_starts_with;
 use function strlen;
 use function strpos;
 use function strspn;
@@ -184,7 +185,7 @@ final class SelectorHelper
             $parentHasBreak = str_contains($parentPart, "\n");
             $trimmedParent  = ltrim($parentPart);
 
-            foreach ($selectorParts as $selectorPart) {
+            foreach ($selectorParts as $ci => $selectorPart) {
                 $trimmedSelector = ltrim($selectorPart);
 
                 $break = ($parentHasBreak || ($pi > 0 && str_ends_with($parentParts[$pi - 1], "\n"))) && $pi > 0;
@@ -215,7 +216,7 @@ final class SelectorHelper
                 }
 
                 $resolved[] = $trimmedParent . ' ' . $trimmedSelector;
-                $breaks[]   = $break;
+                $breaks[]   = $break || ($ci > 0 && str_starts_with($selectorPart, "\n"));
             }
         }
 
