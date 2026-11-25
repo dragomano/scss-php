@@ -851,7 +851,7 @@ describe('ExtendsResolver', function () {
 
         expect($foreignStore['extensions'])->not->toBeEmpty();
 
-        $store = ['extensions' => [], 'byExtender' => [], 'sourceSpecificity' => []];
+        $store = ['extensions' => [], 'byExtender' => [], 'sourceSpecificity' => [], 'extenderLineBreaks' => []];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreignStore]);
 
@@ -1035,6 +1035,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [5 => [[new SelectorComponent('.t', '')]]],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $foreign = [
@@ -1054,6 +1055,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1144,6 +1146,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a', '')]]],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $foreign = [
@@ -1163,6 +1166,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1180,6 +1184,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a.b', '')]]],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $foreign = [
@@ -1194,6 +1199,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1212,6 +1218,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a.b', '')]]],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $foreign = [
@@ -1226,6 +1233,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);
@@ -1244,6 +1252,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [0 => [[new SelectorComponent('.a.b', '')]]],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $foreign = [
@@ -1258,6 +1267,7 @@ describe('ExtendsResolver', function () {
             'originals'         => [],
             'boxes'             => [],
             'boxLineBreaks'     => [],
+            'extenderLineBreaks' => [],
         ];
 
         $this->resolver->addForeignExtensionsToStore($store, [$foreign]);

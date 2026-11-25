@@ -347,4 +347,136 @@ describe('Output Formatting', function () {
         }
         CSS);
     });
+
+    it('keeps chained placeholder extenders wrapped in source order', function (bool $imported, Style $style) {
+        $containers = <<<'SCSS'
+        .container,
+        .container-fluid { width: 100%; }
+        @each $size in (sm, md, lg, xl) {
+          .container-#{$size} { @extend .container-fluid; }
+        }
+        SCSS;
+
+        $navbar = <<<'SCSS'
+        .navbar-expand {
+          %container-nesting { flex-wrap: nowrap; }
+          > .container,
+          > .container-fluid { @extend %container-nesting; }
+          @each $size in (sm, md, lg, xl) {
+            > .container-#{$size} { @extend %container-nesting; }
+          }
+        }
+        SCSS;
+
+        $loader = new MemoryLoader([
+            '/layout/_containers.scss' => $containers,
+            '/layout/_navbar.scss'     => $navbar,
+            '/layout/_entry.scss'      => '@import "containers", "navbar";',
+            '/_containers.scss'        => '.wrong-directory { color: red; }',
+        ]);
+
+        $compiler = new Compiler(new CompilerOptions(style: $style), $loader);
+        $source   = $imported ? '@import "layout/entry";' : $containers . "\n" . $navbar;
+        $css      = $compiler->compileString($source);
+
+        if ($style === Style::COMPRESSED) {
+            expect($css)->toBe(
+                '.container,.container-fluid,.container-xl,.container-lg,.container-md,.container-sm{width:100%}'
+                . '.navbar-expand>.container,.navbar-expand>.container-fluid,.navbar-expand>.container-sm,'
+                . '.navbar-expand>.container-md,.navbar-expand>.container-lg,.navbar-expand>.container-xl{flex-wrap:nowrap}',
+            );
+
+            return;
+        }
+
+        expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+        .container,
+        .container-fluid,
+        .container-xl,
+        .container-lg,
+        .container-md,
+        .container-sm {
+          width: 100%;
+        }
+
+        .navbar-expand > .container,
+        .navbar-expand > .container-fluid,
+        .navbar-expand > .container-sm,
+        .navbar-expand > .container-md,
+        .navbar-expand > .container-lg,
+        .navbar-expand > .container-xl {
+          flex-wrap: nowrap;
+        }
+        CSS);
+    })->with(['inline' => false, 'through nested imports' => true])->with([Style::EXPANDED, Style::COMPRESSED]);
+
+    it('preserves extender rule groups and their original line breaks across imports', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_columns.scss' => <<<'SCSS'
+            %column { width: 100%; }
+            @each $size in (lg, xl) {
+              @for $i from 1 through 2 {
+                .col-#{$size}-#{$i} { @extend %column; }
+              }
+              .col-#{$size},
+              .col-#{$size}-auto { @extend %column; }
+            }
+            SCSS,
+        ]));
+
+        expect($compiler->compileString('@import "external.css"; @import "columns";'))->toEqualCss(/** @lang text */ <<<'CSS'
+        @import "external.css";
+        .col-xl,
+        .col-xl-auto, .col-xl-2, .col-xl-1, .col-lg,
+        .col-lg-auto, .col-lg-2, .col-lg-1 {
+          width: 100%;
+        }
+        CSS);
+    });
+
+    it('keeps wrapped targets when imported extenders precede the target file', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_extenders.scss' => '.c { @extend .b; } .d { @extend .b; }',
+            '/_base.scss'      => ".a,\n.b { color: red; }",
+        ]));
+
+        expect($compiler->compileString('@import "extenders", "base";'))->toEqualCss(/** @lang text */ <<<'CSS'
+        .a,
+        .b,
+        .c,
+        .d {
+          color: red;
+        }
+        CSS);
+    });
+
+    it('keeps the line break of an extender from another module', function () {
+        $compiler = new Compiler(loader: new MemoryLoader(['/_base.scss' => '%base { color: red; }']));
+
+        expect($compiler->compileString(<<<'SCSS'
+        @use "base";
+        .first,
+        .second { @extend %base; }
+        SCSS))->toEqualCss(/** @lang text */ <<<'CSS'
+        .first,
+        .second {
+          color: red;
+        }
+        CSS);
+    });
+
+    it('carries an extender line break through a transitive legacy import chain', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_base.scss'   => '%base { color: red; }',
+            '/_bridge.scss' => '.bridge { @extend %base; }',
+            '/_parts.scss'  => ".first,\n.second { @extend .bridge; }",
+        ]));
+
+        expect($compiler->compileString('@import "base", "bridge", "parts";'))->toEqualCss(/** @lang text */ <<<'CSS'
+        .bridge, .first,
+        .second {
+          color: red;
+        }
+        CSS);
+    });
 });

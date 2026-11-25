@@ -465,4 +465,53 @@ describe('Compiler extend module graph', function () {
         expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
             ->toThrow(InvalidLoopBoundaryException::class);
     });
+
+    it('preserves root evaluation errors when collecting a combined import chain fails', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_parts.scss' => '.a { color: red; } .b { @extend .a; }',
+        ]));
+
+        expect(fn() => $compiler->compileString(<<<'SCSS'
+        @import "parts";
+        @for $i from oops through 1 {
+          .x { color: red; }
+        }
+        SCSS))->toThrow(InvalidLoopBoundaryException::class);
+    });
+
+    it('keeps builtin module bindings when collecting a legacy import with extends', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_parts.scss' => '.base { color: red; } .part { @extend .base; }',
+        ]));
+
+        expect($compiler->compileString(<<<'SCSS'
+        @use 'sass:math';
+        @import 'parts';
+        .wrapper { width: math.div(10px, 2); }
+        SCSS))->toEqualCss(/** @lang text */ <<<'CSS'
+        .base, .part {
+          color: red;
+        }
+
+        .wrapper {
+          width: 5px;
+        }
+        CSS);
+    });
+
+    it('collects one copy of the extenders from a repeated import-only file', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_parts.import.scss' => ".first,\n.second { @extend .base; }",
+        ]));
+
+        expect($compiler->compileString(<<<'SCSS'
+        .base { color: red; }
+        @import 'parts', 'parts';
+        SCSS))->toEqualCss(/** @lang text */ <<<'CSS'
+        .base, .first,
+        .second {
+          color: red;
+        }
+        CSS);
+    });
 });

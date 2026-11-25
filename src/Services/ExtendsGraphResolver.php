@@ -31,9 +31,11 @@ use Throwable;
 use function array_diff;
 use function array_diff_key;
 use function array_keys;
+use function array_push;
 use function array_reverse;
 use function array_shift;
 use function array_values;
+use function count;
 use function dirname;
 use function str_contains;
 use function str_starts_with;
@@ -46,6 +48,7 @@ use function str_starts_with;
  *     seen: array<string, true>,
  *     upstream: array<string, array<string, true>>,
  *     importEdges: array<string, array<string, true>>,
+ *     importTargets: array<string, array<string, string>>,
  *     loadCssRoots: array<string, true>,
  *     asts: array<string, RootNode>,
  *     stores: array<string, ExtensionStore>,
@@ -115,6 +118,10 @@ final readonly class ExtendsGraphResolver
         if ($graph === null) {
             $this->extends->finalizeCollectedExtends();
 
+            return;
+        }
+
+        if ($graph['upstream'] === [] && $graph['loadCssRoots'] === [] && $this->collectImportChain($rootAst, $graph, $state, $snapshot)) {
             return;
         }
 
@@ -251,6 +258,92 @@ final readonly class ExtendsGraphResolver
     }
 
     /**
+     * @param ModuleGraph $graph
+     * @param CollectionSnapshot $snapshot
+     */
+    private function collectImportChain(RootNode $rootAst, array $graph, ExtendsState $state, array $snapshot): bool
+    {
+        $inlined  = [];
+        $children = $this->inlineImportChildren($rootAst, self::ROOT_ID, $graph, $inlined);
+
+        if ($children === null || array_diff_key($graph['asts'], $inlined) !== []) {
+            return false;
+        }
+
+        $state->resetCollection();
+
+        try {
+            $this->extends->collectExtends(new RootNode($children), new Environment());
+            $this->extends->finalizeCollectedExtends();
+        } catch (Throwable) {
+            $this->restoreCollection($state, $snapshot);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param ModuleGraph $graph
+     * @param array<string, true> $inlined
+     * @param array<string, true> $ancestors
+     * @return array<int, AstNode>|null
+     */
+    private function inlineImportChildren(
+        RootNode $ast,
+        string $moduleId,
+        array $graph,
+        array &$inlined,
+        array $ancestors = [],
+    ): ?array {
+        $children = [];
+
+        foreach ($ast->children as $child) {
+            if ($child instanceof UseNode || $child instanceof ForwardNode) {
+                return null;
+            }
+
+            if (! $child instanceof ImportNode) {
+                $children[] = $child;
+
+                continue;
+            }
+
+            foreach ($child->imports as $import) {
+                $resolved = ModuleUrl::classifyImport($import);
+
+                if ($resolved['type'] !== 'sass') {
+                    continue;
+                }
+
+                /** @var array{type: 'sass', path: string} $resolved */
+                $target    = $graph['importTargets'][$moduleId][$resolved['path']] ?? '';
+                $importAst = $graph['asts'][$target] ?? null;
+
+                if ($importAst === null || isset($ancestors[$target]) || count($ancestors) >= self::MAX_DEPTH) {
+                    return null;
+                }
+
+                if (isset($inlined[$target]) && ModuleUrl::isImportOnly($target)) {
+                    continue;
+                }
+
+                $inlined[$target] = true;
+                $importedChildren = $this->inlineImportChildren($importAst, $target, $graph, $inlined, $ancestors + [$target => true]);
+
+                if ($importedChildren === null) {
+                    return null;
+                }
+
+                array_push($children, ...$importedChildren);
+            }
+        }
+
+        return $children;
+    }
+
+    /**
      * @param CollectionSnapshot $rootSnapshot
      * @return ModuleGraph|null
      */
@@ -267,6 +360,7 @@ final readonly class ExtendsGraphResolver
             'seen'         => [],
             'upstream'     => [],
             'importEdges'  => [],
+            'importTargets' => [],
             'loadCssRoots' => [],
             'asts'         => [],
             'stores'       => [],
@@ -479,6 +573,7 @@ final readonly class ExtendsGraphResolver
                 $graph['upstream'][$moduleId][$dependency] = true;
             } else {
                 $graph['importEdges'][$moduleId][$dependency] = true;
+                $graph['importTargets'][$moduleId][$path]     = $dependency;
             }
 
             if (isset($graph['seen'][$dependency])) {
