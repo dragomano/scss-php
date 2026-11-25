@@ -86,6 +86,7 @@ use function usort;
  *     contexts: array<int, string>,
  *     sourceSpecificity: array<string, int>,
  *     originals: array<string, true>,
+ *     boxOriginals: array<int, array<string, true>>,
  *     boxes: array<int, array<int, Complex>>,
  *     boxLineBreaks: array<int, array<string, true>>,
  *     extenderLineBreaks: array<string, true>
@@ -259,6 +260,7 @@ final readonly class ExtendsResolver
             'contexts'          => [],
             'sourceSpecificity' => [],
             'originals'         => [],
+            'boxOriginals'      => [],
             'boxes'             => [],
             'boxLineBreaks'     => [],
             'extenderLineBreaks' => [],
@@ -339,7 +341,7 @@ final readonly class ExtendsResolver
             $trimmed = $this->trimExtendedComplexes(
                 $store,
                 $complexes,
-                fn(array $complex): bool => isset($store['originals'][$this->complexKey($complex)]),
+                fn(array $complex): bool => isset($store['boxOriginals'][$boxId][$this->complexKey($complex)]),
             );
 
             $selectors = [];
@@ -618,7 +620,10 @@ final readonly class ExtendsResolver
 
         if (! $isInvisible) {
             foreach ($complexes as $complex) {
-                $store['originals'][$this->complexKey($complex)] = true;
+                $key = $this->complexKey($complex);
+
+                $store['originals'][$key]            = true;
+                $store['boxOriginals'][$boxId][$key] = true;
             }
         }
 
@@ -921,7 +926,9 @@ final readonly class ExtendsResolver
         }
 
         $key        = $this->complexKey($complex);
-        $isOriginal = isset($store['originals'][$key]);
+        $isOriginal = $boxId === null
+            ? isset($store['originals'][$key])
+            : isset($store['boxOriginals'][$boxId][$key]);
 
         /** @var list<list<Complex>>|null $extendedNotExpanded */
         $extendedNotExpanded = null;
@@ -971,6 +978,7 @@ final readonly class ExtendsResolver
 
         foreach ($this->tokenizer->paths($extendedNotExpanded) as $path) {
             $hasLineBreak = $sourceHasLineBreak;
+            $pathIsOriginal = count($path) === 1 && isset($store['originals'][$this->complexKey($path[0])]);
 
             if (! $hasLineBreak && $store['extenderLineBreaks'] !== []) {
                 foreach ($path as $part) {
@@ -991,8 +999,14 @@ final readonly class ExtendsResolver
                     }
                 }
 
-                if ($first && $isOriginal) {
-                    $store['originals'][$this->complexKey($output)] = true;
+                if (($first && $isOriginal) || $pathIsOriginal) {
+                    $outputKey = $this->complexKey($output);
+
+                    $store['originals'][$outputKey] = true;
+
+                    if ($boxId !== null) {
+                        $store['boxOriginals'][$boxId][$outputKey] = true;
+                    }
                 }
 
                 $first = false;
