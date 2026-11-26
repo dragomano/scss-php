@@ -704,7 +704,9 @@ final class SassColorModule extends AbstractModule
             );
         }
 
-        return $color->channel($channel, $space);
+        $value = $color->channel($channel, $space);
+
+        return $space === 'rgb' ? new SassNumber(round($value->value)) : $value;
     }
 
     private function warnLegacyAdjustment(
