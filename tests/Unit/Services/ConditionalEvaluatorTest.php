@@ -264,6 +264,24 @@ describe('ConditionalEvaluator', function () {
             ->and($functionResult->value)->toBe('if(calc(1px): yes; else: no)');
     });
 
+    it('uses Sass truthiness in legacy if conditions', function (AstNode $condition, string $expected) {
+        $result = $this->evaluator->evaluateInlineIfFunction('if', [
+            $condition,
+            new StringNode('yes'),
+            new StringNode('no'),
+        ], $this->env, allowCssConditions: false);
+
+        expect($result)->toEqual(new SassString($expected));
+    })->with([
+        'unquoted string' => [new StringNode('screen'), 'yes'],
+        'CSS function' => [new FunctionNode('unknown-css'), 'yes'],
+        'and' => [new ListNode([new StringNode('screen'), new StringNode('and'), new BooleanNode(false)]), 'no'],
+        'or' => [new ListNode([new StringNode('screen'), new StringNode('or'), new BooleanNode(false)]), 'yes'],
+        'not' => [new ListNode([new StringNode('not'), new StringNode('screen')]), 'no'],
+        'space list' => [new ListNode([new StringNode('screen'), new StringNode('primary')]), 'yes'],
+        'false' => [new BooleanNode(false), 'no'],
+    ]);
+
     it('falls back to truthiness for non-string inline if conditions', function () {
         $condition = new StringNode('condition');
 

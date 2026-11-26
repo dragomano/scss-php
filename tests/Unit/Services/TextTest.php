@@ -252,6 +252,18 @@ describe('Text service', function () {
                 ->toBe('(width >= "a\\\"b")');
         });
 
+        it('evaluates Sass operands and preserves CSS feature values', function (string $prelude, string $expected) {
+            expect($this->text->evaluateMediaFeatureOperands($prelude, $this->env))->toBe($expected);
+        })->with([
+            ['(max-width: 768px - 20px)', '(max-width: 748px)'],
+            ['(min-width: (576px))', '(min-width: 576px)'],
+            ['(max-width: "600px+0")', '(max-width: "600px+0")'],
+            ['(device-aspect-ratio: 16/9)', '(device-aspect-ratio: 16/9)'],
+            ['(min-resolution: 120dpi)', '(min-resolution: 120dpi)'],
+            ['(max-width: foo())', '(max-width: foo())'],
+            ['(500px - 20px <= width < 1px + 1000px)', '(480px <= width < 1001px)'],
+        ]);
+
         it('keeps the original operand when formatting yields an empty value', function () {
             $serializer = mock(ValueSerializerInterface::class);
             $serializer->shouldReceive('serialize')->once()->withArgs(

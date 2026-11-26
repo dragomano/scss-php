@@ -183,6 +183,104 @@ describe('Compiler', function () {
         });
     });
 
+    describe('@media feature values', function () {
+        it('evaluates function calls and arithmetic in feature operands', function () {
+            $source = <<<'SCSS'
+            @function max-width() { @return 575.98px; }
+            $width: 768px;
+
+            @media (max-width: max-width()) { a { color: red; } }
+            @media (max-width: $width - 20px) { a { color: red; } }
+            @media (max-width: if(screen, 500px - 20px, 0px)) { a { color: red; } }
+            @media (max-width: (768px / 2)) { a { color: red; } }
+            @media (device-aspect-ratio: 16/9) { a { color: red; } }
+            @media (aspect-ratio: 16 / 9) { a { color: red; } }
+            SCSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            @media (max-width: 575.98px) {
+              a {
+                color: red;
+              }
+            }
+            @media (max-width: 748px) {
+              a {
+                color: red;
+              }
+            }
+            @media (max-width: 480px) {
+              a {
+                color: red;
+              }
+            }
+            @media (max-width: 384px) {
+              a {
+                color: red;
+              }
+            }
+            @media (device-aspect-ratio: 16/9) {
+              a {
+                color: red;
+              }
+            }
+            @media (aspect-ratio: 16/9) {
+              a {
+                color: red;
+              }
+            }
+            CSS);
+        });
+
+        it('evaluates legacy if branches in media breakpoint mixins', function () {
+            $source = <<<'SCSS'
+            @use 'sass:list';
+            @use 'sass:map';
+
+            $breakpoints: (xs: 0, sm: 576px, md: 768px);
+
+            @function breakpoint-next($name, $names: map.keys($breakpoints)) {
+              $index: list.index($names, $name);
+              @return if($index != null and $index < list.length($names), list.nth($names, $index + 1), null);
+            }
+
+            @function breakpoint-max($name) {
+              $next: breakpoint-next($name);
+              @return if($next, map.get($breakpoints, $next) - .02, null);
+            }
+
+            @mixin media-breakpoint-down($name) {
+              $max: breakpoint-max($name);
+              @if $max {
+                @media (max-width: $max) {
+                  @content;
+                }
+              }
+            }
+
+            @each $breakpoint in map.keys($breakpoints) {
+              .resp-#{$breakpoint} {
+                @include media-breakpoint-down($breakpoint) {
+                  display: block;
+                }
+              }
+            }
+            SCSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            @media (max-width: 575.98px) {
+              .resp-xs {
+                display: block;
+              }
+            }
+            @media (max-width: 767.98px) {
+              .resp-sm {
+                display: block;
+              }
+            }
+            CSS);
+        });
+    });
+
     describe('at-rule bubbling', function () {
         it('bubbles an unknown at-rule with a declaration child out of a style rule', function () {
             $expected = /** @lang text */ <<<'CSS'

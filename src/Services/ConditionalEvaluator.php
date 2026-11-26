@@ -65,12 +65,13 @@ final readonly class ConditionalEvaluator
         string $name,
         array $arguments,
         Environment $env,
+        bool $allowCssConditions = true,
     ): ?SassValue {
         if ($arguments === []) {
             return null;
         }
 
-        return $this->evaluateInlineIfFunctionInner($arguments, $env);
+        return $this->evaluateInlineIfFunctionInner($arguments, $env, $allowCssConditions);
     }
 
     /**
@@ -128,6 +129,7 @@ final readonly class ConditionalEvaluator
     private function evaluateInlineIfFunctionInner(
         array $arguments,
         Environment $env,
+        bool $allowCssConditions,
     ): SassValue {
         $decoded  = $this->decodeIfArguments($arguments, $env);
         $clauses  = $decoded['clauses'];
@@ -136,7 +138,7 @@ final readonly class ConditionalEvaluator
         $isCss    = false;
 
         foreach ($clauses as [$condition, $value]) {
-            $result = $this->evaluateInlineIfCondition($condition, $env);
+            $result = $this->evaluateInlineIfCondition($condition, $env, ! $allowCssConditions);
 
             if ($result instanceof BoolConditionResult) {
                 if ($result->value) {
@@ -302,6 +304,7 @@ final readonly class ConditionalEvaluator
             $result = $this->evaluateInlineIfListCondition(
                 array_values($condition->items),
                 $env,
+                $forceBoolean,
             );
 
             if ($result instanceof CssConditionResult) {
@@ -346,7 +349,7 @@ final readonly class ConditionalEvaluator
             && $value->separator === 'space'
             && ! $value->isEmpty()
         ) {
-            return $this->evaluateInlineIfListCondition($value->items, $env);
+            return $this->evaluateInlineIfListCondition($value->items, $env, $forceBoolean);
         }
 
         if ($value instanceof SassString && ! $forceBoolean && ! $value->quoted) {
@@ -361,7 +364,7 @@ final readonly class ConditionalEvaluator
             );
         }
 
-        if ($value instanceof SassCssFunction) {
+        if ($value instanceof SassCssFunction && ! $forceBoolean) {
             return new CssConditionResult(
                 $this->wrapParensIfNeeded(
                     $isParenthesized,
@@ -638,6 +641,7 @@ final readonly class ConditionalEvaluator
     private function evaluateInlineIfListCondition(
         array $items,
         Environment $env,
+        bool $forceBoolean,
     ): BoolConditionResult|CssConditionResult {
         $items   = $this->normalizeLogicalOperatorFunctions($items);
         $orParts = $this->splitByOperator($items, 'or');
@@ -646,7 +650,7 @@ final readonly class ConditionalEvaluator
             $cssParts = [];
 
             foreach ($orParts as $part) {
-                $partResult = $this->evaluateInlineIfListCondition($part, $env);
+                $partResult = $this->evaluateInlineIfListCondition($part, $env, $forceBoolean);
 
                 if ($partResult instanceof BoolConditionResult) {
                     if ($partResult->value) {
@@ -676,7 +680,7 @@ final readonly class ConditionalEvaluator
             $cssParts = [];
 
             foreach ($andParts as $part) {
-                $partResult = $this->evaluateInlineIfListCondition($part, $env);
+                $partResult = $this->evaluateInlineIfListCondition($part, $env, $forceBoolean);
 
                 if ($partResult instanceof BoolConditionResult) {
                     if (! $partResult->value) {
@@ -713,11 +717,9 @@ final readonly class ConditionalEvaluator
                 return new BoolConditionResult(false);
             }
 
-            $restResult = $this->evaluateInlineIfCondition($rest[0], $env);
-
-            if (count($rest) > 1) {
-                $restResult = $this->evaluateInlineIfListCondition($rest, $env);
-            }
+            $restResult = count($rest) > 1
+                ? $this->evaluateInlineIfListCondition($rest, $env, $forceBoolean)
+                : $this->evaluateInlineIfCondition($rest[0], $env, $forceBoolean);
 
             if ($restResult instanceof BoolConditionResult) {
                 return new BoolConditionResult(! $restResult->value);
@@ -739,7 +741,11 @@ final readonly class ConditionalEvaluator
         }
 
         if (count($items) === 1) {
-            return $this->evaluateInlineIfCondition($items[0], $env);
+            return $this->evaluateInlineIfCondition($items[0], $env, $forceBoolean);
+        }
+
+        if ($forceBoolean) {
+            return new BoolConditionResult(true);
         }
 
         return new CssConditionResult(

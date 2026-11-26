@@ -141,28 +141,9 @@ final readonly class Text
             }
 
             $start = $index + 1;
-            $depth = 1;
-            $close = -1;
+            $close = $this->findMatchingParenthesis($prelude, $index);
 
-            for ($i = $start; $i < $length; $i++) {
-                if ($prelude[$i] === '(') {
-                    $depth++;
-
-                    continue;
-                }
-
-                if ($prelude[$i] === ')') {
-                    $depth--;
-
-                    if ($depth === 0) {
-                        $close = $i;
-
-                        break;
-                    }
-                }
-            }
-
-            if ($close === -1) {
+            if ($close === null) {
                 $result .= substr($prelude, $index);
 
                 break;
@@ -1227,13 +1208,9 @@ final readonly class Text
             return StringHelper::unquote($inner);
         }
 
-        foreach (['<=', '>=', '<', '>', '='] as $operator) {
-            [$parts, $ops] = $this->splitMediaFeatureByOperator($inner, $operator);
+        [$parts, $ops] = $this->splitMediaFeatureRange($inner);
 
-            if (count($parts) < 2) {
-                continue;
-            }
-
+        if ($ops !== []) {
             $offset = 0;
             $result = $this->evaluateFeatureOperand(
                 $parts[0],
@@ -1297,25 +1274,37 @@ final readonly class Text
 
     private function shouldEvaluateFeatureOperand(string $operand): bool
     {
-        if ($operand === '' || ctype_digit($operand)) {
-            return false;
+        $length     = strlen($operand);
+        $quote      = '';
+        $whitespace = [' ', "\t", "\n", "\r", "\f"];
+
+        for ($i = 0; $i < $length; $i++) {
+            if (StringHelper::consumeQuotedChar($operand, $i, $quote)) {
+                continue;
+            }
+
+            $char = $operand[$i];
+            if ($char === '(' || $char === '[' || $char === '+' || $char === '*') {
+                return true;
+            }
+
+            if (($char === '-' || $char === '/')
+                && $i > 0
+                && $i + 1 < $length
+                && in_array($operand[$i - 1], $whitespace, true)
+                && in_array($operand[$i + 1], $whitespace, true)
+            ) {
+                return true;
+            }
         }
 
-        if (str_starts_with($operand, 'if(')) {
-            return true;
-        }
-
-        if ($operand[0] === '(' || $operand[0] === '[') {
-            return true;
-        }
-
-        return str_contains($operand, '+') || str_contains($operand, '*');
+        return false;
     }
 
     /**
-     * @return array{0: list<string>, 1: list<string>}
+     * @return array{0: non-empty-list<string>, 1: list<string>}
      */
-    private function splitMediaFeatureByOperator(string $text, string $operator): array
+    private function splitMediaFeatureRange(string $text): array
     {
         $length   = strlen($text);
         $parts    = [];
@@ -1324,7 +1313,6 @@ final readonly class Text
         $brackets = 0;
         $quote    = '';
         $start    = 0;
-        $opLength = strlen($operator);
 
         for ($i = 0; $i < $length; $i++) {
             $char = $text[$i];
@@ -1357,23 +1345,21 @@ final readonly class Text
                 continue;
             }
 
-            if ($depth !== 0 || $brackets !== 0) {
+            if ($depth !== 0 || $brackets !== 0 || ! in_array($char, ['<', '>', '='], true)) {
                 continue;
             }
 
-            if (substr($text, $i, $opLength) === $operator) {
-                $before = $i > 0 ? $text[$i - 1] : ' ';
-                $after  = $text[$i + $opLength] ?? '';
+            $opLength = $char !== '=' && ($text[$i + 1] ?? '') === '=' ? 2 : 1;
+            $before   = $i > 0 ? $text[$i - 1] : ' ';
+            $after    = $text[$i + $opLength] ?? '';
 
-                if (
-                    (ctype_space($before) || $before === '(')
-                    && ($after === ' ' || $after === '(')
-                ) {
-                    $parts[] = trim(substr($text, $start, $i - $start));
-                    $ops[]   = $operator;
-                    $start   = $i + $opLength;
-                    $i       = $start - 1;
-                }
+            if ($before < "\x80" && (ctype_space($before) || $before === '(')
+                && ($after === ' ' || $after === '(')
+            ) {
+                $parts[] = trim(substr($text, $start, $i - $start));
+                $ops[]   = substr($text, $i, $opLength);
+                $start   = $i + $opLength;
+                $i       = $start - 1;
             }
         }
 

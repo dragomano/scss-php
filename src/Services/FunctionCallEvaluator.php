@@ -460,6 +460,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
                     $node->name,
                     $node->arguments,
                     $env,
+                    allowCssConditions: false,
                 );
 
                 if ($value !== null) {
@@ -497,6 +498,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
                 $node->name,
                 $node->arguments,
                 $env,
+                allowCssConditions: $node->modernSyntax,
             );
 
             if ($value !== null) {
