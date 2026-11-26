@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {
@@ -42,6 +44,51 @@ describe('Compiler', function () {
             $css = $this->compiler->compileString($source);
 
             expect($css)->toEqualCss($expected);
+        });
+
+        it('keeps quotes on non-identifier attribute selector values', function () {
+            $source = <<<'SCSS'
+            [tabindex="-1"]:focus { outline: none; }
+            [x="--z"] { color: red; }
+            [x="-webkit-x"] { color: red; }
+            [x="42"] { color: red; }
+            [x="foo"] { color: red; }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            [tabindex="-1"]:focus {
+              outline: none;
+            }
+
+            [x="--z"] {
+              color: red;
+            }
+
+            [x=-webkit-x] {
+              color: red;
+            }
+
+            [x="42"] {
+              color: red;
+            }
+
+            [x=foo] {
+              color: red;
+            }
+            CSS;
+
+            $css = $this->compiler->compileString($source);
+
+            expect($css)->toEqualCss($expected);
+        });
+
+        it('keeps quotes on negative attribute values inside compressed selector lists', function () {
+            $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+            $source   = <<<'SCSS'
+            :is([tabindex="-1" i], [x="-webkit-x"]):focus { outline: none; }
+            SCSS;
+
+            expect($compiler->compileString($source))->toEqualCss(':is([tabindex="-1" i],[x=-webkit-x]):focus{outline:none}');
         });
 
         it('keeps nested selector behavior for include inside nested rule', function () {

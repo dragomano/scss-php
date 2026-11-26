@@ -2490,7 +2490,7 @@ final readonly class SelectorTokenizer
             return false;
         }
 
-        if ($value[0] === '-' && ($length === 1 || $value[1] === '-')) {
+        if ($value[0] === '-' && ($length === 1 || $value[1] === '-' || ($value[1] >= '0' && $value[1] <= '9'))) {
             return false;
         }
 
