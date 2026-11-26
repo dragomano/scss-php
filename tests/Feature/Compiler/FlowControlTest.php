@@ -85,6 +85,57 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
+        it('resolves variable arithmetic inside @if operands', function () {
+            $source = <<<'SCSS'
+            @function fit($i, $limit) {
+              @if ($i > 3 and $limit >= $i * 2) {
+                @return $i * 2;
+              }
+
+              @return 0;
+            }
+
+            .fits {
+              width: fit(4, 8);
+            }
+            .too-small {
+              width: fit(4, 6);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .fits {
+              width: 8;
+            }
+
+            .too-small {
+              width: 0;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('treats unicode variable names as bare references in conditions', function () {
+            $source = <<<'SCSS'
+            $цвет: firebrick;
+
+            .example {
+              @if $цвет {
+                color: $цвет;
+              }
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .example {
+              color: firebrick;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
         it('treats only false and null as falsey in conditional directives', function () {
             $source = <<<'SCSS'
             .test {

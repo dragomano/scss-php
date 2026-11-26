@@ -23,6 +23,7 @@ use Closure;
 use function array_key_exists;
 use function array_map;
 use function count;
+use function ctype_alnum;
 use function ctype_alpha;
 use function in_array;
 use function is_array;
@@ -359,11 +360,12 @@ final readonly class Condition
             return ParentSelectorValue::fromSelector($env->getCurrentScope()->ruleExecutionState()->parentSelector());
         }
 
-        if (str_starts_with($value, '$')) {
+        $startsWithVariable = str_starts_with($value, '$');
+        if ($startsWithVariable && $this->isBareVariableReference($value)) {
             return $this->variables->resolve(substr($value, 1), $env);
         }
 
-        if (str_contains($value, '(') || str_contains($value, '&')) {
+        if ($startsWithVariable || str_contains($value, '(') || str_contains($value, '&')) {
             $valueNode = $this->parser->parseIn($value, $source);
 
             if ($source === null && $line !== null && $valueNode instanceof FunctionNode) {
@@ -376,6 +378,21 @@ final readonly class Condition
         }
 
         return $this->resolveLiteralValue($value);
+    }
+
+    private function isBareVariableReference(string $value): bool
+    {
+        $length = strlen($value);
+
+        for ($i = 1; $i < $length; $i++) {
+            $char = $value[$i];
+
+            if ($char < "\x80" && ! ctype_alnum($char) && $char !== '-' && $char !== '_') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
