@@ -89,7 +89,10 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
         }
 
         if (count($evaluated->items) === 1) {
-            if ($node->parenthesized > 0 && $evaluated->items[0] instanceof SassNull) {
+            if ($node->parenthesized > 0
+                && $node->isUnbracketedSpaceSeparated()
+                && $evaluated->items[0] instanceof SassNull
+            ) {
                 return $evaluated->items[0];
             }
 

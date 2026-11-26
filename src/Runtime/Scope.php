@@ -288,20 +288,6 @@ final class Scope
             return;
         }
 
-        if (! $default) {
-            $existingScope = $this->findScopeForVariable($name);
-
-            if ($existingScope !== null
-                && $existingScope !== $this
-                && ! ($existingScope->importedVariables[$name]->isStarUse ?? false)
-                && $this->isWriteThroughTarget($existingScope)
-            ) {
-                $existingScope->setVariableLocal($name, $value, false, $line, $valuePosition);
-
-                return;
-            }
-        }
-
         if ($default) {
             if ($this->hasNonNullVariableNormalized($name)) {
                 return;
@@ -313,6 +299,18 @@ final class Scope
                 $value         = $configured->value;
                 $valuePosition = $configured->valuePosition;
             }
+        }
+
+        $existingScope = $this->findScopeForVariable($name);
+
+        if ($existingScope !== null
+            && $existingScope !== $this
+            && ! ($existingScope->importedVariables[$name]->isStarUse ?? false)
+            && $this->isWriteThroughTarget($existingScope)
+        ) {
+            $existingScope->setVariableLocal($name, $value, false, $line, $valuePosition);
+
+            return;
         }
 
         $this->variables->set($name, $value, $line, $valuePosition);

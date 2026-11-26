@@ -19,7 +19,7 @@ final readonly class EachLoopBinder implements EachLoopBinderInterface
 
     public function items(SassValue $iterableValue): array
     {
-        return SassList::fromValue($iterableValue)->items;
+        return $iterableValue instanceof SassNull ? [] : SassList::fromValue($iterableValue)->items;
     }
 
     public function assign(array $variables, SassValue $item, Environment $env): void

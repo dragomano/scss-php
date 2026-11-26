@@ -136,6 +136,77 @@ describe('Compiler', function () {
             expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
 
+        it('propagates default reassignment from a flow control block to its enclosing scope', function () {
+            $source = <<<'SCSS'
+            @use 'sass:map';
+            @use 'sass:meta';
+
+            $tokens: null !default;
+            $preserved: 4px;
+
+            @if true {
+              $tokens: (a: 1, b: 2) !default;
+              $preserved: 8px !default;
+              $branch-only: 11px !default;
+            }
+
+            .values {
+              first: map.get($tokens, a);
+              preserved: $preserved;
+              visible: meta.variable-exists(branch-only);
+            }
+
+            .tokens {
+              @each $key, $value in $tokens {
+                --item-#{$key}: #{$value};
+              }
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .values {
+              first: 1;
+              preserved: 4px;
+              visible: false;
+            }
+
+            .tokens {
+              --item-a: 1;
+              --item-b: 2;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('skips each loops over null and keeps null entries in lists', function () {
+            $source = <<<'SCSS'
+            $missing: null;
+
+            .result {
+              @each $key, $value in null {
+                --pair-#{$key}: #{$value};
+              }
+
+              @each $item in $missing {
+                --single: #{$item};
+              }
+
+              @each $item in (null,) {
+                listed: $item == null;
+              }
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .result {
+              listed: true;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
         it('treats only false and null as falsey in conditional directives', function () {
             $source = <<<'SCSS'
             .test {
