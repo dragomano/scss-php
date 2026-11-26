@@ -9,6 +9,7 @@ use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
+use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\StringNode;
@@ -40,9 +41,12 @@ use Throwable;
 
 use function array_map;
 use function count;
+use function ctype_alnum;
+use function ctype_alpha;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
 use function substr;
 
@@ -164,6 +168,17 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
                 $env,
                 $target,
             );
+        }
+
+        if ($namespace !== null && $this->isSassIdentifier($namespace) && $this->isSassIdentifier($name)) {
+            $module = $this->functionRegistry->resolveModuleAlias($namespace);
+            if ($module === null) {
+                throw ModuleResolutionException::unknownNamespace($namespace);
+            }
+
+            if (! $this->functionRegistry->hasFunction($name, $namespace)) {
+                throw new UnknownSassFunctionException($module, $name);
+            }
         }
 
         return $this->evaluateBuiltinOrCssFunction($node, $env);
@@ -321,6 +336,24 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         }
 
         return null;
+    }
+
+    private function isSassIdentifier(string $name): bool
+    {
+        $length = strlen($name);
+
+        for ($index = 0; $index < $length; $index++) {
+            $char = $name[$index];
+            if ($char >= "\x80" || $char === '-' || $char === '_') {
+                continue;
+            }
+
+            if (! ($index === 0 ? ctype_alpha($char) : ctype_alnum($char))) {
+                return false;
+            }
+        }
+
+        return $length > 0;
     }
 
     private function handleMetaLoad(FunctionNode $node, Environment $env): SassValue

@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
+use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Loader;
 use Tests\Support\MemoryLoader;
 
@@ -176,6 +178,78 @@ describe('Compiler', function () {
                     ".a {\n  $case[1];\n}",
                 );
             }
+        });
+
+        it('dispatches Sass functions by their exact case', function () {
+            $source = <<<'SCSS'
+            @use 'sass:math' as Tools;
+
+            @function Tone() {
+              @return 5px;
+            }
+
+            .calls {
+              known: red(mix(red, blue, 50%));
+              plain: MIX(red, blue, 50%);
+              user-function: Tone();
+              plain-user-function: tone();
+              module-function: Tools.abs(-2);
+            }
+            SCSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            .calls {
+              known: 128;
+              plain: MIX(red, blue, 50%);
+              user-function: 5px;
+              plain-user-function: tone();
+              module-function: 2;
+            }
+            CSS);
+        });
+
+        it('resolves CSS calculation functions case-insensitively', function () {
+            $css = $this->compiler->compileString('.a { abs: AbS(-2); min: MiN(1px, 2px); deferred: MIN(var(--a), var(--b)); }');
+
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .a {
+              abs: 2;
+              min: 1px;
+              deferred: min(var(--a), var(--b));
+            }
+            CSS);
+        });
+
+        it('reports calls through unknown module namespaces', function (string $source, string $namespace) {
+            expect(fn() => $this->compiler->compileString($source))
+                ->toThrow(ModuleResolutionException::class, "Unknown module namespace '$namespace'.");
+        })->with([
+            ['.a { b: MATH.max(1, 2); }', 'MATH'],
+            ['.a { b: модуль.fn(1); }', 'модуль'],
+            ["@use 'sass:math' as m; .a { b: M.abs(-2); }", 'M'],
+        ]);
+
+        it('reports unknown members of known builtin modules', function () {
+            expect(fn() => $this->compiler->compileString("@use 'sass:math' as m; .a { b: m.AbS(-2); }"))
+                ->toThrow(UnknownSassFunctionException::class, "Unknown sass:math function 'AbS'.");
+        });
+
+        it('preserves CSS calls and known color members that defer to CSS', function () {
+            $source = <<<'SCSS'
+            @use 'sass:color';
+
+            .a {
+              filter: progid:DXImageTransform.Microsoft.gradient(a=1);
+              deferred: color.alpha(c=d);
+            }
+            SCSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            .a {
+              filter: progid:DXImageTransform.Microsoft.gradient(a=1);
+              deferred: alpha(c=d);
+            }
+            CSS);
         });
 
         it('compares two insensitive function refs', function () {

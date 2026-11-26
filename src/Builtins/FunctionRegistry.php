@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
-use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Parser\Support\NameHelper;
@@ -18,6 +17,7 @@ use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\BuiltinModuleBindings;
 use Bugo\SCSS\Utils\NameNormalizer;
+use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassValue;
 use Generator;
 use LogicException;
@@ -135,35 +135,22 @@ final class FunctionRegistry
         ResolvedCallArguments $arguments,
         ?BuiltinCallContext $context = null,
     ): ?SassValue {
-        $lowerName = strtolower($name);
-
-        if (
-            $name !== $lowerName
-            && ColorChannelSchema::isLegacySpace(
-                ColorChannelSchema::spaceForFunction($lowerName) ?? '',
-            )
-        ) {
-            return null;
-        }
-
-        $name = $lowerName;
-
         $callContext = $this->withBuiltinDisplayName($context, $name);
 
         if (NameHelper::hasNamespace($name)) {
             $parts = NameHelper::splitNamespacedName($name);
             $alias = $parts['namespace'];
 
-            $function   = $this->normalizeName($parts['member']);
             $moduleName = $this->moduleBindings->aliases[$alias] ?? null;
 
             if ($moduleName === null) {
                 return null;
             }
 
-            $module = $this->loadModule($moduleName);
+            $module   = $this->loadModule($moduleName);
+            $function = $this->findModuleFunction($module, $parts['member']);
 
-            if (! in_array($function, $module->getFunctions(), true)) {
+            if ($function === null) {
                 return null;
             }
 
@@ -191,6 +178,10 @@ final class FunctionRegistry
             );
         } else {
             $target = $this->resolveGlobalAlias($name);
+
+            if ($target === null && SassCalculation::isCalculationFunctionName($name)) {
+                $target = $this->resolveGlobalAlias(strtolower($name));
+            }
         }
 
         if ($target === null) {
