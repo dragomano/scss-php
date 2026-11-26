@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\SassArgumentException;
+use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 
 describe('Compiler', function () {
     beforeEach(function () {
@@ -112,5 +113,71 @@ describe('Compiler', function () {
         $css = $this->compiler->compileString($scss);
 
         expect($css)->toEqualCss($expected);
+    });
+
+    it('computes rgba alpha expressions inside plain CSS functions', function () {
+        $source = <<<'SCSS'
+        $black: #000;
+        $opacity: .2;
+        $function: unknownfn;
+
+        .wave {
+          mask-image: linear-gradient(130deg, $black 55%, rgba(0, 0, 0, (1 - $opacity)) 75%, $black 95%);
+        }
+
+        .other {
+          background: unknownfn(rgba(0, 0, 0, (1 - $opacity)));
+        }
+
+        .interpolated {
+          background: #{$function}(rgba(0, 0, 0, (1 - $opacity)));
+        }
+        SCSS;
+
+        $expected = /** @lang text */ <<<'CSS'
+        .wave {
+          mask-image: linear-gradient(130deg, #000 55%, rgba(0, 0, 0, 0.8) 75%, #000 95%);
+        }
+
+        .other {
+          background: unknownfn(rgba(0, 0, 0, 0.8));
+        }
+
+        .interpolated {
+          background: unknownfn(rgba(0, 0, 0, 0.8));
+        }
+        CSS;
+
+        expect($this->compiler->compileString($source))->toEqualCss($expected);
+    });
+
+    it('propagates undefined variables in rgba alpha expressions inside CSS functions', function () {
+        $source = /** @lang text */ 'a { x: unknownfn(rgba(0, 0, 0, ($missing))); }';
+
+        expect(fn() => $this->compiler->compileString($source))
+            ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $missing');
+    });
+
+    it('evaluates a Sass alpha helper once inside nested CSS functions', function () {
+        $source = <<<'SCSS'
+        $calls: 0;
+
+        @function opacity() {
+          $calls: $calls + 1 !global;
+          @return .2;
+        }
+
+        .nested {
+          background: outer(inner(rgba(0, 0, 0, (1 - opacity()))));
+          calls: $calls;
+        }
+        SCSS;
+
+        expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+        .nested {
+          background: outer(inner(rgba(0, 0, 0, 0.8)));
+          calls: 1;
+        }
+        CSS);
     });
 });

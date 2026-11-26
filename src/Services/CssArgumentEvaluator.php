@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\InvalidCssValueException;
+use Bugo\SCSS\Exceptions\SassThrowable;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
@@ -88,9 +89,7 @@ final readonly class CssArgumentEvaluator
                 return false;
             }
 
-            $canBeParenthesized = $argument instanceof FunctionNode
-                || $argument instanceof ListNode
-                || $argument instanceof NumberNode;
+            $canBeParenthesized = $argument instanceof ListNode || $argument instanceof NumberNode;
 
             if ($canBeParenthesized && $argument->parenthesized > 0) {
                 return false;
@@ -100,7 +99,7 @@ final readonly class CssArgumentEvaluator
                 return false;
             }
 
-            if ($this->shouldPreserveCssArgument($argument)) {
+            if ($this->shouldPreserveCssArgument($argument, reuseEvaluatedFunctions: true)) {
                 return false;
             }
         }
@@ -163,11 +162,15 @@ final readonly class CssArgumentEvaluator
         }
 
         if ($node instanceof FunctionNode) {
-            return new SassCssFunction($node->name, $this->expandCssCallArguments(
-                $node->arguments,
-                $env,
-                $evaluator === $this->skipConcatenationEvaluator,
-            ), $node->parenthesized);
+            try {
+                return $evaluator->evaluate($node, $env);
+            } catch (SassThrowable) {
+                return new SassCssFunction($node->name, $this->expandCssCallArguments(
+                    $node->arguments,
+                    $env,
+                    $evaluator === $this->skipConcatenationEvaluator,
+                ), $node->parenthesized);
+            }
         }
 
         return $evaluator->evaluate($node, $env);
@@ -181,9 +184,9 @@ final readonly class CssArgumentEvaluator
             && $node->items[1]->value === '/';
     }
 
-    private function shouldPreserveCssArgument(AstNode $node): bool
+    private function shouldPreserveCssArgument(AstNode $node, bool $reuseEvaluatedFunctions = false): bool
     {
-        if ($node instanceof FunctionNode && strtolower($node->name) === 'calc') {
+        if ($node instanceof FunctionNode && ($reuseEvaluatedFunctions || strtolower($node->name) === 'calc')) {
             return false;
         }
 
@@ -195,7 +198,7 @@ final readonly class CssArgumentEvaluator
             foreach ($node->items as $item) {
                 if (($item instanceof StringNode
                     && in_array(trim(strtolower($item->value)), self::OPERATORS, true))
-                    || $this->shouldPreserveCssArgument($item)
+                    || $this->shouldPreserveCssArgument($item, $reuseEvaluatedFunctions)
                 ) {
                     return true;
                 }
@@ -208,19 +211,21 @@ final readonly class CssArgumentEvaluator
                 : [...$node->items, ...$node->keywords];
 
             foreach ($items as $item) {
-                if ($this->shouldPreserveCssArgument($item)) {
+                if ($this->shouldPreserveCssArgument($item, $reuseEvaluatedFunctions)) {
                     return true;
                 }
             }
         }
 
         if ($node instanceof NamedArgumentNode) {
-            return $this->shouldPreserveCssArgument($node->value);
+            return $this->shouldPreserveCssArgument($node->value, $reuseEvaluatedFunctions);
         }
 
         if ($node instanceof MapNode) {
             foreach ($node->pairs as $pair) {
-                if ($this->shouldPreserveCssArgument($pair->key) || $this->shouldPreserveCssArgument($pair->value)) {
+                if ($this->shouldPreserveCssArgument($pair->key, $reuseEvaluatedFunctions)
+                    || $this->shouldPreserveCssArgument($pair->value, $reuseEvaluatedFunctions)
+                ) {
                     return true;
                 }
             }

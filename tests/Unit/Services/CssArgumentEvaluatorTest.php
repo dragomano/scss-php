@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Exceptions\InvalidCssValueException;
+use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
@@ -97,7 +98,7 @@ describe('CssArgumentEvaluator', function () {
         $list = new ListNode([$syntax, new StringNode('and'), new StringNode('literal')], 'space');
         $argument = $function ? new FunctionNode('opaque', [$list]) : $list;
 
-        expect($this->evaluator->canReuseCallArgumentsForCss([$argument]))->toBeFalse();
+        expect($this->evaluator->canReuseCallArgumentsForCss([$argument]))->toBe($function);
 
         [$value] = $this->evaluator->expandCssCallArguments([$argument], $this->env);
         if ($function) {
@@ -132,6 +133,24 @@ describe('CssArgumentEvaluator', function () {
             ->and($argument->keywords['tone'])->toBe($leaf);
     });
 
+    it('preserves the CSS function when evaluating the nested call fails', function () {
+        $left = new StringNode('a');
+        $operator = new StringNode('and');
+        $right = new StringNode('b');
+        $function = new FunctionNode('opaque', [new ListNode([$left, $operator, $right])]);
+        $evaluation = mock(AstValueEvaluatorInterface::class);
+        $evaluation->shouldReceive('evaluate')->once()->with($function, $this->env)
+            ->andThrow(UndefinedSymbolException::variable('missing'));
+        $evaluation->shouldReceive('evaluate')->once()->with($left, $this->env)->andReturn(new SassString('a'));
+        $evaluation->shouldReceive('evaluate')->once()->with($operator, $this->env)->andReturn(new SassString('and'));
+        $evaluation->shouldReceive('evaluate')->once()->with($right, $this->env)->andReturn(new SassString('b'));
+
+        expect((new CssArgumentEvaluator($evaluation))->expandCssCallArguments([$function], $this->env))
+            ->toEqual([new SassCssFunction('opaque', [new SassList([
+                new SassString('a'), new SassString('and'), new SassString('b'),
+            ])])]);
+    });
+
     it('passes a computed map through to CSS validation without turning its entries into positional operands', function () {
         $key = new SassString('key');
         $value = new SassNumber(1);
@@ -150,8 +169,7 @@ describe('CssArgumentEvaluator', function () {
         $named = new NamedArgumentNode('tone', $reference);
         $argument = new FunctionNode('opaque', [$named, new ListNode([new StringNode('or')])]);
 
-        expect($this->evaluator->canReuseCallArgumentsForCss([$argument]))->toBeFalse()
-            ->and(fn() => $this->evaluator->expandCssCallArguments([$argument], $this->env))
+        expect(fn() => $this->evaluator->expandCssCallArguments([$argument], $this->env))
             ->toThrow(InvalidCssValueException::class, "Plain CSS functions don't support keyword arguments.")
             ->and($named->value)->toBe($reference);
     });
