@@ -519,7 +519,7 @@ final readonly class RuleParser
 
     public function isLikelySelector(string $text): bool
     {
-        if (strpbrk($text, '.#&:>+~') !== false) {
+        if (strpbrk($text, '.#&:>+~[') !== false) {
             return true;
         }
 

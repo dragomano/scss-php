@@ -8,6 +8,7 @@ use Bugo\SCSS\Lexer\TokenType;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
+use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\NumberNode;
@@ -427,6 +428,25 @@ describe('RuleParser', function () {
             /** @var RuleNode $rule */
             expect($rule)->toBeInstanceOf(RuleNode::class)
                 ->and($rule->selector)->toContain('[type=');
+        });
+
+        it('parses attribute selectors with interpolated pseudo-classes in conditional blocks', function () {
+            $ast = $this->parser->parse(<<<'SCSS'
+            @if $state {
+              [data-bs-validate] :#{$state} { color: blue; }
+            }
+            SCSS)->ast;
+
+            $conditional = $ast->children[0];
+
+            /** @var IfNode $conditional */
+            expect($conditional)->toBeInstanceOf(IfNode::class);
+
+            $rule = $conditional->body[0];
+
+            /** @var RuleNode $rule */
+            expect($rule)->toBeInstanceOf(RuleNode::class)
+                ->and($rule->selector)->toBe('[data-bs-validate] :#{$state}');
         });
 
         it('parses top-level likely selectors followed by a block after a colon', function () {
