@@ -34,6 +34,7 @@ use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
 use Bugo\SCSS\Utils\NameNormalizer;
 
+use function array_reverse;
 use function count;
 use function in_array;
 use function ltrim;
@@ -119,7 +120,8 @@ final readonly class AtRuleNodeHandler
 
     public function handleContent(ContentNode $node, TraversalContext $ctx): string
     {
-        $content = $ctx->env->getCurrentScope()->contentBlock();
+        $executionEntryScope = $ctx->env->getCurrentScope();
+        $content             = $executionEntryScope->contentBlock();
 
         if ($content === null || ! $content->hasContent) {
             return '';
@@ -129,21 +131,12 @@ final readonly class AtRuleNodeHandler
         $contentArguments = $content->arguments;
         $contentScope     = $content->closureScope;
 
-        $mixinParentSelector = $ctx->env->getCurrentScope()
-            ->ruleExecutionState()
-            ->parentSelector();
-
-        $moduleGlobalTarget = $ctx->env->getCurrentScope()->moduleGlobalTarget();
-
-        $atRuleStack = $ctx->env->getCurrentScope()
-            ->ruleExecutionState()
-            ->atRuleStack() ?? [];
-
-        $executionEntryScope = $ctx->env->getCurrentScope();
-
-        $isDirectAtRootContent = $executionEntryScope
-            ->ruleExecutionState()
-            ->isInsideAtRootWithoutRule();
+        $executionRuleState     = $executionEntryScope->ruleExecutionState();
+        $mixinParentSelector    = $executionRuleState->parentSelector();
+        $moduleGlobalTarget     = $executionEntryScope->moduleGlobalTarget();
+        $atRuleStack            = $executionRuleState->atRuleStack() ?? [];
+        $isDirectAtRootContent  = $executionRuleState->isInsideAtRootWithoutRule();
+        $ruleIsCloserThanAtRule = $executionRuleState->isEnclosingRuleCloserThanAtRule();
 
         $resolved = $this->callArguments->resolveCallArguments(
             $node->arguments,
@@ -204,8 +197,8 @@ final readonly class AtRuleNodeHandler
             if (
                 $mixinParentSelector !== null
                 && ! $isDirectAtRootContent
+                && ! $ruleIsCloserThanAtRule
                 && $this->shouldWrapContentInParentRule($atRuleStack)
-                && ! $executionEntryScope->ruleExecutionState()->isEnclosingRuleCloserThanAtRule()
             ) {
                 $wrappedContent = new RuleNode($mixinParentSelector, $contentBlock);
 
@@ -223,7 +216,10 @@ final readonly class AtRuleNodeHandler
                 return $output;
             }
 
-            if ($atRuleStack === []) {
+            if (
+                $atRuleStack === []
+                || ($ruleIsCloserThanAtRule && ! $executionRuleState->isInsideKeyframes())
+            ) {
                 $childScope->ruleExecutionState()->setParentRuleHasRenderedChildren(
                     $this->render->outputState()->deferral->currentRuleHasOutput,
                 );
@@ -702,7 +698,7 @@ final readonly class AtRuleNodeHandler
      */
     private function shouldWrapContentInParentRule(array $atRuleStack): bool
     {
-        foreach ($atRuleStack as $entry) {
+        foreach (array_reverse($atRuleStack) as $entry) {
             if ($entry->type === 'supports') {
                 return true;
             }
@@ -711,9 +707,7 @@ final readonly class AtRuleNodeHandler
                 continue;
             }
 
-            if ($entry->name === 'media') {
-                return true;
-            }
+            return $entry->name !== 'font-face' && ! $this->isKeyframesName($entry->name ?? '');
         }
 
         return false;
