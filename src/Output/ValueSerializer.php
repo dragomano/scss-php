@@ -96,7 +96,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
             ),
             $value instanceof SassCssFunction => $this->serializeFunction($value, $style, $compactSlash),
             $value instanceof SassFunctionRef => $this->serializeFunctionReference($value),
-            $value instanceof SassMixin       => 'get-mixin("' . ($value->builtinBinding !== null ? $value->builtinBinding->value : $this->callableDisplayName($value->name)) . '")',
+            $value instanceof SassMixin       => $this->serializeMixinReference($value),
             $value instanceof SassModule      => $value->builtinName === null ? 'get-module()' : 'get-module("' . $value->builtinName . '")',
             default                           => throw new LogicException('Unsupported Sass value: ' . $value::class),
         };
@@ -113,11 +113,20 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         return 'get-function("' . $this->callableDisplayName($name) . '")';
     }
 
+    private function serializeMixinReference(SassMixin $reference): string
+    {
+        $builtinName = $reference->builtinBinding?->value;
+        $name        = $builtinName ?? $this->callableDisplayName($reference->name);
+
+        return 'get-mixin("' . $name . '")';
+    }
+
     private function callableDisplayName(string $name): string
     {
         $offset = strrpos($name, '.');
+        $name   = $offset === false ? $name : substr($name, $offset + 1);
 
-        return $offset === false ? $name : substr($name, $offset + 1);
+        return StringEscapeDecoder::encodeQuotedContent($name, '"');
     }
 
     private function serializeString(SassString $string): string

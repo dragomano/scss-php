@@ -926,14 +926,19 @@ final class SassMetaModule extends AbstractModule
      */
     private function requiredString(array $positional, string $context): string
     {
-        if (! ($positional[0] instanceof SassString)) {
+        $value = $positional[0];
+        if ($value instanceof SassCssFunction) {
+            return $this->inspector->inspect($value);
+        }
+
+        if (! $value instanceof SassString) {
             throw new MissingFunctionArgumentsException(
                 $this->builtinErrorContext($context),
                 'a string argument',
             );
         }
 
-        return $positional[0]->value;
+        return $value->value;
     }
 
     private function mixinReferenceName(SassValue $value): ?string

@@ -84,7 +84,7 @@ final class CalculationNumberOperations
             return match ($strategy) {
                 'up'    => $value > 0
                     ? [fdiv(1.0, 0.0), $unit]
-                    : [NumberArithmetic::signedZero($value < 0), $unit],
+                    : [NumberArithmetic::signedZero(true), $unit],
                 'down'  => $value < 0
                     ? [fdiv(-1.0, 0.0), $unit]
                     : [0.0, $unit],

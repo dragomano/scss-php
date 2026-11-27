@@ -54,7 +54,7 @@ final readonly class ColorConstructorArguments
         array $arguments,
         string $context,
     ): SassColor|SassCssFunction {
-        $hasSeparateArguments = count($arguments) > 1;
+        $hasSeparateArguments = isset($arguments[1]);
 
         $spacedSlash = $arguments[0] instanceof SassList
             && $arguments[0]->separator === 'slash';
