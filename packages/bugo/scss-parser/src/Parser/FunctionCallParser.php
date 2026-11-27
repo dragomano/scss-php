@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Parser;
 
+use Bugo\SCSS\Lexer\Token;
 use Bugo\SCSS\Lexer\TokenStream;
 use Bugo\SCSS\Lexer\TokenType;
 use Bugo\SCSS\Nodes\AstNode;
@@ -25,6 +26,7 @@ use function array_key_last;
 use function ctype_alnum;
 use function implode;
 use function in_array;
+use function rtrim;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
@@ -314,6 +316,7 @@ final readonly class FunctionCallParser
 
             $this->stream->skipWhitespace();
 
+            $argumentStart = $this->stream->current();
             $savedPos      = $this->stream->getPosition();
             $argumentCount = count($arguments);
             $potentialArg  = $this->parseSingleValueNode();
@@ -371,6 +374,13 @@ final readonly class FunctionCallParser
                 : $this->parseFunctionArgument();
 
             if ($argument !== null) {
+                if (! $argument instanceof NamedArgumentNode
+                    && $this->stream->is(TokenType::COLON)
+                    && $this->stream->getSource() !== ''
+                ) {
+                    $argument = $this->captureRawColonArgument($argumentStart);
+                }
+
                 $arguments[] = $argument;
             }
 
@@ -473,6 +483,42 @@ final readonly class FunctionCallParser
         }
 
         return $argument;
+    }
+
+    private function captureRawColonArgument(Token $start): StringNode
+    {
+        $parenDepth         = 0;
+        $bracketDepth       = 0;
+        $interpolationDepth = 0;
+
+        while (! $this->stream->isEof()) {
+            $token = $this->stream->current();
+
+            if (TokenStreamHelper::consumeInterpolationFragmentOnly($this->stream, $interpolationDepth, $token)) {
+                continue;
+            }
+
+            if ($interpolationDepth === 0) {
+                if ($parenDepth === 0 && $bracketDepth === 0
+                    && $this->stream->match(TokenType::COMMA, TokenType::RPAREN, TokenType::RBRACKET)
+                ) {
+                    break;
+                }
+
+                TokenStreamHelper::updateNestingDepth($token, $parenDepth, $bracketDepth);
+            }
+
+            $this->stream->advance();
+        }
+
+        $end = $this->stream->current()->start;
+        $raw = rtrim(substr($this->stream->getSource(), $start->start, $end - $start->start));
+
+        return $this->stream->record(
+            new StringNode($raw, line: $start->line, column: $start->column),
+            $start->start,
+            $start->start + strlen($raw),
+        );
     }
 
     private function parseSpecialGeneralFunction(string $identifier): FunctionNode

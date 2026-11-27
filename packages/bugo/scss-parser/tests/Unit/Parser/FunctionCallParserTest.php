@@ -657,4 +657,43 @@ describe('FunctionCallParser edge cases', function () {
             ->and($value->modernSyntax)->toBeTrue()
             ->and($value->arguments)->toHaveCount(2);
     });
+
+    it('preserves condition function arguments with nested colons in modern if', function (string $name, array $arguments) {
+        $condition = $name . '(' . implode(', ', $arguments) . ')';
+        $ast       = (new Parser())->parse('.a { color: if(' . $condition . ': red; else: blue); margin: 0; }')->ast;
+
+        /** @var RuleNode $rule */
+        $rule = $ast->children[0];
+
+        /** @var DeclarationNode $declaration */
+        $declaration = $rule->children[0];
+
+        /** @var FunctionNode $value */
+        $value = $declaration->value;
+        expect($value)->toBeInstanceOf(FunctionNode::class)
+            ->and($value->name)->toBe('if')
+            ->and($value->modernSyntax)->toBeTrue()
+            ->and($value->arguments)->toHaveCount(4)
+            ->and($rule->children)->toHaveCount(2);
+
+        /** @var DeclarationNode $nextDeclaration */
+        $nextDeclaration = $rule->children[1];
+        expect($nextDeclaration->property)->toBe('margin');
+
+        /** @var FunctionNode $test */
+        $test = $value->arguments[0];
+        expect($test)->toBeInstanceOf(FunctionNode::class)
+            ->and($test->name)->toBe($name)
+            ->and($test->arguments)->toHaveCount(count($arguments));
+
+        foreach ($test->arguments as $index => $argument) {
+            /** @var StringNode $argument */
+            expect($argument)->toBeInstanceOf(StringNode::class)
+                ->and($argument->value)->toBe($arguments[$index]);
+        }
+    })->with([
+        'media feature' => ['media', ['min-width: 100px']],
+        'style declarations' => ['style', ['display: flex; display: grid']],
+        'nested delimiters' => ['unknown', ['a: f((x[1, 2]))', 'b: #{lookup((x: 1, y: 2))}']],
+    ]);
 });
