@@ -265,7 +265,8 @@ final readonly class StringConcatenationEvaluator
                 return true;
             }
 
-            return ! in_array(strtolower(trim($node->value)), self::OPERATOR_WORDS, true);
+            // Operator tokens never include surrounding whitespace.
+            return ! in_array(strtolower($node->value), self::OPERATOR_WORDS, true);
         }
 
         return $node instanceof SassNumber

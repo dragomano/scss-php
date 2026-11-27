@@ -117,6 +117,23 @@ describe('StringConcatenationEvaluator', function () {
                 ->and($result->quoted)->toBeTrue();
         });
 
+        it('keeps whitespace-padded operator strings as literal concatenation operands', function (array $items, string $expected) {
+            expect($this->evaluator->evaluate(new SassList($items)))->toEqual(new SassString($expected));
+        })->with([
+            'padded right operand' => [
+                [new SassNumber(1.5, 'rem'), new SassString('+'), new SassString(' + ')],
+                '1.5rem + ',
+            ],
+            'padded left operand' => [
+                [new SassString(' + '), new SassString('+'), new SassNumber(2, 'px')],
+                ' + 2px',
+            ],
+            'padded middle operand' => [
+                [new SassNumber(1.5, 'rem'), new SassString('+'), new SassString(' + '), new SassString('+'), new SassNumber(2, 'px')],
+                '1.5rem + 2px',
+            ],
+        ]);
+
         it('concatenates with minus operator inserting hyphen', function () {
             $list = new SassList([
                 new SassString('sans'),

@@ -230,5 +230,31 @@ describe('Compiler', function () {
 
             expect($css)->toEqualCss($expected);
         });
+
+        it('builds calc from a concatenation chain with a spaced unquote result', function () {
+            $source = <<<'SCSS'
+            @use 'sass:math';
+            @use 'sass:meta';
+            @use 'sass:string';
+
+            @function add($first, $second, $return-calc: true) {
+              @if meta.type-of($first) == number and meta.type-of($second) == number and math.compatible($first, $second) {
+                @return $first + $second;
+              }
+
+              @return if($return-calc, calc(#{$first} + #{$second}), $first + string.unquote(' + ') + $second);
+            }
+
+            .form-control {
+              height: add(1.5 * 1em, add(0.75rem * 2, 2px, false));
+            }
+            SCSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            .form-control {
+              height: calc(1.5em + 1.5rem + 2px);
+            }
+            CSS);
+        });
     });
 });
