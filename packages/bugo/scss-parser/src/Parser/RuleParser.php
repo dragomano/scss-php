@@ -23,9 +23,7 @@ use function str_ends_with;
 use function str_starts_with;
 use function strlen;
 use function strpbrk;
-use function strpos;
 use function strtolower;
-use function substr;
 use function trim;
 
 final readonly class RuleParser
@@ -125,12 +123,8 @@ final readonly class RuleParser
         if ($this->context->isInsideBraces() && $this->stream->is(TokenType::CSS_VARIABLE)) {
             $token = $this->stream->current();
 
-            if (str_starts_with($token->value, '--')) {
-                $continuedByInterpolation = $this->isVariableNameContinuedByInterpolation();
-
-                if (str_contains($token->value, ':') || ! $continuedByInterpolation) {
-                    return $this->parseCssVariableDeclaration($token);
-                }
+            if (str_starts_with($token->value, '--') && ! $this->isVariableNameContinuedByInterpolation()) {
+                return $this->parseCssVariableDeclaration($token);
             }
         }
 
@@ -311,12 +305,14 @@ final readonly class RuleParser
         int $column = 1,
         ?SourcePosition $layoutPosition = null,
     ): DeclarationNode {
+        $separator = $this->stream->current();
         $this->stream->advance();
 
         if (str_starts_with(trim($property), '--')) {
-            $start = $this->stream->current()->start;
-            $value = $this->stream->record(
-                new StringNode($this->valueContext->parseCustomPropertyValue()),
+            $hasDoubleColon = $separator->type === TokenType::DOUBLE_COLON;
+            $start          = $hasDoubleColon ? $separator->start + 1 : $this->stream->current()->start;
+            $value          = $this->stream->record(
+                new StringNode(($hasDoubleColon ? ':' : '') . $this->valueContext->parseCustomPropertyValue()),
                 $start,
             );
         } else {
@@ -611,49 +607,23 @@ final readonly class RuleParser
 
     private function parseCssVariableDeclaration(Token $token): DeclarationNode
     {
-        $tokenValue     = $token->value;
         $line           = $token->line;
         $column         = $token->column;
         $layoutPosition = $token->layoutPositionFor($line, $column);
-        $colonPosition  = strpos($tokenValue, ':');
-
-        if ($colonPosition === false) {
-            $this->stream->advance();
-
-            return new DeclarationNode(
-                $tokenValue,
-                new StringNode(''),
-                $line,
-                $column,
-                false,
-                $layoutPosition,
-            );
-        }
-
-        $property    = trim(substr($tokenValue, 0, $colonPosition));
-        $inlineValue = trim(substr($tokenValue, $colonPosition + 1));
 
         $this->stream->advance();
+        $this->stream->skipWhitespace();
 
-        $tailValue = $this->valueContext->parseCustomPropertyValue();
-        $separator = $inlineValue !== '' && $tailValue !== ''
-            && ! str_starts_with($tailValue, ' ')
-            && ! str_starts_with($tailValue, "\t")
-            && $tailValue[0] !== '('
-            ? ' '
-            : '';
-
-        $value     = $inlineValue . $separator . $tailValue;
-        $modifiers = $this->valueContext->parseValueModifiers();
-
-        $this->consumeSemicolon();
+        if ($this->stream->match(TokenType::COLON, TokenType::DOUBLE_COLON)) {
+            return $this->parseDeclarationFromProperty($token->value, $line, $column, $layoutPosition);
+        }
 
         return new DeclarationNode(
-            $property,
-            new StringNode($value),
+            $token->value,
+            new StringNode(''),
             $line,
             $column,
-            $modifiers['important'],
+            false,
             $layoutPosition,
         );
     }

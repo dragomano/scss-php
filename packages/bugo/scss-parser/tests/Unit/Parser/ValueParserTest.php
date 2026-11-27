@@ -312,6 +312,32 @@ describe('ValueParser', function () {
                 ->and(count($decl->value->pairs))->toBe(2);
         });
 
+        it('parses unquoted dashed map keys with a separate colon', function (string $literal, string $key) {
+            $ast = $this->parser->parse('$tokens: ' . $literal . ';')->ast;
+
+            /** @var VariableDeclarationNode $declaration */
+            $declaration = $ast->children[0];
+
+            /** @var MapNode $value */
+            $value = $declaration->value;
+            expect($value)->toBeInstanceOf(MapNode::class)
+                ->and($value->pairs)->toHaveCount(1);
+
+            $pair = $value->pairs[0];
+            expect($pair->key)->toBeInstanceOf(StringNode::class)
+                ->and($pair->key->value)->toBe($key)
+                ->and($pair->key->quoted)->toBeFalse()
+                ->and($pair->value)->toBeInstanceOf(NumberNode::class)
+                ->and($pair->value->value)->toBe(1)
+                ->and($pair->value->unit)->toBe('px');
+        })->with([
+            ['(--token:1px)', '--token'],
+            ['(--token: 1px)', '--token'],
+            ['(--token : 1px)', '--token'],
+            ['(--token:1px,)', '--token'],
+            ['(--token\\:name:1px)', '--token\\:name'],
+        ]);
+
         it('parses map pair keys and values', function () {
             $ast  = $this->parser->parse('$x: (primary: #f00);')->ast;
             $decl = $ast->children[0];

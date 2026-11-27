@@ -1120,11 +1120,18 @@ final class Tokenizer
         while ($this->position < $this->length) {
             $char = $this->source[$this->position];
 
+            if ($char === '\\' && in_array($this->peekChar(), ['\\', ':'], true)) {
+                $this->position += 2;
+
+                continue;
+            }
+
             if (
                 $char === ')'
                 || $char === '('
                 || $char === '['
                 || $char === ']'
+                || $char === ':'
                 || $char === ','
                 || $char === ';'
                 || $char === '}'

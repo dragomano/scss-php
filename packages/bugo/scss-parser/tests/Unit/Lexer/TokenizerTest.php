@@ -223,6 +223,32 @@ describe('Tokenizer', function () {
             ->and($tilde[0]->type)->toBe(TokenType::TILDE);
     });
 
+    it('separates a dashed identifier from its following colon and value', function () {
+        $tokens = $this->tokenizer->tokenize('--token:1px');
+
+        expect(array_column($tokens, 'type'))->toBe([
+            TokenType::CSS_VARIABLE,
+            TokenType::COLON,
+            TokenType::NUMBER,
+            TokenType::EOF,
+        ])
+            ->and(array_column($tokens, 'value'))->toBe(['--token', ':', '1px', ''])
+            ->and($tokens[0]->end)->toBe(7)
+            ->and($tokens[1]->start)->toBe(7)
+            ->and($tokens[1]->column)->toBe(8)
+            ->and($tokens[2]->start)->toBe(8)
+            ->and($tokens[2]->column)->toBe(9);
+    });
+
+    it('keeps an escaped colon in the dashed identifier', function () {
+        $tokens = $this->tokenizer->tokenize('--token\\:name:1px');
+
+        expect($tokens[0]->type)->toBe(TokenType::CSS_VARIABLE)
+            ->and($tokens[0]->value)->toBe('--token\\:name')
+            ->and($tokens[1]->type)->toBe(TokenType::COLON)
+            ->and($tokens[2]->type)->toBe(TokenType::NUMBER);
+    });
+
     it('supports tokenization without tracking positions', function () {
         $tokens = $this->tokenizer->tokenize("a\nb", new ParseOptions(trackSourceLocations: false));
 
