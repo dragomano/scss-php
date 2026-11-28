@@ -468,6 +468,48 @@ describe('Compiler extend module graph', function () {
         CSS);
     });
 
+    it('iterates reassigned maps from legacy imports when collecting extends', function () {
+        $compiler = new Compiler(loader: new MemoryLoader([
+            '/_palette.scss' => <<<'SCSS'
+            $colors: () !default;
+            $colors: map-merge(("blue": #007bff), $colors);
+            $theme-colors: () !default;
+            $theme-colors: map-merge(("primary": map-get($colors, "blue")), $theme-colors);
+            SCSS,
+            '/_tokens.scss' => <<<'SCSS'
+            :root {
+              @each $name, $value in $colors {
+                --#{$name}: #{$value};
+              }
+
+              @each $name, $value in $theme-colors {
+                --#{$name}: #{$value};
+              }
+            }
+
+            %sample { display: block; }
+            .preview { @extend %sample; }
+            SCSS,
+        ]));
+
+        $source = <<<'SCSS'
+        $colors: ("blue": #234567, "custom": #123456);
+        @import "palette", "tokens";
+        SCSS;
+
+        expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+        :root {
+          --blue: #234567;
+          --custom: #123456;
+          --primary: #234567;
+        }
+
+        .preview {
+          display: block;
+        }
+        CSS);
+    });
+
     it('keeps sibling import extensions when another module cannot be collected', function () {
         $compiler = new Compiler(loader: new MemoryLoader([
             '/_bounds.scss' => '$start: 1;',

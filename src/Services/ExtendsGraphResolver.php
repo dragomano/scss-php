@@ -315,7 +315,11 @@ final readonly class ExtendsGraphResolver
         $state->resetCollection();
 
         try {
-            $this->extends->collectExtends(new RootNode($children), new Environment());
+            $this->extends->collectExtends(
+                new RootNode($children),
+                new Environment(),
+                evaluateRootVariables: true,
+            );
             $this->extends->finalizeCollectedExtends();
         } catch (Throwable) {
             $this->restoreCollection($state, $snapshot);
