@@ -10,7 +10,6 @@
 >
     <projectFiles>
         <directory name="src" />
-        <directory name="packages/bugo/scss-parser/src" />
         <ignoreFiles>
             <directory name="tests" />
             <directory name="vendor" />

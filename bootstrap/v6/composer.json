@@ -10,21 +10,10 @@
                     "bugo/scss-php": "dev-main"
                 }
             }
-        },
-        {
-            "type": "path",
-            "url": "../../packages/bugo/scss-parser",
-            "options": {
-                "reference": "config",
-                "versions": {
-                    "bugo/scss-parser": "dev-main"
-                }
-            }
         }
     ],
     "require": {
         "bugo/scss-php": "@dev",
-        "bugo/scss-parser": "dev-main",
         "twbs/bootstrap": "^6.0@alpha"
     }
 }

@@ -7,8 +7,7 @@ namespace Tests\Architecture;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use Tests\Support\ParserBoundaryInspector;
-use Tests\Support\ParserManifest;
+use Tests\Support\PhpDependencyInspector;
 
 use function describe;
 use function dirname;
@@ -45,9 +44,8 @@ describe('Compiler service dependencies', function () {
                         continue;
                     }
 
-                    foreach (ParserBoundaryInspector::dependencies(
+                    foreach (PhpDependencyInspector::dependencies(
                         file_get_contents($file->getPathname()),
-                        ParserManifest::classMap(),
                     ) as $dependency) {
                         if (in_array(
                             $dependency,
@@ -78,7 +76,7 @@ describe('Compiler service dependencies', function () {
         PHP;
 
         expect(
-            ParserBoundaryInspector::dependencies($source, ParserManifest::classMap()),
+            PhpDependencyInspector::dependencies($source),
         )->toContain(
             'Bugo\\SCSS\\CompilerRuntime',
             'Bugo\\SCSS\\CompilerContext',

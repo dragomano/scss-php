@@ -23,7 +23,6 @@ return ECSConfig::configure()
     ->withPaths([
         __DIR__ . '/benchmark.php',
         __DIR__ . '/ecs.php',
-        __DIR__ . '/packages',
         __DIR__ . '/src',
         __DIR__ . '/tests',
     ])

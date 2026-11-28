@@ -8,14 +8,10 @@
     <testsuite name="Test Suite">
       <directory suffix="Test.php">./tests</directory>
     </testsuite>
-    <testsuite name="Parser">
-      <directory suffix="Test.php">./packages/bugo/scss-parser/tests</directory>
-    </testsuite>
   </testsuites>
   <source>
     <include>
       <directory suffix=".php">./src</directory>
-      <directory suffix=".php">./packages/bugo/scss-parser/src</directory>
     </include>
   </source>
   <extensions>

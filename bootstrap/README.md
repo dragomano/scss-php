@@ -6,8 +6,8 @@ Installed dependencies, local lock files, generated CSS, and temporary files
 are ignored.
 
 Each setup (`v4`, `v5`, `v6`) is a separate Composer project. It loads
-`bugo/scss-php` and `bugo/scss-parser` from local path repositories and installs
-`twbs/bootstrap` from Packagist.
+`bugo/scss-php` from the local checkout and installs its `bugo/scss-parser`
+dependency and `twbs/bootstrap` from Packagist.
 
 - v4 → `twbs/bootstrap` `^4.6` (tested with 4.6.2)
 - v5 → `twbs/bootstrap` `^5.3` (tested with 5.3.9)
@@ -31,7 +31,7 @@ junctions on Windows. After changing dependencies or autoload settings, update
 the packages in the relevant setup.
 
 ```bash
-composer update bugo/scss-php bugo/scss-parser --with-dependencies --working-dir bootstrap/v4
+composer update bugo/scss-php --with-dependencies --working-dir bootstrap/v4
 ```
 
 ## Running the checks

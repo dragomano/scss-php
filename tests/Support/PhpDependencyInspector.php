@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use function array_filter;
-use function array_keys;
 use function array_map;
 use function array_unique;
 use function array_values;
@@ -48,15 +47,15 @@ use const T_TRAIT;
 use const T_USE;
 use const T_WHITESPACE;
 
-final class ParserBoundaryInspector
+final class PhpDependencyInspector
 {
     private const NATIVE_TYPES = [
         'Closure', 'Exception', 'InvalidArgumentException', 'LogicException',
         'RuntimeException', 'Stringable', 'Throwable', 'stdClass',
     ];
 
-    /** @param array<string, string> $classMap */
-    public static function dependencies(string $source, array $classMap): array
+    /** @return list<string> */
+    public static function dependencies(string $source): array
     {
         $tokens = array_values(array_filter(token_get_all($source), static fn($token): bool
             => ! is_array($token) || ! in_array(
@@ -107,9 +106,7 @@ final class ParserBoundaryInspector
 
                 foreach (self::imports($statement) as [$name, $alias]) {
                     $aliases[strtolower($alias)] = $name;
-                    if (! self::isNamespace($name, $classMap)) {
-                        $references[] = $name;
-                    }
+                    $references[] = $name;
                 }
             }
 
@@ -241,15 +238,6 @@ final class ParserBoundaryInspector
                 self::NATIVE_TYPES,
                 true,
             ))));
-    }
-
-    /** @param array<string, string> $classMap */
-    public static function violations(string $source, array $classMap): array
-    {
-        return array_values(array_filter(self::dependencies(
-            $source,
-            $classMap,
-        ), static fn(string $name): bool => ! isset($classMap[$name])), );
     }
 
     private static function imports(array $tokens): array
@@ -434,17 +422,6 @@ final class ParserBoundaryInspector
         }
 
         return $line;
-    }
-
-    private static function isNamespace(string $name, array $classMap): bool
-    {
-        foreach (array_keys($classMap) as $class) {
-            if (str_starts_with($class, $name . '\\')) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static function isUpper(string $char): bool

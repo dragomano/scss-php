@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Architecture;
 
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use Symfony\Component\Process\Process;
-use Tests\Support\ParserManifest;
 
 use function describe;
 use function dirname;
@@ -14,22 +16,43 @@ use function is_file;
 use function it;
 use function json_decode;
 use function realpath;
+use function str_replace;
+use function strlen;
+use function substr;
 
+use const DIRECTORY_SEPARATOR;
 use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
 
 describe('Parser package integration', function () {
-    it('loads every parser type from the local package through Composer', function () {
+    it('loads every parser type from the installed Composer package', function () {
         $root   = dirname(__DIR__, 2);
         $loader = require $root . '/vendor/autoload.php';
+        $package = $root . '/vendor/bugo/scss-parser';
 
-        foreach (ParserManifest::classMap() as $class => $file) {
+        expect(realpath($package))->toBe(
+            realpath(
+                $root . '/vendor',
+            ) . DIRECTORY_SEPARATOR . 'bugo' . DIRECTORY_SEPARATOR . 'scss-parser',
+        );
+
+        $source = $package . '/src/';
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
+            $source,
+            FilesystemIterator::SKIP_DOTS,
+        ));
+
+        foreach ($files as $file) {
+            if (! $file->isFile() || $file->getExtension() !== 'php') {
+                continue;
+            }
+
+            $relative = substr($file->getPathname(), strlen($source));
+            $class = 'Bugo\\SCSS\\' . str_replace(['/', '\\'], '\\', substr($relative, 0, -4));
             $resolved = $loader->findFile($class);
-            $expected = realpath($root . '/packages/bugo/scss-parser/src/' . $file);
 
-            expect($expected)->toBeString()
-                ->and(realpath($resolved ?: ''))->toBe($expected)
-                ->and(is_file($root . '/src/' . $file))->toBeFalse();
+            expect(realpath($resolved ?: ''))->toBe(realpath($file->getPathname()))
+                ->and(is_file($root . '/src/' . $relative))->toBeFalse();
         }
     });
 
