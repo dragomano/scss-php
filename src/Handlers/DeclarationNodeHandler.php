@@ -62,7 +62,11 @@ final readonly class DeclarationNodeHandler
     public function handle(DeclarationNode $node, TraversalContext $ctx): string
     {
         if ($this->shouldRejectBareDeclarationInCurrentContext($ctx)) {
-            throw new SassErrorException('Expected identifier.', sourceLine: $node->line, sourceColumn: $node->column);
+            throw new SassErrorException(
+                'Expected identifier.',
+                sourceLine: $node->line,
+                sourceColumn: $node->column,
+            );
         }
 
         $prefix   = $this->render->indentPrefix($ctx->indent);
@@ -107,7 +111,11 @@ final readonly class DeclarationNodeHandler
         }
 
         if (str_starts_with($property, '--') && $node->value instanceof StringNode) {
-            $value = $this->reindentCustomPropertyValue($node->value->value, $node->layoutColumn() - 1, $prefix);
+            $value = $this->reindentCustomPropertyValue(
+                $node->value->value,
+                $node->layoutColumn() - 1,
+                $prefix,
+            );
 
             if (str_contains($value, '#{')) {
                 $value = $this->interpolation->interpolateText($value, $ctx->env, $node->value);
@@ -122,16 +130,26 @@ final readonly class DeclarationNodeHandler
                 $value     = ltrim($value);
             }
 
-            return $prefix . $property . ':' . $separator . $this->render->preserveCssFragment($value) . $important . $semicolon;
+            return $prefix . $property . ':' . $separator . $this->render->preserveCssFragment(
+                $value,
+            ) . $important . $semicolon;
         }
 
-        $evaluatedValue = $this->declarationValues->evaluateDeclarationValue($node->value, $property, $ctx->env);
+        $evaluatedValue = $this->declarationValues->evaluateDeclarationValue(
+            $node->value,
+            $property,
+            $ctx->env,
+        );
 
         if ($evaluatedValue instanceof SassList
             && (! $this->declarationValues->shouldUseCompactSlashSpacing($property)
                 || ! $this->containsReadySlash($evaluatedValue))
         ) {
-            $evaluatedValue = $this->arithmeticLists->evaluate($evaluatedValue, false, $ctx->env) ?? $evaluatedValue;
+            $evaluatedValue = $this->arithmeticLists->evaluate(
+                $evaluatedValue,
+                false,
+                $ctx->env,
+            ) ?? $evaluatedValue;
         }
 
         if ($evaluatedValue instanceof SassNull) {
@@ -147,8 +165,13 @@ final readonly class DeclarationNodeHandler
 
         $important = $node->important ? ' !important' : '';
 
-        if ($this->render->collectSourceMappings() && $node->value instanceof VariableReferenceNode
-            && ($evaluatedValue instanceof SassString || $evaluatedValue instanceof SassColor)
+        if (
+            $this->render->collectSourceMappings()
+            && $node->value instanceof VariableReferenceNode
+            && (
+                $evaluatedValue instanceof SassString
+                || $evaluatedValue instanceof SassColor
+            )
         ) {
             $position = $this->variables->sourcePosition($node->value->name, $ctx->env);
             if ($position !== null) {
@@ -184,8 +207,11 @@ final readonly class DeclarationNodeHandler
         return false;
     }
 
-    private function reindentCustomPropertyValue(string $value, int $propertyColumn, string $prefix): string
-    {
+    private function reindentCustomPropertyValue(
+        string $value,
+        int $propertyColumn,
+        string $prefix,
+    ): string {
         $lines   = explode("\n", $value);
         $minimum = max(0, $propertyColumn);
 
@@ -234,7 +260,11 @@ final readonly class DeclarationNodeHandler
             return true;
         }
 
-        return ! in_array(strtolower($entry->name ?? ''), ['font-face', 'page', 'property', 'counter-style'], true);
+        return ! in_array(
+            strtolower($entry->name ?? ''),
+            ['font-face', 'page', 'property', 'counter-style'],
+            true,
+        );
     }
 
     private function containsSassKeyword(AstNode $node): bool
@@ -265,7 +295,9 @@ final readonly class DeclarationNodeHandler
 
         if ($node instanceof MapNode) {
             foreach ($node->pairs as $pair) {
-                if ($this->containsSassKeyword($pair->key) || $this->containsSassKeyword($pair->value)) {
+                if ($this->containsSassKeyword($pair->key) || $this->containsSassKeyword(
+                    $pair->value,
+                )) {
                     return true;
                 }
             }
@@ -286,17 +318,16 @@ final readonly class DeclarationNodeHandler
             $node instanceof FunctionNode          => $this->formatRawFunctionNode($node),
             $node instanceof MapNode               => $this->formatRawMapNode($node),
             $node instanceof VariableReferenceNode => '$' . $node->name,
-            $node instanceof NamedArgumentNode     => '$' . $node->name . ': ' . $this->formatRawCssValue($node->value),
+            $node instanceof NamedArgumentNode     => '$' . $node->name . ': ' . $this->formatRawCssValue(
+                $node->value,
+            ),
             default                                => '',
         };
     }
 
     private function formatRawListNode(ListNode $node): string
     {
-        $items = array_map(
-            $this->formatRawCssValue(...),
-            $node->items,
-        );
+        $items = array_map($this->formatRawCssValue(...), $node->items);
 
         $separator = $node->separator === 'comma' ? ', ' : ' ';
         $open      = $node->bracketed ? '[' : '';
@@ -307,10 +338,7 @@ final readonly class DeclarationNodeHandler
 
     private function formatRawFunctionNode(FunctionNode $node): string
     {
-        $args = array_map(
-            $this->formatRawCssValue(...),
-            $node->arguments,
-        );
+        $args = array_map($this->formatRawCssValue(...), $node->arguments);
 
         return $node->name . '(' . implode(', ', $args) . ')';
     }
@@ -318,7 +346,11 @@ final readonly class DeclarationNodeHandler
     private function formatRawMapNode(MapNode $node): string
     {
         $pairs = array_map(
-            fn(MapPair $pair): string => $this->formatRawCssValue($pair->key) . ': ' . $this->formatRawCssValue($pair->value),
+            fn(MapPair $pair): string => $this->formatRawCssValue(
+                $pair->key,
+            ) . ': ' . $this->formatRawCssValue(
+                $pair->value,
+            ),
             $node->pairs,
         );
 

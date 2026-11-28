@@ -13,11 +13,16 @@ describe('LoopIterator', function () {
     it('iterates forward for-loop with inclusive range', function () {
         $collected = [];
 
-        $this->iterator->forLoop(1, 3, true, function (int $i) use (&$collected) {
-            $collected[] = $i;
+        $this->iterator->forLoop(
+            1,
+            3,
+            true,
+            function (int $i) use (&$collected) {
+                $collected[] = $i;
 
-            return true;
-        });
+                return true;
+            },
+        );
 
         expect($collected)->toBe([1, 2, 3]);
     });
@@ -25,11 +30,16 @@ describe('LoopIterator', function () {
     it('iterates forward for-loop with exclusive range', function () {
         $collected = [];
 
-        $this->iterator->forLoop(1, 3, false, function (int $i) use (&$collected) {
-            $collected[] = $i;
+        $this->iterator->forLoop(
+            1,
+            3,
+            false,
+            function (int $i) use (&$collected) {
+                $collected[] = $i;
 
-            return true;
-        });
+                return true;
+            },
+        );
 
         expect($collected)->toBe([1, 2]);
     });
@@ -37,11 +47,16 @@ describe('LoopIterator', function () {
     it('iterates backward for-loop', function () {
         $collected = [];
 
-        $this->iterator->forLoop(5, 1, true, function (int $i) use (&$collected) {
-            $collected[] = $i;
+        $this->iterator->forLoop(
+            5,
+            1,
+            true,
+            function (int $i) use (&$collected) {
+                $collected[] = $i;
 
-            return true;
-        });
+                return true;
+            },
+        );
 
         expect($collected)->toBe([5, 4, 3, 2, 1]);
     });
@@ -49,11 +64,16 @@ describe('LoopIterator', function () {
     it('stops for-loop early when callback returns false', function () {
         $collected = [];
 
-        $this->iterator->forLoop(1, 10, true, function (int $i) use (&$collected) {
-            $collected[] = $i;
+        $this->iterator->forLoop(
+            1,
+            10,
+            true,
+            function (int $i) use (&$collected) {
+                $collected[] = $i;
 
-            return $i < 3;
-        });
+                return $i < 3;
+            },
+        );
 
         expect($collected)->toBe([1, 2, 3]);
     });
@@ -61,17 +81,27 @@ describe('LoopIterator', function () {
     it('produces no iterations when from equals to in exclusive range', function () {
         $collected = [];
 
-        $this->iterator->forLoop(1, 1, false, function (int $i) use (&$collected) {
-            $collected[] = $i;
+        $this->iterator->forLoop(
+            1,
+            1,
+            false,
+            function (int $i) use (&$collected) {
+                $collected[] = $i;
 
-            return true;
-        });
+                return true;
+            },
+        );
 
         expect($collected)->toBeEmpty();
     });
 
     it('throws after exceeding max iterations in for-loop', function () {
-        $this->iterator->forLoop(1, LoopIterator::MAX_ITERATIONS + 1, true, fn(int $i) => true);
+        $this->iterator->forLoop(
+            1,
+            LoopIterator::MAX_ITERATIONS + 1,
+            true,
+            fn(int $i) => true,
+        );
     })->throws(MaxIterationsExceededException::class);
 
     it('evaluates while-loop with condition', function () {
@@ -126,9 +156,6 @@ describe('LoopIterator', function () {
     });
 
     it('throws after exceeding max iterations in while-loop', function () {
-        $this->iterator->whileLoop(
-            fn() => true,
-            fn() => true,
-        );
+        $this->iterator->whileLoop(fn() => true, fn() => true);
     })->throws(MaxIterationsExceededException::class);
 });

@@ -277,7 +277,10 @@ final class CompilerRuntimeFactory
             $this->variables,
         );
 
-        $this->variableAssignment   = new VariableAssignment($this->slashDivision, $this->variables);
+        $this->variableAssignment   = new VariableAssignment(
+            $this->slashDivision,
+            $this->variables,
+        );
         $this->colors               = new NamedColorCompressor();
         $this->nestedSelectors      = new NestedSelectorCombiner($this->selectorTokenizer());
         $this->bubblingNodes        = new BubblingNodeNormalizer($this->nestedSelectors);
@@ -494,10 +497,21 @@ final class CompilerRuntimeFactory
             new StringNodeStrategy($this->interpolation),
             new ListNodeStrategy(
                 $this->recursiveEvaluation,
-                static fn(ListNode $list, Environment $env): ?SassValue => $conditional->evaluateLogicalList($list, $env),
+                static fn(ListNode $list, Environment $env): ?SassValue => $conditional->evaluateLogicalList(
+                    $list,
+                    $env,
+                ),
                 $comparison,
-                static fn(SassList $list, bool $strict, Environment $env): ?SassValue => $arithmeticLists->evaluate($list, $strict, $env),
-                static fn(SassList $list, ?Environment $env, EvaluationOptions $options): ?SassValue => $concatenation->evaluate($list, $env, $options),
+                static fn(SassList $list, bool $strict, Environment $env): ?SassValue => $arithmeticLists->evaluate(
+                    $list,
+                    $strict,
+                    $env,
+                ),
+                static fn(SassList $list, ?Environment $env, EvaluationOptions $options): ?SassValue => $concatenation->evaluate(
+                    $list,
+                    $env,
+                    $options,
+                ),
                 $this->values,
             ),
             new ArgumentListNodeStrategy($this->recursiveEvaluation),
@@ -576,11 +590,23 @@ final class CompilerRuntimeFactory
             $this->loader,
             $this->frontend,
             $this->extends(),
-            static function (CompilationSession $session, Closure $collectModule) use ($ctx, $options, $loader, $parser): array {
+            static function (CompilationSession $session, Closure $collectModule) use (
+                $ctx,
+                $options,
+                $loader,
+                $parser
+            ): array {
                 $session->moduleState->prefetchedFiles = $ctx->moduleState()->prefetchedFiles;
                 $session->moduleState->prefetchedAsts  = $ctx->moduleState()->prefetchedAsts;
 
-                $runtime = self::create(new CompilerContext(currentSession: $session), $options, $loader, $parser, new NullLogger(), $collectModule);
+                $runtime = self::create(
+                    new CompilerContext(currentSession: $session),
+                    $options,
+                    $loader,
+                    $parser,
+                    new NullLogger(),
+                    $collectModule,
+                );
 
                 return [$runtime->extends(), $runtime->module()];
             },

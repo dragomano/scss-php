@@ -17,27 +17,40 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('Ready spread resolution', function () {
-    it('prepares slash operands without sending them back through the evaluator', function (bool $builtin) {
-        $source   = new VariableReferenceNode('spread');
-        $env      = new Environment();
-        $slash    = new SassList([new SassNumber(1), new SassString('/'), new SassNumber(2)], 'space');
-        $prepared = new SassMap([['key' => new SassString('value'), 'value' => $slash]]);
+    it(
+        'prepares slash operands without sending them back through the evaluator',
+        function (bool $builtin) {
+            $source   = new VariableReferenceNode('spread');
+            $env      = new Environment();
+            $slash    = new SassList([
+                new SassNumber(1),
+                new SassString('/'),
+                new SassNumber(2),
+            ], 'space');
+            $prepared = new SassMap([['key' => new SassString('value'), 'value' => $slash]]);
 
-        $evaluation = mock(AstValueEvaluatorInterface::class);
-        $evaluation->shouldReceive('evaluate')->once()->with($source, $env)->andReturn($prepared);
+            $evaluation = mock(AstValueEvaluatorInterface::class);
+            $evaluation->shouldReceive('evaluate')->once()->with($source, $env)->andReturn(
+                $prepared,
+            );
 
-        $recursive = mock(ValueEvaluatorInterface::class);
-        $recursive->shouldNotReceive('evaluate');
+            $recursive = mock(ValueEvaluatorInterface::class);
+            $recursive->shouldNotReceive('evaluate');
 
-        $spreadValues = new SlashDivisionEvaluator($recursive);
-        $resolver     = new CallArgumentResolver($evaluation, $spreadValues);
+            $spreadValues = new SlashDivisionEvaluator($recursive);
+            $resolver     = new CallArgumentResolver($evaluation, $spreadValues);
 
-        $arguments = $resolver->resolveCallArguments([new SpreadArgumentNode($source)], $env, explicitKeywordsWin: $builtin);
-        $value = $arguments->named['value'];
+            $arguments = $resolver->resolveCallArguments(
+                [new SpreadArgumentNode($source)],
+                $env,
+                explicitKeywordsWin: $builtin,
+            );
+            $value = $arguments->named['value'];
 
-        expect($value)->toEqual(new SassNumber(0.5, isLiteral: false));
-        expect($prepared->pairs[0]['value'])->toBe($slash);
-    })->with([false, true]);
+            expect($value)->toEqual(new SassNumber(0.5, isLiteral: false));
+            expect($prepared->pairs[0]['value'])->toBe($slash);
+        },
+    )->with([false, true]);
 
     it('evaluates the spread expression once and retains already computed operands', function (
         Closure $create,
@@ -60,16 +73,35 @@ describe('Ready spread resolution', function () {
         $spreadValues = new SlashDivisionEvaluator($recursive);
         $resolver     = new CallArgumentResolver($evaluation, $spreadValues);
 
-        $resolved = $resolver->resolveCallArguments([new SpreadArgumentNode($source)], $env, explicitKeywordsWin: $builtin);
+        $resolved = $resolver->resolveCallArguments(
+            [new SpreadArgumentNode($source)],
+            $env,
+            explicitKeywordsWin: $builtin,
+        );
 
         expect($resolved->positional)->toBe($hasPositional ? [$value] : []);
         expect($resolved->named)->toBe($hasNamed ? ['raw_name' => $value] : []);
         expect($resolved->separator)->toBe($separator);
     })->with([
         [fn(SassValue $value): SassValue => $value, true, false, 'comma'],
-        [fn(SassValue $value): SassValue => new SassList([$value], 'space'), true, false, 'space'],
-        [fn(SassValue $value): SassValue => new SassArgumentList([$value], 'space', true, ['raw_name' => $value]), true, true, 'space'],
-        [fn(SassValue $value): SassValue => new SassMap([['key' => new SassString('raw_name'), 'value' => $value]]), false, true, 'comma'],
-        [fn(SassValue $value): SassValue => new SassArgumentList([], 'space', keywords: ['raw_name' => $value]), false, true, 'space'],
+        [fn(SassValue $value): SassValue => new SassList([
+            $value,
+        ], 'space'), true, false, 'space'],
+        [fn(SassValue $value): SassValue => new SassArgumentList(
+            [
+                $value,
+            ],
+            'space',
+            true,
+            ['raw_name' => $value],
+        ), true, true, 'space'],
+        [fn(SassValue $value): SassValue => new SassMap([['key' => new SassString(
+            'raw_name',
+        ), 'value' => $value]]), false, true, 'comma'],
+        [fn(SassValue $value): SassValue => new SassArgumentList(
+            [],
+            'space',
+            keywords: ['raw_name' => $value],
+        ), false, true, 'space'],
     ])->with([false, true]);
 });

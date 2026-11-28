@@ -29,7 +29,10 @@ describe('CssValueValidator', function () {
     it('keeps function and slash operands strict inside rest-list arguments', function () {
         $empty = new SassList();
 
-        foreach ([new SassCssFunction('inner', [$empty]), new SassList([new SassNumber(1), new SassString('/'), $empty])] as $value) {
+        foreach ([
+            new SassCssFunction('inner', [$empty]),
+            new SassList([new SassNumber(1), new SassString('/'), $empty]),
+        ] as $value) {
             expect(fn() => CssValueValidator::validateRestArguments([$value]))
                 ->toThrow(SassArgumentException::class, "() isn't a valid CSS value.");
         }
@@ -41,7 +44,9 @@ describe('CssValueValidator', function () {
     it('rejects absent rest items while allowing an empty syntax argument list', function () {
         expect(fn() => CssValueValidator::validateRestArguments([]))
             ->toThrow(InvalidCssValueException::class, "() isn't a valid CSS value.")
-            ->and(fn() => CssValueValidator::validateArguments([]))->not->toThrow(Throwable::class);
+            ->and(fn() => CssValueValidator::validateArguments([]))->not->toThrow(
+                Throwable::class,
+            );
     });
 
     it('rejects empty unbracketed lists and maps at the CSS argument boundary', function () {
@@ -57,15 +62,30 @@ describe('CssValueValidator', function () {
     it('rejects executable values at the CSS argument boundary', function () {
         $reference = new SassFunctionRef('rgb');
 
-        foreach ([$reference, new SassMixin('x'), new SassModule(builtinName: 'meta')] as $input) {
+        foreach ([
+            $reference,
+            new SassMixin('x'),
+            new SassModule(builtinName: 'meta'),
+        ] as $input) {
             expect(fn() => CssValueValidator::validateArguments([$input]))
-                ->toThrow(SassArgumentException::class, 'Callable and module values are not valid CSS values.');
+                ->toThrow(
+                    SassArgumentException::class,
+                    'Callable and module values are not valid CSS values.',
+                );
         }
-
     });
 
     it('allows null bracketed empty lists and ordinary operands in CSS arguments', function () {
-        $input = [SassNull::instance(), new SassList([], 'space', true), new SassNumber(1), new SassString('none')];
+        $input = [
+            SassNull::instance(),
+            new SassList(
+                [],
+                'space',
+                true,
+            ),
+            new SassNumber(1),
+            new SassString('none'),
+        ];
 
         $snapshot = serialize($input);
 
@@ -74,19 +94,33 @@ describe('CssValueValidator', function () {
         expect(serialize($input))->toBe($snapshot);
     });
 
-    it('allows omitted empty-list aliases within CSS lists without allowing standalone empty operands', function () {
-        $empty    = new SassList();
-        $input    = new SassList([new SassString('var(--x)'), new SassList([$empty, SassNull::instance()])]);
-        $snapshot = serialize($input);
+    it(
+        'allows omitted empty-list aliases within CSS lists without allowing standalone empty operands',
+        function () {
+            $empty    = new SassList();
+            $input    = new SassList([
+                new SassString('var(--x)'),
+                new SassList([$empty, SassNull::instance()]),
+            ]);
+            $snapshot = serialize($input);
 
-        CssValueValidator::validateArguments([$input]);
+            CssValueValidator::validateArguments([$input]);
 
-        expect(serialize($input))->toBe($snapshot);
-        expect(fn() => CssValueValidator::validateArguments([$empty]))
-            ->toThrow(\Bugo\SCSS\Exceptions\InvalidCssValueException::class, "() isn't a valid CSS value.");
-        expect(fn() => CssValueValidator::validateArguments([new SassList([new SassMap([])])]))
-            ->toThrow(\Bugo\SCSS\Exceptions\InvalidCssValueException::class, 'Maps are not valid CSS values.');
-    });
+            expect(serialize($input))->toBe($snapshot);
+            expect(fn() => CssValueValidator::validateArguments([$empty]))
+                ->toThrow(
+                    \Bugo\SCSS\Exceptions\InvalidCssValueException::class,
+                    "() isn't a valid CSS value.",
+                );
+            expect(
+                fn() => CssValueValidator::validateArguments([new SassList([new SassMap([])])]),
+            )
+                ->toThrow(
+                    \Bugo\SCSS\Exceptions\InvalidCssValueException::class,
+                    'Maps are not valid CSS values.',
+                );
+        },
+    );
 
     it('validates argument-list items without changing their identities', function () {
         $number    = new SassNumber(1);
@@ -97,14 +131,21 @@ describe('CssValueValidator', function () {
 
         expect(serialize($arguments))->toBe($snapshot)
             ->and($arguments->items[0])->toBe($number)
-            ->and(fn() => CssValueValidator::validateArguments([new SassArgumentList([new SassMap([])])]))
+            ->and(fn() => CssValueValidator::validateArguments([
+                new SassArgumentList([new SassMap([])]),
+            ]), )
             ->toThrow(SassArgumentException::class);
     });
 
-    it('rejects standalone empty argument lists and invalid nested function operands', function () {
-        expect(fn() => CssValueValidator::validateArguments([new SassArgumentList()]))
-            ->toThrow(SassArgumentException::class, "() isn't a valid CSS value.")
-            ->and(fn() => CssValueValidator::validateArguments([new SassCssFunction('inner', [new SassMap([])])]))
-            ->toThrow(SassArgumentException::class, 'Maps are not valid CSS values.');
-    });
+    it(
+        'rejects standalone empty argument lists and invalid nested function operands',
+        function () {
+            expect(fn() => CssValueValidator::validateArguments([new SassArgumentList()]))
+                ->toThrow(SassArgumentException::class, "() isn't a valid CSS value.")
+                ->and(fn() => CssValueValidator::validateArguments([
+                    new SassCssFunction('inner', [new SassMap([])]),
+                ]), )
+                ->toThrow(SassArgumentException::class, 'Maps are not valid CSS values.');
+        },
+    );
 });

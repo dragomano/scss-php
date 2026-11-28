@@ -22,8 +22,11 @@ final readonly class ModulePathResolver
         private ?Closure $importDirectory = null,
     ) {}
 
-    public function load(string $path, bool $fromImport = false, ?string $callableDirectory = null): LoadedFile
-    {
+    public function load(
+        string $path,
+        bool $fromImport = false,
+        ?string $callableDirectory = null,
+    ): LoadedFile {
         $activeDirectory = $this->importDirectory !== null ? ($this->importDirectory)() : null;
         $directory       = $callableDirectory ?? $activeDirectory;
 

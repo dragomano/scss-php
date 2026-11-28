@@ -193,45 +193,48 @@ describe('Sass reference identity', function () {
         expect((new Compiler(loader: $loader))->compileString($source))->toEqualCss($expected);
     });
 
-    it('shares builtin identity across aliases normalized names and module function exports', function () {
-        $source = <<<'SCSS'
-        @use "sass:meta";
-        @use "sass:math" as one;
-        @use "sass:math" as two;
-        @use "sass:map";
-        @use "sass:list";
-        $first: meta.get-function("is_unitless", $module: "one");
-        $second: meta.get-function("is-unitless", $module: "two");
-        $exported: map.get(meta.module-functions("two"), "is-unitless");
-        .bindings {
-          equal: $first == $second;
-          exported: $first == $exported;
-          key: map.get(($first: found), $second);
-          index: list.index(($first,), $exported);
-          replaced: map.get(map.merge(($first: old), ($second: new)), $exported);
-          count: list.length(map.keys(map.merge(($first: old), ($second: new))));
-          call: meta.call($first, 2);
-          exported-call: meta.call($exported, 2px);
-          inspect: meta.inspect($first);
-        }
-        SCSS;
+    it(
+        'shares builtin identity across aliases normalized names and module function exports',
+        function () {
+            $source = <<<'SCSS'
+            @use "sass:meta";
+            @use "sass:math" as one;
+            @use "sass:math" as two;
+            @use "sass:map";
+            @use "sass:list";
+            $first: meta.get-function("is_unitless", $module: "one");
+            $second: meta.get-function("is-unitless", $module: "two");
+            $exported: map.get(meta.module-functions("two"), "is-unitless");
+            .bindings {
+              equal: $first == $second;
+              exported: $first == $exported;
+              key: map.get(($first: found), $second);
+              index: list.index(($first,), $exported);
+              replaced: map.get(map.merge(($first: old), ($second: new)), $exported);
+              count: list.length(map.keys(map.merge(($first: old), ($second: new))));
+              call: meta.call($first, 2);
+              exported-call: meta.call($exported, 2px);
+              inspect: meta.inspect($first);
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .bindings {
-          equal: true;
-          exported: true;
-          key: found;
-          index: 1;
-          replaced: new;
-          count: 1;
-          call: true;
-          exported-call: false;
-          inspect: get-function("is-unitless");
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .bindings {
+              equal: true;
+              exported: true;
+              key: found;
+              index: 1;
+              replaced: new;
+              count: 1;
+              call: true;
+              exported-call: false;
+              inspect: get-function("is-unitless");
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    });
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    );
 
     it('keeps global namespaced and literal css callable identities distinct', function () {
         $source = <<<'SCSS'
@@ -275,32 +278,35 @@ describe('Sass reference identity', function () {
         expect((new Compiler())->compileString($source))->toEqualCss($expected);
     });
 
-    it('resolves star-imported builtins without global aliases as module callables', function () {
-        $source = <<<'SCSS'
-        @use "sass:meta";
-        @use "sass:math" as *;
-        @use "sass:math" as math;
-        $first: meta.get-function("div");
-        $second: meta.get-function("div", $module: "math");
-        .bindings {
-          equal: $first == $second;
-          call: meta.call($first, 10, 2);
-          module-call: meta.call($second, 10, 2);
-          exists: meta.function-exists("div");
-        }
-        SCSS;
+    it(
+        'resolves star-imported builtins without global aliases as module callables',
+        function () {
+            $source = <<<'SCSS'
+            @use "sass:meta";
+            @use "sass:math" as *;
+            @use "sass:math" as math;
+            $first: meta.get-function("div");
+            $second: meta.get-function("div", $module: "math");
+            .bindings {
+              equal: $first == $second;
+              call: meta.call($first, 10, 2);
+              module-call: meta.call($second, 10, 2);
+              exists: meta.function-exists("div");
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .bindings {
-          equal: true;
-          call: 5;
-          module-call: 5;
-          exists: true;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .bindings {
+              equal: true;
+              call: 5;
+              module-call: 5;
+              exists: true;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    });
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    );
 
     it('prefers explicit star imports over legacy global builtins', function () {
         $source = <<<'SCSS'

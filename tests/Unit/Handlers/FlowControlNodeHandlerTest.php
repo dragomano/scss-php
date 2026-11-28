@@ -53,16 +53,27 @@ it('handles each for and while loops', function () {
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $each = $runtime->dispatcher()->compileWithContext(
-        new EachNode(['item'], new ListNode([new StringNode('a'), new StringNode('b')], 'space'), [
-            new DeclarationNode('value', new VariableReferenceNode('item')),
-        ]),
+        new EachNode(
+            ['item'],
+            new ListNode([
+                new StringNode('a'),
+                new StringNode('b'),
+            ], 'space'),
+            [new DeclarationNode('value', new VariableReferenceNode('item'))],
+        ),
         $ctx,
     );
 
     $for = $runtime->dispatcher()->compileWithContext(
-        new ForNode('i', new NumberNode(1), new NumberNode(2), true, [
-            new DeclarationNode('step', new VariableReferenceNode('i')),
-        ]),
+        new ForNode(
+            'i',
+            new NumberNode(1),
+            new NumberNode(2),
+            true,
+            [
+                new DeclarationNode('step', new VariableReferenceNode('i')),
+            ],
+        ),
         $ctx,
     );
 
@@ -87,7 +98,13 @@ it('throws when flow control loops exceed the iteration limit', function () {
     $ctx     = RuntimeFactory::context();
 
     expect(fn() => $runtime->dispatcher()->compileWithContext(
-        new ForNode('i', new NumberNode(1), new NumberNode(10001), true, []),
+        new ForNode(
+            'i',
+            new NumberNode(1),
+            new NumberNode(10001),
+            true,
+            [],
+        ),
         $ctx,
     ))->toThrow(MaxIterationsExceededException::class)
         ->and(fn() => $runtime->dispatcher()->compileWithContext(
@@ -101,7 +118,13 @@ it('throws for non-numeric loop boundaries', function () {
     $ctx     = RuntimeFactory::context();
 
     expect(fn() => $runtime->dispatcher()->compileWithContext(
-        new ForNode('i', new StringNode('abc'), new NumberNode(2), true, []),
+        new ForNode(
+            'i',
+            new StringNode('abc'),
+            new NumberNode(2),
+            true,
+            [],
+        ),
         $ctx,
     ))->toThrow(InvalidLoopBoundaryException::class);
 });
@@ -113,9 +136,16 @@ it('accepts numeric strings and grouped numeric loop boundaries', function () {
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $result = $runtime->dispatcher()->compileWithContext(
-        new ForNode('i', new StringNode('1'), new ListNode([new NullNode(), new NumberNode(2)], 'comma'), true, [
-            new DeclarationNode('step', new VariableReferenceNode('i')),
-        ]),
+        new ForNode(
+            'i',
+            new StringNode('1'),
+            new ListNode([
+                new NullNode(),
+                new NumberNode(2),
+            ], 'comma'),
+            true,
+            [new DeclarationNode('step', new VariableReferenceNode('i'))],
+        ),
         $ctx,
     );
 
@@ -129,9 +159,15 @@ it('preserves units in for-loop variable', function () {
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $result = $runtime->dispatcher()->compileWithContext(
-        new ForNode('i', new NumberNode(1, 'px'), new NumberNode(3, 'px'), true, [
-            new DeclarationNode('val', new VariableReferenceNode('i')),
-        ]),
+        new ForNode(
+            'i',
+            new NumberNode(1, 'px'),
+            new NumberNode(3, 'px'),
+            true,
+            [
+                new DeclarationNode('val', new VariableReferenceNode('i')),
+            ],
+        ),
         $ctx,
     );
 
@@ -145,60 +181,73 @@ it('produces empty output for exclusive range where from equals to', function ()
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.rule');
 
     $result = $runtime->dispatcher()->compileWithContext(
-        new ForNode('i', new NumberNode(1), new NumberNode(1), false, [
-            new DeclarationNode('b', new VariableReferenceNode('i')),
-        ]),
+        new ForNode(
+            'i',
+            new NumberNode(1),
+            new NumberNode(1),
+            false,
+            [
+                new DeclarationNode('b', new VariableReferenceNode('i')),
+            ],
+        ),
         $ctx,
     );
 
     expect($result)->toBe('');
 });
 
-it('restores the inherited declaration guard and scope when a flow-control body throws', function (bool $previousGuard) {
-    $ctx = RuntimeFactory::context();
+it(
+    'restores the inherited declaration guard and scope when a flow-control body throws',
+    function (bool $previousGuard) {
+        $ctx = RuntimeFactory::context();
 
-    $scope = $ctx->env->getCurrentScope();
-    $scope->ruleExecutionState()->setDeclarationGuard($previousGuard);
+        $scope = $ctx->env->getCurrentScope();
+        $scope->ruleExecutionState()->setDeclarationGuard($previousGuard);
 
-    $bodyState = null;
+        $bodyState = null;
 
-    $evaluation = mock(AstValueEvaluatorInterface::class);
+        $evaluation = mock(AstValueEvaluatorInterface::class);
 
-    $variableDeclarationApplier = mock(VariableDeclarationApplierInterface::class);
-    $variableDeclarationApplier->shouldReceive('apply')->once()->andReturn(false);
+        $variableDeclarationApplier = mock(VariableDeclarationApplierInterface::class);
+        $variableDeclarationApplier->shouldReceive('apply')->once()->andReturn(false);
 
-    $condition = mock(Condition::class);
-    $condition->shouldReceive('evaluate')->once()->andReturn(true);
+        $condition = mock(Condition::class);
+        $condition->shouldReceive('evaluate')->once()->andReturn(true);
 
-    $dispatcher = mock(NodeDispatcherInterface::class);
-    $dispatcher->shouldReceive('compileWithContext')->once()->andReturnUsing(
-        function (DeclarationNode $node, TraversalContext $bodyCtx) use (&$bodyState): never {
-            $bodyState = $bodyCtx->env->getCurrentScope()->ruleExecutionState();
-            expect($bodyState->declarationsAreGuarded())->toBeTrue();
+        $dispatcher = mock(NodeDispatcherInterface::class);
+        $dispatcher->shouldReceive('compileWithContext')->once()->andReturnUsing(
+            function (DeclarationNode $node, TraversalContext $bodyCtx) use (
+                &$bodyState
+            ): never {
+                $bodyState = $bodyCtx->env->getCurrentScope()->ruleExecutionState();
+                expect($bodyState->declarationsAreGuarded())->toBeTrue();
 
-            throw new SassErrorException('body failed');
-        },
-    );
+                throw new SassErrorException('body failed');
+            },
+        );
 
-    $render = mock(Render::class);
-    $render->shouldReceive('collectSourceMappings')->once()->andReturn(false);
+        $render = mock(Render::class);
+        $render->shouldReceive('collectSourceMappings')->once()->andReturn(false);
 
-    $handler = new FlowControlNodeHandler(
-        $dispatcher,
-        $evaluation,
-        $variableDeclarationApplier,
-        $condition,
-        mock(EachLoopBinderInterface::class),
-        $render,
-        new LoopIterator(),
-        mock(DeferredChunkManager::class),
-    );
+        $handler = new FlowControlNodeHandler(
+            $dispatcher,
+            $evaluation,
+            $variableDeclarationApplier,
+            $condition,
+            mock(EachLoopBinderInterface::class),
+            $render,
+            new LoopIterator(),
+            mock(DeferredChunkManager::class),
+        );
 
-    expect(fn() => $handler->handleIf(new IfNode('true', [new DeclarationNode('color', new StringNode('red'))]), $ctx))
-        ->toThrow(SassErrorException::class, 'body failed');
-    expect($bodyState)->toBeInstanceOf(RuleExecutionState::class);
-    /** @var RuleExecutionState $bodyState */
-    expect($bodyState->declarationsAreGuarded())->toBe($previousGuard)
-        ->and($scope->ruleExecutionState()->declarationsAreGuarded())->toBe($previousGuard)
-        ->and($ctx->env->getCurrentScope())->toBe($scope);
-})->with([false, true]);
+        expect(fn() => $handler->handleIf(new IfNode('true', [
+            new DeclarationNode('color', new StringNode('red')),
+        ]), $ctx), )
+            ->toThrow(SassErrorException::class, 'body failed');
+        expect($bodyState)->toBeInstanceOf(RuleExecutionState::class);
+        /** @var RuleExecutionState $bodyState */
+        expect($bodyState->declarationsAreGuarded())->toBe($previousGuard)
+            ->and($scope->ruleExecutionState()->declarationsAreGuarded())->toBe($previousGuard)
+            ->and($ctx->env->getCurrentScope())->toBe($scope);
+    },
+)->with([false, true]);

@@ -26,7 +26,10 @@ final readonly class ForwardConfigurationResolver
     {
         $value = $this->slashDivision->evaluate($expression, $env);
 
-        return new VariableEntry($value, valuePosition: $this->variables->expressionPosition($expression, $env));
+        return new VariableEntry($value, valuePosition: $this->variables->expressionPosition(
+            $expression,
+            $env,
+        ));
     }
 
     /** @return array<string, VariableEntry> */
@@ -41,7 +44,10 @@ final readonly class ForwardConfigurationResolver
         $incoming = $this->collectIncomingConfiguration($env);
 
         if ($incoming !== []) {
-            foreach ($this->stripPrefixFromConfiguration($incoming, $node->prefix) as $name => $value) {
+            foreach ($this->stripPrefixFromConfiguration(
+                $incoming,
+                $node->prefix,
+            ) as $name => $value) {
                 $resolved[$name] ??= $value;
             }
         }
@@ -71,7 +77,10 @@ final readonly class ForwardConfigurationResolver
 
             $forwardedName = substr($name, strlen($prefix));
 
-            if ($forwardedName === '' || array_key_exists($forwardedName, $resolvedConfiguration)) {
+            if ($forwardedName === '' || array_key_exists(
+                $forwardedName,
+                $resolvedConfiguration,
+            )) {
                 continue;
             }
 

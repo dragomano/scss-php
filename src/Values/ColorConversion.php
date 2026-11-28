@@ -150,11 +150,16 @@ final class ColorConversion
             && $target !== 'oklab'
             && (
                 $target !== 'rgb'
-                || ! in_array($mathSpace, ['srgb', 'srgb-linear', 'hsl', 'hwb'], true)
+                || ! in_array(
+                    $mathSpace,
+                    ['srgb', 'srgb-linear', 'hsl', 'hwb'],
+                    true,
+                )
             )
         ) {
             $result = ColorChannelDecoder::normalizeNaNChannels(
-                [$result[0], $result[1], $result[2]],
+                [
+                    $result[0], $result[1], $result[2]],
             );
         }
 
@@ -245,7 +250,11 @@ final class ColorConversion
             'oklab' => [$lightness, $a, $b],
             'lch',
             'oklch' => [$lightness, $chroma, $hue],
-            default => in_array($space, ['hsl', 'hwb', 'lab', 'lch', 'oklab', 'oklch'], true)
+            default => in_array(
+                $space,
+                ['hsl', 'hwb', 'lab', 'lch', 'oklab', 'oklch'],
+                true,
+            )
                 ? [false, false, false]
                 : [$channels[0] === null, $channels[1] === null, $channels[2] === null],
         };

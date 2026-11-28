@@ -20,7 +20,10 @@ final class Environment
     public function enterScope(?Scope $parent = null, ?string $callableDirectory = null): void
     {
         $this->scopeStack[] = $this->currentScope;
-        $this->currentScope = new Scope($parent ?? $this->currentScope, callableDirectory: $callableDirectory);
+        $this->currentScope = new Scope(
+            $parent ?? $this->currentScope,
+            callableDirectory: $callableDirectory,
+        );
     }
 
     public function exitScope(): void
@@ -66,5 +69,4 @@ final class Environment
 
         return null;
     }
-
 }

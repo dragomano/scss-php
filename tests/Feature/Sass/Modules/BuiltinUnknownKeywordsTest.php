@@ -21,13 +21,22 @@ describe('Builtin unknown keyword workflow', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())), loader: new MemoryLoader($files, '/'));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
-            expect($compiler->compileString('@use "sass:math"; .recovered { value:math.abs($number:-2); }'))
-                ->toEqualCss($style === Style::EXPANDED ? ".recovered {\n  value: 2;\n}" : '.recovered{value:2}');
+            expect(
+                $compiler->compileString(
+                    '@use "sass:math"; .recovered { value:math.abs($number:-2); }',
+                ),
+            )
+                ->toEqualCss(
+                    $style === Style::EXPANDED ? ".recovered {\n  value: 2;\n}" : '.recovered{value:2}',
+                );
 
             return;
         }

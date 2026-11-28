@@ -30,15 +30,18 @@ describe('Builtin required argument binding', function () {
         [fn(): SassValue => new SassString('')],
     ]);
 
-    it('validates missing parameters before inspecting supplied values or unknown names', function (Closure $create) {
-        $module = new SassMathModule();
-        $value  = $create();
-        $named  = ['exponent' => $value, 'extra' => $value];
+    it(
+        'validates missing parameters before inspecting supplied values or unknown names',
+        function (Closure $create) {
+            $module = new SassMathModule();
+            $value  = $create();
+            $named  = ['exponent' => $value, 'extra' => $value];
 
-        expect(fn() => $module->call('pow', [], $named))
-            ->toThrow(MissingArgumentException::class, 'Missing argument $base.');
-        expect($named)->toBe(['exponent' => $value, 'extra' => $value]);
-    })->with([
+            expect(fn() => $module->call('pow', [], $named))
+                ->toThrow(MissingArgumentException::class, 'Missing argument $base.');
+            expect($named)->toBe(['exponent' => $value, 'extra' => $value]);
+        },
+    )->with([
         [fn(): SassValue => SassNull::instance()],
         [fn(): SassValue => SassBoolean::fromBool(false)],
         [fn(): SassValue => new SassNumber(0)],
@@ -52,7 +55,10 @@ describe('Builtin required argument binding', function () {
         expect(fn() => $module->call('insert', [1 => $value], ['insert' => $value]))
             ->toThrow(MissingArgumentException::class, 'Missing argument $string.');
         expect(fn() => $module->call('insert', [$value, $value], ['insert' => $value]))
-            ->toThrow(DuplicateArgumentException::class, 'Argument $insert was passed both by position and by name.');
+            ->toThrow(
+                DuplicateArgumentException::class,
+                'Argument $insert was passed both by position and by name.',
+            );
     });
 
     it('preserves literal keyword spelling and input identity', function (bool $reverse) {

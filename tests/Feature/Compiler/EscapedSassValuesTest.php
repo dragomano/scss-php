@@ -57,48 +57,57 @@ describe('Escaped Sass values', function () {
         CSS;
 
         expect((new Compiler())->compileString($source))->toEqualCss($expanded)
-            ->and((new Compiler(new CompilerOptions(style: Style::COMPRESSED)))->compileString($source))->toEqualCss($compressed);
+            ->and(
+                (new Compiler(new CompilerOptions(style: Style::COMPRESSED)))->compileString(
+                    $source,
+                ),
+            )->toEqualCss(
+                $compressed,
+            );
     });
 
-    it('looks up names passed as plain CSS function values and preserves callable escapes', function () {
-        $compiler = new Compiler(loader: new MemoryLoader([
-            '_helpers.scss' => <<<'SCSS'
-            @function \24() { @return null; }
-            @mixin \24 {}
-            SCSS,
-        ]));
+    it(
+        'looks up names passed as plain CSS function values and preserves callable escapes',
+        function () {
+            $compiler = new Compiler(loader: new MemoryLoader([
+                '_helpers.scss' => <<<'SCSS'
+                @function \24() { @return null; }
+                @mixin \24 {}
+                SCSS,
+            ]));
 
-        $source = <<<'SCSS'
-        @use 'sass:meta';
-        @use 'sass:string';
-        @use 'helpers';
-        $\$: 1;
-        @function \$() { @return null; }
-        @mixin \$ {}
+            $source = <<<'SCSS'
+            @use 'sass:meta';
+            @use 'sass:string';
+            @use 'helpers';
+            $\$: 1;
+            @function \$() { @return null; }
+            @mixin \$ {}
 
-        a {
-          function: meta.function-exists(unquoted("\\24"));
-          mixin: meta.mixin-exists(unquoted("\\24"));
-          global-variable: meta.global-variable-exists(unquoted("\\24"));
-          variable: meta.variable-exists(unquoted("\\24"));
-          normalized: meta.mixin-exists(string.unquote("\\$"));
-          functions: meta.inspect(meta.module-functions('helpers'));
-          mixins: meta.inspect(meta.module-mixins('helpers'));
-        }
-        SCSS;
+            a {
+              function: meta.function-exists(unquoted("\\24"));
+              mixin: meta.mixin-exists(unquoted("\\24"));
+              global-variable: meta.global-variable-exists(unquoted("\\24"));
+              variable: meta.variable-exists(unquoted("\\24"));
+              normalized: meta.mixin-exists(string.unquote("\\$"));
+              functions: meta.inspect(meta.module-functions('helpers'));
+              mixins: meta.inspect(meta.module-mixins('helpers'));
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        a {
-          function: false;
-          mixin: false;
-          global-variable: false;
-          variable: false;
-          normalized: true;
-          functions: ("\\$": get-function("\\$"));
-          mixins: ("\\$": get-mixin("\\$"));
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            a {
+              function: false;
+              mixin: false;
+              global-variable: false;
+              variable: false;
+              normalized: true;
+              functions: ("\\$": get-function("\\$"));
+              mixins: ("\\$": get-mixin("\\$"));
+            }
+            CSS;
 
-        expect($compiler->compileString($source))->toEqualCss($expected);
-    });
+            expect($compiler->compileString($source))->toEqualCss($expected);
+        },
+    );
 });

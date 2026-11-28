@@ -63,7 +63,11 @@ final readonly class ColorModifier
 
         if (ColorChannelSchema::isLegacySpace($source)) {
             foreach ($channels as $channel) {
-                if (in_array($channel, ['red', 'green', 'blue'], true)) {
+                if (in_array(
+                    $channel,
+                    ['red', 'green', 'blue'],
+                    true,
+                )) {
                     return 'rgb';
                 }
 
@@ -99,12 +103,21 @@ final readonly class ColorModifier
         ?string $space = null,
         ?array $originSrgbChannels = null,
     ): array {
-        if (! in_array($mode, ['change', 'adjust', 'scale'], true)) {
+        if (! in_array(
+            $mode,
+            ['change', 'adjust', 'scale'],
+            true,
+        )) {
             throw new LogicException('Unknown color modification mode.');
         }
 
         $source = $this->requireSpace($source, $mode . '-color');
-        $target = $this->resolveSpace($source, array_keys($provided), $space, $mode . '-color');
+        $target = $this->resolveSpace(
+            $source,
+            array_keys($provided),
+            $space,
+            $mode . '-color',
+        );
 
         if ($source !== $target) {
             if ($space === null && ColorChannelSchema::isLegacySpace($source)) {
@@ -156,14 +169,24 @@ final readonly class ColorModifier
                         throw InvalidColorChannelsException::notScalable($name);
                     }
 
-                    $amount = ColorChannelDecoder::requireRange($name, $amount, '%', -100.0, 100.0);
+                    $amount = ColorChannelDecoder::requireRange(
+                        $name,
+                        $amount,
+                        '%',
+                        -100.0,
+                        100.0,
+                    );
                 } elseif ($type === 'alpha' && $mode === 'change') {
                     $amount = ColorChannelDecoder::requireRange($name, $amount, null, 0.0, 1.0);
                 }
 
                 if (
                     $type === 'hue'
-                    && ($mode === 'adjust' || $target === 'lch' || $target === 'oklch')
+                    && (
+                        $mode === 'adjust'
+                        || $target === 'lch'
+                        || $target === 'oklch'
+                    )
                 ) {
                     $amount = fmod($amount, 360.0);
                 }

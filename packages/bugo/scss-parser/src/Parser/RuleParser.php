@@ -48,7 +48,9 @@ final readonly class RuleParser
 
         $this->stream->skipWhitespace();
 
-        while ($this->stream->is(TokenType::COMMENT_LOUD) || $this->stream->is(TokenType::COMMENT_PRESERVED)) {
+        while ($this->stream->is(TokenType::COMMENT_LOUD) || $this->stream->is(
+            TokenType::COMMENT_PRESERVED,
+        )) {
             $this->stream->advance();
             $this->stream->skipWhitespace();
         }
@@ -123,7 +125,10 @@ final readonly class RuleParser
         if ($this->context->isInsideBraces() && $this->stream->is(TokenType::CSS_VARIABLE)) {
             $token = $this->stream->current();
 
-            if (str_starts_with($token->value, '--') && ! $this->isVariableNameContinuedByInterpolation()) {
+            if (str_starts_with(
+                $token->value,
+                '--',
+            ) && ! $this->isVariableNameContinuedByInterpolation()) {
                 return $this->parseCssVariableDeclaration($token);
             }
         }
@@ -246,11 +251,15 @@ final readonly class RuleParser
                 continue;
             }
 
-            if (in_array($token->type, [
-                TokenType::COMMENT_SILENT,
-                TokenType::COMMENT_LOUD,
-                TokenType::COMMENT_PRESERVED,
-            ], true)) {
+            if (in_array(
+                $token->type,
+                [
+                    TokenType::COMMENT_SILENT,
+                    TokenType::COMMENT_LOUD,
+                    TokenType::COMMENT_PRESERVED,
+                ],
+                true,
+            )) {
                 $this->stream->advance();
 
                 $commentLine = $token->layoutLine();
@@ -312,7 +321,9 @@ final readonly class RuleParser
             $hasDoubleColon = $separator->type === TokenType::DOUBLE_COLON;
             $start          = $hasDoubleColon ? $separator->start + 1 : $this->stream->current()->start;
             $value          = $this->stream->record(
-                new StringNode(($hasDoubleColon ? ':' : '') . $this->valueContext->parseCustomPropertyValue()),
+                new StringNode(
+                    ($hasDoubleColon ? ':' : '') . $this->valueContext->parseCustomPropertyValue(),
+                ),
                 $start,
             );
         } else {
@@ -344,7 +355,12 @@ final readonly class RuleParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if (TokenStreamHelper::consumeInterpolationFragment($this->stream, $buffer, $interpolationDepth, $token)) {
+            if (TokenStreamHelper::consumeInterpolationFragment(
+                $this->stream,
+                $buffer,
+                $interpolationDepth,
+                $token,
+            )) {
                 continue;
             }
 
@@ -375,7 +391,10 @@ final readonly class RuleParser
             if ($depth === 0 && $bracketDepth === 0 && $token->type === TokenType::COLON) {
                 $nextToken = $this->stream->peek();
 
-                if ($nextToken->type === TokenType::COLON || $nextToken->type === TokenType::DOUBLE_COLON) {
+                if (
+                    $nextToken->type === TokenType::COLON
+                    || $nextToken->type === TokenType::DOUBLE_COLON
+                ) {
                     $buffer .= ':';
 
                     $this->stream->advance();
@@ -404,11 +423,15 @@ final readonly class RuleParser
 
                 $this->stream->setPosition($savedPos);
 
-                if (! in_array($afterColon->type, [
-                    TokenType::LBRACE,
-                    TokenType::SEMICOLON,
-                    TokenType::EOF,
-                ], true)) {
+                if (! in_array(
+                    $afterColon->type,
+                    [
+                        TokenType::LBRACE,
+                        TokenType::SEMICOLON,
+                        TokenType::EOF,
+                    ],
+                    true,
+                )) {
                     $buffer .= ':';
 
                     $this->stream->advance();
@@ -428,11 +451,15 @@ final readonly class RuleParser
                 break;
             }
 
-            if (in_array($token->type, [
-                TokenType::COMMENT_LOUD,
-                TokenType::COMMENT_PRESERVED,
-                TokenType::COMMENT_SILENT,
-            ], true)) {
+            if (in_array(
+                $token->type,
+                [
+                    TokenType::COMMENT_LOUD,
+                    TokenType::COMMENT_PRESERVED,
+                    TokenType::COMMENT_SILENT,
+                ],
+                true,
+            )) {
                 $attachedComment = $token->type !== TokenType::COMMENT_SILENT
                     && $this->context->isInsideBraces()
                     && $buffer !== ''
@@ -615,7 +642,12 @@ final readonly class RuleParser
         $this->stream->skipWhitespace();
 
         if ($this->stream->match(TokenType::COLON, TokenType::DOUBLE_COLON)) {
-            return $this->parseDeclarationFromProperty($token->value, $line, $column, $layoutPosition);
+            return $this->parseDeclarationFromProperty(
+                $token->value,
+                $line,
+                $column,
+                $layoutPosition,
+            );
         }
 
         return new DeclarationNode(

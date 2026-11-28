@@ -24,7 +24,10 @@ final readonly class OutputOptimizer
 
     public function optimizeBody(string $css, CompilerOptions $options): string
     {
-        if ($options->style === Style::COMPRESSED && ! $options->usesCanonicalCompressedSyntax()) {
+        if (
+            $options->style === Style::COMPRESSED
+            && ! $options->usesCanonicalCompressedSyntax()
+        ) {
             $css = $this->removeSourceMapComments($css);
         }
 

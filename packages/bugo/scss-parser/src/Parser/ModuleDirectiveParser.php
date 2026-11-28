@@ -224,16 +224,14 @@ final readonly class ModuleDirectiveParser
      */
     private function parseModuleConfigurationWithDefaultModifier(): array
     {
-        return $this->parseModuleConfigurationEntries(
-            function (AstNode $value): array {
-                $modifiers = $this->context->parseValueModifiers();
+        return $this->parseModuleConfigurationEntries(function (AstNode $value): array {
+            $modifiers = $this->context->parseValueModifiers();
 
-                return [
-                    'value'   => $value,
-                    'default' => $modifiers['default'],
-                ];
-            },
-        );
+            return [
+                'value'   => $value,
+                'default' => $modifiers['default'],
+            ];
+        }, );
     }
 
     /**
@@ -271,7 +269,10 @@ final readonly class ModuleDirectiveParser
             }
 
             $value = $this->context
-                ->parseValueUntil([TokenType::COMMA, TokenType::RPAREN]) ?? new ListNode([], 'comma');
+                ->parseValueUntil([TokenType::COMMA, TokenType::RPAREN]) ?? new ListNode(
+                    [],
+                    'comma',
+                );
 
             $configuration[$name] = $buildEntry($value);
 

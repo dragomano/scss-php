@@ -55,13 +55,19 @@ describe('SelectorTokenizer', function () {
         expect($this->tokenizer->doesCompoundSatisfy('div.foo.bar', '.foo'))->toBeTrue();
     });
 
-    it('doesCompoundSatisfy() returns false when candidate missing required token', function () {
-        expect($this->tokenizer->doesCompoundSatisfy('div.bar', '.foo'))->toBeFalse();
-    });
+    it(
+        'doesCompoundSatisfy() returns false when candidate missing required token',
+        function () {
+            expect($this->tokenizer->doesCompoundSatisfy('div.bar', '.foo'))->toBeFalse();
+        },
+    );
 
-    it('doesCompoundSatisfy() returns false for empty candidate with non-empty requirement', function () {
-        expect($this->tokenizer->doesCompoundSatisfy('', '.foo'))->toBeFalse();
-    });
+    it(
+        'doesCompoundSatisfy() returns false for empty candidate with non-empty requirement',
+        function () {
+            expect($this->tokenizer->doesCompoundSatisfy('', '.foo'))->toBeFalse();
+        },
+    );
 
     it('doesCompoundSatisfy() returns true for empty required', function () {
         expect($this->tokenizer->doesCompoundSatisfy('div', ''))->toBeTrue();
@@ -81,9 +87,12 @@ describe('SelectorTokenizer', function () {
         expect($this->tokenizer->unifyCompounds('.foo', '.foo'))->toBe('.foo');
     });
 
-    it('unifyCompounds() returns universal selector when only universal selectors remain', function () {
-        expect($this->tokenizer->unifyCompounds('*', '*'))->toBe('*');
-    });
+    it(
+        'unifyCompounds() returns universal selector when only universal selectors remain',
+        function () {
+            expect($this->tokenizer->unifyCompounds('*', '*'))->toBe('*');
+        },
+    );
 
     it('unifyCompounds() returns null for incompatible element types', function () {
         $result = $this->tokenizer->unifyCompounds('div', 'span');
@@ -107,13 +116,23 @@ describe('SelectorTokenizer', function () {
         expect($this->tokenizer->hasUnsupportedTopLevelCombinator('div span'))->toBeFalse();
     });
 
-    it('hasUnsupportedTopLevelCombinator() ignores combinators inside parentheses', function () {
-        expect($this->tokenizer->hasUnsupportedTopLevelCombinator(':is(a > b)'))->toBeFalse();
-    });
+    it(
+        'hasUnsupportedTopLevelCombinator() ignores combinators inside parentheses',
+        function () {
+            expect(
+                $this->tokenizer->hasUnsupportedTopLevelCombinator(':is(a > b)'),
+            )->toBeFalse();
+        },
+    );
 
-    it('hasUnsupportedTopLevelCombinator() ignores combinators inside quoted attribute values', function () {
-        expect($this->tokenizer->hasUnsupportedTopLevelCombinator('[data-test="a>b"] span'))->toBeFalse();
-    });
+    it(
+        'hasUnsupportedTopLevelCombinator() ignores combinators inside quoted attribute values',
+        function () {
+            expect(
+                $this->tokenizer->hasUnsupportedTopLevelCombinator('[data-test="a>b"] span'),
+            )->toBeFalse();
+        },
+    );
 
     it('detects leading combinators in selectors', function (string $selector, bool $expected) {
         expect($this->tokenizer->hasLeadingTopLevelCombinator($selector))->toBe($expected);
@@ -127,36 +146,74 @@ describe('SelectorTokenizer', function () {
     ]);
 
     it('treats attribute selectors as operands between combinators', function () {
-        expect($this->tokenizer->hasBogusTopLevelCombinatorSequence('.a > [class*=table] > .b'))->toBeFalse()
-            ->and($this->tokenizer->hasBogusTopLevelCombinatorSequence('.a > [class*=btn] + [class*=btn]'))->toBeFalse()
-            ->and($this->tokenizer->hasBogusTopLevelCombinatorSequence('.a > [data-value="> +"] > .b'))->toBeFalse()
-            ->and($this->tokenizer->hasBogusTopLevelCombinatorSequence('.a > [class*=table] > + .b'))->toBeTrue();
+        expect(
+            $this->tokenizer->hasBogusTopLevelCombinatorSequence('.a > [class*=table] > .b'),
+        )->toBeFalse()
+            ->and(
+                $this->tokenizer->hasBogusTopLevelCombinatorSequence(
+                    '.a > [class*=btn] + [class*=btn]',
+                ),
+            )->toBeFalse()
+            ->and(
+                $this->tokenizer->hasBogusTopLevelCombinatorSequence(
+                    '.a > [data-value="> +"] > .b',
+                ),
+            )->toBeFalse()
+            ->and(
+                $this->tokenizer->hasBogusTopLevelCombinatorSequence(
+                    '.a > [class*=table] > + .b',
+                ),
+            )->toBeTrue();
     });
 
-    it('hasBogusTopLevelCombinatorSequence() detects repeated top-level combinators', function () {
-        expect($this->tokenizer->hasBogusTopLevelCombinatorSequence('div > + span'))->toBeTrue();
-    });
+    it(
+        'hasBogusTopLevelCombinatorSequence() detects repeated top-level combinators',
+        function () {
+            expect(
+                $this->tokenizer->hasBogusTopLevelCombinatorSequence('div > + span'),
+            )->toBeTrue();
+        },
+    );
 
     it('hasBogusTopLevelCombinatorSequence() detects nested combinator sequences', function () {
-        expect($this->tokenizer->hasBogusTopLevelCombinatorSequence(':is(div > + span) a'))->toBeTrue();
+        expect(
+            $this->tokenizer->hasBogusTopLevelCombinatorSequence(':is(div > + span) a'),
+        )->toBeTrue();
     });
 
-    it('hasBogusTopLevelCombinatorSequence() ignores quoted attribute content and still detects top-level repeats', function () {
-        expect($this->tokenizer->hasBogusTopLevelCombinatorSequence('[data-test="a>b"] > + span'))->toBeTrue();
-    });
+    it(
+        'hasBogusTopLevelCombinatorSequence() ignores quoted attribute content and still detects top-level repeats',
+        function () {
+            expect(
+                $this->tokenizer->hasBogusTopLevelCombinatorSequence(
+                    '[data-test="a>b"] > + span',
+                ),
+            )->toBeTrue();
+        },
+    );
 
     describe('hasAdjacentCompoundSelectors()', function () {
         it('detects attribute selector immediately followed by type selector', function () {
             expect($this->tokenizer->hasAdjacentCompoundSelectors('[class]a'))->toBeTrue();
         });
 
-        it('detects attribute selector immediately followed by type selector with value', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('[href="x"]div'))->toBeTrue();
-        });
+        it(
+            'detects attribute selector immediately followed by type selector with value',
+            function () {
+                expect(
+                    $this->tokenizer->hasAdjacentCompoundSelectors('[href="x"]div'),
+                )->toBeTrue();
+            },
+        );
 
-        it('detects attribute selector immediately followed by type selector (span)', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('[attr]span'))->toBeTrue();
-        });
+        it(
+            'detects attribute selector immediately followed by type selector (span)',
+            function () {
+                expect(
+                    $this->tokenizer->hasAdjacentCompoundSelectors('[attr]span'),
+                )->toBeTrue();
+            },
+        );
 
         it('detects universal selector immediately followed by type selector', function () {
             expect($this->tokenizer->hasAdjacentCompoundSelectors('*div'))->toBeTrue();
@@ -194,7 +251,9 @@ describe('SelectorTokenizer', function () {
         });
 
         it('returns false for attribute followed by pseudo-class', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('[disabled]:hover'))->toBeFalse();
+            expect(
+                $this->tokenizer->hasAdjacentCompoundSelectors('[disabled]:hover'),
+            )->toBeFalse();
         });
 
         it('returns false for whitespace-separated selectors', function () {
@@ -214,7 +273,9 @@ describe('SelectorTokenizer', function () {
         });
 
         it('returns false for complex valid selector with multiple compounds', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('div.foo > a[href]:hover'))->toBeFalse();
+            expect(
+                $this->tokenizer->hasAdjacentCompoundSelectors('div.foo > a[href]:hover'),
+            )->toBeFalse();
         });
 
         it('returns false for universal selector alone', function () {
@@ -226,23 +287,41 @@ describe('SelectorTokenizer', function () {
         });
 
         it('returns false for quoted attribute value containing a letter', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('[data-type="adiv"]'))->toBeFalse();
+            expect(
+                $this->tokenizer->hasAdjacentCompoundSelectors('[data-type="adiv"]'),
+            )->toBeFalse();
         });
 
-        it('returns false for attribute with single-quoted value containing a letter', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors("[data-type='adiv']"))->toBeFalse();
-        });
+        it(
+            'returns false for attribute with single-quoted value containing a letter',
+            function () {
+                expect(
+                    $this->tokenizer->hasAdjacentCompoundSelectors("[data-type='adiv']"),
+                )->toBeFalse();
+            },
+        );
 
-        it('returns false for attribute with quoted value where closing quote matches opening', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('[href="http://example.com"]'))->toBeFalse();
-        });
+        it(
+            'returns false for attribute with quoted value where closing quote matches opening',
+            function () {
+                expect(
+                    $this->tokenizer->hasAdjacentCompoundSelectors(
+                        '[href="http://example.com"]',
+                    ),
+                )->toBeFalse();
+            },
+        );
 
         it('returns false for pseudo-element with double colon', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('[disabled]::after'))->toBeFalse();
+            expect(
+                $this->tokenizer->hasAdjacentCompoundSelectors('[disabled]::after'),
+            )->toBeFalse();
         });
 
         it('returns false for pseudo-class with function argument', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('li:nth-child(2n+1)'))->toBeFalse();
+            expect(
+                $this->tokenizer->hasAdjacentCompoundSelectors('li:nth-child(2n+1)'),
+            )->toBeFalse();
         });
 
         it('detects adjacent compound after pseudo-class function', function () {
@@ -262,11 +341,15 @@ describe('SelectorTokenizer', function () {
         });
 
         it('returns false for pseudo-class with nested parentheses', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors(':is(:not(.a))'))->toBeFalse();
+            expect(
+                $this->tokenizer->hasAdjacentCompoundSelectors(':is(:not(.a))'),
+            )->toBeFalse();
         });
 
         it('detects adjacent compound after pseudo with nested parens', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors(':is(:not(.a))div'))->toBeTrue();
+            expect(
+                $this->tokenizer->hasAdjacentCompoundSelectors(':is(:not(.a))div'),
+            )->toBeTrue();
         });
     });
 
@@ -292,7 +375,9 @@ describe('SelectorTokenizer', function () {
     });
 
     it('orderTokens() ignores empty tokens while preserving selector ordering', function () {
-        expect($this->tokenizer->orderTokens(['', '.bar', '#foo', ':hover']))->toBe(['#foo', '.bar', ':hover']);
+        expect($this->tokenizer->orderTokens(['', '.bar', '#foo', ':hover']))->toBe(
+            ['#foo', '.bar', ':hover'],
+        );
     });
 
     it('extractTypeToken() returns element name', function () {
@@ -301,9 +386,12 @@ describe('SelectorTokenizer', function () {
         expect($this->tokenizer->extractTypeToken($tokens))->toBe('div');
     });
 
-    it('extractTypeToken() skips attributes and returns the universal selector when no type token exists', function () {
-        expect($this->tokenizer->extractTypeToken(['[type="text"]', '*']))->toBe('*');
-    });
+    it(
+        'extractTypeToken() skips attributes and returns the universal selector when no type token exists',
+        function () {
+            expect($this->tokenizer->extractTypeToken(['[type="text"]', '*']))->toBe('*');
+        },
+    );
 
     it('extractIdToken() returns id token', function () {
         $tokens = $this->tokenizer->tokenizeCompound('#main.foo');
@@ -329,13 +417,27 @@ describe('SelectorTokenizer', function () {
         expect($this->tokenizer->replaceTokensInCompound('', ['.foo'], '.bar'))->toBeNull();
     });
 
-    it('replaceTokensInCompound() returns null when target tokens are not present', function () {
-        expect($this->tokenizer->replaceTokensInCompound('div.bar', ['.foo'], '.baz'))->toBeNull();
-    });
+    it(
+        'replaceTokensInCompound() returns null when target tokens are not present',
+        function () {
+            expect($this->tokenizer->replaceTokensInCompound(
+                'div.bar',
+                ['.foo'],
+                '.baz',
+            ), )->toBeNull();
+        },
+    );
 
-    it('replaceTokensInCompound() returns null when replacement conflicts with remaining type', function () {
-        expect($this->tokenizer->replaceTokensInCompound('div.foo', ['.foo'], 'span'))->toBeNull();
-    });
+    it(
+        'replaceTokensInCompound() returns null when replacement conflicts with remaining type',
+        function () {
+            expect($this->tokenizer->replaceTokensInCompound(
+                'div.foo',
+                ['.foo'],
+                'span',
+            ), )->toBeNull();
+        },
+    );
 
     it('splitAtTopLevel() splits by comma at top level', function () {
         $result = $this->tokenizer->splitAtTopLevel('a, b, c', [',']);
@@ -347,10 +449,17 @@ describe('SelectorTokenizer', function () {
         expect($result)->toBe([':is(a, b)', 'c']);
     });
 
-    it('splitAtTopLevel() with handleQuotes ignores separators inside quoted strings', function () {
-        $result = $this->tokenizer->splitAtTopLevel('a["x,y"], b', [','], true);
-        expect($result)->toBe(['a["x,y"]', 'b']);
-    });
+    it(
+        'splitAtTopLevel() with handleQuotes ignores separators inside quoted strings',
+        function () {
+            $result = $this->tokenizer->splitAtTopLevel(
+                'a["x,y"], b',
+                [','],
+                true,
+            );
+            expect($result)->toBe(['a["x,y"]', 'b']);
+        },
+    );
 
     describe('tokenizeCompound() additional coverage', function () {
         it('skips unknown characters like combinators', function () {
@@ -372,9 +481,12 @@ describe('SelectorTokenizer', function () {
             expect($this->tokenizer->doesCompoundSatisfy('.foo', 'div'))->toBeFalse();
         });
 
-        it('returns false when candidate has universal type but required has specific type', function () {
-            expect($this->tokenizer->doesCompoundSatisfy('*', 'div'))->toBeFalse();
-        });
+        it(
+            'returns false when candidate has universal type but required has specific type',
+            function () {
+                expect($this->tokenizer->doesCompoundSatisfy('*', 'div'))->toBeFalse();
+            },
+        );
 
         it('skips wildcards and empty tokens when checking required tokens', function () {
             expect($this->tokenizer->doesCompoundSatisfy('div.foo', '*'))->toBeTrue();
@@ -386,9 +498,12 @@ describe('SelectorTokenizer', function () {
     });
 
     describe('unifyCompounds() additional coverage', function () {
-        it('returns null when candidate type is incompatible with required type via left', function () {
-            expect($this->tokenizer->unifyCompounds('span.foo', 'div.bar'))->toBeNull();
-        });
+        it(
+            'returns null when candidate type is incompatible with required type via left',
+            function () {
+                expect($this->tokenizer->unifyCompounds('span.foo', 'div.bar'))->toBeNull();
+            },
+        );
 
         it('resolves type from right when left type is universal', function () {
             $result = $this->tokenizer->unifyCompounds('*', 'div');
@@ -403,44 +518,73 @@ describe('SelectorTokenizer', function () {
 
     describe('replaceTokensInCompound() additional coverage', function () {
         it('puts replacement tokens before remaining when target type exists', function () {
-            $result = $this->tokenizer->replaceTokensInCompound('div.foo', ['div'], 'span');
+            $result = $this->tokenizer->replaceTokensInCompound(
+                'div.foo',
+                ['div'],
+                'span',
+            );
             expect($result)->toBe('span.foo');
         });
 
-        it('normalizes pseudo order when remaining has both pseudo and class-like tokens', function () {
-            $result = $this->tokenizer->replaceTokensInCompound('.foo:hover', ['.foo'], '.bar');
-            expect($result)->toBe('.bar:hover');
-        });
+        it(
+            'normalizes pseudo order when remaining has both pseudo and class-like tokens',
+            function () {
+                $result = $this->tokenizer->replaceTokensInCompound(
+                    '.foo:hover',
+                    ['.foo'],
+                    '.bar',
+                );
+                expect($result)->toBe('.bar:hover');
+            },
+        );
 
         it('returns replacement when target tokens fully match compound', function () {
-            $result = $this->tokenizer->replaceTokensInCompound('.foo', ['.foo'], '.bar');
+            $result = $this->tokenizer->replaceTokensInCompound(
+                '.foo',
+                ['.foo'],
+                '.bar',
+            );
             expect($result)->toBe('.bar');
         });
 
         it('skips duplicate tokens from replacement when target type exists', function () {
-            $result = $this->tokenizer->replaceTokensInCompound('.foo.bar', ['.foo'], '.bar');
+            $result = $this->tokenizer->replaceTokensInCompound(
+                '.foo.bar',
+                ['.foo'],
+                '.bar',
+            );
             expect($result)->toBe('.bar');
         });
 
         it('puts remaining tokens before replacement when no target type', function () {
-            $result = $this->tokenizer->replaceTokensInCompound('.foo:hover', [':hover'], '.baz');
+            $result = $this->tokenizer->replaceTokensInCompound(
+                '.foo:hover',
+                [':hover'],
+                '.baz',
+            );
             expect($result)->toBe('.foo.baz');
         });
     });
 
     describe('hasBogusTopLevelCombinatorSequence() additional coverage', function () {
         it('resets combinator state after non-space non-combinator character', function () {
-            expect($this->tokenizer->hasBogusTopLevelCombinatorSequence('div > a + b'))->toBeFalse();
+            expect(
+                $this->tokenizer->hasBogusTopLevelCombinatorSequence('div > a + b'),
+            )->toBeFalse();
         });
     });
 
     describe('hasUnsupportedTopLevelCombinator() additional coverage', function () {
         it('detects general sibling combinator', function () {
-            expect($this->tokenizer->hasUnsupportedTopLevelCombinator('div ~ span'))->toBeTrue();
+            expect(
+                $this->tokenizer->hasUnsupportedTopLevelCombinator('div ~ span'),
+            )->toBeTrue();
         });
 
         it('ignores combinators inside single-quoted attribute values', function () {
-            expect($this->tokenizer->hasUnsupportedTopLevelCombinator("[data-test='a>b'] span"))->toBeFalse();
+            expect(
+                $this->tokenizer->hasUnsupportedTopLevelCombinator("[data-test='a>b'] span"),
+            )->toBeFalse();
         });
     });
 
@@ -466,21 +610,30 @@ describe('SelectorTokenizer', function () {
         });
 
         it('handles single-quoted attribute values with handleQuotes', function () {
-            $result = $this->tokenizer->splitAtTopLevel("a['x,y'], b", [','], true);
+            $result = $this->tokenizer->splitAtTopLevel(
+                "a['x,y'], b",
+                [','],
+                true,
+            );
             expect($result)->toBe(["a['x,y']", 'b']);
         });
     });
 
     describe('inspectTopLevelCombinators() additional coverage', function () {
         it('handles single-quoted attribute values', function () {
-            expect($this->tokenizer->hasUnsupportedTopLevelCombinator("[href='http://example.com'] span"))->toBeFalse();
+            expect(
+                $this->tokenizer->hasUnsupportedTopLevelCombinator(
+                    "[href='http://example.com'] span",
+                ),
+            )->toBeFalse();
         });
 
         it('detects combinators after closing paren', function () {
-            expect($this->tokenizer->hasUnsupportedTopLevelCombinator(':is(a) > b'))->toBeTrue();
+            expect(
+                $this->tokenizer->hasUnsupportedTopLevelCombinator(':is(a) > b'),
+            )->toBeTrue();
         });
     });
-
 });
 
 describe('SelectorTokenizer 100% lines', function () {
@@ -489,16 +642,30 @@ describe('SelectorTokenizer 100% lines', function () {
     });
 
     it('covers compound helpers and bogus checks', function () {
-        expect($this->tokenizer->replaceTokensInCompound('a:hover.foo', ['a'], 'b'))->toBe('b.foo:hover')
-            ->and($this->tokenizer->replaceTokensInCompound('a:hover::before', ['a'], 'b'))->toBe('b:hover::before')
-            ->and($this->tokenizer->replaceTokensInCompound('.foo:hover', ['.foo'], 'b'))->toBe('b:hover')
+        expect($this->tokenizer->replaceTokensInCompound('a:hover.foo', ['a'], 'b'))->toBe(
+            'b.foo:hover',
+        )
+            ->and($this->tokenizer->replaceTokensInCompound(
+                'a:hover::before',
+                ['a'],
+                'b',
+            ), )->toBe('b:hover::before')
+            ->and($this->tokenizer->replaceTokensInCompound('.foo:hover', ['.foo'], 'b'))->toBe(
+                'b:hover',
+            )
             ->and($this->tokenizer->doesCompoundSatisfy('*', '.foo'))->toBeTrue()
             ->and($this->tokenizer->hasBogusTrailingCombinator(' '))->toBeTrue()
             ->and($this->tokenizer->hasBogusSelectorPseudoCombinator(':not(>'))->toBeFalse()
-            ->and($this->tokenizer->normalizePseudoArguments('q"a(b"r:is(z)'))->toBe('q"a(b"r:is(z)')
+            ->and($this->tokenizer->normalizePseudoArguments('q"a(b"r:is(z)'))->toBe(
+                'q"a(b"r:is(z)',
+            )
             ->and($this->tokenizer->normalizePseudoArguments('q"a(b'))->toBe('q"a(b')
-            ->and($this->tokenizer->normalizePseudoArguments('q"a\\cb"r:is(z)'))->toBe('q"a\\cb"r:is(z)')
-            ->and($this->tokenizer->normalizeNthArguments('a:nth-child *'))->toBe('a:nth-child *')
+            ->and($this->tokenizer->normalizePseudoArguments('q"a\\cb"r:is(z)'))->toBe(
+                'q"a\\cb"r:is(z)',
+            )
+            ->and($this->tokenizer->normalizeNthArguments('a:nth-child *'))->toBe(
+                'a:nth-child *',
+            )
             ->and($this->tokenizer->normalizeExtendPart(' '))->toBe('');
     });
 
@@ -506,13 +673,19 @@ describe('SelectorTokenizer 100% lines', function () {
         expect($this->tokenizer->weaveExtendedSelector('a > > b', 'a', 'b'))->toBe([])
             ->and($this->tokenizer->weaveExtendedSelector('a', 'a', ' '))->toBe([])
             ->and($this->tokenizer->weaveExtendedSelector('> a', 'a', '+ b'))->toBe([])
-            ->and($this->tokenizer->weaveExtendedSelector('a#a1 a', 'a', '#q'))->toBe(['a#a1 #q'])
+            ->and($this->tokenizer->weaveExtendedSelector('a#a1 a', 'a', '#q'))->toBe(
+                ['a#a1 #q'],
+            )
             ->and($this->tokenizer->weaveExtendedSelector('b a', 'a', '> c'))->toBe(['> b c'])
-            ->and($this->tokenizer->weaveExtendedSelector('t#1 t', 't', '#2'))->toBe(['t#1 #2']);
+            ->and($this->tokenizer->weaveExtendedSelector('t#1 t', 't', '#2'))->toBe(
+                ['t#1 #2'],
+            );
     });
 
     it('weaveExtendedSelector() weaves multi-compound extenders', function () {
-        expect($this->tokenizer->weaveExtendedSelector('x t', 't', 'p q'))->toBe(['x p q', 'p x q'])
+        expect($this->tokenizer->weaveExtendedSelector('x t', 't', 'p q'))->toBe(
+            ['x p q', 'p x q'],
+        )
             ->and($this->tokenizer->weaveExtendedSelector('t x', 't', 'p q'))->toBe(['p q x'])
             ->and($this->tokenizer->weaveExtendedSelector('t', 't', '> p q'))->toBe(['> p q'])
             ->and($this->tokenizer->weaveExtendedSelector('t#1 t', 't', 'p#2 q'))
@@ -523,28 +696,53 @@ describe('SelectorTokenizer 100% lines', function () {
             ->toBe(['c2 q2 > t', 'c2 t > q2']);
     });
 
-    it('textContainsParentSelector(), unifyComplexes() and unifyCompoundsStrict() edge cases', function () {
-        expect($this->tokenizer->textContainsParentSelector('"&"'))->toBeFalse()
-            ->and($this->tokenizer->textContainsParentSelector(':isn(a(b)) &'))->toBeTrue()
-            ->and($this->tokenizer->unifyComplexes(
-                $this->tokenizer->parseComplexComponents('a >'),
-                $this->tokenizer->parseComplexComponents('b +'),
-            ))->toBeNull()
-            ->and($this->tokenizer->unifyComplexes(
-                $this->tokenizer->parseComplexComponents('a.x'),
-                $this->tokenizer->parseComplexComponents('a.y +'),
-            ))->toEqual([[new SelectorComponent('a.x.y', '+')]])
-            ->and($this->tokenizer->weave([]))->toBe([])
-            ->and($this->tokenizer->unifyCompoundsStrict('a', '::before::after::x'))->toBeNull();
-    });
+    it(
+        'textContainsParentSelector(), unifyComplexes() and unifyCompoundsStrict() edge cases',
+        function () {
+            expect($this->tokenizer->textContainsParentSelector('"&"'))->toBeFalse()
+                ->and($this->tokenizer->textContainsParentSelector(':isn(a(b)) &'))->toBeTrue()
+                ->and($this->tokenizer->unifyComplexes(
+                    $this->tokenizer->parseComplexComponents('a >'),
+                    $this->tokenizer->parseComplexComponents('b +'),
+                ))->toBeNull()
+                ->and($this->tokenizer->unifyComplexes(
+                    $this->tokenizer->parseComplexComponents('a.x'),
+                    $this->tokenizer->parseComplexComponents('a.y +'),
+                ))->toEqual([[new SelectorComponent('a.x.y', '+')]])
+                ->and($this->tokenizer->weave([]))->toBe([])
+                ->and(
+                    $this->tokenizer->unifyCompoundsStrict('a', '::before::after::x'),
+                )->toBeNull();
+        },
+    );
 
     it('replaceSelectorTargetInComplexes() preserves and replaces targets', function () {
-        expect($this->tokenizer->replaceSelectorTargetInComplexes(['a > b'], 'c', 'd'))->toBe(['a > b'])
-            ->and($this->tokenizer->replaceSelectorTargetInComplexes([''], '.x', 'd'))->toBe([''])
-            ->and($this->tokenizer->replaceSelectorTargetInComplexes(['a'], '.x', ''))->toBe(['a'])
-            ->and($this->tokenizer->replaceSelectorTargetInComplexes(['a t'], 't', 'a b'))->toBe(['a b'])
-            ->and($this->tokenizer->replaceSelectorTargetInComplexes([':is(x)'], 't', 'q'))->toBe([':is(x)'])
-            ->and($this->tokenizer->replaceSelectorTargetInComplexes([':nth-child(2n of t)'], 't', 's'))
+        expect($this->tokenizer->replaceSelectorTargetInComplexes(['a > b'], 'c', 'd'))->toBe(
+            ['a > b'],
+        )
+            ->and($this->tokenizer->replaceSelectorTargetInComplexes([''], '.x', 'd'))->toBe(
+                [''],
+            )
+            ->and($this->tokenizer->replaceSelectorTargetInComplexes(['a'], '.x', ''))->toBe(
+                ['a'],
+            )
+            ->and($this->tokenizer->replaceSelectorTargetInComplexes(
+                ['a t'],
+                't',
+                'a b',
+            ), )->toBe(['a b'])
+            ->and($this->tokenizer->replaceSelectorTargetInComplexes(
+                [':is(x)'],
+                't',
+                'q',
+            ), )->toBe([':is(x)'])
+            ->and($this->tokenizer->replaceSelectorTargetInComplexes(
+                [
+                    ':nth-child(2n of t)',
+                ],
+                't',
+                's',
+            ), )
             ->toBe([':nth-child(2n of s)'])
             ->and($this->tokenizer->normalizeSelectorAttributes('[=x]'))->toBe('[=x]')
             ->and($this->tokenizer->normalizeSelectorAttributes('[a="b'))->toBe('[a="]')
@@ -553,14 +751,22 @@ describe('SelectorTokenizer 100% lines', function () {
     });
 
     it('normalizeSelectorAttributes() unquotes only valid css identifier values', function () {
-        expect($this->tokenizer->normalizeSelectorAttributes('[tabindex="-1"]'))->toBe('[tabindex="-1"]')
+        expect($this->tokenizer->normalizeSelectorAttributes('[tabindex="-1"]'))->toBe(
+            '[tabindex="-1"]',
+        )
             ->and($this->tokenizer->normalizeSelectorAttributes("[x='-9x']"))->toBe("[x='-9x']")
-            ->and($this->tokenizer->normalizeSelectorAttributes('[x="-1.5" i]'))->toBe('[x="-1.5" i]')
+            ->and($this->tokenizer->normalizeSelectorAttributes('[x="-1.5" i]'))->toBe(
+                '[x="-1.5" i]',
+            )
             ->and($this->tokenizer->normalizeSelectorAttributes('[x="--z"]'))->toBe('[x="--z"]')
             ->and($this->tokenizer->normalizeSelectorAttributes('[x="1.5"]'))->toBe('[x="1.5"]')
-            ->and($this->tokenizer->normalizeSelectorAttributes('[x="-webkit-x"]'))->toBe('[x=-webkit-x]')
+            ->and($this->tokenizer->normalizeSelectorAttributes('[x="-webkit-x"]'))->toBe(
+                '[x=-webkit-x]',
+            )
             ->and($this->tokenizer->normalizeSelectorAttributes('[x="-a"]'))->toBe('[x=-a]')
-            ->and($this->tokenizer->normalizeSelectorAttributes('[x="aB0_-"]'))->toBe('[x=aB0_-]')
+            ->and($this->tokenizer->normalizeSelectorAttributes('[x="aB0_-"]'))->toBe(
+                '[x=aB0_-]',
+            )
             ->and($this->tokenizer->normalizeSelectorAttributes('[x="42"]'))->toBe('[x="42"]')
             ->and($this->tokenizer->normalizeSelectorAttributes('[x="foo"]'))->toBe('[x=foo]');
     });
@@ -593,9 +799,15 @@ describe('SelectorTokenizer 100% lines', function () {
         $t = $this->tokenizer;
 
         expect($t->extendSelectorPartByTargets(':is(a)', ['a'], ['a', '']))->toBe([':is(a, a)'])
-            ->and($t->extendSelectorPartByTargets(':is(a)', ['a'], ['a', ':not(b)']))->toBe([':is(a, a)'])
-            ->and($t->extendSelectorPartByTargets(':is(:is(a))', ['a'], ['b']))->toBe([':is(a, b)'])
-            ->and($t->extendSelectorPartByTargets(':is(:is(x))', ['a'], ['b']))->toBe([':is(:is(x))'])
+            ->and($t->extendSelectorPartByTargets(':is(a)', ['a'], ['a', ':not(b)']))->toBe(
+                [':is(a, a)'],
+            )
+            ->and($t->extendSelectorPartByTargets(':is(:is(a))', ['a'], ['b']))->toBe(
+                [':is(a, b)'],
+            )
+            ->and($t->extendSelectorPartByTargets(':is(:is(x))', ['a'], ['b']))->toBe(
+                [':is(:is(x))'],
+            )
             ->and($t->extendSelectorPartByTargets(':is(> .x, q2:not(.t))', ['.t'], ['b']))
             ->toBe([':is(> .x, q2:not(.t), b)']);
     });
@@ -603,16 +815,36 @@ describe('SelectorTokenizer 100% lines', function () {
     it('extendSelectorPartByTargets() modifies not pseudo lists and tokens', function () {
         $t = $this->tokenizer;
 
-        expect($t->extendSelectorPartByTargets(':not(a, x)', ['a', '> a'], ['c']))->toBe([':not(a, c, x)'])
-            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['a'], [':not(b)']))->toBe([':not(a, x)'])
-            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['> a'], ['c']))->toBe([':not(a, x)'])
-            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['z'], ['c']))->toBe([':not(a, x)'])
+        expect($t->extendSelectorPartByTargets(':not(a, x)', ['a', '> a'], ['c']))->toBe(
+            [':not(a, c, x)'],
+        )
+            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['a'], [':not(b)']))->toBe(
+                [':not(a, x)'],
+            )
+            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['> a'], ['c']))->toBe(
+                [':not(a, x)'],
+            )
+            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['z'], ['c']))->toBe(
+                [':not(a, x)'],
+            )
             ->and($t->extendSelectorPartByTargets(':not(a, x)', ['a', 't2 t3', '> a'], ['c']))
             ->toBe([':not(a, c, x)'])
-            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['a'], ['b', '']))->toBe([':not(a, b, x)'])
-            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['a'], [':matches(s)', ':not(b)', '']))
+            ->and($t->extendSelectorPartByTargets(':not(a, x)', ['a'], ['b', '']))->toBe(
+                [':not(a, b, x)'],
+            )
+            ->and($t->extendSelectorPartByTargets(
+                ':not(a, x)',
+                ['a'],
+                [
+                    ':matches(s)',
+                    ':not(b)',
+                    '',
+                ],
+            ), )
             ->toBe([':not(a, s, x)'])
-            ->and($t->extendSelectorPartByTargets(':not(a)', ['a'], ['b', '']))->toBe([':not(a):not(b)'])
+            ->and($t->extendSelectorPartByTargets(':not(a)', ['a'], ['b', '']))->toBe(
+                [':not(a):not(b)'],
+            )
             ->and($t->extendSelectorPartByTargets('a', ['a'], ['>']))->toBe(['a', '>']);
     });
 
@@ -648,50 +880,112 @@ describe('SelectorTokenizer 100% lines', function () {
             ->and($t->normalizeNthArguments('a:nth-child(abc)'))->toBe('a:nth-child(abc)')
             ->and($t->normalizeNthArguments('a:nth-child()'))->toBe('a:nth-child()')
             ->and($t->normalizeNthArguments('a:nth-child(2n+)'))->toBe('a:nth-child(2n+)')
-            ->and($t->normalizeNthArguments('a:nth-child(-2 n + 3)'))->toBe('a:nth-child(-2 n + 3)')
+            ->and($t->normalizeNthArguments('a:nth-child(-2 n + 3)'))->toBe(
+                'a:nth-child(-2 n + 3)',
+            )
             ->and($t->normalizeNthArguments('a:nth-child(ODD)'))->toBe('a:nth-child(ODD)')
             ->and($t->normalizeNthArguments('a:nth-child(2n+1 x)'))->toBe('a:nth-child(2n+1 x)')
             ->and($t->normalizeNthArguments('a:nth-child(+)'))->toBe('a:nth-child(+)')
             ->and($t->normalizeNthArguments('a:nth-child(2n)'))->toBe('a:nth-child(2n)')
             ->and($t->normalizeNthArguments('a:nth-child(+3)'))->toBe('a:nth-child(3)')
             ->and($t->normalizeNthArguments('a:nth-child(-0n+5)'))->toBe('a:nth-child(0n+5)')
-            ->and($t->normalizeNthArguments('a:nth-last-child(1n+0)'))->toBe('a:nth-last-child(n)');
+            ->and($t->normalizeNthArguments('a:nth-last-child(1n+0)'))->toBe(
+                'a:nth-last-child(n)',
+            );
     });
 
     it('normalizeExtendPart() keeps nth argument shapes stable', function () {
         $t = $this->tokenizer;
 
         expect($t->normalizeExtendPart('a:nth-child(1 of "x")'))->toBe('a:nth-child(1 of "x")')
-            ->and($t->normalizeExtendPart('a:nth-child(x( of )y)'))->toBe('a:nth-child(x( of )y)')
+            ->and($t->normalizeExtendPart('a:nth-child(x( of )y)'))->toBe(
+                'a:nth-child(x( of )y)',
+            )
             ->and($t->normalizeExtendPart(':nth-child(x[ of ]z)'))->toBe(':nth-child(x[ of ]z)')
             ->and($t->normalizeExtendPart('a:nth-child(1 of)'))->toBe('a:nth-child(1 of)')
-            ->and($t->normalizeExtendPart('b:nth-child("q" of s)'))->toBe('b:nth-child("q" of s)');
+            ->and($t->normalizeExtendPart('b:nth-child("q" of s)'))->toBe(
+                'b:nth-child("q" of s)',
+            );
     });
 
     it('complexesAreSuperselector() evaluates strict pseudo arguments', function () {
         $t = $this->tokenizer;
 
-        expect($t->complexesAreSuperselector($t->parseComplexComponents(':slotted(a)'), $t->parseComplexComponents(':slotted(x)')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':is(> a)'), $t->parseComplexComponents('b')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':hover'), $t->parseComplexComponents('div:is(a)')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':not(s)'), $t->parseComplexComponents('*')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':not(> a)'), $t->parseComplexComponents('b')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents('::slotted(a)'), $t->parseComplexComponents('::slot(z)')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':slotted(a)'), $t->parseComplexComponents('::slotted(x)')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':slotted(a)'), $t->parseComplexComponents('.x ::slotted(y)')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':is(b)'), $t->parseComplexComponents('.x:is(b)')))->toBeTrue()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents(':is(m) p'), $t->parseComplexComponents('x :is(m) y')))->toBeFalse();
+        expect($t->complexesAreSuperselector(
+            $t->parseComplexComponents(':slotted(a)'),
+            $t->parseComplexComponents(':slotted(x)'),
+        ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':is(> a)'),
+                $t->parseComplexComponents('b'),
+            ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':hover'),
+                $t->parseComplexComponents('div:is(a)'),
+            ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':not(s)'),
+                $t->parseComplexComponents('*'),
+            ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':not(> a)'),
+                $t->parseComplexComponents('b'),
+            ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents('::slotted(a)'),
+                $t->parseComplexComponents('::slot(z)'),
+            ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':slotted(a)'),
+                $t->parseComplexComponents('::slotted(x)'),
+            ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':slotted(a)'),
+                $t->parseComplexComponents('.x ::slotted(y)'),
+            ), )->toBeFalse()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':is(b)'),
+                $t->parseComplexComponents('.x:is(b)'),
+            ), )->toBeTrue()
+            ->and($t->complexesAreSuperselector(
+                $t->parseComplexComponents(':is(m) p'),
+                $t->parseComplexComponents('x :is(m) y'),
+            ), )->toBeFalse();
     });
 
-    it('complexesAreSuperselector() and weaveParents() walk bogus combinator spans', function () {
-        $t = $this->tokenizer;
+    it(
+        'complexesAreSuperselector() and weaveParents() walk bogus combinator spans',
+        function () {
+            $t = $this->tokenizer;
 
-        expect($t->complexesAreSuperselector($t->parseComplexComponents('a'), $t->parseComplexComponents('x > > y > > z')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents('p a'), $t->parseComplexComponents('x > > y > z')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents('p a'), $t->parseComplexComponents('x > > y > > z')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents('m ~ n'), $t->parseComplexComponents('m ~ r > n')))->toBeFalse()
-            ->and($t->complexesAreSuperselector($t->parseComplexComponents('w ~ q'), $t->parseComplexComponents('w > q')))->toBeFalse()
-            ->and($t->weaveParents($t->parseComplexComponents('m#x > q2'), $t->parseComplexComponents('r#x > s t')))->toHaveCount(1)
-            ->and($t->weaveParents($t->parseComplexComponents('a#x'), $t->parseComplexComponents('b#x y')))->toHaveCount(2);
-    });
+            expect($t->complexesAreSuperselector(
+                $t->parseComplexComponents('a'),
+                $t->parseComplexComponents('x > > y > > z'),
+            ), )->toBeFalse()
+                ->and($t->complexesAreSuperselector(
+                    $t->parseComplexComponents('p a'),
+                    $t->parseComplexComponents('x > > y > z'),
+                ), )->toBeFalse()
+                ->and($t->complexesAreSuperselector(
+                    $t->parseComplexComponents('p a'),
+                    $t->parseComplexComponents('x > > y > > z'),
+                ), )->toBeFalse()
+                ->and($t->complexesAreSuperselector(
+                    $t->parseComplexComponents('m ~ n'),
+                    $t->parseComplexComponents('m ~ r > n'),
+                ), )->toBeFalse()
+                ->and($t->complexesAreSuperselector(
+                    $t->parseComplexComponents('w ~ q'),
+                    $t->parseComplexComponents('w > q'),
+                ), )->toBeFalse()
+                ->and($t->weaveParents(
+                    $t->parseComplexComponents('m#x > q2'),
+                    $t->parseComplexComponents('r#x > s t'),
+                ), )->toHaveCount(1)
+                ->and($t->weaveParents(
+                    $t->parseComplexComponents('a#x'),
+                    $t->parseComplexComponents('b#x y'),
+                ), )->toHaveCount(2);
+        },
+    );
 });

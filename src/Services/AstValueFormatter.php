@@ -62,7 +62,10 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         if ($node instanceof VariableReferenceNode) {
             $valueNode = $this->variables->resolve($node->name, $env);
 
-            return $valueNode instanceof SassNull ? '' : $this->valueSerializer->serialize($valueNode, $this->style);
+            return $valueNode instanceof SassNull ? '' : $this->valueSerializer->serialize(
+                $valueNode,
+                $this->style,
+            );
         }
 
         if ($node instanceof BooleanNode) {
@@ -74,7 +77,10 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         }
 
         if ($node instanceof NumberNode || $node instanceof ColorNode) {
-            return $this->valueSerializer->serialize($this->valueFactory->fromAst($node), $this->style);
+            return $this->valueSerializer->serialize(
+                $this->valueFactory->fromAst($node),
+                $this->style,
+            );
         }
 
         if ($node instanceof StringNode) {
@@ -86,7 +92,10 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
                 }
             }
 
-            return $this->valueSerializer->serialize($this->valueFactory->fromAst($node), $this->style);
+            return $this->valueSerializer->serialize(
+                $this->valueFactory->fromAst($node),
+                $this->style,
+            );
         }
 
         if ($node instanceof ListNode) {
@@ -94,11 +103,21 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
                 return $this->formatSlashChain($node, $env);
             }
 
-            return $this->formatListValue($node->items, $node->separator, $node->bracketed, $env);
+            return $this->formatListValue(
+                $node->items,
+                $node->separator,
+                $node->bracketed,
+                $env,
+            );
         }
 
         if ($node instanceof ArgumentListNode) {
-            return $this->formatListValue($node->items, $node->separator, $node->bracketed, $env);
+            return $this->formatListValue(
+                $node->items,
+                $node->separator,
+                $node->bracketed,
+                $env,
+            );
         }
 
         if ($node instanceof MapNode) {
@@ -119,7 +138,10 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
                 $compressedColor = $this->hexColorConverter->tryConvert($node);
 
                 if ($compressedColor !== null) {
-                    return $this->valueSerializer->serialize($this->valueFactory->fromAst($compressedColor), $this->style);
+                    return $this->valueSerializer->serialize(
+                        $this->valueFactory->fromAst($compressedColor),
+                        $this->style,
+                    );
                 }
             }
 
@@ -135,7 +157,10 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
             $space = ColorChannelSchema::spaceForFunction($node->name, caseSensitive: true);
 
             if ($space === 'color' || ColorChannelSchema::isLegacySpace($space ?? '')) {
-                return $this->colorSerializer->serialize($formatted, $this->style === Style::COMPRESSED);
+                return $this->colorSerializer->serialize(
+                    $formatted,
+                    $this->style === Style::COMPRESSED,
+                );
             }
 
             return $formatted;
@@ -151,8 +176,13 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
     /**
      * @param array<int, AstNode> $items
      */
-    private function formatListValue(array $items, string $separator, bool $bracketed, Environment $env, bool $compactSlash = true): string
-    {
+    private function formatListValue(
+        array $items,
+        string $separator,
+        bool $bracketed,
+        Environment $env,
+        bool $compactSlash = true,
+    ): string {
         $formattedItems = [];
 
         foreach ($items as $item) {
@@ -168,8 +198,11 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         }
 
         if ($separator === 'space' && $compactSlash) {
-            $formattedItems = SlashOperatorCompactor::compact(array_map(fn(AstNode $item): bool => $item instanceof StringNode
-                && ! $item->quoted && $item->isSlashOperator && $item->value === '/', $items), $formattedItems);
+            $formattedItems = SlashOperatorCompactor::compact(
+                array_map(fn(AstNode $item): bool => $item instanceof StringNode
+                && ! $item->quoted && $item->isSlashOperator && $item->value === '/', $items),
+                $formattedItems,
+            );
         }
 
         return ListSerializer::serialize($formattedItems, $separator, $bracketed);
@@ -215,33 +248,47 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         $name = strtolower($node->name);
 
         if ($name !== 'calc' || count($node->arguments) !== 1) {
-            return $this->valueSerializer->serialize($this->toSassValue($node, $env), $this->style);
+            return $this->valueSerializer->serialize(
+                $this->toSassValue($node, $env),
+                $this->style,
+            );
         }
 
         $argument = $node->arguments[0];
 
-        if ($argument instanceof ListNode && ($this->containsGroupingMarker($argument) || $this->hasExplicitParens($argument))) {
+        if ($argument instanceof ListNode && ($this->containsGroupingMarker(
+            $argument,
+        ) || $this->hasExplicitParens($argument))) {
             return FunctionSerializer::serialize($node->name, [
                 $this->formatList($argument, $env),
             ]);
         }
 
         if (
-            ($argument instanceof FunctionNode || $argument instanceof NumberNode)
+            ($argument instanceof FunctionNode
+                || $argument instanceof NumberNode)
             && $argument->parenthesized > 0
         ) {
             $inner = $this->format($argument, $env);
 
             return FunctionSerializer::serialize($node->name, [
-                str_repeat('(', $argument->parenthesized) . $inner . str_repeat(')', $argument->parenthesized),
+                str_repeat('(', $argument->parenthesized) . $inner . str_repeat(
+                    ')',
+                    $argument->parenthesized,
+                ),
             ]);
         }
 
-        if ($argument instanceof ListNode && $argument->parenthesized > 0 && count($argument->items) === 1) {
+        if ($argument instanceof ListNode && $argument->parenthesized > 0 && count(
+            $argument->items,
+        ) === 1) {
             $inner = $this->formatList($argument, $env);
 
             return FunctionSerializer::serialize($node->name, [
-                str_repeat('(', $argument->parenthesized) . $inner . str_repeat(')', $argument->parenthesized),
+                str_repeat('(', $argument->parenthesized) . $inner . str_repeat(
+                    ')',
+                    $argument->parenthesized,
+                ),
             ]);
         }
 
@@ -253,9 +300,7 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
             $inner = $this->format($argument, $env);
 
             if ($this->needsCalcGroupingParens($inner)) {
-                return FunctionSerializer::serialize($node->name, [
-                    '(' . $inner . ')',
-                ]);
+                return FunctionSerializer::serialize($node->name, ['(' . $inner . ')']);
             }
 
             return FunctionSerializer::serialize($node->name, [$inner]);
@@ -272,7 +317,10 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
 
     private function toSassValue(AstNode $node, Environment $env): SassValue
     {
-        return $this->valueFactory->fromAst($node, fn(AstNode $inner): string => $this->format($inner, $env));
+        return $this->valueFactory->fromAst(
+            $node,
+            fn(AstNode $inner): string => $this->format($inner, $env),
+        );
     }
 
     private function containsGroupingMarker(ListNode $list): bool
@@ -298,7 +346,11 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
                 return true;
             }
 
-            if (($item instanceof FunctionNode || $item instanceof NumberNode) && $item->parenthesized > 0) {
+            if (
+                ($item instanceof FunctionNode
+                    || $item instanceof NumberNode)
+                && $item->parenthesized > 0
+            ) {
                 return true;
             }
         }
@@ -348,19 +400,38 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
 
             if ($item instanceof ListNode && $item->parenthesized) {
                 if ($this->shouldStripParensInOperatorContext($list, $index, $item)) {
-                    $items[] = $this->formatListValue($item->items, $item->separator, false, $env, false);
+                    $items[] = $this->formatListValue(
+                        $item->items,
+                        $item->separator,
+                        false,
+                        $env,
+                        false,
+                    );
                 } else {
                     $items[] = str_repeat('(', $item->parenthesized)
-                        . $this->formatListValue($item->items, $item->separator, false, $env, false)
+                        . $this->formatListValue(
+                            $item->items,
+                            $item->separator,
+                            false,
+                            $env,
+                            false,
+                        )
                         . str_repeat(')', $item->parenthesized);
                 }
 
                 continue;
             }
 
-            if (($item instanceof FunctionNode || $item instanceof NumberNode) && $item->parenthesized > 0) {
+            if (
+                ($item instanceof FunctionNode
+                    || $item instanceof NumberNode)
+                && $item->parenthesized > 0
+            ) {
                 $inner   = $this->formatCalcOperand($item, $env);
-                $items[] = str_repeat('(', $item->parenthesized) . $inner . str_repeat(')', $item->parenthesized);
+                $items[] = str_repeat('(', $item->parenthesized) . $inner . str_repeat(
+                    ')',
+                    $item->parenthesized,
+                );
 
                 continue;
             }
@@ -390,7 +461,9 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
             return null;
         }
 
-        return $this->valueSerializer->serializeCalculationOperand(new SassNumber($item->value, $item->unit));
+        return $this->valueSerializer->serializeCalculationOperand(
+            new SassNumber($item->value, $item->unit),
+        );
     }
 
     private function containsNonFiniteOperand(ListNode $list): bool
@@ -415,8 +488,11 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         return ($first instanceof StringNode) ? $first->value : null;
     }
 
-    private function shouldStripParensInOperatorContext(ListNode $list, int $index, ListNode $inner): bool
-    {
+    private function shouldStripParensInOperatorContext(
+        ListNode $list,
+        int $index,
+        ListNode $inner,
+    ): bool {
         $innerOperator = $this->extractLeadingOperatorContext($inner);
         $outerOperator = $this->extractOperatorAdjacentToIndex($list, $index);
 
@@ -429,13 +505,19 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         }
 
         $innerPrecedence = CalculationOperator::tryFrom($innerOperator)?->precedence() ?? 0;
-        $outerPrecedence = $outerOperator !== null ? (CalculationOperator::tryFrom($outerOperator)?->precedence() ?? 0) : 0;
+        $outerPrecedence = $outerOperator !== null ? (CalculationOperator::tryFrom(
+            $outerOperator,
+        )?->precedence() ?? 0) : 0;
 
         if ($innerPrecedence > $outerPrecedence) {
             return true;
         }
 
-        if ($innerPrecedence === $outerPrecedence && in_array($outerOperator, ['+', '*'], true)) {
+        if ($innerPrecedence === $outerPrecedence && in_array(
+            $outerOperator,
+            ['+', '*'],
+            true,
+        )) {
             return true;
         }
 
@@ -450,7 +532,11 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         if ($index + 1 < $count) {
             $candidate = $items[$index + 1];
 
-            if ($candidate instanceof StringNode && in_array($candidate->value, ['+', '-', '*', '/'], true)) {
+            if ($candidate instanceof StringNode && in_array(
+                $candidate->value,
+                ['+', '-', '*', '/'],
+                true,
+            )) {
                 return $candidate->value;
             }
         }
@@ -458,7 +544,11 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         if ($index - 1 >= 0) {
             $candidate = $items[$index - 1];
 
-            if ($candidate instanceof StringNode && in_array($candidate->value, ['+', '-', '*', '/'], true)) {
+            if ($candidate instanceof StringNode && in_array(
+                $candidate->value,
+                ['+', '-', '*', '/'],
+                true,
+            )) {
                 return $candidate->value;
             }
         }
@@ -466,18 +556,31 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         return null;
     }
 
-    private function formatListItem(AstNode $item, string $parentSeparator, Environment $env): string
-    {
+    private function formatListItem(
+        AstNode $item,
+        string $parentSeparator,
+        Environment $env,
+    ): string {
         if ($item instanceof ListNode && $item->bracketed) {
             if ($item->items === []) {
                 return '[]';
             }
 
-            return '[' . $this->formatListValue($item->items, $item->separator, false, $env) . ']';
+            return '[' . $this->formatListValue(
+                $item->items,
+                $item->separator,
+                false,
+                $env,
+            ) . ']';
         }
 
-        if (($item instanceof ListNode && $item->items === [])
-            || ($item instanceof MapNode && $item->isEmptyList)
+        if (
+            ($item instanceof ListNode
+                && $item->items === [])
+            || (
+                $item instanceof MapNode
+                && $item->isEmptyList
+            )
         ) {
             return '';
         }
@@ -492,5 +595,4 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
 
         return $this->format($item, $env);
     }
-
 }

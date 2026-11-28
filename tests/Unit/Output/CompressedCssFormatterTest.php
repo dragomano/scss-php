@@ -38,7 +38,9 @@ describe('CompressedCssFormatter', function () {
         it('preserves sourceMappingURL comments', function () {
             $css = '.a{color:red}/* # sourceMappingURL=out.css.map */';
 
-            expect(($this->format)($css))->toBe('.a{color:red}/* # sourceMappingURL=out.css.map */');
+            expect(($this->format)($css))->toBe(
+                '.a{color:red}/* # sourceMappingURL=out.css.map */',
+            );
         });
 
         it('keeps trailing content when a regular comment is not closed', function () {
@@ -61,14 +63,19 @@ describe('CompressedCssFormatter', function () {
             expect(($this->format)('.a{content:"#ffffff"}'))->toBe('.a{content:"#ffffff"}');
         });
 
-        it('does not shorten hash fragments when more hex digits follow a color-length prefix', function () {
-            $css = '.a{filter:url(#fffffffff)}';
+        it(
+            'does not shorten hash fragments when more hex digits follow a color-length prefix',
+            function () {
+                $css = '.a{filter:url(#fffffffff)}';
 
-            expect(($this->format)($css))->toBe('.a{filter:url(#fffffffff)}');
-        });
+                expect(($this->format)($css))->toBe('.a{filter:url(#fffffffff)}');
+            },
+        );
 
         it('replaces hue-rotate(0deg) with hue-rotate(0)', function () {
-            expect(($this->format)('.a{filter:hue-rotate(0deg)}'))->toBe('.a{filter:hue-rotate(0)}');
+            expect(($this->format)('.a{filter:hue-rotate(0deg)}'))->toBe(
+                '.a{filter:hue-rotate(0)}',
+            );
         });
 
         it('trims surrounding whitespace from result', function () {
@@ -107,15 +114,21 @@ describe('CompressedCssFormatter', function () {
             expect(($this->format)('@charset "UTF-8";'))->toBe('@charset "UTF-8";');
         });
 
-        it('removes trailing semicolon before closing brace even with extra whitespace', function () {
-            expect(($this->format)('.a{color:red; }'))->toBe('.a{color:red}');
-        });
+        it(
+            'removes trailing semicolon before closing brace even with extra whitespace',
+            function () {
+                expect(($this->format)('.a{color:red; }'))->toBe('.a{color:red}');
+            },
+        );
 
-        it('skips space after closing paren followed by identifier in non-calc context', function () {
-            $css = '.a{width:calc(100% - 20px)em}';
+        it(
+            'skips space after closing paren followed by identifier in non-calc context',
+            function () {
+                $css = '.a{width:calc(100% - 20px)em}';
 
-            expect(($this->format)($css))->toBe('.a{width:calc(100% - 20px)em}');
-        });
+                expect(($this->format)($css))->toBe('.a{width:calc(100% - 20px)em}');
+            },
+        );
 
         it('skips space before multiplication or division operator inside calc', function () {
             $css = '.a{width:calc(1px *2px)}';
@@ -224,11 +237,15 @@ describe('CompressedCssFormatter', function () {
         });
 
         it('collapses mirrored box shorthand components', function () {
-            expect(($this->format)('.a{margin:10px 20px 10px 20px}'))->toBe('.a{margin:10px 20px}');
+            expect(($this->format)('.a{margin:10px 20px 10px 20px}'))->toBe(
+                '.a{margin:10px 20px}',
+            );
         });
 
         it('drops left box shorthand component when right matches it', function () {
-            expect(($this->format)('.a{margin:1px 2px 3px 2px}'))->toBe('.a{margin:1px 2px 3px}');
+            expect(($this->format)('.a{margin:1px 2px 3px 2px}'))->toBe(
+                '.a{margin:1px 2px 3px}',
+            );
         });
 
         it('collapses three box shorthand components when bottom matches top', function () {
@@ -244,7 +261,9 @@ describe('CompressedCssFormatter', function () {
         });
 
         it('keeps box shorthand components that differ', function () {
-            expect(($this->format)('.a{margin:1px 2px 3px 4px}'))->toBe('.a{margin:1px 2px 3px 4px}');
+            expect(($this->format)('.a{margin:1px 2px 3px 4px}'))->toBe(
+                '.a{margin:1px 2px 3px 4px}',
+            );
         });
 
         it('collapses equal two-sided logical property values', function () {
@@ -252,7 +271,9 @@ describe('CompressedCssFormatter', function () {
         });
 
         it('keeps differing two-sided logical property values', function () {
-            expect(($this->format)('.a{margin-inline:1px 2px}'))->toBe('.a{margin-inline:1px 2px}');
+            expect(($this->format)('.a{margin-inline:1px 2px}'))->toBe(
+                '.a{margin-inline:1px 2px}',
+            );
         });
 
         it('collapses identical calc() components as whole units', function () {
@@ -273,12 +294,17 @@ describe('CompressedCssFormatter', function () {
             expect(($this->format)($css))->toBe('.a{margin:4px;padding:8px;color:red}');
         });
 
-        it('collapses box shorthand in the last declaration without trailing semicolon', function () {
-            expect(($this->format)('{margin:4px 4px}'))->toBe('{margin:4px}');
-        });
+        it(
+            'collapses box shorthand in the last declaration without trailing semicolon',
+            function () {
+                expect(($this->format)('{margin:4px 4px}'))->toBe('{margin:4px}');
+            },
+        );
 
         it('preserves important flag when collapsing', function () {
-            expect(($this->format)('.a{margin:4px 4px!important}'))->toBe('.a{margin:4px!important}');
+            expect(($this->format)('.a{margin:4px 4px!important}'))->toBe(
+                '.a{margin:4px!important}',
+            );
         });
 
         it('matches box shorthand properties case-insensitively', function () {
@@ -296,20 +322,28 @@ describe('CompressedCssFormatter', function () {
         });
 
         it('does not collapse slashed border-radius syntax', function () {
-            expect(($this->format)('.a{border-radius:10px 20px/5px 20px}'))->toBe('.a{border-radius:10px 20px/5px 20px}');
+            expect(($this->format)('.a{border-radius:10px 20px/5px 20px}'))->toBe(
+                '.a{border-radius:10px 20px/5px 20px}',
+            );
         });
 
         it('does not collapse a value consisting of a standalone slash', function () {
             expect(($this->format)('.a{margin: /}'))->toBe('.a{margin:/}');
         });
 
-        it('leaves an identifier without a colon at declaration position untouched', function () {
-            expect(($this->format)('.a{margin}'))->toBe('.a{margin}');
-        });
+        it(
+            'leaves an identifier without a colon at declaration position untouched',
+            function () {
+                expect(($this->format)('.a{margin}'))->toBe('.a{margin}');
+            },
+        );
 
-        it('collapses identical quoted string components containing escaped quotes', function () {
-            expect(($this->format)('.a{margin:"a\"b" "a\"b"}'))->toBe('.a{margin:"a\"b"}');
-        });
+        it(
+            'collapses identical quoted string components containing escaped quotes',
+            function () {
+                expect(($this->format)('.a{margin:"a\"b" "a\"b"}'))->toBe('.a{margin:"a\"b"}');
+            },
+        );
 
         it('ignores declaration-like text inside quoted strings', function () {
             $css = '.a{content:"margin:4px 4px";margin:4px 4px}';
@@ -353,11 +387,15 @@ describe('CompressedCssFormatter', function () {
             });
 
             it('strips zero units in calc expressions', function () {
-                expect(($this->format)('.a{width:calc(100% - 0px)}'))->toBe('.a{width:calc(100% - 0)}');
+                expect(($this->format)('.a{width:calc(100% - 0px)}'))->toBe(
+                    '.a{width:calc(100% - 0)}',
+                );
             });
 
             it('strips zero units from compound values', function () {
-                expect(($this->format)('.a{border:0px solid red}'))->toBe('.a{border:0 solid red}');
+                expect(($this->format)('.a{border:0px solid red}'))->toBe(
+                    '.a{border:0 solid red}',
+                );
             });
         });
     });

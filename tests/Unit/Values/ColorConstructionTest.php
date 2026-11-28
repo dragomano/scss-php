@@ -17,7 +17,11 @@ describe('Color construction', function () {
         ?float $expectedAlpha,
     ) {
         $snapshot = serialize($channels);
-        $result   = SassColor::fromChannels($space, $channels, $alpha);
+        $result   = SassColor::fromChannels(
+            $space,
+            $channels,
+            $alpha,
+        );
 
         expect($result->channels)->toBe($expected)
             ->and($result->alpha)->toBe($expectedAlpha)
@@ -27,11 +31,23 @@ describe('Color construction', function () {
             ->and(serialize($channels))->toBe($snapshot);
     })->with([
         ['rgb', [-20.0, 300.0, null], null, [0.0, 255.0, null], null],
-        ['rgb', [FLOAT_NAN, FLOAT_INFINITY, -FLOAT_INFINITY], FLOAT_NAN, [0.0, 255.0, 0.0], 0.0],
+        [
+            'rgb',
+            [FLOAT_NAN, FLOAT_INFINITY, -FLOAT_INFINITY],
+            FLOAT_NAN,
+            [0.0, 255.0, 0.0],
+            0.0,
+        ],
         ['hsl', [380.0, -50.0, 150.0], 2.0, [20.0, 0.0, 150.0], 1.0],
         ['hsl', [null, -50.0, null], null, [null, 0.0, null], null],
         ['hsl', [FLOAT_NAN, FLOAT_NAN, FLOAT_NAN], 0.7, [0.0, 0.0, 0.0], 0.7],
-        ['hsl', [FLOAT_INFINITY, FLOAT_INFINITY, -FLOAT_INFINITY], 0.7, [0.0, FLOAT_INFINITY, -FLOAT_INFINITY], 0.7],
+        [
+            'hsl',
+            [FLOAT_INFINITY, FLOAT_INFINITY, -FLOAT_INFINITY],
+            0.7,
+            [0.0, FLOAT_INFINITY, -FLOAT_INFINITY],
+            0.7,
+        ],
         ['hwb', [-20.0, 80.0, 80.0], null, [340.0, 50.0, 50.0], null],
         ['hwb', [null, 80.0, 80.0], 0.7, [null, 50.0, 50.0], 0.7],
         ['hwb', [210.0, null, 120.0], 0.7, [210.0, null, 120.0], 0.7],
@@ -47,15 +63,24 @@ describe('Color construction', function () {
         ['oklch', [null, null, null], null, [null, null, null], null],
         ['srgb', [-0.2, 1.4, FLOAT_NAN], 0.7, [-0.2, 1.4, 0.0], 0.7],
         ['display-p3', [null, 1.4, 0.2], -1.0, [null, 1.4, 0.2], 0.0],
-        ['xyz-d50', [FLOAT_INFINITY, null, -0.2], FLOAT_INFINITY, [FLOAT_INFINITY, null, -0.2], 1.0],
+        [
+            'xyz-d50',
+            [FLOAT_INFINITY, null, -0.2],
+            FLOAT_INFINITY,
+            [FLOAT_INFINITY, null, -0.2],
+            1.0,
+        ],
     ]);
 
-    it('canonicalizes space names and defaults alpha without adding origin metadata', function () {
-        $result = SassColor::fromChannels('XYZ-D65', [0.1, 0.2, 0.3]);
+    it(
+        'canonicalizes space names and defaults alpha without adding origin metadata',
+        function () {
+            $result = SassColor::fromChannels('XYZ-D65', [0.1, 0.2, 0.3]);
 
-        expect($result->space)->toBe('xyz')->and($result->alpha)->toBe(1.0)
-            ->and($result->channels)->toBe([0.1, 0.2, 0.3]);
-    });
+            expect($result->space)->toBe('xyz')->and($result->alpha)->toBe(1.0)
+                ->and($result->channels)->toBe([0.1, 0.2, 0.3]);
+        },
+    );
 
     it('rejects an unsupported constructor space', function () {
         expect(fn() => SassColor::fromChannels('unknown', [0.0, 0.0, 0.0]))
@@ -70,11 +95,17 @@ describe('Color construction', function () {
             ->and($raw->channels)->toBe([-0.0, -20.0, 150.0])
             ->and(fdiv(1.0, $constructed->channels[0]))->toBe(FLOAT_INFINITY)
             ->and($constructed->channels)->toBe([0.0, 0.0, 150.0])
-            ->and((new SassColor('rgb', [-20.0, 300.0, null]))->channels)->toBe([-20.0, 300.0, null]);
+            ->and((new SassColor('rgb', [-20.0, 300.0, null]))->channels)->toBe(
+                [-20.0, 300.0, null],
+            );
     });
 
     it('preserves normalized native values through queries and later conversions', function () {
-        $color = SassColor::fromChannels('hwb', [null, 80.0, 80.0], null);
+        $color = SassColor::fromChannels(
+            'hwb',
+            [null, 80.0, 80.0],
+            null,
+        );
 
         expect($color->isMissing('hue'))->toBeTrue()
             ->and($color->channel('whiteness')->value)->toBe(50.0)

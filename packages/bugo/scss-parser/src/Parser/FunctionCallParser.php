@@ -74,7 +74,11 @@ final readonly class FunctionCallParser
         }
 
         if (
-            in_array(strtolower($identifier), ['and', 'or'], true)
+            in_array(
+                strtolower($identifier),
+                ['and', 'or'],
+                true,
+            )
             && $this->stream->is(TokenType::WHITESPACE)
             && $this->stream->peek()->type === TokenType::LPAREN
         ) {
@@ -226,7 +230,8 @@ final readonly class FunctionCallParser
             }
 
             if (
-                $quote !== '"' && $quote !== "'"
+                $quote !== '"'
+                && $quote !== "'"
                 && str_contains($argument, '\\')
                 && ! str_contains($argument, '#')
             ) {
@@ -256,7 +261,11 @@ final readonly class FunctionCallParser
         ) {
             $raw = $this->captureRawCssArgument();
 
-            return new FunctionNode($name, [new StringNode($raw)], $line);
+            return new FunctionNode(
+                $name,
+                [new StringNode($raw)],
+                $line,
+            );
         }
 
         $this->stream->advance();
@@ -334,10 +343,7 @@ final readonly class FunctionCallParser
                         $leftStr = $this->nodeToString($potentialArg);
 
                         if ($this->containsDynamicValue($rightSide)) {
-                            $items = [
-                                new StringNode($leftStr . '='),
-                                new StringNode('+'),
-                            ];
+                            $items = [new StringNode($leftStr . '='), new StringNode('+')];
 
                             if (
                                 $rightSide instanceof ListNode
@@ -494,13 +500,21 @@ final readonly class FunctionCallParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if (TokenStreamHelper::consumeInterpolationFragmentOnly($this->stream, $interpolationDepth, $token)) {
+            if (TokenStreamHelper::consumeInterpolationFragmentOnly(
+                $this->stream,
+                $interpolationDepth,
+                $token,
+            )) {
                 continue;
             }
 
             if ($interpolationDepth === 0) {
                 if ($parenDepth === 0 && $bracketDepth === 0
-                    && $this->stream->match(TokenType::COMMA, TokenType::RPAREN, TokenType::RBRACKET)
+                    && $this->stream->match(
+                        TokenType::COMMA,
+                        TokenType::RPAREN,
+                        TokenType::RBRACKET,
+                    )
                 ) {
                     break;
                 }
@@ -515,7 +529,11 @@ final readonly class FunctionCallParser
         $raw = rtrim(substr($this->stream->getSource(), $start->start, $end - $start->start));
 
         return $this->stream->record(
-            new StringNode($raw, line: $start->line, column: $start->column),
+            new StringNode(
+                $raw,
+                line: $start->line,
+                column: $start->column,
+            ),
             $start->start,
             $start->start + strlen($raw),
         );
@@ -545,7 +563,11 @@ final readonly class FunctionCallParser
         while (! $this->stream->isEof()) {
             $token = $this->stream->current();
 
-            if (! in_array($token->type, [TokenType::IDENTIFIER, TokenType::DOT], true)) {
+            if (! in_array(
+                $token->type,
+                [TokenType::IDENTIFIER, TokenType::DOT],
+                true,
+            )) {
                 break;
             }
 
@@ -628,7 +650,11 @@ final readonly class FunctionCallParser
             $raw = match (true) {
                 $token->type === TokenType::HASH
                     && ! str_starts_with($token->value, '#') => '#' . $token->value,
-                $token->type === TokenType::STRING => '"' . str_replace('\\', '\\\\', $token->value) . '"',
+                $token->type === TokenType::STRING => '"' . str_replace(
+                    '\\',
+                    '\\\\',
+                    $token->value,
+                ) . '"',
                 default => $token->value,
             };
 
@@ -671,9 +697,14 @@ final readonly class FunctionCallParser
             if ($char === ' ' || $char === "\t" || $char === "\r" || $char === "\n") {
                 $result .= ' ';
 
-                while ($index < $length
-                    && ($value[$index] === ' ' || $value[$index] === "\t"
-                        || $value[$index] === "\r" || $value[$index] === "\n")
+                while (
+                    $index < $length
+                    && (
+                        $value[$index] === ' '
+                        || $value[$index] === "\t"
+                        || $value[$index] === "\r"
+                        || $value[$index] === "\n"
+                    )
                 ) {
                     $index++;
                 }
@@ -824,7 +855,11 @@ final readonly class FunctionCallParser
         for ($index = 0; $index < $length; $index++) {
             $char = $text[$index];
 
-            if (! in_array($char, ['+', '*', '/', '%', '-'], true)) {
+            if (! in_array(
+                $char,
+                ['+', '*', '/', '%', '-'],
+                true,
+            )) {
                 continue;
             }
 

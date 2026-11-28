@@ -21,7 +21,10 @@ describe('Unknown callable keyword parameters', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
@@ -31,7 +34,11 @@ describe('Unknown callable keyword parameters', function () {
               value: ok;
             }
             CSS;
-            expect($compiler->compileString('@mixin m($value) { value: $value; } .recovered { @include m($value:ok); }'))
+            expect(
+                $compiler->compileString(
+                    '@mixin m($value) { value: $value; } .recovered { @include m($value:ok); }',
+                ),
+            )
                 ->toEqualCss($style === Style::EXPANDED ? $recovered : '.recovered{value:ok}');
 
             return;

@@ -26,8 +26,10 @@ function moduleDirectiveToken(
  * @param array<int, Token> $tokens
  * @param array<string, mixed> $overrides
  */
-function createModuleDirectiveParser(array $tokens, array $overrides = []): ModuleDirectiveParser
-{
+function createModuleDirectiveParser(
+    array $tokens,
+    array $overrides = [],
+): ModuleDirectiveParser {
     $stream = new TokenStream($tokens);
 
     $parseString = $overrides['parseString'] ?? function () use ($stream): string {
@@ -36,13 +38,18 @@ function createModuleDirectiveParser(array $tokens, array $overrides = []): Modu
     $consumeIdentifier = $overrides['consumeIdentifier'] ?? function () use ($stream): string {
         return TokenStreamHelper::consumeIdentifier($stream);
     };
-    $parseValueUntil = $overrides['parseValueUntil'] ?? function (array $stopTokens) use ($stream): ?AstNode {
+    $parseValueUntil = $overrides['parseValueUntil'] ?? function (array $stopTokens) use (
+        $stream
+    ): ?AstNode {
         $buffer = '';
 
         while (! $stream->isEof() && ! $stream->match(...$stopTokens)) {
             $buffer .= $stream->current()->type === TokenType::WHITESPACE
                 ? ' '
-                : TokenStreamHelper::tokenToRawString($stream->current()->type, $stream->current()->value);
+                : TokenStreamHelper::tokenToRawString(
+                    $stream->current()->type,
+                    $stream->current()->value,
+                );
 
             $stream->advance();
         }
@@ -95,65 +102,71 @@ function createModuleDirectiveParser(array $tokens, array $overrides = []): Modu
 }
 
 describe('ModuleDirectiveParser', function () {
-    it('continues parsing after show visibility clause and reaches with configuration', function () {
-        $parser = createModuleDirectiveParser([
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::STRING, 'forwarded'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'show'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::DOLLAR, '$'),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'public'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::LPAREN, '('),
-            moduleDirectiveToken(TokenType::DOLLAR, '$'),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'primary'),
-            moduleDirectiveToken(TokenType::COLON, ':'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'blue'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::EXCLAMATION, '!'),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'default'),
-            moduleDirectiveToken(TokenType::RPAREN, ')'),
-            moduleDirectiveToken(TokenType::SEMICOLON, ';'),
-            moduleDirectiveToken(TokenType::EOF),
-        ], [
-            'parseValueModifiers' => static fn(): array => [
-                'global' => false,
-                'default' => true,
-                'important' => false,
-            ],
-        ]);
+    it(
+        'continues parsing after show visibility clause and reaches with configuration',
+        function () {
+            $parser = createModuleDirectiveParser([
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::STRING, 'forwarded'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'show'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::DOLLAR, '$'),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'public'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::LPAREN, '('),
+                moduleDirectiveToken(TokenType::DOLLAR, '$'),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'primary'),
+                moduleDirectiveToken(TokenType::COLON, ':'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'blue'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::EXCLAMATION, '!'),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'default'),
+                moduleDirectiveToken(TokenType::RPAREN, ')'),
+                moduleDirectiveToken(TokenType::SEMICOLON, ';'),
+                moduleDirectiveToken(TokenType::EOF),
+            ], [
+                'parseValueModifiers' => static fn(): array => [
+                    'global' => false,
+                    'default' => true,
+                    'important' => false,
+                ],
+            ]);
 
-        $node = $parser->parseForwardDirective();
+            $node = $parser->parseForwardDirective();
 
-        expect($node)->toBeInstanceOf(ForwardNode::class)
-            ->and($node->path)->toBe('forwarded')
-            ->and($node->visibility)->toBe('show')
-            ->and($node->members)->toBe(['$public'])
-            ->and($node->configuration)->toHaveKey('primary')
-            ->and($node->configuration['primary']['default'])->toBeTrue();
-    });
+            expect($node)->toBeInstanceOf(ForwardNode::class)
+                ->and($node->path)->toBe('forwarded')
+                ->and($node->visibility)->toBe('show')
+                ->and($node->members)->toBe(['$public'])
+                ->and($node->configuration)->toHaveKey('primary')
+                ->and($node->configuration['primary']['default'])->toBeTrue();
+        },
+    );
 
-    it('keeps an empty forward configuration when with is not followed by parentheses', function () {
-        $parser = createModuleDirectiveParser([
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::STRING, 'forwarded'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::SEMICOLON, ';'),
-            moduleDirectiveToken(TokenType::EOF),
-        ]);
+    it(
+        'keeps an empty forward configuration when with is not followed by parentheses',
+        function () {
+            $parser = createModuleDirectiveParser([
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::STRING, 'forwarded'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::SEMICOLON, ';'),
+                moduleDirectiveToken(TokenType::EOF),
+            ]);
 
-        $node = $parser->parseForwardDirective();
+            $node = $parser->parseForwardDirective();
 
-        expect($node)->toBeInstanceOf(ForwardNode::class)
-            ->and($node->path)->toBe('forwarded')
-            ->and($node->configuration)->toBe([]);
-    });
+            expect($node)->toBeInstanceOf(ForwardNode::class)
+                ->and($node->path)->toBe('forwarded')
+                ->and($node->configuration)->toBe([]);
+        },
+    );
 
     it('accepts an empty forward configuration list', function () {
         $parser = createModuleDirectiveParser([
@@ -198,49 +211,55 @@ describe('ModuleDirectiveParser', function () {
             ->and($node->configuration)->toBe([]);
     });
 
-    it('stops parsing forward configuration when the colon after a variable name is missing', function () {
-        $parser = createModuleDirectiveParser([
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::STRING, 'forwarded'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::LPAREN, '('),
-            moduleDirectiveToken(TokenType::DOLLAR, '$'),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'primary'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'blue'),
-            moduleDirectiveToken(TokenType::RPAREN, ')'),
-            moduleDirectiveToken(TokenType::SEMICOLON, ';'),
-            moduleDirectiveToken(TokenType::EOF),
-        ]);
+    it(
+        'stops parsing forward configuration when the colon after a variable name is missing',
+        function () {
+            $parser = createModuleDirectiveParser([
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::STRING, 'forwarded'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::LPAREN, '('),
+                moduleDirectiveToken(TokenType::DOLLAR, '$'),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'primary'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'blue'),
+                moduleDirectiveToken(TokenType::RPAREN, ')'),
+                moduleDirectiveToken(TokenType::SEMICOLON, ';'),
+                moduleDirectiveToken(TokenType::EOF),
+            ]);
 
-        $node = $parser->parseForwardDirective();
+            $node = $parser->parseForwardDirective();
 
-        expect($node)->toBeInstanceOf(ForwardNode::class)
-            ->and($node->path)->toBe('forwarded')
-            ->and($node->configuration)->toBe([]);
-    });
+            expect($node)->toBeInstanceOf(ForwardNode::class)
+                ->and($node->path)->toBe('forwarded')
+                ->and($node->configuration)->toBe([]);
+        },
+    );
 
-    it('stops parsing forward directive when a non-identifier token follows the path', function () {
-        $parser = createModuleDirectiveParser([
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::STRING, 'forwarded'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::COLON, ':'),
-            moduleDirectiveToken(TokenType::SEMICOLON, ';'),
-            moduleDirectiveToken(TokenType::EOF),
-        ]);
+    it(
+        'stops parsing forward directive when a non-identifier token follows the path',
+        function () {
+            $parser = createModuleDirectiveParser([
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::STRING, 'forwarded'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::COLON, ':'),
+                moduleDirectiveToken(TokenType::SEMICOLON, ';'),
+                moduleDirectiveToken(TokenType::EOF),
+            ]);
 
-        $node = $parser->parseForwardDirective();
+            $node = $parser->parseForwardDirective();
 
-        expect($node)->toBeInstanceOf(ForwardNode::class)
-            ->and($node->path)->toBe('forwarded')
-            ->and($node->prefix)->toBeNull()
-            ->and($node->visibility)->toBeNull()
-            ->and($node->members)->toBe([])
-            ->and($node->configuration)->toBe([]);
-    });
+            expect($node)->toBeInstanceOf(ForwardNode::class)
+                ->and($node->path)->toBe('forwarded')
+                ->and($node->prefix)->toBeNull()
+                ->and($node->visibility)->toBeNull()
+                ->and($node->members)->toBe([])
+                ->and($node->configuration)->toBe([]);
+        },
+    );
 
     it('stops parsing forward directive when it encounters an unknown keyword', function () {
         $parser = createModuleDirectiveParser([
@@ -305,27 +324,30 @@ describe('ModuleDirectiveParser', function () {
             ->and($node->configuration)->toBe([]);
     });
 
-    it('stops parsing use configuration when the colon after a variable name is missing', function () {
-        $parser = createModuleDirectiveParser([
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::STRING, 'theme'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::LPAREN, '('),
-            moduleDirectiveToken(TokenType::DOLLAR, '$'),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'primary'),
-            moduleDirectiveToken(TokenType::WHITESPACE, ' '),
-            moduleDirectiveToken(TokenType::IDENTIFIER, 'blue'),
-            moduleDirectiveToken(TokenType::RPAREN, ')'),
-            moduleDirectiveToken(TokenType::SEMICOLON, ';'),
-            moduleDirectiveToken(TokenType::EOF),
-        ]);
+    it(
+        'stops parsing use configuration when the colon after a variable name is missing',
+        function () {
+            $parser = createModuleDirectiveParser([
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::STRING, 'theme'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'with'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::LPAREN, '('),
+                moduleDirectiveToken(TokenType::DOLLAR, '$'),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'primary'),
+                moduleDirectiveToken(TokenType::WHITESPACE, ' '),
+                moduleDirectiveToken(TokenType::IDENTIFIER, 'blue'),
+                moduleDirectiveToken(TokenType::RPAREN, ')'),
+                moduleDirectiveToken(TokenType::SEMICOLON, ';'),
+                moduleDirectiveToken(TokenType::EOF),
+            ]);
 
-        $node = $parser->parseUseDirective();
+            $node = $parser->parseUseDirective();
 
-        expect($node)->toBeInstanceOf(UseNode::class)
-            ->and($node->path)->toBe('theme')
-            ->and($node->configuration)->toBe([]);
-    });
+            expect($node)->toBeInstanceOf(UseNode::class)
+                ->and($node->path)->toBe('theme')
+                ->and($node->configuration)->toBe([]);
+        },
+    );
 });

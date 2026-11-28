@@ -424,7 +424,9 @@ final class Scope
     {
         $name = $this->normalizeName($name);
 
-        if ($this->variables->has($name) && isset($this->importedVariables[$name])
+        if (
+            $this->variables->has($name)
+            && isset($this->importedVariables[$name])
             && ! $this->isImportedMemberNormalized($name, ModuleMemberKind::Variable)
         ) {
             return ['scope' => $this, 'name' => $name];
@@ -486,7 +488,10 @@ final class Scope
         }
 
         foreach ($this->variables->names() as $name) {
-            if (! isset($origins[$name]) && $this->isExportedMember($name, ModuleMemberKind::Variable)) {
+            if (! isset($origins[$name]) && $this->isExportedMember(
+                $name,
+                ModuleMemberKind::Variable,
+            )) {
                 $origins[$name] = ['scope' => $this, 'name' => $name];
             }
         }
@@ -623,7 +628,13 @@ final class Scope
     ): void {
         $this->setMixin(
             $name,
-            new CallableDefinition($arguments, $body, $closureScope ?? $this, $line, $importDirectory),
+            new CallableDefinition(
+                $arguments,
+                $body,
+                $closureScope ?? $this,
+                $line,
+                $importDirectory,
+            ),
             $global,
         );
     }
@@ -688,7 +699,11 @@ final class Scope
         }
 
         foreach ($this->mixinImports as $name => $import) {
-            if (! isset($mixins[$name]) && ! $import->isAmbiguous && $import->callable instanceof CallableDefinition) {
+            if (
+                ! isset($mixins[$name])
+                && ! $import->isAmbiguous
+                && $import->callable instanceof CallableDefinition
+            ) {
                 $mixins[$name] = $import->callable;
             }
         }
@@ -727,7 +742,13 @@ final class Scope
     ): void {
         $this->setFunction(
             $name,
-            new CallableDefinition($arguments, $body, $closureScope ?? $this, $line, $importDirectory),
+            new CallableDefinition(
+                $arguments,
+                $body,
+                $closureScope ?? $this,
+                $line,
+                $importDirectory,
+            ),
             $global,
         );
     }
@@ -1182,7 +1203,9 @@ final class Scope
         $scope = $this;
 
         do {
-            if ($scope->variables->has($name) || ($scope->importedVariables[$name]->isStarUse ?? false)) {
+            if ($scope->variables->has(
+                $name,
+            ) || ($scope->importedVariables[$name]->isStarUse ?? false)) {
                 return $scope;
             }
 

@@ -19,12 +19,17 @@ describe('Forwarded builtin mixins', function () {
         ?string $error,
         string $expected,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader($files, '/'));
+        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader(
+            $files,
+            '/',
+        ));
 
         if ($error !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($error, $expected);
             expect($compiler->compileString('.recovered { value: 2; }'))
-                ->toEqualCss($style === Style::EXPANDED ? ".recovered {\n  value: 2;\n}" : '.recovered{value:2}');
+                ->toEqualCss(
+                    $style === Style::EXPANDED ? ".recovered {\n  value: 2;\n}" : '.recovered{value:2}',
+                );
 
             return;
         }

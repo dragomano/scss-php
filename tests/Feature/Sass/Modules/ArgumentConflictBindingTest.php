@@ -19,11 +19,17 @@ describe('Positional and named argument conflicts', function () {
         bool $conflict,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())), loader: new MemoryLoader($files, '/'));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($conflict) {
-            expect(fn() => $compiler->compileString($source))->toThrow(DuplicateArgumentException::class, $expected);
+            expect(fn() => $compiler->compileString($source))->toThrow(
+                DuplicateArgumentException::class,
+                $expected,
+            );
             $recovered = /** @lang text */ <<<'CSS'
             .recovered {
               value: ok;

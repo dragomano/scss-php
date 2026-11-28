@@ -44,18 +44,25 @@ use Psr\Log\NullLogger;
 
 final class RuntimeFactory
 {
-    public static function createFrontend(ExpressionParserInterface $expressions): CompilerFrontend
-    {
-        return new CompilerFrontend(new class ($expressions) implements StylesheetParserInterface, ExpressionParserInterface {
+    public static function createFrontend(
+        ExpressionParserInterface $expressions,
+    ): CompilerFrontend {
+        return new CompilerFrontend(new class (
+            $expressions,
+        ) implements StylesheetParserInterface, ExpressionParserInterface {
             public function __construct(private readonly ExpressionParserInterface $expressions) {}
 
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
-            {
+            public function parse(
+                string $source,
+                ParseOptions $options = new ParseOptions(),
+            ): ParsedStylesheet {
                 return (new Parser())->parse($source, $options);
             }
 
-            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-            {
+            public function parseInlineExpression(
+                string $expr,
+                ParseOptions $options = new ParseOptions(),
+            ): AstNode {
                 return $this->expressions->parseInlineExpression($expr);
             }
         });
@@ -140,7 +147,9 @@ final class RuntimeFactory
     ): VariableDeclarationApplier {
         return new VariableDeclarationApplier(
             new ModuleVariableAssigner($registry, $runtime->evaluation()),
-            new VariableAssignment($runtime->evaluation(), new VariableResolver($runtime->evaluation())),
+            new VariableAssignment($runtime->evaluation(), new VariableResolver(
+                $runtime->evaluation(),
+            )),
         );
     }
 

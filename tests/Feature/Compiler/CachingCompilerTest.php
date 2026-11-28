@@ -20,15 +20,20 @@ describe('CachingCompiler', function () {
     beforeEach(function () {
         $this->tmpDir = sys_get_temp_dir() . '/dart-sass-cache-' . uniqid('', true);
 
-        $this->makeCountingCompiler = static fn(CompilerInterface $inner) => new class ($inner) implements CompilerInterface {
+        $this->makeCountingCompiler = static fn(CompilerInterface $inner) => new class (
+            $inner,
+        ) implements CompilerInterface {
             public int $compileFileCalls = 0;
 
             public int $compileStringCalls = 0;
 
             public function __construct(private readonly CompilerInterface $inner) {}
 
-            public function compileString(string $source, ?Syntax $syntax = null, string $sourceFile = ''): string
-            {
+            public function compileString(
+                string $source,
+                ?Syntax $syntax = null,
+                string $sourceFile = '',
+            ): string {
                 $this->compileStringCalls++;
 
                 return $this->inner->compileString($source, $syntax, $sourceFile);
@@ -51,8 +56,11 @@ describe('CachingCompiler', function () {
                 return $this->items[$key] ?? $default;
             }
 
-            public function set(string $key, mixed $value, int|\DateInterval|null $ttl = null): bool
-            {
+            public function set(
+                string $key,
+                mixed $value,
+                int|\DateInterval|null $ttl = null,
+            ): bool {
                 $this->items[$key] = $value;
 
                 return true;
@@ -83,8 +91,10 @@ describe('CachingCompiler', function () {
                 return $values;
             }
 
-            public function setMultiple(iterable $values, int|\DateInterval|null $ttl = null): bool
-            {
+            public function setMultiple(
+                iterable $values,
+                int|\DateInterval|null $ttl = null,
+            ): bool {
                 foreach ($values as $key => $value) {
                     $this->set((string) $key, $value, $ttl);
                 }
@@ -107,7 +117,11 @@ describe('CachingCompiler', function () {
             }
         };
 
-        mkdir($this->tmpDir, 0777, true);
+        mkdir(
+            $this->tmpDir,
+            0777,
+            true,
+        );
     });
 
     afterEach(function () {
@@ -133,7 +147,15 @@ describe('CachingCompiler', function () {
             $loader  = new TrackingLoader(new Loader([$this->tmpDir]));
             $options = new CompilerOptions(style: Style::COMPRESSED, profiles: $profiles);
 
-            return new CachingCompiler(new Compiler($options, $loader), $cache, $loader, $options);
+            return new CachingCompiler(
+                new Compiler(
+                    $options,
+                    $loader,
+                ),
+                $cache,
+                $loader,
+                $options,
+            );
         };
         $default = $make(new OutputProfiles());
         $custom  = $make(new OutputProfiles(compressed: new CustomOutputProfile()));
@@ -207,7 +229,10 @@ describe('CachingCompiler', function () {
 
         $options        = new CompilerOptions(sourceMapFile: $mapPath);
         $trackingLoader = new TrackingLoader(new Loader([$this->tmpDir]));
-        $compiler       = ($this->makeCountingCompiler)(new Compiler($options, $trackingLoader));
+        $compiler       = ($this->makeCountingCompiler)(new Compiler(
+            $options,
+            $trackingLoader,
+        ));
         $cachedCompiler = new CachingCompiler(
             $compiler,
             new Psr16Cache(new ArrayAdapter()),
@@ -246,7 +271,12 @@ describe('CachingCompiler', function () {
 
         $loader = new TrackingLoader(new Loader([$this->tmpDir]));
         $compiler = ($this->makeCountingCompiler)(new Compiler($options, $loader));
-        $cached = new CachingCompiler($compiler, $cache, $loader, $options);
+        $cached = new CachingCompiler(
+            $compiler,
+            $cache,
+            $loader,
+            $options,
+        );
         $css = $cached->compileFile($entryPath);
         $map = json_decode((string) file_get_contents($mapPath), true);
         unlink($mapPath);
@@ -296,7 +326,11 @@ describe('CachingCompiler', function () {
         $cache          = ($this->makeMutableCache)();
         $trackingLoader = new TrackingLoader(new Loader([$this->tmpDir]));
         $compiler       = ($this->makeCountingCompiler)(new Compiler(loader: $trackingLoader));
-        $cachedCompiler = new CachingCompiler($compiler, $cache, $trackingLoader);
+        $cachedCompiler = new CachingCompiler(
+            $compiler,
+            $cache,
+            $trackingLoader,
+        );
 
         $cacheKey = buildCacheKey($entryPath);
 

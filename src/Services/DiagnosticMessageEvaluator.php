@@ -22,15 +22,30 @@ final readonly class DiagnosticMessageEvaluator
         private NamedColorCompressor $colors,
     ) {}
 
-    public function evaluate(AstNode $node, Environment $env, bool $compressColors = false): SassValue
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        bool $compressColors = false,
+    ): SassValue {
         if ($node instanceof ListNode && SlashList::containsToken($node, true)) {
-            $evaluated = $this->evaluation->evaluate($node, $env, EvaluationOptions::default()->withSkipSlashArithmetic());
+            $evaluated = $this->evaluation->evaluate(
+                $node,
+                $env,
+                EvaluationOptions::default()->withSkipSlashArithmetic(),
+            );
         } else {
-            $evaluated = $this->evaluation->evaluate($node, $env, EvaluationOptions::default());
+            $evaluated = $this->evaluation->evaluate(
+                $node,
+                $env,
+                EvaluationOptions::default(),
+            );
 
             if ($evaluated instanceof SassList) {
-                $evaluated = $this->arithmeticLists->evaluate($evaluated, false, $env) ?? $evaluated;
+                $evaluated = $this->arithmeticLists->evaluate(
+                    $evaluated,
+                    false,
+                    $env,
+                ) ?? $evaluated;
             }
         }
 

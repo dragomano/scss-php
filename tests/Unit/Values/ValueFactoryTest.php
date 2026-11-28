@@ -42,18 +42,29 @@ describe('ValueFactory', function () {
         $node = new class extends AstNode {};
 
         expect(fn() => $this->factory->fromAst($node))
-            ->toThrow(LogicException::class, 'Cannot construct a Sass value from ' . $node::class . '.');
+            ->toThrow(
+                LogicException::class,
+                'Cannot construct a Sass value from ' . $node::class . '.',
+            );
         expect($this->factory->fromAst(new NumberNode(0)))->toEqual(new SassNumber(0));
     });
 
-    it('rejects raw syntax at every recursive construction boundary', function (Closure $create, Closure $wrap) {
-        $invalid = $create();
-        $node    = $wrap($invalid);
+    it(
+        'rejects raw syntax at every recursive construction boundary',
+        function (Closure $create, Closure $wrap) {
+            $invalid = $create();
+            $node    = $wrap($invalid);
 
-        expect(fn() => $this->factory->fromAst($node))
-            ->toThrow(LogicException::class, 'Cannot construct a Sass value from ' . $invalid::class . '.');
-        expect($this->factory->fromAst(new StringNode('ready', true)))->toEqual(new SassString('ready', true));
-    })->with([
+            expect(fn() => $this->factory->fromAst($node))
+                ->toThrow(
+                    LogicException::class,
+                    'Cannot construct a Sass value from ' . $invalid::class . '.',
+                );
+            expect($this->factory->fromAst(new StringNode('ready', true)))->toEqual(
+                new SassString('ready', true),
+            );
+        },
+    )->with([
         [fn(): AstNode => new RootNode()],
         [fn(): AstNode => new RuleNode('.rule')],
         [fn(): AstNode => new ReturnNode(new NumberNode(1))],
@@ -61,11 +72,18 @@ describe('ValueFactory', function () {
     ])->with([
         [fn(AstNode $node): AstNode => $node],
         [fn(AstNode $node): AstNode => new ListNode([$node])],
-        [fn(AstNode $node): AstNode => new ArgumentListNode([], keywords: ['raw_name' => $node])],
-        [fn(AstNode $node): AstNode => new MapNode([new MapPair(new StringNode('key'), $node)])],
+        [fn(AstNode $node): AstNode => new ArgumentListNode(
+            [],
+            keywords: ['raw_name' => $node],
+        )],
+        [fn(AstNode $node): AstNode => new MapNode([
+            new MapPair(new StringNode('key'), $node),
+        ])],
         [fn(AstNode $node): AstNode => new MapNode([new MapPair($node, new NumberNode(1))])],
         [fn(AstNode $node): AstNode => new FunctionNode('custom', [$node])],
-        [fn(AstNode $node): AstNode => new FunctionNode('calc', [new ListNode([new NumberNode(1), new StringNode('+'), $node])])],
+        [fn(AstNode $node): AstNode => new FunctionNode('calc', [
+            new ListNode([new NumberNode(1), new StringNode('+'), $node]),
+        ])],
     ]);
 
     it('preserves the explicit formatting boundary for nested unsupported syntax', function () {
@@ -99,7 +117,9 @@ describe('ValueFactory', function () {
         $value = $this->factory->fromAst($node);
 
         expect($value)->toBeInstanceOf(SassMap::class)
-            ->and((new ValueSerializer())->serialize($value))->toBe('(width: 10px, nested: (color: red))');
+            ->and((new ValueSerializer())->serialize($value))->toBe(
+                '(width: 10px, nested: (color: red))',
+            );
     });
 
     it('preserves empty list aliases and empty maps as distinct value types', function () {
@@ -111,5 +131,4 @@ describe('ValueFactory', function () {
             ->and($this->factory->fromAst(new ListNode([$list, $map], 'comma')))
             ->toEqual(new SassList([new SassList(), new SassMap([])], 'comma'));
     });
-
 });

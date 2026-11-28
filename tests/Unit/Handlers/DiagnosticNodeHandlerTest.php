@@ -16,7 +16,14 @@ it('logs debug and warn diagnostics', function () {
     $runtime = RuntimeFactory::createRuntime(logger: $logger);
     $ctx     = RuntimeFactory::context();
 
-    $runtime->dispatcher()->compileWithContext(new DebugNode(new StringNode('hello'), 3, 2), $ctx);
+    $runtime->dispatcher()->compileWithContext(
+        new DebugNode(
+            new StringNode('hello'),
+            3,
+            2,
+        ),
+        $ctx,
+    );
     $runtime->dispatcher()->compileWithContext(new WarnNode(new NullNode(), 4, 1), $ctx);
 
     expect($logger->records)->toHaveCount(2)
@@ -30,6 +37,13 @@ it('throws sass error for @error diagnostics', function () {
     $runtime = RuntimeFactory::createRuntime(logger: $logger);
     $ctx     = RuntimeFactory::context();
 
-    expect(fn() => $runtime->dispatcher()->compileWithContext(new ErrorNode(new StringNode('boom'), 5, 6), $ctx))
+    expect(fn() => $runtime->dispatcher()->compileWithContext(
+        new ErrorNode(
+            new StringNode('boom'),
+            5,
+            6,
+        ),
+        $ctx,
+    ), )
         ->toThrow(SassErrorException::class, 'boom');
 });

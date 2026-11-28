@@ -183,24 +183,38 @@ final class SassColorModule extends AbstractModule
                 return $this->construct($name, $positional, $named);
             }
 
-            if (in_array($name, [
-                'adjust',
-                'adjust-color',
-                'change',
-                'change-color',
-                'scale',
-                'scale-color',
-            ], true)) {
+            if (in_array(
+                $name,
+                [
+                    'adjust',
+                    'adjust-color',
+                    'change',
+                    'change-color',
+                    'scale',
+                    'scale-color',
+                ],
+                true,
+            )) {
                 return $this->modify($name, $positional, $named);
             }
 
-            $filter = $this->cssFilter($name, array_values($positional), $named);
+            $filter = $this->cssFilter(
+                $name,
+                array_values($positional),
+                $named,
+            );
             if ($filter !== null) {
                 return $filter;
             }
 
-            if ($name === 'mix' && (! isset($positional[0]) && ! isset($named['color1'])
-                || ! isset($positional[1]) && ! isset($named['color2']))
+            if (
+                $name === 'mix'
+                && (
+                    ! isset($positional[0])
+                    && ! isset($named['color1'])
+                    || ! isset($positional[1])
+                    && ! isset($named['color2'])
+                )
             ) {
                 throw MissingFunctionArgumentsException::required(
                     $this->builtinCallReference($name),
@@ -211,12 +225,16 @@ final class SassColorModule extends AbstractModule
             $parameters = [$name === 'mix' || $name === 'same' ? 'color1' : 'color' => true];
 
             foreach (self::OPTIONS[$name] ?? [] as $option) {
-                $parameters[$option] = in_array($option, [
-                    'channel',
-                    'color2',
-                    'amount',
-                    'degrees',
-                ], true)
+                $parameters[$option] = in_array(
+                    $option,
+                    [
+                        'channel',
+                        'color2',
+                        'amount',
+                        'degrees',
+                    ],
+                    true,
+                )
                     || ($name === 'to-space' && $option === 'space');
             }
 
@@ -231,25 +249,78 @@ final class SassColorModule extends AbstractModule
             return match ($name) {
                 'alpha', 'opacity' => $this->deprecatedChannel($color, 'alpha'),
                 'red', 'green', 'blue' => $this->deprecatedChannel($color, $name, 'rgb'),
-                'hue', 'saturation', 'lightness' => $this->deprecatedChannel($color, $name, 'hsl'),
+                'hue', 'saturation', 'lightness' => $this->deprecatedChannel(
+                    $color,
+                    $name,
+                    'hsl',
+                ),
                 'blackness', 'whiteness' => $this->deprecatedChannel($color, $name, 'hwb'),
-                'channel' => $color->channel($this->requireText($args[1], $name), $this->optionalText($args[2] ?? null, $name)),
+                'channel' => $color->channel(
+                    $this->requireText($args[1], $name),
+                    $this->optionalText($args[2] ?? null, $name),
+                ),
                 'space' => new SassString($color->space),
-                'is-legacy' => SassBoolean::fromBool(ColorChannelSchema::isLegacySpace($color->space)),
-                'is-missing' => SassBoolean::fromBool($color->isMissing($this->requireText($args[1], $name))),
-                'is-powerless' => SassBoolean::fromBool($color->isPowerless($this->requireText($args[1], $name), $this->optionalText($args[2] ?? null, $name))),
-                'is-in-gamut' => SassBoolean::fromBool($color->isInGamut($this->optionalText($args[1] ?? null, $name))),
-                'to-gamut' => $color->toGamut($this->optionalText($args[1] ?? null, $name), $this->optionalText($args[2] ?? null, $name) ?? 'local-minde'),
+                'is-legacy' => SassBoolean::fromBool(
+                    ColorChannelSchema::isLegacySpace($color->space),
+                ),
+                'is-missing' => SassBoolean::fromBool(
+                    $color->isMissing($this->requireText($args[1], $name)),
+                ),
+                'is-powerless' => SassBoolean::fromBool($color->isPowerless($this->requireText(
+                    $args[1],
+                    $name,
+                ), $this->optionalText($args[2] ?? null, $name)), ),
+                'is-in-gamut' => SassBoolean::fromBool(
+                    $color->isInGamut($this->optionalText($args[1] ?? null, $name)),
+                ),
+                'to-gamut' => $color->toGamut(
+                    $this->optionalText($args[1] ?? null, $name),
+                    $this->optionalText($args[2] ?? null, $name) ?? 'local-minde',
+                ),
                 'to-space' => $this->toSpace($color, $args[1]),
-                'invert' => $color->invert($this->optionalNumber($args[1] ?? null, $name, 100.0), $this->optionalText($args[2] ?? null, $name)),
-                'complement' => $color->adjust(['hue' => 180.0], $this->optionalText($args[1] ?? null, $name)),
-                'grayscale' => $this->isLegacy($color) ? $color->change(['saturation' => 0.0], 'hsl') : $color->change(['chroma' => 0.0], 'oklch'),
+                'invert' => $color->invert(
+                    $this->optionalNumber(
+                        $args[1] ?? null,
+                        $name,
+                        100.0,
+                    ),
+                    $this->optionalText($args[2] ?? null, $name),
+                ),
+                'complement' => $color->adjust(
+                    ['hue' => 180.0],
+                    $this->optionalText($args[1] ?? null, $name),
+                ),
+                'grayscale' => $this->isLegacy($color) ? $color->change(
+                    ['saturation' => 0.0],
+                    'hsl',
+                ) : $color->change(['chroma' => 0.0], 'oklch'),
                 'adjust-hue' => $this->legacyAdjustment($color, $name, 'hue', $args[1]),
-                'darken', 'lighten' => $this->legacyAdjustment($color, $name, 'lightness', $args[1]),
-                'desaturate', 'saturate' => $this->legacyAdjustment($color, $name, 'saturation', $args[1]),
-                'fade-in', 'opacify', 'fade-out', 'transparentize' => $this->legacyAdjustment($color, $name, 'alpha', $args[1]),
-                'same' => SassBoolean::fromBool($color->same($this->requireColor($args[1], $name))),
-                'mix' => $this->mix($color, $this->requireColor($args[1], $name), $args),
+                'darken', 'lighten' => $this->legacyAdjustment(
+                    $color,
+                    $name,
+                    'lightness',
+                    $args[1],
+                ),
+                'desaturate', 'saturate' => $this->legacyAdjustment(
+                    $color,
+                    $name,
+                    'saturation',
+                    $args[1],
+                ),
+                'fade-in', 'opacify', 'fade-out', 'transparentize' => $this->legacyAdjustment(
+                    $color,
+                    $name,
+                    'alpha',
+                    $args[1],
+                ),
+                'same' => SassBoolean::fromBool(
+                    $color->same($this->requireColor($args[1], $name)),
+                ),
+                'mix' => $this->mix(
+                    $color,
+                    $this->requireColor($args[1], $name),
+                    $args,
+                ),
                 'ie-hex-str' => $this->hex($color),
                 default => throw new UnknownSassFunctionException('color', $name),
             };
@@ -264,7 +335,11 @@ final class SassColorModule extends AbstractModule
      */
     private function cssFilter(string $name, array $positional, array $named): ?SassCssFunction
     {
-        if (! in_array($name, ['alpha', 'opacity', 'invert', 'grayscale', 'saturate'], true)) {
+        if (! in_array(
+            $name,
+            ['alpha', 'opacity', 'invert', 'grayscale', 'saturate'],
+            true,
+        )) {
             return null;
         }
 
@@ -297,17 +372,23 @@ final class SassColorModule extends AbstractModule
         }
 
         if (! $global && ! (
-            ($name === 'opacity' && $first instanceof SassNumber && $first->unit === null && count($positional) === 1)
-            || (in_array($name, ['invert', 'grayscale'], true) && ! $first instanceof SassCssFunction && ! $first instanceof SassCalculation)
+            ($name === 'opacity' && $first instanceof SassNumber && $first->unit === null && count(
+                $positional,
+            ) === 1)
+            || (in_array(
+                $name,
+                ['invert', 'grayscale'],
+                true,
+            ) && ! $first instanceof SassCssFunction && ! $first instanceof SassCalculation)
         )) {
             return null;
         }
 
         CssValueValidator::validateArguments($positional);
 
-        throw new DeferToCssFunctionException(
-            $this->builtinCallReference($name) . ' should be emitted as a CSS function.',
-        );
+        throw new DeferToCssFunctionException($this->builtinCallReference(
+            $name,
+        ) . ' should be emitted as a CSS function.', );
     }
 
     /** @param list<SassValue> $arguments */
@@ -331,7 +412,9 @@ final class SassColorModule extends AbstractModule
             for ($index = 0, $length = strlen($name); $index < $length; $index++) {
                 $char = $name[$index];
                 if ($char !== '-' && $char !== '_'
-                    && ($char >= "\x80" || ! ($index === 0 ? ctype_alpha($char) : ctype_alnum($char)))
+                    && ($char >= "\x80" || ! ($index === 0 ? ctype_alpha($char) : ctype_alnum(
+                        $char,
+                    )))
                 ) {
                     return false;
                 }
@@ -355,7 +438,10 @@ final class SassColorModule extends AbstractModule
             return $this->rgbWithAlpha($name, $arguments[0], $arguments[1]);
         }
 
-        $result = (new ColorConstructorArguments($this->schema, new ValueSerializer()))->evaluate(
+        $result = (new ColorConstructorArguments(
+            $this->schema,
+            new ValueSerializer(),
+        ))->evaluate(
             $name,
             $arguments,
             $this->builtinErrorContext($name),
@@ -383,8 +469,12 @@ final class SassColorModule extends AbstractModule
      * @param array<array-key, SassValue> $named
      * @return non-empty-list<SassValue>
      */
-    private function bindConstructor(string $name, ?string $space, array $positional, array $named): array
-    {
+    private function bindConstructor(
+        string $name,
+        ?string $space,
+        array $positional,
+        array $named,
+    ): array {
         $count  = count($positional) + count($named);
         $legacy = ColorChannelSchema::isLegacySpace($space ?? '');
 
@@ -406,7 +496,10 @@ final class SassColorModule extends AbstractModule
         };
 
         if (count($positional) > count($parameters)) {
-            throw InvalidColorChannelsException::constructorArguments(count($positional), count($parameters));
+            throw InvalidColorChannelsException::constructorArguments(
+                count($positional),
+                count($parameters),
+            );
         }
 
         $arguments = [];
@@ -417,7 +510,10 @@ final class SassColorModule extends AbstractModule
 
             $value = $positional[$index] ?? $named[$slot] ?? null;
             if ($value === null && $index < $required) {
-                throw MissingFunctionArgumentsException::required($this->builtinErrorContext($name), $slot);
+                throw MissingFunctionArgumentsException::required(
+                    $this->builtinErrorContext($name),
+                    $slot,
+                );
             }
 
             if ($value !== null) {
@@ -428,7 +524,9 @@ final class SassColorModule extends AbstractModule
         }
 
         if ($named !== []) {
-            throw InvalidColorChannelsException::unknownArgument((string) array_key_first($named));
+            throw InvalidColorChannelsException::unknownArgument(
+                (string) array_key_first($named),
+            );
         }
 
         /** @var non-empty-list<SassValue> $arguments The first parameter is always required. */
@@ -466,8 +564,13 @@ final class SassColorModule extends AbstractModule
 
         $color = $input->toSpace('rgb');
         if ($alpha instanceof SassCalculation
-            || ($alpha instanceof SassCssFunction && SassCalculation::isCalculationFunctionName($alpha->name))
-            || $channels->isCall($alpha, ['attr', 'calc', 'clamp', 'env', 'if', 'max', 'min', 'var'])
+            || ($alpha instanceof SassCssFunction && SassCalculation::isCalculationFunctionName(
+                $alpha->name,
+            ))
+            || $channels->isCall(
+                $alpha,
+                ['attr', 'calc', 'clamp', 'env', 'if', 'max', 'min', 'var'],
+            )
         ) {
             CssValueValidator::validateArguments([$alpha]);
 
@@ -607,7 +710,11 @@ final class SassColorModule extends AbstractModule
 
         return $left->mix(
             $right,
-            $this->optionalNumber($arguments[2] ?? null, 'mix', 50.0),
+            $this->optionalNumber(
+                $arguments[2] ?? null,
+                'mix',
+                50.0,
+            ),
             $space,
             $hue,
         );
@@ -618,7 +725,10 @@ final class SassColorModule extends AbstractModule
     {
         if (
             $method instanceof SassList
-            && ($method->bracketed || $method->separator !== 'space')
+            && (
+                $method->bracketed
+                || $method->separator !== 'space'
+            )
         ) {
             throw InvalidColorChannelsException::mixMethod();
         }
@@ -659,7 +769,11 @@ final class SassColorModule extends AbstractModule
             $amount = ColorChannelDecoder::decode($amount, $value->unit, 'hue');
         }
 
-        if (in_array($function, ['darken', 'desaturate', 'fade-out', 'transparentize'], true)) {
+        if (in_array(
+            $function,
+            ['darken', 'desaturate', 'fade-out', 'transparentize'],
+            true,
+        )) {
             $amount = -$amount;
         }
 
@@ -691,7 +805,10 @@ final class SassColorModule extends AbstractModule
         if (
             $context !== null
             && $context->logWarning !== null
-            && ($space !== null || $context->isGlobalBuiltinCall())
+            && (
+                $space !== null
+                || $context->isGlobalBuiltinCall()
+            )
         ) {
             $source = (new ValueSerializer())->serialize($color);
 
@@ -748,14 +865,12 @@ final class SassColorModule extends AbstractModule
             $rgb = $color->toSpace('rgb');
 
             $hsl = (new ModelConverter())->rgbToHslColor(
-                RgbChannelScale::toNormalized(
-                    new RgbColor(
-                        $rgb->channels[0] ?? 0.0,
-                        $rgb->channels[1] ?? 0.0,
-                        $rgb->channels[2] ?? 0.0,
-                        $rgb->alpha ?? 0.0,
-                    ),
-                ),
+                RgbChannelScale::toNormalized(new RgbColor(
+                    $rgb->channels[0] ?? 0.0,
+                    $rgb->channels[1] ?? 0.0,
+                    $rgb->channels[2] ?? 0.0,
+                    $rgb->alpha ?? 0.0,
+                ), ),
             );
 
             $current = $channel === 'lightness' ? $hsl->lValue() : $hsl->sValue();
@@ -823,7 +938,11 @@ final class SassColorModule extends AbstractModule
     private function requireText(SassValue $value, string $function): string
     {
         if (! $value instanceof SassString) {
-            throw new InvalidArgumentTypeException($this->builtinErrorContext($function), 'string', $value::class);
+            throw new InvalidArgumentTypeException(
+                $this->builtinErrorContext($function),
+                'string',
+                $value::class,
+            );
         }
 
         return $value->value;

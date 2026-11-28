@@ -64,7 +64,12 @@ describe('Imported builtin functions', function () {
 
         $saved = $scope->findImportedBuiltinFunction('value');
 
-        $scope->defineFunction('value', [], [], line: 9);
+        $scope->defineFunction(
+            'value',
+            [],
+            [],
+            line: 9,
+        );
 
         $definition = $scope->getFunction('value');
 
@@ -79,8 +84,20 @@ describe('Imported builtin functions', function () {
 
     it('enumerates only the selected new forwards during an inline import', function () {
         $scope = new Scope();
-        $old   = new ForwardedBuiltinModule('math', [new ModuleForwardRule('m-', 'show', ['m-abs'])]);
-        $new   = new ForwardedBuiltinModule('string', [new ModuleForwardRule('s-', 'show', ['s-to-upper-case'])]);
+        $old   = new ForwardedBuiltinModule('math', [
+            new ModuleForwardRule(
+                'm-',
+                'show',
+                ['m-abs'],
+            ),
+        ]);
+        $new   = new ForwardedBuiltinModule('string', [
+            new ModuleForwardRule(
+                's-',
+                'show',
+                ['s-to-upper-case'],
+            ),
+        ]);
 
         $scope->addForwardedBuiltin($old);
         $scope->addForwardedBuiltin($new);
@@ -89,7 +106,10 @@ describe('Imported builtin functions', function () {
 
         expect($registry->forwardedFunctionBindings($scope, []))->toBe([])
             ->and($registry->forwardedFunctionBindings($scope, [$new]))->toBe([
-                's-to-upper-case' => $registry->resolveForwardedBuiltinFunctionBinding('string', 'to-upper-case'),
+                's-to-upper-case' => $registry->resolveForwardedBuiltinFunctionBinding(
+                    'string',
+                    'to-upper-case',
+                ),
             ])
             ->and($registry->forwardedFunctionBindings($scope))->toHaveCount(2);
     });
@@ -99,11 +119,26 @@ describe('Imported builtin functions', function () {
         $binding = new BuiltinFunctionBinding('math', 'abs');
 
         $source->importBuiltinFunction('m-abs', $binding);
-        $source->defineFunction('value', [], [], line: 9);
-        $source->defineMixin('value', [], [], line: 11);
+        $source->defineFunction(
+            'value',
+            [],
+            [],
+            line: 9,
+        );
+        $source->defineMixin(
+            'value',
+            [],
+            [],
+            line: 11,
+        );
 
         $target = new Scope();
-        (new ModuleExportMerger())->merge($source, $target, trackImportedVariables: true, rebaseClosures: true);
+        (new ModuleExportMerger())->merge(
+            $source,
+            $target,
+            trackImportedVariables: true,
+            rebaseClosures: true,
+        );
 
         $function = $target->getFunction('value');
         $mixin    = $target->getMixin('value');

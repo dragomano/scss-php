@@ -9,99 +9,112 @@ use Tests\Support\MemoryLoader;
 use Tests\Support\RuntimeFactory;
 
 describe('Extend module dependencies', function () {
-    it('collects extends using configured variables and callables through relative forwards', function (string $namespace, string $prefix) {
-        $loader = new MemoryLoader([
-            '/_settings.scss' => <<<'SCSS'
-            $enabled: true !default;
-            $sizes: (xs: 10rem) !default;
-            SCSS,
-            '/_helpers.scss' => <<<'SCSS'
-            @use 'settings';
-            @function name($key) { @return 'container-#{$key}'; }
-            @mixin widths {
-              @each $key, $width in settings.$sizes {
-                @media (min-width: $width) {
-                  %width-#{$key} { max-width: $width; }
-                  .container, .container-#{$key} { @extend %width-#{$key}; }
+    it(
+        'collects extends using configured variables and callables through relative forwards',
+        function (string $namespace, string $prefix) {
+            $loader = new MemoryLoader([
+                '/_settings.scss' => <<<'SCSS'
+                $enabled: true !default;
+                $sizes: (xs: 10rem) !default;
+                SCSS,
+                '/_helpers.scss' => <<<'SCSS'
+                @use 'settings';
+                @function name($key) { @return 'container-#{$key}'; }
+                @mixin widths {
+                  @each $key, $width in settings.$sizes {
+                    @media (min-width: $width) {
+                      %width-#{$key} { max-width: $width; }
+                      .container, .container-#{$key} { @extend %width-#{$key}; }
+                    }
+                  }
                 }
+                SCSS,
+                '/_api.scss' => "@forward 'settings'; @forward 'helpers';",
+                '/layout/_containers.scss' => str_replace(
+                    ['NAMESPACE', 'PREFIX'],
+                    [$namespace, $prefix],
+                    <<<'SCSS'
+                    @use '../api' as NAMESPACE;
+                    @if PREFIX$enabled {
+                      .container { width: 100%; }
+                      @each $key, $width in PREFIX$sizes {
+                        .#{PREFIXname($key)} { @extend .container; }
+                      }
+                      @include PREFIXwidths;
+                    }
+                    SCSS,
+                ),
+            ]);
+
+            $compiler = new Compiler(loader: $loader);
+            $source   = <<<'SCSS'
+            @use 'api' with ($sizes: (sm: 40rem, md: 60rem));
+            @use 'layout/containers';
+            SCSS;
+
+            expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+            .container, .container-md, .container-sm {
+              width: 100%;
+            }
+
+            @media (min-width: 40rem) {
+              .container, .container-sm, .container-md {
+                max-width: 40rem;
               }
             }
-            SCSS,
-            '/_api.scss' => "@forward 'settings'; @forward 'helpers';",
-            '/layout/_containers.scss' => str_replace(['NAMESPACE', 'PREFIX'], [$namespace, $prefix], <<<'SCSS'
-            @use '../api' as NAMESPACE;
-            @if PREFIX$enabled {
-              .container { width: 100%; }
-              @each $key, $width in PREFIX$sizes {
-                .#{PREFIXname($key)} { @extend .container; }
+            @media (min-width: 60rem) {
+              .container, .container-sm, .container-md {
+                max-width: 60rem;
               }
-              @include PREFIXwidths;
             }
-            SCSS),
-        ]);
-
-        $compiler = new Compiler(loader: $loader);
-        $source   = <<<'SCSS'
-        @use 'api' with ($sizes: (sm: 40rem, md: 60rem));
-        @use 'layout/containers';
-        SCSS;
-
-        expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
-        .container, .container-md, .container-sm {
-          width: 100%;
-        }
-
-        @media (min-width: 40rem) {
-          .container, .container-sm, .container-md {
-            max-width: 40rem;
-          }
-        }
-        @media (min-width: 60rem) {
-          .container, .container-sm, .container-md {
-            max-width: 60rem;
-          }
-        }
-        CSS);
-    })->with([
+            CSS);
+        },
+    )->with([
         'wildcard'  => ['*', ''],
         'namespace' => ['api', 'api.'],
     ]);
 
-    it('collects content arguments and extends a global placeholder from a cascade layer', function () {
-        $compiler = new Compiler(loader: new MemoryLoader([
-            '/_settings.scss' => '$prefixes: ("", "sm-", "md-");',
-            '/_loops.scss' => <<<'SCSS'
-            @use 'settings' as *;
-            @mixin variants {
-              @each $prefix in $prefixes {
-                @content($prefix);
-              }
-            }
-            SCSS,
-            '/_drawer.scss' => <<<'SCSS'
-            @use 'loops';
-            %drawer-tokens { --drawer-width: 20rem; }
-            @layer components {
-              @include loops.variants using ($prefix, $suffix: drawer) {
-                .#{$prefix}#{$suffix} { @extend %drawer-tokens; }
-              }
-              .drawer { display: block; }
-            }
-            SCSS,
-        ]));
+    it(
+        'collects content arguments and extends a global placeholder from a cascade layer',
+        function () {
+            $compiler = new Compiler(loader: new MemoryLoader([
+                '/_settings.scss' => '$prefixes: ("", "sm-", "md-");',
+                '/_loops.scss' => <<<'SCSS'
+                @use 'settings' as *;
+                @mixin variants {
+                  @each $prefix in $prefixes {
+                    @content($prefix);
+                  }
+                }
+                SCSS,
+                '/_drawer.scss' => <<<'SCSS'
+                @use 'loops';
+                %drawer-tokens { --drawer-width: 20rem; }
+                @layer components {
+                  @include loops.variants using ($prefix, $suffix: drawer) {
+                    .#{$prefix}#{$suffix} { @extend %drawer-tokens; }
+                  }
+                  .drawer { display: block; }
+                }
+                SCSS,
+            ]));
 
-        expect($compiler->compileString('@use "drawer";'))->toEqualCss(/** @lang text */ <<<'CSS'
-        .md-drawer, .sm-drawer, .drawer {
-          --drawer-width: 20rem;
-        }
+            expect($compiler->compileString('@use "drawer";'))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                .md-drawer, .sm-drawer, .drawer {
+                  --drawer-width: 20rem;
+                }
 
-        @layer components {
-          .drawer {
-            display: block;
-          }
-        }
-        CSS);
-    });
+                @layer components {
+                  .drawer {
+                    display: block;
+                  }
+                }
+                CSS,
+            );
+        },
+    );
 
     it('keeps module mutations and diagnostics isolated during extend collection', function () {
         $logger   = new ArrayLogger();
@@ -122,17 +135,25 @@ describe('Extend module dependencies', function () {
             SCSS,
         ]), logger: $logger);
 
-        expect($compiler->compileString('@use "variants"; @use "variants" as second;'))->toEqualCss(/** @lang text */ <<<'CSS'
-        .base, .large, .small {
-          color: red;
-        }
+        expect(
+            $compiler->compileString('@use "variants"; @use "variants" as second;'),
+        )->toEqualCss(
+            /** @lang text */
+            <<<'CSS'
+            .base, .large, .small {
+              color: red;
+            }
 
-        .count {
-          order: 1;
-        }
-        CSS);
+            .count {
+              order: 1;
+            }
+            CSS,
+        );
 
-        expect(array_filter($logger->records, static fn(array $record): bool => $record['level'] === 'warning'))
+        expect(array_filter(
+            $logger->records,
+            static fn(array $record): bool => $record['level'] === 'warning',
+        ), )
             ->toHaveCount(1);
     });
 
@@ -151,26 +172,29 @@ describe('Extend module dependencies', function () {
         CSS);
     });
 
-    it('keeps root extensions when an unreachable load-css dependency cannot be collected', function () {
-        $compiler = new Compiler(loader: new MemoryLoader([
-            '/_settings.scss' => '.base { color: red; }',
-            '/_bad.scss' => <<<'SCSS'
-            @use 'settings';
-            @for $i from oops through 1 { .bad { @extend .base; } }
-            SCSS,
-        ]));
+    it(
+        'keeps root extensions when an unreachable load-css dependency cannot be collected',
+        function () {
+            $compiler = new Compiler(loader: new MemoryLoader([
+                '/_settings.scss' => '.base { color: red; }',
+                '/_bad.scss' => <<<'SCSS'
+                @use 'settings';
+                @for $i from oops through 1 { .bad { @extend .base; } }
+                SCSS,
+            ]));
 
-        expect($compiler->compileString(<<<'SCSS'
-        @use 'sass:meta';
-        @use 'settings';
-        @if false { @include meta.load-css('bad'); }
-        .active { @extend .base; }
-        SCSS))->toEqualCss(/** @lang text */ <<<'CSS'
-        .base, .active {
-          color: red;
-        }
-        CSS);
-    });
+            expect($compiler->compileString(<<<'SCSS'
+            @use 'sass:meta';
+            @use 'settings';
+            @if false { @include meta.load-css('bad'); }
+            .active { @extend .base; }
+            SCSS))->toEqualCss(/** @lang text */ <<<'CSS'
+            .base, .active {
+              color: red;
+            }
+            CSS);
+        },
+    );
 
     it('preserves media context while collecting module content', function () {
         $compiler = new Compiler(loader: new MemoryLoader([
@@ -198,7 +222,11 @@ describe('Extend module dependencies', function () {
             '/_helpers.scss' => '@mixin broken($value: $missing) { .item { @extend .base; } }',
         ]));
 
-        expect(fn() => $compiler->compileString('@use "helpers"; .base { color: red; } @include helpers.broken;'))
+        expect(
+            fn() => $compiler->compileString(
+                '@use "helpers"; .base { color: red; } @include helpers.broken;',
+            ),
+        )
             ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $missing');
     });
 
@@ -207,9 +235,15 @@ describe('Extend module dependencies', function () {
             '/_a.scss' => '@forward "b";',
             '/_b.scss' => '@forward "a";',
         ]));
-        $ast = RuntimeFactory::parse('@use "a"; .base { color: red; } .active { @extend .base; }');
+        $ast = RuntimeFactory::parse(
+            '@use "a"; .base { color: red; } .active { @extend .base; }',
+        );
 
-        $runtime->extendsGraph()->finalize($ast, null, true);
+        $runtime->extendsGraph()->finalize(
+            $ast,
+            null,
+            true,
+        );
 
         expect($runtime->extends()->applyExtendsToSelector('.base'))->toBe('.base, .active');
     });

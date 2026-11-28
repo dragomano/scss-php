@@ -54,10 +54,7 @@ final readonly class DirectiveParser
         private CallableDirectiveValueContextInterface $callableValueContext,
         private ModuleDirectiveContextInterface $moduleValueContext,
     ) {
-        $this->modules = new ModuleDirectiveParser(
-            $this->stream,
-            $this->moduleValueContext,
-        );
+        $this->modules = new ModuleDirectiveParser($this->stream, $this->moduleValueContext);
 
         $this->callable = new CallableDirectiveParser(
             $this->stream,
@@ -224,17 +221,29 @@ final readonly class DirectiveParser
 
     public function parseDebugDirective(int $line = 1, int $column = 1): DebugNode
     {
-        return new DebugNode($this->parseDiagnosticDirectiveMessage(), $line, $column);
+        return new DebugNode(
+            $this->parseDiagnosticDirectiveMessage(),
+            $line,
+            $column,
+        );
     }
 
     public function parseWarnDirective(int $line = 1, int $column = 1): WarnNode
     {
-        return new WarnNode($this->parseDiagnosticDirectiveMessage(), $line, $column);
+        return new WarnNode(
+            $this->parseDiagnosticDirectiveMessage(),
+            $line,
+            $column,
+        );
     }
 
     public function parseErrorDirective(int $line = 1, int $column = 1): ErrorNode
     {
-        return new ErrorNode($this->parseDiagnosticDirectiveMessage(), $line, $column);
+        return new ErrorNode(
+            $this->parseDiagnosticDirectiveMessage(),
+            $line,
+            $column,
+        );
     }
 
     public function parseIfDirective(int $line = 1): IfNode
@@ -300,7 +309,13 @@ final readonly class DirectiveParser
         }
 
         return $this->stream->record(
-            new IfNode($condition, $ifBody, $elseIfBranches, $elseBody, $line),
+            new IfNode(
+                $condition,
+                $ifBody,
+                $elseIfBranches,
+                $elseBody,
+                $line,
+            ),
             $start,
             $end,
         );
@@ -311,7 +326,10 @@ final readonly class DirectiveParser
         $this->stream->skipWhitespaceAndComments();
 
         if (! $this->stream->consume(TokenType::DOLLAR)) {
-            return $this->parseGenericDirective('for', layoutPosition: $atToken?->layoutPositionFor(0, 0));
+            return $this->parseGenericDirective(
+                'for',
+                layoutPosition: $atToken?->layoutPositionFor(0, 0),
+            );
         }
 
         $variable = $this->moduleValueContext->consumeIdentifier();
@@ -319,7 +337,10 @@ final readonly class DirectiveParser
         $this->stream->skipWhitespaceAndComments();
 
         if (! TokenStreamHelper::consumeKeyword($this->stream, 'from')) {
-            return $this->parseGenericDirective('for', layoutPosition: $atToken?->layoutPositionFor(0, 0));
+            return $this->parseGenericDirective(
+                'for',
+                layoutPosition: $atToken?->layoutPositionFor(0, 0),
+            );
         }
 
         $this->stream->skipWhitespaceAndComments();
@@ -364,7 +385,10 @@ final readonly class DirectiveParser
         $this->stream->skipWhitespaceAndComments();
 
         if (! $this->stream->consume(TokenType::DOLLAR)) {
-            return $this->parseGenericDirective('each', layoutPosition: $atToken?->layoutPositionFor(0, 0));
+            return $this->parseGenericDirective(
+                'each',
+                layoutPosition: $atToken?->layoutPositionFor(0, 0),
+            );
         }
 
         $variables = [$this->moduleValueContext->consumeIdentifier()];
@@ -394,7 +418,10 @@ final readonly class DirectiveParser
         $this->stream->skipWhitespaceAndComments();
 
         if (! TokenStreamHelper::consumeKeyword($this->stream, 'in')) {
-            return $this->parseGenericDirective('each', layoutPosition: $atToken?->layoutPositionFor(0, 0));
+            return $this->parseGenericDirective(
+                'each',
+                layoutPosition: $atToken?->layoutPositionFor(0, 0),
+            );
         }
 
         $start    = $this->stream->current()->start;
@@ -413,14 +440,26 @@ final readonly class DirectiveParser
     {
         [$condition, $body, $start, $end] = $this->parseConditionAndBlock();
 
-        return $this->stream->record(new WhileNode($condition, $body, $line), $start, $end);
+        return $this->stream->record(
+            new WhileNode(
+                $condition,
+                $body,
+                $line,
+            ),
+            $start,
+            $end,
+        );
     }
 
     public function parseSupportsDirective(): AstNode
     {
         [$condition, $body, $start, $end] = $this->parseConditionAndBlock();
 
-        return $this->stream->record(new SupportsNode($condition, $body), $start, $end);
+        return $this->stream->record(
+            new SupportsNode($condition, $body),
+            $start,
+            $end,
+        );
     }
 
     public function parseCondition(bool $dropComments = false): string
@@ -533,7 +572,15 @@ final readonly class DirectiveParser
             );
         }
 
-        return new DirectiveNode($name, $prelude, [], false, $line, $column, $layoutPosition);
+        return new DirectiveNode(
+            $name,
+            $prelude,
+            [],
+            false,
+            $line,
+            $column,
+            $layoutPosition,
+        );
     }
 
     /**
@@ -563,7 +610,11 @@ final readonly class DirectiveParser
 
         $mode = strtolower(trim(substr($inner, 0, $colonPosition)));
 
-        if (! in_array($mode, ['with', 'without'], true)) {
+        if (! in_array(
+            $mode,
+            ['with', 'without'],
+            true,
+        )) {
             return null;
         }
 
@@ -603,7 +654,11 @@ final readonly class DirectiveParser
                 continue;
             }
 
-            if (in_array($char, [',', ' ', "\t", "\n", "\r"], true)) {
+            if (in_array(
+                $char,
+                [',', ' ', "\t", "\n", "\r"],
+                true,
+            )) {
                 if ($current !== '') {
                     $rules[] = $current;
                     $current = '';
@@ -668,11 +723,15 @@ final readonly class DirectiveParser
                 && $parenDepth === 0
                 && $bracketDepth === 0
                 && $token->type !== TokenType::EOF
-                && in_array($token->type, [
-                    TokenType::SEMICOLON,
-                    TokenType::LBRACE,
-                    TokenType::RBRACE,
-                ], true)
+                && in_array(
+                    $token->type,
+                    [
+                        TokenType::SEMICOLON,
+                        TokenType::LBRACE,
+                        TokenType::RBRACE,
+                    ],
+                    true,
+                )
             ) {
                 break;
             }
@@ -727,12 +786,16 @@ final readonly class DirectiveParser
             if (
                 $parenDepth === 0
                 && $bracketDepth === 0
-                && in_array($token->type, [
-                    TokenType::SEMICOLON,
-                    TokenType::LBRACE,
-                    TokenType::RBRACE,
-                    TokenType::EOF,
-                ], true)
+                && in_array(
+                    $token->type,
+                    [
+                        TokenType::SEMICOLON,
+                        TokenType::LBRACE,
+                        TokenType::RBRACE,
+                        TokenType::EOF,
+                    ],
+                    true,
+                )
             ) {
                 break;
             }
@@ -746,10 +809,14 @@ final readonly class DirectiveParser
                 continue;
             }
 
-            if (in_array($token->type, [
-                TokenType::COMMENT_LOUD,
-                TokenType::COMMENT_PRESERVED,
-            ], true)) {
+            if (in_array(
+                $token->type,
+                [
+                    TokenType::COMMENT_LOUD,
+                    TokenType::COMMENT_PRESERVED,
+                ],
+                true,
+            )) {
                 $prelude .= TokenStreamHelper::wrapComment($token) ?? '';
 
                 $this->stream->advance();
@@ -857,7 +924,15 @@ final readonly class DirectiveParser
         $end       = $this->stream->current()->start;
         $body      = $this->parsingContext->parseBlock();
 
-        return $this->stream->record(new ElseIfNode($condition, $body, $line), $start, $end);
+        return $this->stream->record(
+            new ElseIfNode(
+                $condition,
+                $body,
+                $line,
+            ),
+            $start,
+            $end,
+        );
     }
 
     /**

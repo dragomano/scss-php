@@ -11,14 +11,23 @@ describe('Number inspection precision', function () {
         $number = new SassNumber(1.123456789123, 'px');
 
         expect((new NumberSerializer())->serialize($number))->toBe('1.1234567891px')
-            ->and((new NumberSerializer(inspect: true))->serialize($number))->toBe('1.123456789123px')
+            ->and((new NumberSerializer(inspect: true))->serialize($number))->toBe(
+                '1.123456789123px',
+            )
             ->and((new ValueSerializer())->serialize($number))->toBe('1.1234567891px')
             ->and($number->value)->toBe(1.123456789123);
     });
 
-    it('handles fuzzy integer boundaries signed zero and non-finite values', function (float $value, string $expected) {
-        expect((new NumberSerializer(inspect: true))->serialize(new SassNumber($value, 'px')))->toBe($expected);
-    })->with([
+    it(
+        'handles fuzzy integer boundaries signed zero and non-finite values',
+        function (float $value, string $expected) {
+            expect(
+                (new NumberSerializer(inspect: true))->serialize(new SassNumber($value, 'px')),
+            )->toBe(
+                $expected,
+            );
+        },
+    )->with([
         'tiny positive'                 => [1e-12, '0px'],
         'tiny negative'                 => [-1e-12, '0px'],
         'epsilon'                       => [1e-11, '0.00000000001px'],

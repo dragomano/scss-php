@@ -118,7 +118,11 @@ final readonly class MediaQuery
         $theirType     = $other->type === null ? null : strtolower($other->type);
 
         if ($ourType === null && $theirType === null) {
-            return new self(null, null, [...$this->conditions, ...$other->conditions]);
+            return new self(
+                null,
+                null,
+                [...$this->conditions, ...$other->conditions],
+            );
         }
 
         if (($ourModifier === 'not') !== ($theirModifier === 'not')) {
@@ -241,7 +245,11 @@ final readonly class MediaQuery
         $i     = self::skipWhitespace($query, $pos);
 
         if ($i >= $length) {
-            return $isNot ? null : new self(null, $ident1, []);
+            return $isNot ? null : new self(
+                null,
+                $ident1,
+                [],
+            );
         }
 
         if ($isNot && ! self::isIdentifierStart($query[$i])) {
@@ -276,7 +284,11 @@ final readonly class MediaQuery
             $i        = self::skipWhitespace($query, $pos2);
 
             if ($i >= $length) {
-                return new self($modifier, $type, []);
+                return new self(
+                    $modifier,
+                    $type,
+                    [],
+                );
             }
 
             $keywordToken = self::readIdentifier($query, $i);
@@ -472,7 +484,9 @@ final readonly class MediaQuery
                 $escapeEnd = $i + 1;
 
                 if ($escapeEnd < $length && ctype_xdigit($text[$escapeEnd])) {
-                    while ($escapeEnd < $length && $escapeEnd - $i - 1 < 6 && ctype_xdigit($text[$escapeEnd])) {
+                    while ($escapeEnd < $length && $escapeEnd - $i - 1 < 6 && ctype_xdigit(
+                        $text[$escapeEnd],
+                    )) {
                         $escapeEnd++;
                     }
 

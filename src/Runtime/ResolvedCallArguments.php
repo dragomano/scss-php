@@ -32,7 +32,9 @@ final readonly class ResolvedCallArguments
                 $key = $pair['key'];
 
                 if (! $key instanceof SassString) {
-                    throw new SassErrorException('Keyword argument names from spread maps must be strings.');
+                    throw new SassErrorException(
+                        'Keyword argument names from spread maps must be strings.',
+                    );
                 }
 
                 $named[$key->value] = $pair['value'];

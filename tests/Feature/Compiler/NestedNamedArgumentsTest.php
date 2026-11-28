@@ -7,11 +7,14 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Style;
 
 describe('Named arguments inside CSS calls', function () {
-    it('evaluates nested Sass calls before emitting their CSS result', function (string $source, array $css, Style $style) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'evaluates nested Sass calls before emitting their CSS result',
+        function (string $source, array $css, Style $style) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        expect($compiler->compileString($source))->toEqualCss($css[$style->name]);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($css[$style->name]);
+        },
+    )->with([
         'module function' => [
             '@use "sass:math"; a { x: custom(math.round($number: 1.2)); }',
             [

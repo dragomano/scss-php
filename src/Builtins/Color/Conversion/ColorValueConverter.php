@@ -46,11 +46,7 @@ final readonly class ColorValueConverter
 
         return new SassColor(
             'rgb',
-            [
-                $rgb->rValue(),
-                $rgb->gValue(),
-                $rgb->bValue(),
-            ],
+            [$rgb->rValue(), $rgb->gValue(), $rgb->bValue()],
             $rgb->a,
             representation: $literal,
         );
@@ -73,7 +69,10 @@ final readonly class ColorValueConverter
             } elseif ($first->separator === 'slash' && count($first->items) === 2) {
                 [$channels, $alpha] = $first->items;
 
-                if ($channels instanceof SassList && $channels->isUnbracketedSpaceSeparated()) {
+                if (
+                    $channels instanceof SassList
+                    && $channels->isUnbracketedSpaceSeparated()
+                ) {
                     $items = [...$channels->items, new SassSlashOperator(), $alpha];
                 }
             }
@@ -99,8 +98,12 @@ final readonly class ColorValueConverter
 
         $tail = $items[2] ?? null;
 
-        if (count($items) === 3 && $tail instanceof SassList && $tail->isUnbracketedSpaceSeparated()
-            && count($tail->items) === 3 && $this->isSlash($tail->items[1])
+        if (
+            count($items) === 3
+            && $tail instanceof SassList
+            && $tail->isUnbracketedSpaceSeparated()
+            && count($tail->items) === 3
+            && $this->isSlash($tail->items[1])
         ) {
             $items = array_merge(array_slice($items, 0, 2), $tail->items);
         }

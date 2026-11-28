@@ -170,7 +170,9 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             );
         }
 
-        if ($namespace !== null && $this->isSassIdentifier($namespace) && $this->isSassIdentifier($name)) {
+        if ($namespace !== null && $this->isSassIdentifier(
+            $namespace,
+        ) && $this->isSassIdentifier($name)) {
             $module = $this->functionRegistry->resolveModuleAlias($namespace);
             if ($module === null) {
                 throw ModuleResolutionException::unknownNamespace($namespace);
@@ -236,7 +238,10 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
 
         if (
             $binding === null
-            && ($reference->module !== null || ! str_contains($reference->name, '.'))
+            && (
+                $reference->module !== null
+                || ! str_contains($reference->name, '.')
+            )
         ) {
             $binding = $this->functionRegistry->resolveBuiltinFunctionBinding(
                 $reference->name,
@@ -272,10 +277,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             return $resolved;
         }
 
-        return $this->buildCssInvocation(
-            $binding->globalName ?? $binding->name,
-            $arguments,
-        );
+        return $this->buildCssInvocation($binding->globalName ?? $binding->name, $arguments);
     }
 
     private function buildCssInvocation(
@@ -290,7 +292,10 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
 
         return CssFunctionResult::fromArgumentTexts(
             $name,
-            CssArgumentSerializer::serializeRestArguments($arguments->positional, $this->valueSerializer),
+            CssArgumentSerializer::serializeRestArguments(
+                $arguments->positional,
+                $this->valueSerializer,
+            ),
         );
     }
 
@@ -383,7 +388,11 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             return new SassModule(scope: $moduleScope, builtinName: $builtinName);
         }
 
-        return $this->moduleLoader->loadModuleReference($path, $configuration, $env->getCurrentScope()->callableDirectory());
+        return $this->moduleLoader->loadModuleReference(
+            $path,
+            $configuration,
+            $env->getCurrentScope()->callableDirectory(),
+        );
     }
 
     private function evaluateDynamicNameCssFunction(
@@ -547,7 +556,10 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         );
 
         $builtinArguments = isset(self::STRING_FUNCTION_NAMES[$lowerName])
-            ? new ResolvedCallArguments(array_map($this->formatStringOperand(...), $callArguments->positional), $callArguments->named)
+            ? new ResolvedCallArguments(array_map(
+                $this->formatStringOperand(...),
+                $callArguments->positional,
+            ), $callArguments->named)
             : $callArguments;
 
         $resolved = $binding === null
@@ -568,7 +580,11 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             && ! $preserveColorAlpha
             && $this->cssArguments->canReuseCallArgumentsForCss($node->arguments)
             ? $callArguments->positional
-            : $this->cssArguments->expandCssCallArguments($node->arguments, $env, $isCalculation);
+            : $this->cssArguments->expandCssCallArguments(
+                $node->arguments,
+                $env,
+                $isCalculation,
+            );
 
         CssValueValidator::validateArguments($fallbackArguments);
 

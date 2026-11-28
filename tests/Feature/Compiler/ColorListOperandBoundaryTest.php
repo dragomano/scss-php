@@ -6,10 +6,17 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\SassArgumentException;
 
 describe('Color list operands and CSS omission', function () {
-    it('retains visible operands and literal null strings', function (string $expression, string $expected) {
-        expect((new Compiler())->compileString('@use "sass:string"; @use "sass:color"; a {value: ' . $expression . ';}'))
-            ->toEqualCss("a {\n  value: $expected;\n}");
-    })->with([
+    it(
+        'retains visible operands and literal null strings',
+        function (string $expression, string $expected) {
+            expect(
+                (new Compiler())->compileString(
+                    '@use "sass:string"; @use "sass:color"; a {value: ' . $expression . ';}',
+                ),
+            )
+                ->toEqualCss("a {\n  value: $expected;\n}");
+        },
+    )->with([
         ['rgb(10 20 30 / (1 ()))', 'rgb(10, 20, 30)'],
         ['rgb(10 20 30 / (1 null))', 'rgb(10, 20, 30)'],
         ['rgb(10 20 30 / (1, ()))', 'rgb(10, 20, 30)'],
@@ -29,7 +36,10 @@ describe('Color list operands and CSS omission', function () {
         ['color(srgb .1 .2 30 / (1, ()))', 'color(srgb 0.1 0.2 30)'],
         ['color(srgb .1 .2 30 / (null, 1))', 'color(srgb 0.1 0.2 30)'],
         ['color(srgb .1 .2 30 / (none ()))', 'color(srgb 0.1 0.2 30 / none)'],
-        ['color(srgb .1 .2 30 / (calc(1px / 1s) ()))', 'color(srgb 0.1 0.2 30 / calc(1px / 1s))'],
+        [
+            'color(srgb .1 .2 30 / (calc(1px / 1s) ()))',
+            'color(srgb 0.1 0.2 30 / calc(1px / 1s))',
+        ],
         ['color(srgb .1 .2 30 / (string.unquote("") 1))', 'color(srgb 0.1 0.2 30)'],
         ['rgb(10 20 (var(--b) / (1 ())))', 'rgb(10, 20, var(--b), 1)'],
         ['rgb(10 20 (var(--b) / (1 null)))', 'rgb(10, 20, var(--b), 1)'],
@@ -68,7 +78,11 @@ describe('Color list operands and CSS omission', function () {
     ]);
 
     it('keeps list shape and numeric unit guards', function (string $expression) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:string"; @use "sass:color"; a {value: ' . $expression . ';}'))
+        expect(
+            fn() => (new Compiler())->compileString(
+                '@use "sass:string"; @use "sass:color"; a {value: ' . $expression . ';}',
+            ),
+        )
             ->toThrow(SassArgumentException::class);
     })->with([
         'rgb(10 20 30 / (1 (2 ())))',

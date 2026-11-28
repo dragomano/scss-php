@@ -13,29 +13,47 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('Resolved spread arguments', function () {
-    it('holds ready values and literal names without normalization', function (string $separator) {
-        $first = SassNull::instance();
-        $last = new SassString('#{$not_evaluated}', true);
-        $named = ['raw_name' => $last, 'raw-name' => $last, 1 => $first, '01' => $last];
-        $resolved = new ResolvedCallArguments([$last], $named, $separator);
+    it(
+        'holds ready values and literal names without normalization',
+        function (string $separator) {
+            $first = SassNull::instance();
+            $last = new SassString('#{$not_evaluated}', true);
+            $named = ['raw_name' => $last, 'raw-name' => $last, 1 => $first, '01' => $last];
+            $resolved = new ResolvedCallArguments(
+                [$last],
+                $named,
+                $separator,
+            );
 
-        expect($resolved->positional)->toBe([$last])
-            ->and($resolved->named)->toBe($named)
-            ->and($resolved->separator)->toBe($separator);
-    })->with(['space', 'comma', '/']);
+            expect($resolved->positional)->toBe([$last])
+                ->and($resolved->named)->toBe($named)
+                ->and($resolved->separator)->toBe($separator);
+        },
+    )->with(['space', 'comma', '/']);
 
-    it('extracts positional items and keywords from argument lists without wrappers', function () {
-        $first     = new SassString('alpha');
-        $second    = new SassString('beta');
-        $value     = new SassString('red');
-        $arguments = new SassArgumentList([$first, $second], 'space', true, ['tone' => $value]);
-        $resolved  = ResolvedCallArguments::fromSpreadValue($arguments);
+    it(
+        'extracts positional items and keywords from argument lists without wrappers',
+        function () {
+            $first     = new SassString('alpha');
+            $second    = new SassString('beta');
+            $value     = new SassString('red');
+            $arguments = new SassArgumentList(
+                [
+                    $first,
+                    $second,
+                ],
+                'space',
+                true,
+                ['tone' => $value],
+            );
+            $resolved  = ResolvedCallArguments::fromSpreadValue($arguments);
 
-        expect($resolved->positional)->toBe([$first, $second]);
-        expect($resolved->named)->toBe(['tone' => $value]);
-        expect($resolved->separator)->toBe('space');
-        expect($arguments->keywords)->toBe(['tone' => $value]);
-    });
+            expect($resolved->positional)->toBe([$first, $second]);
+            expect($resolved->named)->toBe(['tone' => $value]);
+            expect($resolved->separator)->toBe('space');
+            expect($arguments->keywords)->toBe(['tone' => $value]);
+        },
+    );
 
     it('extracts map keywords and rejects non-string keys', function () {
         $value    = new SassNumber(10);
@@ -47,7 +65,10 @@ describe('Resolved spread arguments', function () {
         expect($resolved->named)->toBe(['width' => $value]);
         expect(fn() => ResolvedCallArguments::fromSpreadValue(new SassMap([
             ['key' => new SassNumber(1), 'value' => new SassString('bad')],
-        ])))->toThrow(SassErrorException::class, 'Keyword argument names from spread maps must be strings');
+        ])))->toThrow(
+            SassErrorException::class,
+            'Keyword argument names from spread maps must be strings',
+        );
     });
 
     it('returns scalar spread values unchanged as one positional argument', function () {
@@ -75,28 +96,37 @@ describe('Resolved spread arguments', function () {
         expect($map->pairs)->toHaveCount(5);
     });
 
-    it('retains list separators and explicit argument-list keywords', function (string $separator) {
-        $last = new SassNumber(2);
-        $items = [$last];
-        $list = ResolvedCallArguments::fromSpreadValue(new SassList($items, $separator));
-        $arguments = ResolvedCallArguments::fromSpreadValue(
-            new SassArgumentList($items, $separator, false, ['tone' => $last]),
-        );
+    it(
+        'retains list separators and explicit argument-list keywords',
+        function (string $separator) {
+            $last = new SassNumber(2);
+            $items = [$last];
+            $list = ResolvedCallArguments::fromSpreadValue(new SassList($items, $separator));
+            $arguments = ResolvedCallArguments::fromSpreadValue(new SassArgumentList(
+                $items,
+                $separator,
+                false,
+                ['tone' => $last],
+            ), );
 
-        expect($list->positional)->toBe([$last])
-            ->and($list->named)->toBe([])
-            ->and($list->separator)->toBe($separator)
-            ->and($arguments->positional)->toBe([$last])
-            ->and($arguments->named)->toBe(['tone' => $last])
-            ->and($arguments->separator)->toBe($separator);
-    })->with(['space', 'comma', '/']);
+            expect($list->positional)->toBe([$last])
+                ->and($list->named)->toBe([])
+                ->and($list->separator)->toBe($separator)
+                ->and($arguments->positional)->toBe([$last])
+                ->and($arguments->named)->toBe(['tone' => $last])
+                ->and($arguments->separator)->toBe($separator);
+        },
+    )->with(['space', 'comma', '/']);
 
-    it('returns empty positional and keyword collections for empty containers', function (Closure $create) {
-        $resolved = ResolvedCallArguments::fromSpreadValue($create());
+    it(
+        'returns empty positional and keyword collections for empty containers',
+        function (Closure $create) {
+            $resolved = ResolvedCallArguments::fromSpreadValue($create());
 
-        expect($resolved->positional)->toBe([]);
-        expect($resolved->named)->toBe([]);
-    })->with([
+            expect($resolved->positional)->toBe([]);
+            expect($resolved->named)->toBe([]);
+        },
+    )->with([
         [fn(): SassValue => new SassList([])],
         [fn(): SassValue => new SassArgumentList()],
         [fn(): SassValue => new SassMap([])],

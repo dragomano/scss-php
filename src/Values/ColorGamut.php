@@ -70,14 +70,26 @@ final class ColorGamut
         $math = new DartColorMath();
 
         foreach ($channels as $index => $channel) {
-            if ($channel === null || ($index === 0 && ($space === 'hsl' || $space === 'hwb'))) {
+            if (
+                $channel === null
+                || (
+                    $index === 0
+                    && (
+                        $space === 'hsl'
+                        || $space === 'hwb'
+                    )
+                )
+            ) {
                 continue;
             }
 
             if (
                 ! $math->fuzzyEquals($channel, 0.0)
                 && ! $math->fuzzyEquals($channel, $max)
-                && ($channel < 0.0 || $channel > $max)
+                && (
+                    $channel < 0.0
+                    || $channel > $max
+                )
             ) {
                 return false;
             }

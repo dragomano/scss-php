@@ -174,23 +174,58 @@ describe('Compiler color mixing', function () {
         ],
     ]);
 
-    it('rejects invalid interpolation methods before returning an endpoint', function (string $method) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a {v: color.mix(red, blue, 0%, $method: ' . $method . ');}'))
-            ->toThrow(InvalidColorChannelsException::class);
-    })->with(['()', '"rgb"', 'rgb longer hue', 'hsl wrong hue', 'hsl longer', 'hsl longer hue extra', '[rgb]', '(rgb, hsl)', '12']);
+    it(
+        'rejects invalid interpolation methods before returning an endpoint',
+        function (string $method) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    '@use "sass:color"; a {v: color.mix(red, blue, 0%, $method: ' . $method . ');}',
+                ),
+            )
+                ->toThrow(InvalidColorChannelsException::class);
+        },
+    )->with([
+        '()',
+        '"rgb"',
+        'rgb longer hue',
+        'hsl wrong hue',
+        'hsl longer',
+        'hsl longer hue extra',
+        '[rgb]',
+        '(rgb, hsl)',
+        '12',
+    ], );
 
-    it('rejects invalid weights for implicit and explicit methods', function (string $weight, string $method) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a {v: color.mix(red, blue, ' . $weight . $method . ');}'))
-            ->toThrow(InvalidColorChannelsException::class);
-    })->with(['-1%', '101%', 'calc(NaN)', 'calc(infinity)'])->with(['', ', $method: rgb']);
+    it(
+        'rejects invalid weights for implicit and explicit methods',
+        function (string $weight, string $method) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    '@use "sass:color"; a {v: color.mix(red, blue, ' . $weight . $method . ');}',
+                ),
+            )
+                ->toThrow(InvalidColorChannelsException::class);
+        },
+    )->with(['-1%', '101%', 'calc(NaN)', 'calc(infinity)'])->with(['', ', $method: rgb']);
 
     it('accepts numeric units and a null method using the legacy path', function () {
-        expect((new Compiler())->compileString('@use "sass:color"; a {v: color.mix(black, white, 50px, $method: null);}'))
+        expect(
+            (new Compiler())->compileString(
+                '@use "sass:color"; a {v: color.mix(black, white, 50px, $method: null);}',
+            ),
+        )
             ->toEqualCss("a {\n  v: rgb(50%, 50%, 50%);\n}");
     });
 
-    it('rejects non-color operands before an endpoint shortcut', function (string $first, string $second) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a {v: color.mix(' . $first . ', ' . $second . ', 0%, $method: rgb);}'))
-            ->toThrow(MissingFunctionArgumentsException::class);
-    })->with([['12', 'red'], ['red', '12']]);
+    it(
+        'rejects non-color operands before an endpoint shortcut',
+        function (string $first, string $second) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    '@use "sass:color"; a {v: color.mix(' . $first . ', ' . $second . ', 0%, $method: rgb);}',
+                ),
+            )
+                ->toThrow(MissingFunctionArgumentsException::class);
+        },
+    )->with([['12', 'red'], ['red', '12']]);
 });

@@ -7,11 +7,14 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Style;
 
 describe('Declaration value output', function () {
-    it('serializes evaluated values without interpreting their text again', function (string $source, Style $style, string $expectedCss) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'serializes evaluated values without interpreting their text again',
+        function (string $source, Style $style, string $expectedCss) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'direct-return-literal-expanded' => [
             /** @lang text */
             <<<'SCSS'

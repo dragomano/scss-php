@@ -26,19 +26,22 @@ describe('typed map and list operations', function () {
             ->and($map->get(new SassString('missing')))->toBeNull();
     });
 
-    it('keeps numeric string and unit keys distinct without css or php key coercion', function () {
-        $map = (new SassMap([]))
-            ->withValue(new SassNumber(1), new SassString('number'))
-            ->withValue(new SassString('1'), new SassString('string'))
-            ->withValue(new SassNumber(1, 'in'), new SassString('inches'))
-            ->withValue(new SassNumber(96, 'px'), new SassString('pixels'));
+    it(
+        'keeps numeric string and unit keys distinct without css or php key coercion',
+        function () {
+            $map = (new SassMap([]))
+                ->withValue(new SassNumber(1), new SassString('number'))
+                ->withValue(new SassString('1'), new SassString('string'))
+                ->withValue(new SassNumber(1, 'in'), new SassString('inches'))
+                ->withValue(new SassNumber(96, 'px'), new SassString('pixels'));
 
-        expect($map->pairs)->toHaveCount(4)
-            ->and($map->get(new SassNumber(1)))->toEqual(new SassString('number'))
-            ->and($map->get(new SassString('1')))->toEqual(new SassString('string'))
-            ->and($map->get(new SassNumber(1, 'in')))->toEqual(new SassString('inches'))
-            ->and($map->get(new SassNumber(96, 'px')))->toEqual(new SassString('pixels'));
-    });
+            expect($map->pairs)->toHaveCount(4)
+                ->and($map->get(new SassNumber(1)))->toEqual(new SassString('number'))
+                ->and($map->get(new SassString('1')))->toEqual(new SassString('string'))
+                ->and($map->get(new SassNumber(1, 'in')))->toEqual(new SassString('inches'))
+                ->and($map->get(new SassNumber(96, 'px')))->toEqual(new SassString('pixels'));
+        },
+    );
 
     it('updates the value without changing the original key position or snapshot', function () {
         $key   = new SassString('a', true);
@@ -80,13 +83,21 @@ describe('typed map and list operations', function () {
 
         $right = new SassMap([
             ['key' => new SassString('a'), 'value' => new SassNumber(2)],
-            ['key' => new SassString('b'), 'value' => new SassList([new SassString('x')], 'comma', true)],
+            ['key' => new SassString('b'), 'value' => new SassList(
+                [
+                    new SassString('x'),
+                ],
+                'comma',
+                true,
+            )],
         ]);
 
         $merged = $left->merge($right);
 
         expect($merged->pairs[0]['key'])->toBe($leftKey)
-            ->and($merged->values()->items)->toBe([$right->pairs[0]['value'], $right->pairs[1]['value']])
+            ->and($merged->values()->items)->toBe(
+                [$right->pairs[0]['value'], $right->pairs[1]['value']],
+            )
             ->and($merged->values()->separator)->toBe('comma')
             ->and($left->get($leftKey))->toEqual(new SassNumber(1))
             ->and($left->merge(new SassMap([])))->toBe($left)
@@ -94,14 +105,27 @@ describe('typed map and list operations', function () {
     });
 
     it('compares structural list and map keys without flattening them', function () {
-        $key    = new SassList([new SassNumber(1), new SassString('x')], 'comma', true);
+        $key    = new SassList(
+            [new SassNumber(1), new SassString('x')],
+            'comma',
+            true,
+        );
         $mapKey = new SassMap([['key' => new SassString('k'), 'value' => new SassNumber(1)]]);
-        $map    = (new SassMap([]))->withValue($key, new SassNumber(1))->withValue($mapKey, new SassNumber(2));
+        $map    = (new SassMap([]))->withValue($key, new SassNumber(1))->withValue(
+            $mapKey,
+            new SassNumber(2),
+        );
 
-        expect($map->get(new SassList([new SassNumber(1.0), new SassString('x', true)], 'comma', true)))
+        expect($map->get(new SassList([
+            new SassNumber(1.0),
+            new SassString('x', true),
+        ], 'comma', true)), )
             ->toEqual(new SassNumber(1))
             ->and($map->get(new SassList($key->items, 'space', true)))->toBeNull()
-            ->and($map->get(new SassMap([['key' => new SassString('k', true), 'value' => new SassNumber(1.0)]])))
+            ->and($map->get(new SassMap([['key' => new SassString(
+                'k',
+                true,
+            ), 'value' => new SassNumber(1.0)]])), )
             ->toEqual(new SassNumber(2));
     });
 
@@ -117,17 +141,28 @@ describe('typed map and list operations', function () {
         $node->pairs = [];
 
         expect($map->get(new SassString('width')))->toEqual(new SassNumber(0.75, 'px'))
-            ->and($map->withValue(new SassString('height'), SassNull::instance())->hasKey(new SassString('height')))
+            ->and($map->withValue(
+                new SassString('height'),
+                SassNull::instance(),
+            )->hasKey(new SassString('height')), )
             ->toBeTrue();
     });
 
     it('finds the first one-based list index without losing scalar types', function () {
-        $list = new SassList([new SassString('1'), new SassNumber(1, 'in'), new SassNumber(96, 'px')]);
+        $list = new SassList([
+            new SassString('1'),
+            new SassNumber(1, 'in'),
+            new SassNumber(96, 'px'),
+        ]);
 
         expect($list->indexOf(new SassNumber(96, 'px')))->toBe(2)
             ->and($list->indexOf(new SassString('1', true)))->toBe(1)
             ->and($list->indexOf(new SassNumber(1)))->toBeNull()
-            ->and((new SassArgumentList([new SassString('a')]))->indexOf(new SassString('a')))->toBe(1)
+            ->and(
+                (new SassArgumentList([new SassString('a')]))->indexOf(new SassString('a')),
+            )->toBe(
+                1,
+            )
             ->and((new SassList())->indexOf(SassNull::instance()))->toBeNull();
     });
 });

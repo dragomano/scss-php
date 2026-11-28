@@ -15,16 +15,19 @@ use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 
 describe('Prepared calculation rounding', function () {
-    it('rounds both forms through the shared numeric owner', function (array $arguments, int|float $expected, ?string $unit) {
-        $value    = new SassCalculation('round', $arguments);
-        $snapshot = serialize($value);
-        $result   = (new CalculationSimplifier())->simplify($value);
+    it(
+        'rounds both forms through the shared numeric owner',
+        function (array $arguments, int|float $expected, ?string $unit) {
+            $value    = new SassCalculation('round', $arguments);
+            $snapshot = serialize($value);
+            $result   = (new CalculationSimplifier())->simplify($value);
 
-        expect($result)->toBeInstanceOf(SassNumber::class);
-        /** @var SassNumber $result */
-        expect($result->value)->toBe($expected)->and($result->unit)->toBe($unit)
-            ->and(serialize($value))->toBe($snapshot);
-    })->with([
+            expect($result)->toBeInstanceOf(SassNumber::class);
+            /** @var SassNumber $result */
+            expect($result->value)->toBe($expected)->and($result->unit)->toBe($unit)
+                ->and(serialize($value))->toBe($snapshot);
+        },
+    )->with([
         [[new SassNumber(2.5)], 3, null],
         [[new SassNumber(-2.5, 'px')], -3, 'px'],
         [[new SassNumber(-0.1, '%')], 0, '%'],
@@ -47,59 +50,95 @@ describe('Prepared calculation rounding', function () {
         [[new SassNumber(PHP_INT_MIN)], PHP_INT_MIN, null],
     ]);
 
-    it('keeps opaque arguments and possible CSS units without interpreting their text', function (array $arguments) {
-        $value      = new SassCalculation('round', $arguments);
-        $simplifier = new CalculationSimplifier();
+    it(
+        'keeps opaque arguments and possible CSS units without interpreting their text',
+        function (array $arguments) {
+            $value      = new SassCalculation('round', $arguments);
+            $simplifier = new CalculationSimplifier();
 
-        expect($simplifier->simplify($value))->toBe($value)
-            ->and($simplifier->simplify($value))->toBe($value);
-    })->with([
+            expect($simplifier->simplify($value))->toBe($value)
+                ->and($simplifier->simplify($value))->toBe($value);
+        },
+    )->with([
         [[new SassString('pi')]],
         [[new SassString('Nearest')]],
         [[new SassString('NEAREST'), new SassNumber(1)]],
         [[new SassString('nearest'), new SassString('unknown')]],
         [[new SassString('nearest'), new SassString('unknown'), new SassNumber(1, 'px*s')]],
         [[new SassNumber(1, 'px*s'), new SassString('unknown')]],
-        [[new SassCssFunction('var', [new SassString('--strategy')]), new SassNumber(1, 'px'), new SassNumber(2, 's')]],
+        [[
+            new SassCssFunction('var', [new SassString('--strategy')]),
+            new SassNumber(1, 'px'),
+            new SassNumber(2, 's'),
+        ]],
         [[new SassNumber(1, 'px'), new SassNumber(2, 'em')]],
         [[new SassNumber(1, 'px'), new SassNumber(INF, 'em')]],
         [[new SassString('up'), new SassNumber(1, 'px'), new SassNumber(2, '%')]],
     ]);
 
-    it('uses legacy arithmetic for every round form while nested calc retains strict units', function (bool $explicitStrategy) {
-        $sum       = new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2, 'px'));
-        $arguments = [new SassCalculationGroup($sum), new SassNumber(2, 'px')];
+    it(
+        'uses legacy arithmetic for every round form while nested calc retains strict units',
+        function (bool $explicitStrategy) {
+            $sum       = new SassCalculationOperation(
+                CalculationOperator::Add,
+                new SassNumber(1),
+                new SassNumber(2, 'px'),
+            );
+            $arguments = [new SassCalculationGroup($sum), new SassNumber(2, 'px')];
 
-        if ($explicitStrategy) {
-            array_unshift($arguments, new SassString('nearest'));
-        }
+            if ($explicitStrategy) {
+                array_unshift($arguments, new SassString('nearest'));
+            }
 
-        $simplifier = new CalculationSimplifier();
-        $result     = $simplifier->simplify(new SassCalculation('round', $arguments));
+            $simplifier = new CalculationSimplifier();
+            $result     = $simplifier->simplify(new SassCalculation('round', $arguments));
 
-        expect($result)->toBeInstanceOf(SassNumber::class);
-        /** @var SassNumber $result */
-        expect($result->value)->toBe(4.0)->and($result->unit)->toBe('px')
-            ->and(fn() => $simplifier->simplify(new SassCalculation('round', [new SassCalculation('calc', [$sum])])))->toThrow(IncompatibleUnitsException::class);
-    })->with([false, true]);
+            expect($result)->toBeInstanceOf(SassNumber::class);
+            /** @var SassNumber $result */
+            expect($result->value)->toBe(4.0)->and($result->unit)->toBe('px')
+                ->and(fn() => $simplifier->simplify(new SassCalculation('round', [
+                    new SassCalculation('calc', [$sum]),
+                ])), )->toThrow(IncompatibleUnitsException::class);
+        },
+    )->with([false, true]);
 
-    it('rebuilds only the changed path and preserves the original spelling and opaque CSS payload', function () {
-        $css        = new SassCssFunction('var', [new SassCalculation('round', [new SassNumber(INF)])]);
-        $value      = new SassCalculation('ROUND', [new SassCalculationGroup(new SassNumber(2)), $css]);
-        $simplifier = new CalculationSimplifier();
-        $result     = $simplifier->simplify($value);
+    it(
+        'rebuilds only the changed path and preserves the original spelling and opaque CSS payload',
+        function () {
+            $css        = new SassCssFunction('var', [
+                new SassCalculation('round', [new SassNumber(INF)]),
+            ]);
+            $value      = new SassCalculation('ROUND', [
+                new SassCalculationGroup(new SassNumber(2)),
+                $css,
+            ]);
+            $simplifier = new CalculationSimplifier();
+            $result     = $simplifier->simplify($value);
 
-        expect($result)->toBeInstanceOf(SassCalculation::class)->not->toBe($value);
-        /** @var SassCalculation $result */
-        expect($result->name)->toBe('ROUND')->and($result->arguments[0])->toBeInstanceOf(SassNumber::class)
-            ->and($result->arguments[1])->toBe($css)->and($simplifier->simplify($result))->toBe($result)
-            ->and($value->arguments[0])->toBeInstanceOf(SassCalculationGroup::class);
-    });
+            expect($result)->toBeInstanceOf(SassCalculation::class)->not->toBe($value);
+            /** @var SassCalculation $result */
+            expect($result->name)->toBe('ROUND')->and($result->arguments[0])->toBeInstanceOf(
+                SassNumber::class,
+            )
+                ->and($result->arguments[1])->toBe($css)->and(
+                    $simplifier->simplify($result),
+                )->toBe(
+                    $result,
+                )
+                ->and($value->arguments[0])->toBeInstanceOf(SassCalculationGroup::class);
+        },
+    );
 
-    it('rejects invalid forms and non-finite legacy rounding with domain errors', function (array $arguments) {
-        expect(fn() => (new CalculationSimplifier())->simplify(new SassCalculation('round', $arguments)))
-            ->toThrow(InvalidCssValueException::class);
-    })->with([
+    it(
+        'rejects invalid forms and non-finite legacy rounding with domain errors',
+        function (array $arguments) {
+            expect(fn() => (new CalculationSimplifier())->simplify(new SassCalculation(
+                'round',
+                $arguments,
+            )), )
+                ->toThrow(InvalidCssValueException::class);
+        },
+    )->with([
         [[]],
         [[new SassNumber(1), new SassNumber(2), new SassNumber(3), new SassNumber(4)]],
         [[new SassString('nearest')]],
@@ -108,7 +147,11 @@ describe('Prepared calculation rounding', function () {
         [[new SassString('wrong'), new SassNumber(1), new SassNumber(2)]],
         [[new SassString('NEAREST'), new SassNumber(1), new SassNumber(2)]],
         [[new SassNumber(1), new SassNumber(2), new SassNumber(3)]],
-        [[new SassCalculation('calc', [new SassString('x')]), new SassNumber(1), new SassNumber(2)]],
+        [[
+            new SassCalculation('calc', [new SassString('x')]),
+            new SassNumber(1),
+            new SassNumber(2),
+        ]],
         [[new SassString('nearest', true)]],
         [[new SassNumber(INF)]],
         [[new SassNumber(-INF)]],
@@ -117,10 +160,16 @@ describe('Prepared calculation rounding', function () {
         [[new SassNumber(1, '/s'), new SassNumber(2, '/s')]],
     ]);
 
-    it('checks numeric dimensions before zero or infinite step handling', function (array $arguments) {
-        expect(fn() => (new CalculationSimplifier())->simplify(new SassCalculation('round', $arguments)))
-            ->toThrow(IncompatibleUnitsException::class);
-    })->with([
+    it(
+        'checks numeric dimensions before zero or infinite step handling',
+        function (array $arguments) {
+            expect(fn() => (new CalculationSimplifier())->simplify(new SassCalculation(
+                'round',
+                $arguments,
+            )), )
+                ->toThrow(IncompatibleUnitsException::class);
+        },
+    )->with([
         [[new SassNumber(1, 'px'), new SassNumber(0, 's')]],
         [[new SassNumber(1, 'px'), new SassNumber(INF, 's')]],
         [[new SassNumber(NAN, 'px'), new SassNumber(INF, 's')]],

@@ -80,7 +80,9 @@ final readonly class CssFunctionResultBuilder
                 : $this->prepareCalculationOperand($normalized);
         }
 
-        if (strtolower($value->name) === 'calc' && count($arguments) === 1 && $arguments[0] instanceof SassCalculation) {
+        if (strtolower($value->name) === 'calc' && count(
+            $arguments,
+        ) === 1 && $arguments[0] instanceof SassCalculation) {
             return $arguments[0];
         }
 
@@ -106,8 +108,12 @@ final readonly class CssFunctionResultBuilder
 
             return $normalized === $operation ? $operation : new SassCalculationOperation(
                 $normalized->operator,
-                $normalized->left === $left ? $left : $this->prepareCalculationOperand($normalized->left),
-                $normalized->right === $right ? $right : $this->prepareCalculationOperand($normalized->right),
+                $normalized->left === $left ? $left : $this->prepareCalculationOperand(
+                    $normalized->left,
+                ),
+                $normalized->right === $right ? $right : $this->prepareCalculationOperand(
+                    $normalized->right,
+                ),
             );
         }
 
@@ -117,9 +123,10 @@ final readonly class CssFunctionResultBuilder
             if ($operand instanceof SassString) {
                 $count = max(1, $value->parenthesized);
 
-                return new SassString(
-                    str_repeat('(', $count) . $operand->value . str_repeat(')', $count),
-                );
+                return new SassString(str_repeat('(', $count) . $operand->value . str_repeat(
+                    ')',
+                    $count,
+                ), );
             }
 
             return $operand === $value->value
@@ -138,9 +145,9 @@ final readonly class CssFunctionResultBuilder
                 $items[] = $this->prepareCalculationOperand($item);
             }
 
-            return new SassString(
-                $this->serializeCalculation(new SassCalculationSequence($items)),
-            );
+            return new SassString($this->serializeCalculation(
+                new SassCalculationSequence($items),
+            ), );
         }
 
         return $value;
@@ -197,8 +204,16 @@ final readonly class CssFunctionResultBuilder
             $value,
             Style::EXPANDED,
             fn(SassValue $inner): string => $inner instanceof SassNumber
-                ? $this->serializer->serializeCalculationOperand($inner, Style::EXPANDED, true)
-                : $this->serializeArgument($inner, Style::EXPANDED, false),
+                ? $this->serializer->serializeCalculationOperand(
+                    $inner,
+                    Style::EXPANDED,
+                    true,
+                )
+                : $this->serializeArgument(
+                    $inner,
+                    Style::EXPANDED,
+                    false,
+                ),
             true,
         );
     }
@@ -210,7 +225,10 @@ final readonly class CssFunctionResultBuilder
             || $value instanceof SassNull
             || $value instanceof SassString
             || $value instanceof SassNumber
-            || ($allowSlash && $value instanceof SassSlashOperator)
+            || (
+                $allowSlash
+                && $value instanceof SassSlashOperator
+            )
         ) {
             return;
         }
@@ -249,7 +267,10 @@ final readonly class CssFunctionResultBuilder
             }
 
             foreach ($value->items as $item) {
-                $this->validateArgument($item, $value->separator === 'space' && count($value->items) > 1);
+                $this->validateArgument(
+                    $item,
+                    $value->separator === 'space' && count($value->items) > 1,
+                );
             }
 
             return;

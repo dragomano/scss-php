@@ -328,7 +328,10 @@ final class FunctionRegistry
 
         foreach ($this->forwardedFunctionOrigins($from, rule: $rule) as $name => $origin) {
             if (isset($functions[$name]) && $functions[$name] !== $origin) {
-                throw ModuleResolutionException::forwardedMemberConflict($name, ModuleMemberKind::Function);
+                throw ModuleResolutionException::forwardedMemberConflict(
+                    $name,
+                    ModuleMemberKind::Function,
+                );
             }
 
             $functions[$name] = $origin;
@@ -564,7 +567,9 @@ final class FunctionRegistry
 
         foreach ($scope->getModuleFunctions() as $name => $definition) {
             if ($rule === null || $rule->allows($name, false)) {
-                $functions[NameNormalizer::normalize($rule?->exportName($name) ?? $name)] = $definition;
+                $functions[NameNormalizer::normalize(
+                    $rule?->exportName($name) ?? $name,
+                )] = $definition;
             }
         }
 

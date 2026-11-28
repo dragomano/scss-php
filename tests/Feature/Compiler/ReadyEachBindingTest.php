@@ -7,11 +7,14 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Style;
 
 describe('Ready each binding', function () {
-    it('preserves ready item results through each consumers', function (string $source, Style $style, string $expected) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'preserves ready item results through each consumers',
+        function (string $source, Style $style, string $expected) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
         'each-binding-null-single-expanded' => [
             '@use "sass:meta"; .a{@each $value in (null,){v:meta.inspect($value);}}',
             Style::EXPANDED,

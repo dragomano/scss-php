@@ -24,9 +24,7 @@ it('qualifies used and forwarded CSS before emitting or deferring it', function 
     $runtime = RuntimeFactory::createRuntime([__DIR__ . '/../../fixtures']);
 
     $ctx = RuntimeFactory::context();
-    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector(
-        '.host, .panel',
-    );
+    $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.host, .panel');
 
     $deferral = $runtime->render()->outputState()->deferral;
     $deferral->atRootStack = $isDeferred ? [[]] : [];
@@ -49,8 +47,16 @@ it('qualifies used and forwarded CSS before emitting or deferring it', function 
         expect($deferral->atRootStack[0])->toHaveCount(1);
     }
 })->with([
-    'use output'       => [new UseNode('_configurable_with_css.scss', 'cfg'), '.configurable-sample', false],
-    'use deferral'     => [new UseNode('_configurable_with_css.scss', 'cfg'), '.configurable-sample', true],
+    'use output'       => [
+        new UseNode('_configurable_with_css.scss', 'cfg'),
+        '.configurable-sample',
+        false,
+    ],
+    'use deferral'     => [
+        new UseNode('_configurable_with_css.scss', 'cfg'),
+        '.configurable-sample',
+        true,
+    ],
     'forward output'   => [new ForwardNode('_forwarded.scss'), '.from-forwarded', false],
     'forward deferral' => [new ForwardNode('_forwarded.scss'), '.from-forwarded', true],
 ]);
@@ -59,8 +65,14 @@ it('handles @import, @forward and @use css emission', function () {
     $runtime = RuntimeFactory::createRuntime([__DIR__ . '/../../fixtures']);
     $ctx     = RuntimeFactory::context();
 
-    $imported  = $runtime->dispatcher()->compileWithContext(new ImportNode(['"_imported.scss"']), $ctx);
-    $forwarded = $runtime->dispatcher()->compileWithContext(new ForwardNode('_forwarded.scss'), $ctx);
+    $imported  = $runtime->dispatcher()->compileWithContext(
+        new ImportNode(['"_imported.scss"']),
+        $ctx,
+    );
+    $forwarded = $runtime->dispatcher()->compileWithContext(
+        new ForwardNode('_forwarded.scss'),
+        $ctx,
+    );
 
     $use = new UseNode('_configurable_with_css.scss', 'cfg');
 
@@ -103,7 +115,9 @@ it('adds newlines between sequential css and sass imports', function () {
     );
 
     expect($cssImports)->toBe("@import \"a.css\";\n@import \"b.css\";")
-        ->and($sassImports)->toContain(".from-import {\n  value: imported;\n}\n.from-forwarded {");
+        ->and($sassImports)->toContain(
+            ".from-import {\n  value: imported;\n}\n.from-forwarded {",
+        );
 });
 
 it('adds a newline between css and sass imports in the same directive', function () {
@@ -124,7 +138,10 @@ it('qualifies imported sass css with the current parent selector', function () {
 
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.wrapper');
 
-    $result = $runtime->dispatcher()->compileWithContext(new ImportNode(['"_imported.scss"']), $ctx);
+    $result = $runtime->dispatcher()->compileWithContext(
+        new ImportNode(['"_imported.scss"']),
+        $ctx,
+    );
 
     expect($result)->toContain('.wrapper .from-import');
 });
@@ -135,7 +152,10 @@ it('qualifies imported plain css with the current parent selector', function () 
 
     $ctx->env->getCurrentScope()->ruleExecutionState()->setParentSelector('.wrapper');
 
-    $result = $runtime->dispatcher()->compileWithContext(new ImportNode(['"plain_import"']), $ctx);
+    $result = $runtime->dispatcher()->compileWithContext(
+        new ImportNode(['"plain_import"']),
+        $ctx,
+    );
 
     expect($result)->toContain('.wrapper .plain');
 });

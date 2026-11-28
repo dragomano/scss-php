@@ -199,7 +199,11 @@ final class SassMathModule extends AbstractModule
                 }
             }
 
-            $isVariadic = in_array($name, ['hypot', 'max', 'min'], true);
+            $isVariadic = in_array(
+                $name,
+                ['hypot', 'max', 'min'],
+                true,
+            );
 
             if ($isVariadic && $positional === []) {
                 throw new BuiltinArgumentException('At least one argument must be passed.');
@@ -317,9 +321,10 @@ final class SassMathModule extends AbstractModule
             );
         }
 
-        return new SassNumber(
-            ...CalculationNumberOperations::inverseTrigonometric($name, $number),
-        );
+        return new SassNumber(...CalculationNumberOperations::inverseTrigonometric(
+            $name,
+            $number,
+        ), );
     }
 
     /**
@@ -343,8 +348,13 @@ final class SassMathModule extends AbstractModule
         $bUnit  = $b->unit === '' ? null : $b->unit;
         $result = CalculationNumberOperations::atan2([$a->value, $aUnit], [$b->value, $bUnit]);
 
-        if (($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true)
-            && ($aUnit === '%' || $bUnit === '%' || $result === null)
+        if (
+            ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true)
+            && (
+                $aUnit === '%'
+                || $bUnit === '%'
+                || $result === null
+            )
             && ($aUnit === null) === ($bUnit === null)
             && UnitConverter::possiblyCompatibleInCalculation($aUnit, $bUnit)
         ) {
@@ -407,7 +417,9 @@ final class SassMathModule extends AbstractModule
 
             return new SassNumber(...$result);
         } catch (SassThrowable $sassThrowable) {
-            if (($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true) && $this->shouldDeferToCss($sassThrowable)) {
+            if (($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true) && $this->shouldDeferToCss(
+                $sassThrowable,
+            )) {
                 throw new DeferToCssFunctionException(
                     $sassThrowable->getMessage(),
                     0,
@@ -451,7 +463,11 @@ final class SassMathModule extends AbstractModule
                         . 'Use list.slash() instead for a slash separator.',
                     );
 
-                    return new SassString($this->describeValue($first) . '/' . $this->describeValue($second));
+                    return new SassString($this->describeValue(
+                        $first,
+                    ) . '/' . $this->describeValue(
+                        $second,
+                    ));
                 }
             }
 
@@ -633,9 +649,10 @@ final class SassMathModule extends AbstractModule
 
         $this->warnAboutDeprecatedMathFunction($context, 'round', $positional);
 
-        return new SassNumber(
-            ...CalculationNumberOperations::roundInteger($number->value, $number->unit),
-        );
+        return new SassNumber(...CalculationNumberOperations::roundInteger(
+            $number->value,
+            $number->unit,
+        ), );
     }
 
     /**
@@ -840,7 +857,11 @@ final class SassMathModule extends AbstractModule
             return;
         }
 
-        if (! ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true) || in_array($name, ['abs', 'clamp'], true)) {
+        if (! ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true) || in_array(
+            $name,
+            ['abs', 'clamp'],
+            true,
+        )) {
             return;
         }
 

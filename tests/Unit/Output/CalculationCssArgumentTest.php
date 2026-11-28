@@ -26,47 +26,106 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('Canonical calculation arguments', function () {
-    it('formats prepared calls without changing their data', function (SassCalculation $value, string $expected) {
-        $snapshot = serialize($value);
-        $result   = (new CssFunctionResultBuilder())->build('outer', [$value]);
+    it(
+        'formats prepared calls without changing their data',
+        function (SassCalculation $value, string $expected) {
+            $snapshot = serialize($value);
+            $result   = (new CssFunctionResultBuilder())->build('outer', [$value]);
 
-        expect($result->value)->toBe($expected)
-            ->and($result->quoted)->toBeFalse()
-            ->and(serialize($value))->toBe($snapshot);
-    })->with([
-        'opaque argument' => [fn() => new SassCalculation('calc', [new SassString('var(--x)')]), 'outer(calc(var(--x)))'],
-        'name case' => [fn() => new SassCalculation('MIN', [new SassNumber(1, 'px'), new SassNumber(2, '%')]), 'outer(min(1px, 2%))'],
-        'infinity' => [fn() => new SassCalculation('min', [new SassNumber(INF, 'px'), new SassNumber(2, '%')]), 'outer(min(infinity * 1px, 2%))'],
-        'negative infinity' => [fn() => new SassCalculation('max', [new SassNumber(-INF, 'px'), new SassNumber(2, '%')]), 'outer(max(-infinity * 1px, 2%))'],
-        'NaN' => [fn() => new SassCalculation('hypot', [new SassNumber(NAN, 'px'), new SassNumber(2, '%')]), 'outer(hypot(NaN * 1px, 2%))'],
-        'nested calculation' => [fn() => new SassCalculation('MAX', [new SassCalculation('MIN', [new SassNumber(1, 'px'), new SassNumber(2, '%')]), new SassString('var(--x)')]), 'outer(max(min(1px, 2%), var(--x)))'],
-        'CSS fallback' => [fn() => new SassCalculation('calc', [new SassCssFunction('var', [new SassString('--x'), new SassString('quoted', true)])]), 'outer(calc(var(--x, "quoted")))'],
-        'opaque CSS name' => [fn() => new SassCalculation('abs', [new SassCssFunction('CALC', [new SassString('var(--x)')])]), 'outer(abs(CALC(var(--x))))'],
-        'round strategy' => [fn() => new SassCalculation('ROUND', [new SassString('up'), new SassString('var(--x)'), new SassNumber(0.5, 'px')]), 'outer(round(up, var(--x), 0.5px))'],
-        'decoded newline' => [fn() => new SassCalculation('calc', [new SassString("var(--x)\n+ 1px")]), 'outer(calc(var(--x) + 1px))'],
+            expect($result->value)->toBe($expected)
+                ->and($result->quoted)->toBeFalse()
+                ->and(serialize($value))->toBe($snapshot);
+        },
+    )->with([
+        'opaque argument' => [fn() => new SassCalculation('calc', [
+            new SassString('var(--x)'),
+        ]), 'outer(calc(var(--x)))'],
+        'name case' => [fn() => new SassCalculation('MIN', [
+            new SassNumber(1, 'px'),
+            new SassNumber(2, '%'),
+        ]), 'outer(min(1px, 2%))'],
+        'infinity' => [fn() => new SassCalculation('min', [
+            new SassNumber(INF, 'px'),
+            new SassNumber(2, '%'),
+        ]), 'outer(min(infinity * 1px, 2%))'],
+        'negative infinity' => [fn() => new SassCalculation('max', [
+            new SassNumber(-INF, 'px'),
+            new SassNumber(2, '%'),
+        ]), 'outer(max(-infinity * 1px, 2%))'],
+        'NaN' => [fn() => new SassCalculation('hypot', [
+            new SassNumber(NAN, 'px'),
+            new SassNumber(2, '%'),
+        ]), 'outer(hypot(NaN * 1px, 2%))'],
+        'nested calculation' => [fn() => new SassCalculation('MAX', [
+            new SassCalculation('MIN', [new SassNumber(1, 'px'), new SassNumber(2, '%')]),
+            new SassString('var(--x)'),
+        ]), 'outer(max(min(1px, 2%), var(--x)))'],
+        'CSS fallback' => [fn() => new SassCalculation('calc', [
+            new SassCssFunction('var', [new SassString('--x'), new SassString('quoted', true)]),
+        ]), 'outer(calc(var(--x, "quoted")))'],
+        'opaque CSS name' => [fn() => new SassCalculation('abs', [
+            new SassCssFunction('CALC', [new SassString('var(--x)')]),
+        ]), 'outer(abs(CALC(var(--x))))'],
+        'round strategy' => [fn() => new SassCalculation('ROUND', [
+            new SassString('up'),
+            new SassString('var(--x)'),
+            new SassNumber(0.5, 'px'),
+        ]), 'outer(round(up, var(--x), 0.5px))'],
+        'decoded newline' => [fn() => new SassCalculation('calc', [
+            new SassString("var(--x)\n+ 1px"),
+        ]), 'outer(calc(var(--x) + 1px))'],
     ]);
 
-    it('preserves opaque calculation text without rewriting operators or quoted content', function (string $text) {
-        $value    = new SassCalculation('calc', [new SassString($text)]);
-        $snapshot = serialize($value);
+    it(
+        'preserves opaque calculation text without rewriting operators or quoted content',
+        function (string $text) {
+            $value    = new SassCalculation('calc', [new SassString($text)]);
+            $snapshot = serialize($value);
 
-        expect((new CssFunctionResultBuilder())->build('outer', [$value])->value)->toBe('outer(calc(' . $text . '))')
-            ->and(serialize($value))->toBe($snapshot);
-    })->with(['var(--x) + -2px', 'var(--x) - -2px', 'var(--x, " + -")', 'var(--x, " - -")', 'A + - B']);
+            expect((new CssFunctionResultBuilder())->build('outer', [$value])->value)->toBe(
+                'outer(calc(' . $text . '))',
+            )
+                ->and(serialize($value))->toBe($snapshot);
+        },
+    )->with([
+        'var(--x) + -2px',
+        'var(--x) - -2px',
+        'var(--x, " + -")',
+        'var(--x, " - -")',
+        'A + - B',
+    ], );
 
     it('keeps prepared calculations in nested CSS calls and lists', function () {
-        $value     = new SassCalculation('MIN', [new SassNumber(0.5, 'px'), new SassNumber(1, '%')]);
-        $arguments = [new SassList([new SassCssFunction('middle', [$value]), SassNull::instance(), new SassString('null')], 'comma', true)];
+        $value     = new SassCalculation('MIN', [
+            new SassNumber(0.5, 'px'),
+            new SassNumber(1, '%'),
+        ]);
+        $arguments = [
+            new SassList(
+                [
+                    new SassCssFunction('middle', [$value]),
+                    SassNull::instance(),
+                    new SassString('null'),
+                ],
+                'comma',
+                true,
+            ),
+        ];
 
         expect((new CssFunctionResultBuilder())->build('outer', $arguments)->value)
             ->toBe('outer([middle(min(0.5px, 1%)), null])');
     });
 
     it('leaves simplification to the calculation owner', function () {
-        $value    = new SassCalculation('min', [new SassNumber(1, 'px'), new SassNumber(2, 'px')]);
+        $value    = new SassCalculation('min', [
+            new SassNumber(1, 'px'),
+            new SassNumber(2, 'px'),
+        ]);
         $snapshot = serialize($value);
 
-        expect((new CssFunctionResultBuilder())->build('outer', [$value])->value)->toBe('outer(min(1px, 2px))')
+        expect((new CssFunctionResultBuilder())->build('outer', [$value])->value)->toBe(
+            'outer(min(1px, 2px))',
+        )
             ->and(serialize($value))->toBe($snapshot);
     });
 
@@ -76,15 +135,28 @@ describe('Canonical calculation arguments', function () {
         $serializer = new ValueSerializer();
         $builder    = new CssFunctionResultBuilder($serializer);
 
-        expect($serializer->serialize($value, Style::COMPRESSED))->toBe('MIN(calc(infinity * 1px), .5%)')
-            ->and($builder->build('outer', [$value])->value)->toBe('outer(min(infinity * 1px, 0.5%))')
-            ->and($builder->build('outer', [new SassCssFunction('MIN', $arguments)])->value)->toBe('outer(MIN(calc(infinity * 1px), 0.5%))');
+        expect($serializer->serialize($value, Style::COMPRESSED))->toBe(
+            'MIN(calc(infinity * 1px), .5%)',
+        )
+            ->and($builder->build('outer', [$value])->value)->toBe(
+                'outer(min(infinity * 1px, 0.5%))',
+            )
+            ->and(
+                $builder->build('outer', [new SassCssFunction('MIN', $arguments)])->value,
+            )->toBe(
+                'outer(MIN(calc(infinity * 1px), 0.5%))',
+            );
     });
 
-    it('rejects invalid direct calculation operands before output', function (SassValue $invalid) {
-        expect(fn() => (new CssFunctionResultBuilder())->build('outer', [new SassCalculation('calc', [$invalid])]))
-            ->toThrow(InvalidCssValueException::class, 'Unsupported calculation operand:');
-    })->with([
+    it(
+        'rejects invalid direct calculation operands before output',
+        function (SassValue $invalid) {
+            expect(fn() => (new CssFunctionResultBuilder())->build('outer', [
+                new SassCalculation('calc', [$invalid]),
+            ]), )
+                ->toThrow(InvalidCssValueException::class, 'Unsupported calculation operand:');
+        },
+    )->with([
         'quoted string' => [fn() => new SassString('var(--x)', true)],
         'boolean'       => [fn() => SassBoolean::fromBool(true)],
         'null'          => [fn() => SassNull::instance()],
@@ -98,7 +170,9 @@ describe('Canonical calculation arguments', function () {
     ]);
 
     it('retains readiness guards for structural operands', function (SassValue $unprepared) {
-        expect(fn() => (new CssFunctionResultBuilder())->build('outer', [new SassCalculation('calc', [$unprepared])]))
+        expect(fn() => (new CssFunctionResultBuilder())->build('outer', [
+            new SassCalculation('calc', [$unprepared]),
+        ]), )
             ->toThrow(LogicException::class, 'Canonical CSS argument is not prepared:');
     })->with([
         'sequence' => [fn() => new SassCalculationSequence([CalculationOperator::Add])],
@@ -118,8 +192,11 @@ describe('Canonical calculation arguments', function () {
                 return $value instanceof SassString ? $value->value : 'atom';
             }
 
-            public function serializeCalculationOperand(SassNumber $number, Style $style = Style::EXPANDED, bool $canonicalArgument = false): string
-            {
+            public function serializeCalculationOperand(
+                SassNumber $number,
+                Style $style = Style::EXPANDED,
+                bool $canonicalArgument = false,
+            ): string {
                 $this->calls[] = ['operand', $number, $style, $canonicalArgument];
 
                 return 'operand';
@@ -130,13 +207,21 @@ describe('Canonical calculation arguments', function () {
         $number   = new SassNumber(INF, 'px');
         $name     = new SassString('--x');
         $fallback = new SassNumber(0.5, 'px');
-        $valid    = new SassCalculation('MIN', [$number, new SassCssFunction('var', [$name, $fallback])]);
+        $valid    = new SassCalculation('MIN', [
+            $number,
+            new SassCssFunction('var', [$name, $fallback]),
+        ]);
         $invalid  = new SassCalculation('calc', [new SassString('quoted', true)]);
 
-        expect(fn() => $builder->build('outer', [$valid, new SassCssFunction('middle', [$invalid])]))
+        expect(fn() => $builder->build('outer', [
+            $valid,
+            new SassCssFunction('middle', [$invalid]),
+        ]), )
             ->toThrow(InvalidCssValueException::class)
             ->and($serializer->calls)->toBe([])
-            ->and($builder->build('outer', [$valid])->value)->toBe('outer(min(operand, var(--x, atom)))')
+            ->and($builder->build('outer', [$valid])->value)->toBe(
+                'outer(min(operand, var(--x, atom)))',
+            )
             ->and($serializer->calls)->toEqual([
                 ['value', $name, Style::EXPANDED],
                 ['value', $fallback, Style::EXPANDED],

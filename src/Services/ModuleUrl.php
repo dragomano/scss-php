@@ -81,7 +81,10 @@ final class ModuleUrl
     {
         $normalized = strtolower($path);
 
-        return str_ends_with($normalized, '.import.scss') || str_ends_with($normalized, '.import.sass');
+        return str_ends_with($normalized, '.import.scss') || str_ends_with(
+            $normalized,
+            '.import.sass',
+        );
     }
 
     private static function isCssImportRaw(string $raw): bool

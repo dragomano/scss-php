@@ -53,7 +53,11 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
 
             if (
                 ! ($operator instanceof SassString)
-                || ! in_array($operator->value, ['+', '-', '*', '/'], true)
+                || ! in_array(
+                    $operator->value,
+                    ['+', '-', '*', '/'],
+                    true,
+                )
             ) {
                 continue;
             }
@@ -85,7 +89,11 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
     private function containsCalculationValue(SassValue $node): bool
     {
         if ($node instanceof SassCssFunction || $node instanceof SassCalculation) {
-            if (in_array(strtolower($node->name), ['calc', 'min', 'max', 'clamp'], true)) {
+            if (in_array(
+                strtolower($node->name),
+                ['calc', 'min', 'max', 'clamp'],
+                true,
+            )) {
                 return true;
             }
 

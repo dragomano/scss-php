@@ -25,7 +25,9 @@ describe('scalar data', function () {
         $node->value = 2;
         $node->unit  = 'em';
 
-        expect((new ValueSerializer())->serialize($value))->toBe((new ValueSerializer())->serialize($other))
+        expect((new ValueSerializer())->serialize($value))->toBe(
+            (new ValueSerializer())->serialize($other),
+        )
             ->and($value->value)->toBe(1.123456789011)
             ->and($other->value)->toBe(1.123456789022)
             ->and($value->unit)->toBe('px');
@@ -36,7 +38,9 @@ describe('scalar data', function () {
         $float    = new SassNumber(1.0, '');
         $compound = new SassNumber(1, 'px/s');
 
-        expect((new ValueSerializer())->serialize($integer))->toBe((new ValueSerializer())->serialize($float))
+        expect((new ValueSerializer())->serialize($integer))->toBe(
+            (new ValueSerializer())->serialize($float),
+        )
             ->and($integer->value)->toBe(1)
             ->and($float->value)->toBe(1.0)
             ->and($integer->unit)->toBeNull()
@@ -61,28 +65,33 @@ describe('scalar data', function () {
 
         expect((new ValueSerializer())->serialize($nan))->toBe('calc(NaN)')
             ->and((new ValueSerializer())->serialize($infinity))->toBe('calc(infinity * 1px)')
-            ->and((new ValueSerializer())->serialize($negativeInfinity))->toBe('calc(-infinity)')
+            ->and((new ValueSerializer())->serialize($negativeInfinity))->toBe(
+                'calc(-infinity)',
+            )
             ->and(is_nan($nan->value))->toBeTrue()
             ->and($infinity->value)->toBe(INF)
             ->and($negativeInfinity->value)->toBe(-INF)
             ->and($infinity->unit)->toBe('px');
     });
 
-    it('keeps decoded string content and quoting independent of css escaping', function (bool $quoted) {
-        $text  = "Привет \"café\" and it's done\nnext";
-        $node  = new StringNode($text, quoted: $quoted);
-        $value = (new ValueFactory())->fromAst($node);
+    it(
+        'keeps decoded string content and quoting independent of css escaping',
+        function (bool $quoted) {
+            $text  = "Привет \"café\" and it's done\nnext";
+            $node  = new StringNode($text, quoted: $quoted);
+            $value = (new ValueFactory())->fromAst($node);
 
-        expect($value)->toBeInstanceOf(SassString::class);
+            expect($value)->toBeInstanceOf(SassString::class);
 
-        /** @var SassString $value */
-        $node->value  = 'changed';
-        $node->quoted = ! $quoted;
+            /** @var SassString $value */
+            $node->value  = 'changed';
+            $node->quoted = ! $quoted;
 
-        expect((new ValueSerializer())->serialize($value))->not->toBe($text)
-            ->and($value->value)->toBe($text)
-            ->and($value->quoted)->toBe($quoted);
-    })->with([true, false]);
+            expect((new ValueSerializer())->serialize($value))->not->toBe($text)
+                ->and($value->value)->toBe($text)
+                ->and($value->quoted)->toBe($quoted);
+        },
+    )->with([true, false]);
 
     it('keeps boolean payloads distinct from strings with the same css', function () {
         $factory = new ValueFactory();
@@ -97,7 +106,9 @@ describe('scalar data', function () {
             ->and(SassBoolean::fromBool(true)->value)->toBeTrue()
             ->and($value)->toBe(SassBoolean::fromBool(false))
             ->and($string->value)->toBe('false')
-            ->and((new ValueSerializer())->serialize($string))->toBe((new ValueSerializer())->serialize($value));
+            ->and((new ValueSerializer())->serialize($string))->toBe(
+                (new ValueSerializer())->serialize($value),
+            );
     });
 
     it('represents null by its type separately from null text and empty strings', function () {
@@ -109,6 +120,8 @@ describe('scalar data', function () {
             ->and($value)->toBe(SassNull::instance())
             ->and($text->value)->toBe('null')
             ->and($empty->value)->toBe('')
-            ->and((new ValueSerializer())->serialize($text))->toBe((new ValueSerializer())->serialize($value));
+            ->and((new ValueSerializer())->serialize($text))->toBe(
+                (new ValueSerializer())->serialize($value),
+            );
     });
 });

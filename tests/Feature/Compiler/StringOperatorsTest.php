@@ -13,7 +13,6 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
-
         it('preserves backslash escapes in quoted strings', function () {
             $source = <<<'SASS'
             $icons: ("eye": "\f112")
@@ -172,7 +171,9 @@ describe('Compiler', function () {
             expect($this->compiler->compileString($source))->toEqualCss($expected)
                 ->and($this->logger->records)->toHaveCount(1)
                 ->and($this->logger->records[0]['level'])->toBe('warning')
-                ->and($this->logger->records[0]['message'])->toContain('This expression will be parsed differently in a future release.')
+                ->and($this->logger->records[0]['message'])->toContain(
+                    'This expression will be parsed differently in a future release.',
+                )
                 ->and($this->logger->records[0]['message'])->toContain('"a - b"')
                 ->and($this->logger->records[0]['message'])->toContain('"a (-b)"')
                 ->and($this->logger->records[0]['message'])->toContain('input.scss:5 >>>')

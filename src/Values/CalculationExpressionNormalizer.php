@@ -19,7 +19,8 @@ final class CalculationExpressionNormalizer
         $operator = $value->operator;
 
         if (
-            ($operator === CalculationOperator::Add || $operator === CalculationOperator::Subtract)
+            ($operator === CalculationOperator::Add
+                || $operator === CalculationOperator::Subtract)
             && $right instanceof SassNumber
             && NumberComparison::isNegativeBeyondPrecision($right->value)
         ) {

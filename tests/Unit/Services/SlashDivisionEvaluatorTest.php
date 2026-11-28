@@ -17,11 +17,16 @@ use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
-function createSlashDivisionEvaluator(?ValueEvaluatorInterface $evaluation = null, ?EvaluationOptions $options = null): SlashDivisionEvaluator
-{
+function createSlashDivisionEvaluator(
+    ?ValueEvaluatorInterface $evaluation = null,
+    ?EvaluationOptions $options = null,
+): SlashDivisionEvaluator {
     $evaluation ??= new class implements ValueEvaluatorInterface {
-        public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): SassValue
-        {
+        public function evaluate(
+            AstNode $node,
+            Environment $env,
+            EvaluationOptions $options,
+        ): SassValue {
             return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
         }
     };
@@ -34,34 +39,57 @@ describe('SlashDivisionEvaluator', function () {
         $evaluation = mock(ValueEvaluatorInterface::class);
         $evaluation->shouldNotReceive('evaluate');
         $evaluator = createSlashDivisionEvaluator($evaluation);
-        $division = new SassList([new SassNumber(1), new SassString('/'), new SassNumber(2)], 'space');
-        $remainder = new SassList([new SassNumber(10), new SassString('%'), new SassNumber(3)], 'space');
+        $division = new SassList([
+            new SassNumber(1),
+            new SassString('/'),
+            new SassNumber(2),
+        ], 'space');
+        $remainder = new SassList([
+            new SassNumber(10),
+            new SassString('%'),
+            new SassNumber(3),
+        ], 'space');
 
-        expect($evaluator->applySlashArithmetic($division))->toEqual(new SassNumber(0.5, isLiteral: false));
-        expect($evaluator->applySlashArithmetic($remainder))->toEqual(new SassNumber(1.0, isLiteral: false));
-    });
-
-    it('keeps the evaluated list when incompatible units are used in a slash mod expression', function () {
-        $evaluator = createSlashDivisionEvaluator();
-
-        $env   = new Environment();
-        $value = new ListNode(
-            [new NumberNode(10, 's'), new StringNode('%', true), new NumberNode(2, 'px')],
-            'space',
+        expect($evaluator->applySlashArithmetic($division))->toEqual(
+            new SassNumber(0.5, isLiteral: false),
         );
-
-        $result = $evaluator->evaluate($value, $env);
-
-        expect($result)->toBeInstanceOf(SassList::class);
+        expect($evaluator->applySlashArithmetic($remainder))->toEqual(
+            new SassNumber(1.0, isLiteral: false),
+        );
     });
+
+    it(
+        'keeps the evaluated list when incompatible units are used in a slash mod expression',
+        function () {
+            $evaluator = createSlashDivisionEvaluator();
+
+            $env   = new Environment();
+            $value = new ListNode(
+                [new NumberNode(10, 's'), new StringNode('%', true), new NumberNode(2, 'px')],
+                'space',
+            );
+
+            $result = $evaluator->evaluate($value, $env);
+
+            expect($result)->toBeInstanceOf(SassList::class);
+        },
+    );
 
     it('evaluates operands before applying slash division', function () {
         $source = new StringNode('expression');
-        $list   = new SassList([new SassNumber(10, 'px'), new SassString('/'), new SassNumber(2)], 'space');
+        $list   = new SassList([
+            new SassNumber(10, 'px'),
+            new SassString('/'),
+            new SassNumber(2),
+        ], 'space');
         $env    = new Environment();
 
         $evaluation = mock(ValueEvaluatorInterface::class);
-        $evaluation->shouldReceive('evaluate')->once()->with($source, $env, EvaluationOptions::default())->andReturn($list);
+        $evaluation->shouldReceive('evaluate')->once()->with(
+            $source,
+            $env,
+            EvaluationOptions::default(),
+        )->andReturn($list);
 
         $evaluator = createSlashDivisionEvaluator($evaluation);
 
@@ -75,7 +103,11 @@ describe('SlashDivisionEvaluator', function () {
         $ready = new SassString('expression');
 
         $evaluation = mock(ValueEvaluatorInterface::class);
-        $evaluation->shouldReceive('evaluate')->once()->with($source, $env, $options)->andReturn($ready);
+        $evaluation->shouldReceive('evaluate')->once()->with(
+            $source,
+            $env,
+            $options,
+        )->andReturn($ready);
 
         $evaluator = createSlashDivisionEvaluator($evaluation, $options);
 
@@ -100,17 +132,31 @@ describe('SlashDivisionEvaluator', function () {
         $preserved = new SassList([$left, new SassString(' / '), $right], 'space');
         $evaluator = createSlashDivisionEvaluator();
 
-        expect($evaluator->applySlashArithmetic($division))->toEqual(new SassNumber(5.0, 'px', false))
+        expect($evaluator->applySlashArithmetic($division))->toEqual(new SassNumber(
+            5.0,
+            'px',
+            false,
+        ), )
             ->and($evaluator->applySlashArithmetic($preserved))->toBe($preserved);
     });
 
     it('preserves non-finite division and remainder results', function () {
         $evaluator = createSlashDivisionEvaluator();
         $env       = new Environment();
-        $division  = new ListNode([new NumberNode(1), new StringNode('/'), new NumberNode(0)], 'space');
-        $remainder = new ListNode([new NumberNode(1), new StringNode('%'), new NumberNode(0)], 'space');
+        $division  = new ListNode([
+            new NumberNode(1),
+            new StringNode('/'),
+            new NumberNode(0),
+        ], 'space');
+        $remainder = new ListNode([
+            new NumberNode(1),
+            new StringNode('%'),
+            new NumberNode(0),
+        ], 'space');
 
-        expect($evaluator->evaluate($division, $env))->toEqual(new SassNumber(INF, isLiteral: false))
+        expect($evaluator->evaluate($division, $env))->toEqual(
+            new SassNumber(INF, isLiteral: false),
+        )
             ->and($evaluator->evaluate($remainder, $env)->value)->toBeNan();
     });
 });

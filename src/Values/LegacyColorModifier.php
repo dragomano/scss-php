@@ -28,7 +28,12 @@ final readonly class LegacyColorModifier
         ?array $originSrgbChannels = null,
     ): array {
         $target   = $channel === 'alpha' ? $space : 'hsl';
-        $channels = ColorConversion::convertChannels($space, $channels, $target, $originSrgbChannels);
+        $channels = ColorConversion::convertChannels(
+            $space,
+            $channels,
+            $target,
+            $originSrgbChannels,
+        );
         $channels = [$channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0];
         $alpha  ??= 0.0;
 

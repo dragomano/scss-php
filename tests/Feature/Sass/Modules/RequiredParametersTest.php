@@ -27,7 +27,11 @@ describe('Required callable parameters', function () {
               value: ok;
             }
             CSS;
-            expect($compiler->compileString('@mixin m($value) { value: $value; } .recovered { @include m(ok); }'))
+            expect(
+                $compiler->compileString(
+                    '@mixin m($value) { value: $value; } .recovered { @include m(ok); }',
+                ),
+            )
                 ->toEqualCss($style === Style::EXPANDED ? $recovered : '.recovered{value:ok}');
 
             return;

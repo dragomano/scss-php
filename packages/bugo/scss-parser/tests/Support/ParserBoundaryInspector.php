@@ -59,7 +59,11 @@ final class ParserBoundaryInspector
     public static function dependencies(string $source, array $classMap): array
     {
         $tokens = array_values(array_filter(token_get_all($source), static fn($token): bool
-            => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT], true)));
+            => ! is_array($token) || ! in_array(
+                $token[0],
+                [T_WHITESPACE, T_COMMENT],
+                true,
+            )));
 
         $namespace    = '';
         $aliases      = [];
@@ -74,13 +78,19 @@ final class ParserBoundaryInspector
             }
 
             if ($token[0] === T_NAMESPACE) {
-                for ($cursor = $index + 1; $cursor < count($tokens) && $tokens[$cursor] !== ';' && $tokens[$cursor] !== '{'; $cursor++) {
+                for ($cursor = $index + 1; $cursor < count(
+                    $tokens,
+                ) && $tokens[$cursor] !== ';' && $tokens[$cursor] !== '{'; $cursor++) {
                     $namespace    .= self::text($tokens[$cursor]);
                     $skip[$cursor] = true;
                 }
             }
 
-            if (in_array($token[0], [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true) && (! isset($tokens[$index - 1][0]) || $tokens[$index - 1][0] !== T_DOUBLE_COLON)) {
+            if (in_array(
+                $token[0],
+                [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM],
+                true,
+            ) && (! isset($tokens[$index - 1][0]) || $tokens[$index - 1][0] !== T_DOUBLE_COLON)) {
                 $classStarted     = true;
                 $skip[$index + 1] = true;
             }
@@ -88,7 +98,9 @@ final class ParserBoundaryInspector
             if ($token[0] === T_USE && ! $classStarted) {
                 $statement = [];
 
-                for ($cursor = $index + 1; $cursor < count($tokens) && $tokens[$cursor] !== ';'; $cursor++) {
+                for ($cursor = $index + 1; $cursor < count(
+                    $tokens,
+                ) && $tokens[$cursor] !== ';'; $cursor++) {
                     $statement[]   = $tokens[$cursor];
                     $skip[$cursor] = true;
                 }
@@ -102,7 +114,13 @@ final class ParserBoundaryInspector
             }
 
             if ($token[0] === T_DOC_COMMENT) {
-                foreach (['@psalm-type', '@phpstan-type', '@psalm-import-type', '@phpstan-import-type', '@template'] as $tag) {
+                foreach ([
+                    '@psalm-type',
+                    '@phpstan-type',
+                    '@psalm-import-type',
+                    '@phpstan-import-type',
+                    '@template',
+                ] as $tag) {
                     foreach (explode($tag, $token[1]) as $partIndex => $part) {
                         if ($partIndex === 0) {
                             continue;
@@ -127,8 +145,23 @@ final class ParserBoundaryInspector
             $next         = $tokens[$index + 1] ?? null;
             $previousType = is_array($previous) ? $previous[0] : null;
 
-            if (in_array($token[0], [T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED, T_NAME_RELATIVE, T_STRING], true)) {
-                if (in_array($previousType, [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_CONST, T_AS], true)) {
+            if (in_array(
+                $token[0],
+                [T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED, T_NAME_RELATIVE, T_STRING],
+                true,
+            )) {
+                if (in_array(
+                    $previousType,
+                    [
+                        T_OBJECT_OPERATOR,
+                        T_NULLSAFE_OBJECT_OPERATOR,
+                        T_DOUBLE_COLON,
+                        T_FUNCTION,
+                        T_CONST,
+                        T_AS,
+                    ],
+                    true,
+                )) {
                     continue;
                 }
 
@@ -136,20 +169,38 @@ final class ParserBoundaryInspector
                     continue;
                 }
 
-                if ($next === '(' && $previousType !== T_NEW && in_array(strtolower(ltrim($token[1], '\\')), get_defined_functions()['internal'], true)) {
+                if ($next === '(' && $previousType !== T_NEW && in_array(
+                    strtolower(ltrim($token[1], '\\')),
+                    get_defined_functions()['internal'],
+                    true,
+                )) {
                     continue;
                 }
 
                 $name   = $token[1];
-                $isType = $token[0] !== T_STRING || isset($aliases[strtolower($name)]) || (self::isUpper($name[0]) && $name !== strtoupper($name));
+                $isType = $token[0] !== T_STRING || isset($aliases[strtolower(
+                    $name,
+                )]) || (self::isUpper($name[0]) && $name !== strtoupper($name));
 
-                if ($isType && ! in_array(strtolower($name), ['self', 'parent', 'static'], true)) {
+                if ($isType && ! in_array(
+                    strtolower($name),
+                    ['self', 'parent', 'static'],
+                    true,
+                )) {
                     $references[] = self::resolve($name, $namespace, $aliases);
                 }
             }
 
             if ($token[0] === T_CONSTANT_ENCAPSED_STRING) {
-                $literal = str_replace('\\\\', '\\', substr($token[1], 1, -1));
+                $literal = str_replace(
+                    '\\\\',
+                    '\\',
+                    substr(
+                        $token[1],
+                        1,
+                        -1,
+                    ),
+                );
 
                 if (str_starts_with(ltrim($literal, '\\'), 'Bugo\\SCSS\\')) {
                     $references[] = ltrim($literal, '\\');
@@ -160,12 +211,19 @@ final class ParserBoundaryInspector
                 foreach (explode("\n", $token[1]) as $line) {
                     $line = trim($line, " \t\r/*");
 
-                    if (! str_starts_with($line, '@') && ! str_contains($line, ':') && ! str_contains($line, '\\')) {
+                    if (! str_starts_with($line, '@') && ! str_contains(
+                        $line,
+                        ':',
+                    ) && ! str_contains($line, '\\')) {
                         continue;
                     }
 
                     foreach (self::names(self::typeText($line)) as $name) {
-                        if (isset($docAliases[$name]) || in_array(strtolower($name), ['self', 'static', 'parent'], true)) {
+                        if (isset($docAliases[$name]) || in_array(
+                            strtolower($name),
+                            ['self', 'static', 'parent'],
+                            true,
+                        )) {
                             continue;
                         }
 
@@ -178,18 +236,29 @@ final class ParserBoundaryInspector
         }
 
         return array_values(array_unique(array_filter($references, static fn(string $name): bool
-            => ! in_array($name, self::NATIVE_TYPES, true))));
+            => ! in_array(
+                $name,
+                self::NATIVE_TYPES,
+                true,
+            ))));
     }
 
     /** @param array<string, string> $classMap */
     public static function violations(string $source, array $classMap): array
     {
-        return array_values(array_filter(self::dependencies($source, $classMap), static fn(string $name): bool => ! isset($classMap[$name])));
+        return array_values(array_filter(self::dependencies(
+            $source,
+            $classMap,
+        ), static fn(string $name): bool => ! isset($classMap[$name])), );
     }
 
     private static function imports(array $tokens): array
     {
-        if (isset($tokens[0]) && is_array($tokens[0]) && in_array($tokens[0][0], [T_FUNCTION, T_CONST], true)) {
+        if (isset($tokens[0]) && is_array($tokens[0]) && in_array(
+            $tokens[0][0],
+            [T_FUNCTION, T_CONST],
+            true,
+        )) {
             return [];
         }
 
@@ -218,7 +287,11 @@ final class ParserBoundaryInspector
         $imports = [];
 
         foreach ($parts as [$group, $tokens]) {
-            if (is_array($tokens[0]) && in_array($tokens[0][0], [T_FUNCTION, T_CONST], true)) {
+            if (is_array($tokens[0]) && in_array(
+                $tokens[0][0],
+                [T_FUNCTION, T_CONST],
+                true,
+            )) {
                 continue;
             }
 
@@ -276,7 +349,22 @@ final class ParserBoundaryInspector
         for ($index = 0; $index < strlen($text); $index++) {
             $char = $text[$index];
 
-            if (($char >= 'a' && $char <= 'z') || ($char >= 'A' && $char <= 'Z') || ($char >= '0' && $char <= '9') || $char === '_' || $char === '\\') {
+            if (
+                (
+                    $char >= 'a'
+                    && $char <= 'z'
+                )
+                || (
+                    $char >= 'A'
+                    && $char <= 'Z'
+                )
+                || (
+                    $char >= '0'
+                    && $char <= '9'
+                )
+                || $char === '_'
+                || $char === '\\'
+            ) {
                 $name .= $char;
             } elseif ($name !== '') {
                 $names[] = $name;
@@ -293,7 +381,14 @@ final class ParserBoundaryInspector
 
     private static function typeText(string $line): string
     {
-        foreach (['@param ', '@return ', '@var ', '@throws ', '@extends ', '@implements '] as $tag) {
+        foreach ([
+            '@param ',
+            '@return ',
+            '@var ',
+            '@throws ',
+            '@extends ',
+            '@implements ',
+        ] as $tag) {
             if (! str_starts_with($line, $tag)) {
                 continue;
             }
@@ -304,14 +399,30 @@ final class ParserBoundaryInspector
             for ($index = 0; $index < strlen($text); $index++) {
                 $char = $text[$index];
 
-                if (in_array($char, ['<', '{', '('], true)) {
+                if (in_array(
+                    $char,
+                    ['<', '{', '('],
+                    true,
+                )) {
                     $depth++;
-                } elseif (in_array($char, ['>', '}', ')'], true)) {
+                } elseif (in_array(
+                    $char,
+                    ['>', '}', ')'],
+                    true,
+                )) {
                     $depth--;
                 } elseif (($char === ' ' || $char === "\t") && $depth === 0) {
                     $next = ltrim(substr($text, $index));
 
-                    if (in_array($text[$index - 1] ?? '', ['|', '&'], true) || in_array($next[0] ?? '', ['|', '&'], true)) {
+                    if (in_array(
+                        $text[$index - 1] ?? '',
+                        ['|', '&'],
+                        true,
+                    ) || in_array(
+                        $next[0] ?? '',
+                        ['|', '&'],
+                        true,
+                    )) {
                         continue;
                     }
 

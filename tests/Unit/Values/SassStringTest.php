@@ -39,6 +39,8 @@ describe('SassString', function () {
     it('escapes inner double quotes when double quotes are used', function () {
         $string = new SassString('say "hi" and it\'s done', quoted: true);
 
-        expect((new ValueSerializer())->serialize($string))->toBe('"say \\"hi\\" and it\'s done"');
+        expect((new ValueSerializer())->serialize($string))->toBe(
+            '"say \\"hi\\" and it\'s done"',
+        );
     });
 });

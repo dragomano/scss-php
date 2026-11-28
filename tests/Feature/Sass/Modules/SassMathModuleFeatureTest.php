@@ -355,7 +355,9 @@ describe('Sass Math Module Feature', function () {
             .math-min-strict { value: math.min(10px, 2vw); }
             SCSS;
 
-            expect(fn() => $this->compiler->compileString($scss))->toThrow(RuntimeException::class);
+            expect(fn() => $this->compiler->compileString($scss))->toThrow(
+                RuntimeException::class,
+            );
         });
     });
 
@@ -1129,23 +1131,41 @@ describe('Sass Math Module Feature', function () {
         $this->compiler->compileString($scss);
 
         expect($this->logger->records)->toHaveCount(18)
-            ->and($this->logger->records[0]['message'])->toContain('ceil() is deprecated. Suggestion: math.ceil(1.2px)')
+            ->and($this->logger->records[0]['message'])->toContain(
+                'ceil() is deprecated. Suggestion: math.ceil(1.2px)',
+            )
             ->and($this->logger->records[1]['message'])->toContain('2px')
-            ->and($this->logger->records[2]['message'])->toContain('comparable() is deprecated. Suggestion: math.compatible(10px, 2px)')
+            ->and($this->logger->records[2]['message'])->toContain(
+                'comparable() is deprecated. Suggestion: math.compatible(10px, 2px)',
+            )
             ->and($this->logger->records[3]['message'])->toContain('true')
-            ->and($this->logger->records[4]['message'])->toContain('floor() is deprecated. Suggestion: math.floor(1.9px)')
+            ->and($this->logger->records[4]['message'])->toContain(
+                'floor() is deprecated. Suggestion: math.floor(1.9px)',
+            )
             ->and($this->logger->records[5]['message'])->toContain('1px')
-            ->and($this->logger->records[6]['message'])->toContain('percentage() is deprecated. Suggestion: math.percentage(0.25)')
+            ->and($this->logger->records[6]['message'])->toContain(
+                'percentage() is deprecated. Suggestion: math.percentage(0.25)',
+            )
             ->and($this->logger->records[7]['message'])->toContain('25%')
-            ->and($this->logger->records[8]['message'])->toContain('max() is deprecated. Suggestion: math.max($widths...)')
+            ->and($this->logger->records[8]['message'])->toContain(
+                'max() is deprecated. Suggestion: math.max($widths...)',
+            )
             ->and($this->logger->records[9]['message'])->toContain('100px')
-            ->and($this->logger->records[10]['message'])->toContain('min() is deprecated. Suggestion: math.min($widths...)')
+            ->and($this->logger->records[10]['message'])->toContain(
+                'min() is deprecated. Suggestion: math.min($widths...)',
+            )
             ->and($this->logger->records[11]['message'])->toContain('30px')
-            ->and($this->logger->records[12]['message'])->toContain('random() is deprecated. Suggestion: math.random(1)')
+            ->and($this->logger->records[12]['message'])->toContain(
+                'random() is deprecated. Suggestion: math.random(1)',
+            )
             ->and($this->logger->records[13]['message'])->toContain('1')
-            ->and($this->logger->records[14]['message'])->toContain('unit() is deprecated. Suggestion: math.unit(10px)')
+            ->and($this->logger->records[14]['message'])->toContain(
+                'unit() is deprecated. Suggestion: math.unit(10px)',
+            )
             ->and($this->logger->records[15]['message'])->toContain('px')
-            ->and($this->logger->records[16]['message'])->toContain('unitless() is deprecated. Suggestion: math.is-unitless(10)')
+            ->and($this->logger->records[16]['message'])->toContain(
+                'unitless() is deprecated. Suggestion: math.is-unitless(10)',
+            )
             ->and($this->logger->records[17]['message'])->toContain('true');
     });
 });

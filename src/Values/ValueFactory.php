@@ -33,10 +33,8 @@ final readonly class ValueFactory
     /**
      * @param null|callable(AstNode): string $formatter
      */
-    public function fromAst(
-        AstNode $node,
-        ?callable $formatter = null,
-    ): SassValue {
+    public function fromAst(AstNode $node, ?callable $formatter = null): SassValue
+    {
         if ($node instanceof BooleanNode) {
             return SassBoolean::fromBool($node->value);
         }
@@ -46,7 +44,12 @@ final readonly class ValueFactory
         }
 
         if ($node instanceof NumberNode) {
-            return new SassNumber($node->value, $node->unit, $node->isLiteral, $node->parenthesized);
+            return new SassNumber(
+                $node->value,
+                $node->unit,
+                $node->isLiteral,
+                $node->parenthesized,
+            );
         }
 
         if ($node instanceof ColorNode) {
@@ -57,13 +60,20 @@ final readonly class ValueFactory
             }
 
             if (str_contains($node->value, '(')) {
-                $parsed = ($this->expressions ?? new Parser())->parseInlineExpression($node->value);
+                $parsed = ($this->expressions ?? new Parser())->parseInlineExpression(
+                    $node->value,
+                );
 
                 if ($parsed instanceof FunctionNode) {
                     $value = $this->fromAst($parsed, $formatter);
 
                     if ($value instanceof SassColor) {
-                        return new SassColor($value->space, $value->channels, $value->alpha, representation: $node->value);
+                        return new SassColor(
+                            $value->space,
+                            $value->channels,
+                            $value->alpha,
+                            representation: $node->value,
+                        );
                     }
                 }
             }
@@ -101,7 +111,12 @@ final readonly class ValueFactory
                 );
             }
 
-            return new SassList($items, $node->separator, $node->bracketed, $node->parenthesized);
+            return new SassList(
+                $items,
+                $node->separator,
+                $node->bracketed,
+                $node->parenthesized,
+            );
         }
 
         if ($node instanceof MapNode) {
@@ -138,10 +153,8 @@ final readonly class ValueFactory
     /**
      * @param null|callable(AstNode): string $formatter
      */
-    private function fromFunction(
-        FunctionNode $node,
-        ?callable $formatter,
-    ): SassValue {
+    private function fromFunction(FunctionNode $node, ?callable $formatter): SassValue
+    {
         $isCalculation = SassCalculation::isCalculationFunctionName($node->name);
         $arguments     = [];
 
@@ -186,12 +199,18 @@ final readonly class ValueFactory
                 $node->bracketed,
             );
 
-            return $node->parenthesized > 0 ? new SassCalculationGroup($value, $node->parenthesized) : $value;
+            return $node->parenthesized > 0 ? new SassCalculationGroup(
+                $value,
+                $node->parenthesized,
+            ) : $value;
         }
 
         $value = $this->fromAst($node, $formatter);
 
-        $parenthesized = $node instanceof NumberNode || $node instanceof FunctionNode ? max($node->parenthesized, 0) : 0;
+        $parenthesized = $node instanceof NumberNode || $node instanceof FunctionNode ? max(
+            $node->parenthesized,
+            0,
+        ) : 0;
 
         return $parenthesized > 0 ? new SassCalculationGroup($value, $parenthesized) : $value;
     }

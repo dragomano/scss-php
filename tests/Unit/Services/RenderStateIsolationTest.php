@@ -24,17 +24,29 @@ describe('Render state isolation', function () {
         $this->output     = new OutputState();
         $this->mappings   = new SourceMapState();
         $this->sourceFile = 'outer.scss';
-        $this->renderer   = new OutputRenderer(indentCache: [0 => '', 1 => '--'], separator: '');
+        $this->renderer   = new OutputRenderer(
+            indentCache: [0 => '', 1 => '--'],
+            separator: '',
+        );
 
         $this->render = new Render(
-            new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()), outputFile: 'render.css', includeSources: true),
+            new CompilerOptions(
+                style: Style::COMPRESSED,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+                outputFile: 'render.css',
+                includeSources: true,
+            ),
             $this->renderer,
             new OutputOptimizer(),
             fn(): OutputState => $this->output,
             fn(): SourceMapState => $this->mappings,
         );
 
-        $this->sourceMaps = new SourceMapEmitter(new SourceMapGenerator(), true, 'render.css');
+        $this->sourceMaps = new SourceMapEmitter(
+            new SourceMapGenerator(),
+            true,
+            'render.css',
+        );
     });
 
     it('renders through explicit collaborators without a compiler context', function () {
@@ -44,7 +56,9 @@ describe('Render state isolation', function () {
             ->and($this->renderer->indentCache[2])->toBe('    ')
             ->and($this->render->outputSeparator())->toBe('')
             ->and($this->render->optimizeBody(".a {\n  width: 4px;\n}"))->toBe('.a{width:4px}')
-            ->and($this->render->prependCharset('.a{content:"панда"}'))->toBe("@charset \"UTF-8\";\n.a{content:\"панда\"}");
+            ->and($this->render->prependCharset('.a{content:"панда"}'))->toBe(
+                "@charset \"UTF-8\";\n.a{content:\"панда\"}",
+            );
     });
 
     it('formats Sass null as empty text for values and loop boundaries', function () {
@@ -75,69 +89,110 @@ describe('Render state isolation', function () {
             ->and($inner->nestedPropertyName)->toBeNull();
     });
 
-    it('keeps pending and deferred mappings in their active run and restores its source', function () {
-        $this->mappings->startCollection();
+    it(
+        'keeps pending and deferred mappings in their active run and restores its source',
+        function () {
+            $this->mappings->startCollection();
 
-        $outer = $this->mappings;
-        $owner = new CommentNode('/* outer */', line: 7, column: 2);
+            $outer = $this->mappings;
+            $owner = new CommentNode(
+                '/* outer */',
+                line: 7,
+                column: 2,
+            );
 
-        $this->render->addPendingValueMapping(3, new SourceMapOrigin(new SourcePosition(8, 5)), $owner);
+            $this->render->addPendingValueMapping(
+                3,
+                new SourceMapOrigin(new SourcePosition(8, 5)),
+                $owner,
+            );
 
-        $outerPosition = $this->render->savePosition();
+            $outerPosition = $this->render->savePosition();
 
-        $this->mappings = new SourceMapState();
+            $this->mappings = new SourceMapState();
 
-        $inner = $this->mappings;
+            $inner = $this->mappings;
 
-        $this->sourceFile = 'inner.scss';
+            $this->sourceFile = 'inner.scss';
 
-        expect($this->render->collectSourceMappings())->toBeFalse();
+            expect($this->render->collectSourceMappings())->toBeFalse();
 
-        $inner->startCollection();
+            $inner->startCollection();
 
-        $output = '';
+            $output = '';
 
-        $this->render->appendChunk($output, 'inner', new CommentNode('inner', line: 2, column: 3));
+            $this->render->appendChunk(
+                $output,
+                'inner',
+                new CommentNode(
+                    'inner',
+                    line: 2,
+                    column: 3,
+                ),
+            );
 
-        $innerMap = json_decode($this->sourceMaps->emit($output, 'inner source', $inner->mappings, $this->sourceFile), true, flags: JSON_THROW_ON_ERROR);
+            $innerMap = json_decode(
+                $this->sourceMaps->emit(
+                    $output,
+                    'inner source',
+                    $inner->mappings,
+                    $this->sourceFile,
+                ),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
 
-        expect($innerMap['sources'])->toBe(['inner.scss'])
-            ->and($innerMap['sourcesContent'])->toBe(['inner source'])
-            ->and($innerMap['file'])->toBe('render.css')
-            ->and($inner->mappings)->toHaveCount(1)
-            ->and($inner->pendingValueMappings)->toBe([])
-            ->and($outer->mappings)->toBe([])
-            ->and($outer->pendingValueMappings)->toHaveCount(1)
-            ->and($outer->generatedColumn)->toBe(0);
+            expect($innerMap['sources'])->toBe(['inner.scss'])
+                ->and($innerMap['sourcesContent'])->toBe(['inner source'])
+                ->and($innerMap['file'])->toBe('render.css')
+                ->and($inner->mappings)->toHaveCount(1)
+                ->and($inner->pendingValueMappings)->toBe([])
+                ->and($outer->mappings)->toBe([])
+                ->and($outer->pendingValueMappings)->toHaveCount(1)
+                ->and($outer->generatedColumn)->toBe(0);
 
-        $this->mappings   = $outer;
-        $this->sourceFile = 'outer.scss';
+            $this->mappings   = $outer;
+            $this->sourceFile = 'outer.scss';
 
-        $output = '';
+            $output = '';
 
-        $this->render->appendChunk($output, '  outer', $owner);
+            $this->render->appendChunk(
+                $output,
+                '  outer',
+                $owner,
+            );
 
-        $deferred = $this->render->createDeferredChunk($output, $outerPosition);
+            $deferred = $this->render->createDeferredChunk($output, $outerPosition);
 
-        $this->render->restorePosition($outerPosition);
+            $this->render->restorePosition($outerPosition);
 
-        $output = '';
+            $output = '';
 
-        $this->render->appendChunk($output, "prefix\n");
-        $this->render->appendDeferredChunk($output, $deferred);
+            $this->render->appendChunk($output, "prefix\n");
+            $this->render->appendDeferredChunk($output, $deferred);
 
-        $map = json_decode($this->sourceMaps->emit($output, 'outer source', $outer->mappings, $this->sourceFile), true, flags: JSON_THROW_ON_ERROR);
+            $map = json_decode(
+                $this->sourceMaps->emit(
+                    $output,
+                    'outer source',
+                    $outer->mappings,
+                    $this->sourceFile,
+                ),
+                true,
+                flags: JSON_THROW_ON_ERROR,
+            );
 
-        expect($map['sources'])->toBe(['outer.scss'])
-            ->and($map['sourcesContent'])->toBe(['outer source'])
-            ->and($outer->pendingValueMappings)->toBe([])
-            ->and($outer->mappings)->toHaveCount(2)
-            ->and($outer->mappings[0]->generated->line)->toBe(2)
-            ->and($outer->mappings[0]->generated->column)->toBe(2)
-            ->and($outer->mappings[1]->original->line)->toBe(8)
-            ->and($outer->mappings[1]->original->column)->toBe(4)
-            ->and($outer->generatedColumn)->toBe(7)
-            ->and($inner->generatedColumn)->toBe(5)
-            ->and($inner->mappings)->toHaveCount(1);
-    });
+            expect($map['sources'])->toBe(['outer.scss'])
+                ->and($map['sourcesContent'])->toBe(['outer source'])
+                ->and($outer->pendingValueMappings)->toBe([])
+                ->and($outer->mappings)->toHaveCount(2)
+                ->and($outer->mappings[0]->generated->line)->toBe(2)
+                ->and($outer->mappings[0]->generated->column)->toBe(2)
+                ->and($outer->mappings[1]->original->line)->toBe(8)
+                ->and($outer->mappings[1]->original->column)->toBe(4)
+                ->and($outer->generatedColumn)->toBe(7)
+                ->and($inner->generatedColumn)->toBe(5)
+                ->and($inner->mappings)->toHaveCount(1);
+        },
+    );
 });

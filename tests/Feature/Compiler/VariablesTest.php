@@ -6,38 +6,41 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 
 describe('Compiler', function () {
-    it('treats former metadata names as ordinary variables across flow and callable scopes', function () {
-        $source = <<<'SCSS'
-        $__module_global_target: initial;
-        $__extend_directive_context: initial;
-        @if true {
-          $__module_global_target: flow;
-          $__extend_directive_context: flow;
-        }
-        @mixin isolated {
-          $__module_global_target: local;
-          $__extend_directive_context: local;
-        }
-        @include isolated;
-        .test {
-          target: $__module_global_target;
-          context: $__extend_directive_context;
-          $_local: initial;
-          @if true { $_local: updated; }
-          local: $_local;
-        }
-        SCSS;
+    it(
+        'treats former metadata names as ordinary variables across flow and callable scopes',
+        function () {
+            $source = <<<'SCSS'
+            $__module_global_target: initial;
+            $__extend_directive_context: initial;
+            @if true {
+              $__module_global_target: flow;
+              $__extend_directive_context: flow;
+            }
+            @mixin isolated {
+              $__module_global_target: local;
+              $__extend_directive_context: local;
+            }
+            @include isolated;
+            .test {
+              target: $__module_global_target;
+              context: $__extend_directive_context;
+              $_local: initial;
+              @if true { $_local: updated; }
+              local: $_local;
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .test {
-          target: flow;
-          context: flow;
-          local: updated;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              target: flow;
+              context: flow;
+              local: updated;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    });
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    );
 
     beforeEach(function () {
         $this->compiler = new Compiler();
@@ -143,25 +146,28 @@ describe('Compiler', function () {
         expect($css)->toEqualCss($expected);
     });
 
-    it('allows reassignment across underscore and hyphen spellings for one variable', function () {
-        $source = <<<'SCSS'
-        $font_size: 12px;
-        $font-size: 20px;
-        .test {
-          value: $font_size;
-        }
-        SCSS;
+    it(
+        'allows reassignment across underscore and hyphen spellings for one variable',
+        function () {
+            $source = <<<'SCSS'
+            $font_size: 12px;
+            $font-size: 20px;
+            .test {
+              value: $font_size;
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .test {
-          value: 20px;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              value: 20px;
+            }
+            CSS;
 
-        $css = $this->compiler->compileString($source);
+            $css = $this->compiler->compileString($source);
 
-        expect($css)->toEqualCss($expected);
-    });
+            expect($css)->toEqualCss($expected);
+        },
+    );
 
     it('throws when variable is used before its declaration inside a rule block', function () {
         $source = <<<'SCSS'

@@ -12,9 +12,7 @@ use function strtolower;
 
 final readonly class NamedColorCompressor
 {
-    public function __construct(
-        private ColorValueConverter $colors = new ColorValueConverter(),
-    ) {}
+    public function __construct(private ColorValueConverter $colors = new ColorValueConverter()) {}
 
     public function compress(SassValue $value): SassValue
     {
@@ -47,7 +45,9 @@ final readonly class NamedColorCompressor
 
         if ($value instanceof SassMap) {
             return new SassMap(array_map(fn(array $pair): array => [
-                'key' => $this->compress($pair['key']), 'value' => $this->compress($pair['value']),
+                'key' => $this->compress($pair['key']), 'value' => $this->compress(
+                    $pair['value'],
+                ),
             ], $value->pairs));
         }
 

@@ -19,10 +19,22 @@ describe('ImportedVariable', function () {
         $left  = new Scope();
         $right = new Scope();
 
-        $left->trackForwardedVariable('alias', $origin, 'value');
-        $right->trackForwardedVariable('alias', $origin, 'value');
+        $left->trackForwardedVariable(
+            'alias',
+            $origin,
+            'value',
+        );
+        $right->trackForwardedVariable(
+            'alias',
+            $origin,
+            'value',
+        );
 
-        $import = new ImportedVariable($left, 'alias', true);
+        $import = new ImportedVariable(
+            $left,
+            'alias',
+            true,
+        );
 
         expect($import->withStarUse($right, 'alias'))->toBe($import)
             ->and($import->resolve('exported'))->toBe($import);
@@ -45,20 +57,35 @@ describe('ImportedVariable', function () {
         $first->setVariableLocal('value', $value);
         $second->setVariableLocal('value', $value);
 
-        $import    = new ImportedVariable($first, 'value', true);
+        $import    = new ImportedVariable(
+            $first,
+            'value',
+            true,
+        );
         $ambiguous = $import->withStarUse($second, 'value');
 
         expect($import->isAmbiguous)->toBeFalse()
             ->and($ambiguous->isAmbiguous)->toBeTrue()
             ->and($ambiguous->withStarUse($first, 'value'))->toBe($ambiguous);
         expect(fn() => $ambiguous->resolve('some-value'))
-            ->toThrow(ModuleResolutionException::class, "Variable 'some-value' is available from multiple global modules.");
+            ->toThrow(
+                ModuleResolutionException::class,
+                "Variable 'some-value' is available from multiple global modules.",
+            );
     });
 
     it('keeps legacy origins and compares unresolved metadata by scope and name', function () {
         $scope  = new Scope();
-        $legacy = new ImportedVariable($scope, 'missing', false);
-        $star   = new ImportedVariable($scope, 'missing', true);
+        $legacy = new ImportedVariable(
+            $scope,
+            'missing',
+            false,
+        );
+        $star   = new ImportedVariable(
+            $scope,
+            'missing',
+            true,
+        );
 
         expect($legacy->withStarUse(new Scope(), 'missing'))->toBe($legacy)
             ->and($star->withStarUse($scope, 'missing'))->toBe($star)

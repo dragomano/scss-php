@@ -86,7 +86,11 @@ final readonly class ColorInverter
             }
 
             return [
-                $source === $space ? $inverted : ColorConversion::convertChannels($space, $inverted, $source),
+                $source === $space ? $inverted : ColorConversion::convertChannels(
+                    $space,
+                    $inverted,
+                    $source,
+                ),
                 $alpha ?? 0.0,
                 true,
             ];

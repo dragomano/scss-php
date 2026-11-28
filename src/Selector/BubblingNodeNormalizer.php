@@ -66,12 +66,7 @@ final readonly class BubblingNodeNormalizer
         }
 
         if ($node instanceof RuleNode && self::isBubblingRuleNode($node)) {
-            return new DirectiveNode(
-                'font-face',
-                '',
-                $node->children,
-                true,
-            );
+            return new DirectiveNode('font-face', '', $node->children, true);
         }
 
         return $node;
@@ -83,12 +78,7 @@ final readonly class BubblingNodeNormalizer
             ? SelectorHelper::resolveNested($child->selector, $selector)
             : $this->nestedSelectors->combine($child->selector, $selector);
 
-        return new RuleNode(
-            $resolvedSelector,
-            $child->children,
-            $child->line,
-            $child->column,
-        );
+        return new RuleNode($resolvedSelector, $child->children, $child->line, $child->column);
     }
 
     private static function isBubblingDirective(DirectiveNode $node): bool

@@ -24,9 +24,17 @@ final class TrackingLoader implements RelativeLoaderInterface
         $this->inner->addPath($path);
     }
 
-    public function load(string $url, bool $fromImport = false, ?string $importDirectory = null): LoadedFile
-    {
-        $result = ModulePathResolver::loadFrom($this->inner, $url, $fromImport, $importDirectory);
+    public function load(
+        string $url,
+        bool $fromImport = false,
+        ?string $importDirectory = null,
+    ): LoadedFile {
+        $result = ModulePathResolver::loadFrom(
+            $this->inner,
+            $url,
+            $fromImport,
+            $importDirectory,
+        );
         $mtime  = filemtime($result->path);
 
         if (is_int($mtime)) {

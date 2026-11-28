@@ -32,8 +32,11 @@ final readonly class CachingCompiler implements CompilerInterface
         private int $ttl = 0,
     ) {}
 
-    public function compileString(string $source, ?Syntax $syntax = null, string $sourceFile = ''): string
-    {
+    public function compileString(
+        string $source,
+        ?Syntax $syntax = null,
+        string $sourceFile = '',
+    ): string {
         return $this->inner->compileString($source, $syntax, $sourceFile);
     }
 
@@ -102,7 +105,9 @@ final readonly class CachingCompiler implements CompilerInterface
 
     private function readSourceMap(): ?string
     {
-        if ($this->options->sourceMapFile === null || ! file_exists($this->options->sourceMapFile)) {
+        if ($this->options->sourceMapFile === null || ! file_exists(
+            $this->options->sourceMapFile,
+        )) {
             return null;
         }
 

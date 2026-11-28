@@ -42,11 +42,6 @@ final readonly class SourceMapEmitter
             sourcesContent: $contents,
         );
 
-        return $this->generator->generate(
-            $mappings,
-            $sourceFile,
-            $this->outputFile,
-            $options,
-        );
+        return $this->generator->generate($mappings, $sourceFile, $this->outputFile, $options);
     }
 }

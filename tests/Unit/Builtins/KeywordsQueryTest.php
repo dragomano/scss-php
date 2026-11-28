@@ -18,20 +18,31 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('Keyword argument list query', function () {
-    it('rejects other value families and recovers without changing the input', function (Closure $create, string $type) {
-        $module   = new SassMetaModule();
-        $value    = $create();
-        $snapshot = serialize($value);
-        $context  = new BuiltinCallContext(builtinDisplayName: 'meta.keywords');
+    it(
+        'rejects other value families and recovers without changing the input',
+        function (Closure $create, string $type) {
+            $module   = new SassMetaModule();
+            $value    = $create();
+            $snapshot = serialize($value);
+            $context  = new BuiltinCallContext(builtinDisplayName: 'meta.keywords');
 
-        expect(fn() => $module->call('keywords', [$value], [], $context))
-            ->toThrow(InvalidArgumentTypeException::class, 'meta.keywords() expects arglist, got ' . $type . '.');
-        expect(serialize($value))->toBe($snapshot);
-        $result = $module->call('keywords', [new SassArgumentList()], [], $context);
-        expect($result)->toBeInstanceOf(SassMap::class);
-        /** @var SassMap $result */
-        expect($result->pairs)->toBe([]);
-    })->with([
+            expect(fn() => $module->call('keywords', [$value], [], $context))
+                ->toThrow(
+                    InvalidArgumentTypeException::class,
+                    'meta.keywords() expects arglist, got ' . $type . '.',
+                );
+            expect(serialize($value))->toBe($snapshot);
+            $result = $module->call(
+                'keywords',
+                [new SassArgumentList()],
+                [],
+                $context,
+            );
+            expect($result)->toBeInstanceOf(SassMap::class);
+            /** @var SassMap $result */
+            expect($result->pairs)->toBe([]);
+        },
+    )->with([
         [fn(): SassValue => SassNull::instance(), 'null'],
         [fn(): SassValue => SassBoolean::fromBool(false), 'bool'],
         [fn(): SassValue => new SassNumber(0), 'number'],
@@ -39,30 +50,44 @@ describe('Keyword argument list query', function () {
         [fn(): SassValue => new SassList([]), 'list'],
         [fn(): SassValue => new SassList([new SassNumber(1)]), 'list'],
         [fn(): SassValue => new SassMap([]), 'map'],
-        [fn(): SassValue => new SassMap([['key' => new SassString('key'), 'value' => SassNull::instance()]]), 'map'],
+        [fn(): SassValue => new SassMap([['key' => new SassString(
+            'key',
+        ), 'value' => SassNull::instance()]]), 'map'],
         [fn(): SassValue => new SassColor('rgb', [17.0, 34.0, 51.0]), 'color'],
         [fn(): SassValue => new SassCalculation('calc'), 'calculation'],
         [fn(): SassValue => new SassFunctionRef('f'), 'function'],
     ]);
 
-    it('retains keyword names order and value identity without including positional items', function (Closure $create) {
-        $value      = $create();
-        $positional = new SassNumber(4);
-        $keywords   = ['raw_name' => $value, 1 => $value, '01' => $value];
-        $arguments  = new SassArgumentList([$positional], 'space', true, $keywords);
-        $result     = (new SassMetaModule())->call('keywords', [$arguments], []);
+    it(
+        'retains keyword names order and value identity without including positional items',
+        function (Closure $create) {
+            $value      = $create();
+            $positional = new SassNumber(4);
+            $keywords   = ['raw_name' => $value, 1 => $value, '01' => $value];
+            $arguments  = new SassArgumentList(
+                [$positional],
+                'space',
+                true,
+                $keywords,
+            );
+            $result     = (new SassMetaModule())->call(
+                'keywords',
+                [$arguments],
+                [],
+            );
 
-        expect($result)->toBeInstanceOf(SassMap::class);
-        /** @var SassMap $result */
-        expect(array_map(fn(array $pair): string => $pair['key']->value, $result->pairs))
-            ->toBe(['raw_name', '1', '01']);
-        expect(array_map(fn(array $pair): SassValue => $pair['value'], $result->pairs))
-            ->toBe([$value, $value, $value]);
-        expect($arguments->items)->toBe([$positional]);
-        expect($arguments->keywords)->toBe($keywords);
-        expect($arguments->separator)->toBe('space');
-        expect($arguments->bracketed)->toBeTrue();
-    })->with([
+            expect($result)->toBeInstanceOf(SassMap::class);
+            /** @var SassMap $result */
+            expect(array_map(fn(array $pair): string => $pair['key']->value, $result->pairs))
+                ->toBe(['raw_name', '1', '01']);
+            expect(array_map(fn(array $pair): SassValue => $pair['value'], $result->pairs))
+                ->toBe([$value, $value, $value]);
+            expect($arguments->items)->toBe([$positional]);
+            expect($arguments->keywords)->toBe($keywords);
+            expect($arguments->separator)->toBe('space');
+            expect($arguments->bracketed)->toBeTrue();
+        },
+    )->with([
         [fn(): SassValue => SassNull::instance()],
         [fn(): SassValue => SassBoolean::fromBool(false)],
         [fn(): SassValue => new SassNumber(0)],

@@ -22,8 +22,10 @@ use function trim;
 
 final class SelectorRuleOptimizer
 {
-    public function optimizeRuleBlock(string $ruleBlock, bool $collapseRedundantProperties = false): string
-    {
+    public function optimizeRuleBlock(
+        string $ruleBlock,
+        bool $collapseRedundantProperties = false,
+    ): string {
         if (substr_count($ruleBlock, ';') < 2 && ! str_contains($ruleBlock, "\n\n")) {
             return $ruleBlock;
         }
@@ -47,7 +49,10 @@ final class SelectorRuleOptimizer
             $trimmedLine = trim($line);
 
             if ($depth === 1) {
-                $declarationKey = $this->extractDeclarationKey($trimmedLine, $collapseRedundantProperties);
+                $declarationKey = $this->extractDeclarationKey(
+                    $trimmedLine,
+                    $collapseRedundantProperties,
+                );
 
                 if ($declarationKey !== null) {
                     $declarationKeys[$index]                   = $declarationKey;
@@ -216,8 +221,10 @@ final class SelectorRuleOptimizer
         return false;
     }
 
-    private function extractDeclarationKey(string $line, bool $collapseRedundantProperties): ?string
-    {
+    private function extractDeclarationKey(
+        string $line,
+        bool $collapseRedundantProperties,
+    ): ?string {
         $property = $this->extractDeclarationProperty($line);
 
         if ($property === null) {
@@ -325,8 +332,11 @@ final class SelectorRuleOptimizer
     /**
      * @param array<int, string> $lines
      */
-    private function isMatchingSimpleSiblingRuleStart(array $lines, int $index, string $selector): bool
-    {
+    private function isMatchingSimpleSiblingRuleStart(
+        array $lines,
+        int $index,
+        string $selector,
+    ): bool {
         if (! isset($lines[$index]) || trim($lines[$index]) !== $selector) {
             return false;
         }

@@ -11,17 +11,22 @@ use Tests\Support\MemoryLoader;
 use Tests\Support\RuntimeFactory;
 
 describe('Imported builtin mixins', function () {
-    it('normalizes lexical names without exporting builtin bindings as user definitions', function () {
-        $scope = new Scope();
-        $scope->importBuiltinMixin('m_apply', BuiltinMixinBinding::Apply);
+    it(
+        'normalizes lexical names without exporting builtin bindings as user definitions',
+        function () {
+            $scope = new Scope();
+            $scope->importBuiltinMixin('m_apply', BuiltinMixinBinding::Apply);
 
-        expect($scope->findImportedBuiltinMixin('m-apply'))->toBe(BuiltinMixinBinding::Apply)
-            ->and($scope->findImportedBuiltinMixin('missing'))->toBeNull()
-            ->and($scope->hasMixin('m-apply'))->toBeFalse()
-            ->and($scope->findMixin('m-apply'))->toBeNull()
-            ->and($scope->getModuleMixins())->toBe([])
-            ->and($scope->getMixins())->toHaveCount(0);
-    });
+            expect($scope->findImportedBuiltinMixin('m-apply'))->toBe(
+                BuiltinMixinBinding::Apply,
+            )
+                ->and($scope->findImportedBuiltinMixin('missing'))->toBeNull()
+                ->and($scope->hasMixin('m-apply'))->toBeFalse()
+                ->and($scope->findMixin('m-apply'))->toBeNull()
+                ->and($scope->getModuleMixins())->toBe([])
+                ->and($scope->getMixins())->toHaveCount(0);
+        },
+    );
 
     it('inherits bindings and keeps local replacement isolated from other scopes', function () {
         $parent = new Scope();
@@ -70,25 +75,50 @@ describe('Imported builtin mixins', function () {
 
         expect($captured)->not->toBe($target)
             ->and($captured->getParent())->toBe($target)
-            ->and($captured->findImportedBuiltinMixin('apply'))->toBe(BuiltinMixinBinding::Apply);
+            ->and($captured->findImportedBuiltinMixin('apply'))->toBe(
+                BuiltinMixinBinding::Apply,
+            );
     });
 
     it('imports only new forward descriptors after compiling an inline import', function () {
         $scope = new Scope();
-        $scope->addForwardedBuiltin(new ForwardedBuiltinModule('meta', [new ModuleForwardRule('old-', 'show', ['old-apply'])]));
+        $scope->addForwardedBuiltin(new ForwardedBuiltinModule('meta', [
+            new ModuleForwardRule(
+                'old-',
+                'show',
+                ['old-apply'],
+            ),
+        ]), );
 
-        $module = RuntimeFactory::createRuntime(loader: new MemoryLoader(['/inline.scss' => ''], '/'))->module();
+        $module = RuntimeFactory::createRuntime(
+            loader: new MemoryLoader(['/inline.scss' => ''], '/'),
+        )->module();
 
-        $css = $module->inlineImportedFile('inline', $scope, function (array $children) use ($scope, $module): string {
-            expect($children)->toBe([])
-                ->and($module->importEvaluationDepth())->toBe(1);
-            $scope->addForwardedBuiltin(new ForwardedBuiltinModule('meta', [new ModuleForwardRule('new-', 'show', ['new-load-css'])]));
+        $css = $module->inlineImportedFile(
+            'inline',
+            $scope,
+            function (array $children) use (
+                $scope,
+                $module
+            ): string {
+                expect($children)->toBe([])
+                    ->and($module->importEvaluationDepth())->toBe(1);
+                $scope->addForwardedBuiltin(new ForwardedBuiltinModule('meta', [
+                    new ModuleForwardRule(
+                        'new-',
+                        'show',
+                        ['new-load-css'],
+                    ),
+                ]), );
 
-            return 'inline-css';
-        });
+                return 'inline-css';
+            },
+        );
 
         expect($css?->content())->toBe('inline-css')
-            ->and($scope->findImportedBuiltinMixin('new-load-css'))->toBe(BuiltinMixinBinding::LoadCss)
+            ->and($scope->findImportedBuiltinMixin('new-load-css'))->toBe(
+                BuiltinMixinBinding::LoadCss,
+            )
             ->and($scope->findImportedBuiltinMixin('old-apply'))->toBeNull()
             ->and($module->importEvaluationDepth())->toBe(0);
     });

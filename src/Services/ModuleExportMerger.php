@@ -62,7 +62,10 @@ final readonly class ModuleExportMerger
 
             if (
                 $trackImportedVariables
-                && (! $from->isBuiltinModuleScope() || ! $to->hasVariable($exportedName))
+                && (
+                    ! $from->isBuiltinModuleScope()
+                    || ! $to->hasVariable($exportedName)
+                )
             ) {
                 $entry = $from->findModuleVariableEntry($name)
                     ?? $from->findVariableEntry($name);

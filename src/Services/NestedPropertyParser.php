@@ -99,7 +99,12 @@ final class NestedPropertyParser
 
             if (
                 $char >= "\x80"
-                || (! ctype_alpha($char) && ! ctype_digit($char) && $char !== '_' && $char !== '-')
+                || (
+                    ! ctype_alpha($char)
+                    && ! ctype_digit($char)
+                    && $char !== '_'
+                    && $char !== '-'
+                )
             ) {
                 return false;
             }

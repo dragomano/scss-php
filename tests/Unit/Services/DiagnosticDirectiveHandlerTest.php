@@ -25,19 +25,28 @@ use Tests\Support\ArrayLogger;
 describe('DiagnosticDirectiveHandler', function () {
     beforeEach(function () {
         $this->logger          = new ArrayLogger();
-        $compilerOptions       = new CompilerOptions(style: Style::COMPRESSED, verboseLogging: true);
-        $this->diagnostics     = new DiagnosticService(static fn(): string => 'input.scss', $compilerOptions->verboseLogging, $this->logger);
+        $compilerOptions       = new CompilerOptions(
+            style: Style::COMPRESSED,
+            verboseLogging: true,
+        );
+        $this->diagnostics     = new DiagnosticService(
+            static fn(): string => 'input.scss',
+            $compilerOptions->verboseLogging,
+            $this->logger,
+        );
         $this->evaluationCalls = [];
 
         $this->serializer = new ValueSerializer();
 
         $this->messageEvaluator = mock(DiagnosticMessageEvaluator::class);
 
-        $this->messageEvaluator->shouldReceive('evaluate')->andReturnUsing(function (AstNode $message, Environment $env, bool $compressColors): SassValue {
-            $this->evaluationCalls[] = [$message, $env, $compressColors];
+        $this->messageEvaluator->shouldReceive('evaluate')->andReturnUsing(
+            function (AstNode $message, Environment $env, bool $compressColors): SassValue {
+                $this->evaluationCalls[] = [$message, $env, $compressColors];
 
-            return (new ValueFactory())->fromAst($message);
-        });
+                return (new ValueFactory())->fromAst($message);
+            },
+        );
 
         $this->handler = new DiagnosticDirectiveHandler(
             $compilerOptions->style,
@@ -51,9 +60,18 @@ describe('DiagnosticDirectiveHandler', function () {
 
     it('requests compressed debug values and preserves statement coordinates', function () {
         $message   = new StringNode('hello', true);
-        $statement = new DebugNode($message, 3, 2);
+        $statement = new DebugNode(
+            $message,
+            3,
+            2,
+        );
 
-        $this->handler->handle(DiagnosticType::DEBUG, $message, $this->env, $statement);
+        $this->handler->handle(
+            DiagnosticType::DEBUG,
+            $message,
+            $this->env,
+            $statement,
+        );
 
         expect($this->evaluationCalls)->toBe([[$message, $this->env, true]])
             ->and($this->logger->records[0]['message'])->toBe('hello')
@@ -61,14 +79,21 @@ describe('DiagnosticDirectiveHandler', function () {
             ->and($this->logger->records[0]['context']['column'])->toBe(2);
     });
 
-    it('preserves the distinct diagnostic representations of Sass values', function (DiagnosticType $type, AstNode $value, string $expected) {
-        $this->handler->handle($type, $value, $this->env);
+    it(
+        'preserves the distinct diagnostic representations of Sass values',
+        function (DiagnosticType $type, AstNode $value, string $expected) {
+            $this->handler->handle(
+                $type,
+                $value,
+                $this->env,
+            );
 
-        expect($this->logger->records[0]['message'])->toBe($expected)
-            ->and($this->logger->records[0]['level'])->toBe($type->value)
-            ->and($this->logger->records[0]['context']['line'])->toBeNull()
-            ->and($this->logger->records[0]['context']['column'])->toBeNull();
-    })->with([
+            expect($this->logger->records[0]['message'])->toBe($expected)
+                ->and($this->logger->records[0]['level'])->toBe($type->value)
+                ->and($this->logger->records[0]['context']['line'])->toBeNull()
+                ->and($this->logger->records[0]['context']['column'])->toBeNull();
+        },
+    )->with([
         'debug null'   => [DiagnosticType::DEBUG, new NullNode(), 'null'],
         'warn null'    => [DiagnosticType::WARNING, new NullNode(), ''],
         'debug true'   => [DiagnosticType::DEBUG, new BooleanNode(true), 'true'],
@@ -86,9 +111,17 @@ describe('DiagnosticDirectiveHandler', function () {
             $this->diagnostics,
         );
 
-        $this->handler->handle(DiagnosticType::WARNING, $message, $this->env);
+        $this->handler->handle(
+            DiagnosticType::WARNING,
+            $message,
+            $this->env,
+        );
 
-        $expanded->handle(DiagnosticType::DEBUG, $message, $this->env);
+        $expanded->handle(
+            DiagnosticType::DEBUG,
+            $message,
+            $this->env,
+        );
 
         expect($this->evaluationCalls)->toBe([
             [$message, $this->env, false],
@@ -97,7 +130,12 @@ describe('DiagnosticDirectiveHandler', function () {
     });
 
     it('allows an origin without coordinates', function () {
-        $this->handler->handle(DiagnosticType::DEBUG, new StringNode('manual'), $this->env, new RootNode());
+        $this->handler->handle(
+            DiagnosticType::DEBUG,
+            new StringNode('manual'),
+            $this->env,
+            new RootNode(),
+        );
 
         expect($this->logger->records[0]['context']['line'])->toBeNull()
             ->and($this->logger->records[0]['context']['column'])->toBeNull();
@@ -105,11 +143,20 @@ describe('DiagnosticDirectiveHandler', function () {
 
     it('logs an error once and preserves its location before throwing', function () {
         $message = new StringNode('boom');
-        $origin  = new DebugNode($message, 5, 6);
+        $origin  = new DebugNode(
+            $message,
+            5,
+            6,
+        );
         $caught  = null;
 
         try {
-            $this->handler->handle(DiagnosticType::ERROR, $message, $this->env, $origin);
+            $this->handler->handle(
+                DiagnosticType::ERROR,
+                $message,
+                $this->env,
+                $origin,
+            );
         } catch (SassErrorException $exception) {
             $caught = $exception;
         }

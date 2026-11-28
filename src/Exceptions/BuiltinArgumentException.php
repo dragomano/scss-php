@@ -26,8 +26,11 @@ final class BuiltinArgumentException extends SassArgumentException
         return new self("$context $argument must be a positive integer.");
     }
 
-    public static function unsupportedUnit(string $context, string $actual, string $allowed): self
-    {
+    public static function unsupportedUnit(
+        string $context,
+        string $actual,
+        string $allowed,
+    ): self {
         return new self("$context unsupported unit '$actual'. Allowed units: $allowed.");
     }
 }

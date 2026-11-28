@@ -15,9 +15,14 @@ describe('Binding introspection workflows', function () {
         array $files,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader($files, '/'));
+        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader(
+            $files,
+            '/',
+        ));
 
-        expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
+        expect($compiler->compileString($source))->toEqualCss(
+            $style === Style::EXPANDED ? $expanded : $compressed,
+        );
     })->with([
         'locked-function-live-default' => [
             <<<'SCSS'

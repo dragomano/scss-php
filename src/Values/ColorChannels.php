@@ -33,9 +33,16 @@ final class ColorChannels
             return [$alpha ?? 0.0, null];
         }
 
-        $converted = ColorConversion::convertChannels($space, $channels, $targetSpace, $originSrgbChannels);
+        $converted = ColorConversion::convertChannels(
+            $space,
+            $channels,
+            $targetSpace,
+            $originSrgbChannels,
+        );
         $value     = $converted[$index] ?? 0.0;
-        $type      = ColorChannelSchema::SPACE_CHANNEL_TYPES[ColorChannelSchema::canonicalSpace($targetSpace)][$index];
+        $type      = ColorChannelSchema::SPACE_CHANNEL_TYPES[ColorChannelSchema::canonicalSpace(
+            $targetSpace,
+        )][$index];
 
         if ($type === 'hue') {
             return [(new DartColorMath())->normalizeHue($value), 'deg'];
@@ -77,7 +84,10 @@ final class ColorChannels
             $color->originSrgbChannels,
         );
 
-        return ColorChannelDecoder::hasPowerlessHue(ColorChannelSchema::canonicalSpace($space), $channels);
+        return ColorChannelDecoder::hasPowerlessHue(
+            ColorChannelSchema::canonicalSpace($space),
+            $channels,
+        );
     }
 
     /** @return 0|1|2|3 */

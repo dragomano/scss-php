@@ -16,11 +16,15 @@ it('renders preserved and interpolated comments', function () {
 
     $comment = new CommentNode('hello #{$name}', true);
 
-    expect($runtime->dispatcher()->compileWithContext($comment, $ctx))->toBe('  /*!hello box*/');
+    expect($runtime->dispatcher()->compileWithContext($comment, $ctx))->toBe(
+        '  /*!hello box*/',
+    );
 });
 
 it('drops non preserved comments in compressed mode', function () {
-    $runtime = RuntimeFactory::createRuntime(options: new CompilerOptions(style: Style::COMPRESSED));
+    $runtime = RuntimeFactory::createRuntime(
+        options: new CompilerOptions(style: Style::COMPRESSED),
+    );
     $ctx     = RuntimeFactory::context();
 
     expect($runtime->dispatcher()->compileWithContext(new CommentNode('x'), $ctx))->toBe('');

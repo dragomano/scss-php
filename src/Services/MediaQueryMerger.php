@@ -19,8 +19,18 @@ final readonly class MediaQueryMerger
 
     public function combine(string $outer, string $inner): string
     {
-        $outerParts = $this->tokenizer->splitAtTopLevel($outer, [','], handleQuotes: true, trim: true);
-        $innerParts = $this->tokenizer->splitAtTopLevel($inner, [','], handleQuotes: true, trim: true);
+        $outerParts = $this->tokenizer->splitAtTopLevel(
+            $outer,
+            [','],
+            handleQuotes: true,
+            trim: true,
+        );
+        $innerParts = $this->tokenizer->splitAtTopLevel(
+            $inner,
+            [','],
+            handleQuotes: true,
+            trim: true,
+        );
 
         if ($outerParts === []) {
             return $inner;

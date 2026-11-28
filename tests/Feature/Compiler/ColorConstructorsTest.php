@@ -89,14 +89,20 @@ describe('Compiler', function () {
         $scss = /** @lang text */ 'a { x: rgb((255, 0, 0)); }';
 
         expect(fn() => $this->compiler->compileString($scss))
-            ->toThrow(SassArgumentException::class, 'Expected a space- or slash-separated list, was (255, 0, 0)');
+            ->toThrow(
+                SassArgumentException::class,
+                'Expected a space- or slash-separated list, was (255, 0, 0)',
+            );
     });
 
     it('rejects non-number rgb channel value', function () {
         $scss = /** @lang text */ 'a { x: rgb(red 0 0); }';
 
         expect(fn() => $this->compiler->compileString($scss))
-            ->toThrow(SassArgumentException::class, 'Expected red channel to be a number, was red.');
+            ->toThrow(
+                SassArgumentException::class,
+                'Expected red channel to be a number, was red.',
+            );
     });
 
     it('accepts slash inside the last hsl component', function () {
@@ -151,12 +157,15 @@ describe('Compiler', function () {
         expect($this->compiler->compileString($source))->toEqualCss($expected);
     });
 
-    it('propagates undefined variables in rgba alpha expressions inside CSS functions', function () {
-        $source = /** @lang text */ 'a { x: unknownfn(rgba(0, 0, 0, ($missing))); }';
+    it(
+        'propagates undefined variables in rgba alpha expressions inside CSS functions',
+        function () {
+            $source = /** @lang text */ 'a { x: unknownfn(rgba(0, 0, 0, ($missing))); }';
 
-        expect(fn() => $this->compiler->compileString($source))
-            ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $missing');
-    });
+            expect(fn() => $this->compiler->compileString($source))
+                ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $missing');
+        },
+    );
 
     it('evaluates a Sass alpha helper once inside nested CSS functions', function () {
         $source = <<<'SCSS'

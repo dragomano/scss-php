@@ -57,7 +57,12 @@ final readonly class FlowControlNodeHandler
                 $condition = $elseIfBranch->condition;
                 $body      = $elseIfBranch->body;
 
-                if ($this->condition->evaluate($condition, $ctx->env, $elseIfBranch->line, $elseIfBranch)) {
+                if ($this->condition->evaluate(
+                    $condition,
+                    $ctx->env,
+                    $elseIfBranch->line,
+                    $elseIfBranch,
+                )) {
                     $branch = $body;
 
                     break;
@@ -151,7 +156,12 @@ final readonly class FlowControlNodeHandler
                         new SassNumber($i, $unit),
                     );
 
-                    $this->compileBody($node->body, $bodyCtx, $output, $first);
+                    $this->compileBody(
+                        $node->body,
+                        $bodyCtx,
+                        $output,
+                        $first,
+                    );
 
                     return true;
                 },
@@ -183,7 +193,12 @@ final readonly class FlowControlNodeHandler
                     $node,
                 ),
                 function () use ($node, $bodyCtx, &$output, &$first): bool {
-                    $this->compileBody($node->body, $bodyCtx, $output, $first);
+                    $this->compileBody(
+                        $node->body,
+                        $bodyCtx,
+                        $output,
+                        $first,
+                    );
 
                     return true;
                 },

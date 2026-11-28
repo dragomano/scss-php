@@ -119,7 +119,13 @@ final class CssCommentRemover
             if (! $isLoud) {
                 $start = $i;
 
-                while ($i < $length && ! ($text[$i] === '/' && ($text[$i + 1] ?? '') === '*')) {
+                while (
+                    $i < $length
+                    && ! (
+                        $text[$i] === '/'
+                        && ($text[$i + 1] ?? '') === '*'
+                    )
+                ) {
                     $i++;
                 }
 
@@ -203,7 +209,11 @@ final class CssCommentRemover
                     break;
                 }
 
-                if ($close + 2 <= $end && ltrim(substr($text, $close + 2, $end - $close - 2)) === '') {
+                if ($close + 2 <= $end && ltrim(substr(
+                    $text,
+                    $close + 2,
+                    $end - $close - 2,
+                ), ) === '') {
                     $open = $i;
                 }
 

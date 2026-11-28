@@ -102,7 +102,10 @@ final readonly class DefinitionNodeHandler
 
         if (
             $origin !== null
-            && ($this->isGlobalAssignment($node, $scope) || $isForwardedOrigin)
+            && (
+                $this->isGlobalAssignment($node, $scope)
+                || $isForwardedOrigin
+            )
         ) {
             $value    = $scope->getVariable($node->name);
             $target   = $origin['scope']->findModuleVariableAssignmentTarget($origin['name']);

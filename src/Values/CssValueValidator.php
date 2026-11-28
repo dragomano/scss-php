@@ -31,10 +31,18 @@ final class CssValueValidator
         }
     }
 
-    private static function validateArgument(SassValue $argument, bool $allowEmptyList = false): void
-    {
-        if ($argument instanceof SassFunctionRef || $argument instanceof SassMixin || $argument instanceof SassModule) {
-            throw new InvalidCssValueException('Callable and module values are not valid CSS values.');
+    private static function validateArgument(
+        SassValue $argument,
+        bool $allowEmptyList = false,
+    ): void {
+        if (
+            $argument instanceof SassFunctionRef
+            || $argument instanceof SassMixin
+            || $argument instanceof SassModule
+        ) {
+            throw new InvalidCssValueException(
+                'Callable and module values are not valid CSS values.',
+            );
         }
 
         if ($argument instanceof SassMap) {
@@ -56,7 +64,11 @@ final class CssValueValidator
         }
 
         $strict = count($argument->items) === 3
-            && in_array($argument->separator, ['space', '/'], true)
+            && in_array(
+                $argument->separator,
+                ['space', '/'],
+                true,
+            )
             && SlashList::isDivisionOperator($argument->items[1]);
 
         foreach ($argument->items as $item) {

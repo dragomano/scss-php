@@ -28,27 +28,39 @@ describe('Text service', function () {
 
     describe('resolveSupportsCondition()', function () {
         it('evaluates arithmetic in both halves of a feature declaration', function () {
-            expect($this->text->resolveSupportsCondition('(1 + 1: 2 * 3)', $this->env))->toBe('(2: 6)');
+            expect($this->text->resolveSupportsCondition('(1 + 1: 2 * 3)', $this->env))->toBe(
+                '(2: 6)',
+            );
         });
 
         it('drops redundant parentheses around a group', function () {
-            expect($this->text->resolveSupportsCondition('((((a: b))))', $this->env))->toBe('(a: b)');
+            expect($this->text->resolveSupportsCondition('((((a: b))))', $this->env))->toBe(
+                '(a: b)',
+            );
         });
 
         it('keeps parentheses and colons inside quoted values', function () {
-            expect($this->text->resolveSupportsCondition('(a: "b: c)")', $this->env))->toBe('(a: "b: c)")');
+            expect($this->text->resolveSupportsCondition('(a: "b: c)")', $this->env))->toBe(
+                '(a: "b: c)")',
+            );
         });
 
         it('strips a leading comment from an anything expression', function () {
-            expect($this->text->resolveSupportsCondition('(/**/ a b)', $this->env))->toBe('(a b)');
+            expect($this->text->resolveSupportsCondition('(/**/ a b)', $this->env))->toBe(
+                '(a b)',
+            );
         });
 
         it('keeps custom property values unevaluated', function () {
-            expect($this->text->resolveSupportsCondition('(--a: 1 + 1)', $this->env))->toBe('(--a: 1 + 1)');
+            expect($this->text->resolveSupportsCondition('(--a: 1 + 1)', $this->env))->toBe(
+                '(--a: 1 + 1)',
+            );
         });
 
         it('keeps function arguments unevaluated', function () {
-            expect($this->text->resolveSupportsCondition('a(1 + 1)', $this->env))->toBe('a(1 + 1)');
+            expect($this->text->resolveSupportsCondition('a(1 + 1)', $this->env))->toBe(
+                'a(1 + 1)',
+            );
         });
 
         it('concatenates operands when an expression is not a valid Sass value', function () {
@@ -59,7 +71,9 @@ describe('Text service', function () {
         });
 
         it('ignores a colon inside a quoted feature name', function () {
-            expect($this->text->resolveSupportsCondition('("a: b": c)', $this->env))->toBe('("a: b": c)');
+            expect($this->text->resolveSupportsCondition('("a: b": c)', $this->env))->toBe(
+                '("a: b": c)',
+            );
         });
 
         it('ignores escaped quotes when scanning a quoted value', function () {
@@ -68,7 +82,9 @@ describe('Text service', function () {
         });
 
         it('keeps an unterminated quoted value as is', function () {
-            expect($this->text->resolveSupportsCondition('(a: "b) {c', $this->env))->toBe('(a: "b) {c');
+            expect($this->text->resolveSupportsCondition('(a: "b) {c', $this->env))->toBe(
+                '(a: "b) {c',
+            );
         });
 
         it('keeps a group without a feature name as an anything expression', function () {
@@ -76,54 +92,88 @@ describe('Text service', function () {
         });
 
         it('keeps an invalid custom property name as an anything expression', function () {
-            expect($this->text->resolveSupportsCondition('(--a b: c)', $this->env))->toBe('(--a b: c)');
+            expect($this->text->resolveSupportsCondition('(--a b: c)', $this->env))->toBe(
+                '(--a b: c)',
+            );
         });
 
-        it('keeps a feature declaration without a value as an anything expression', function () {
-            expect($this->text->resolveSupportsCondition('(a:)', $this->env))->toBe('(a:)');
-        });
+        it(
+            'keeps a feature declaration without a value as an anything expression',
+            function () {
+                expect($this->text->resolveSupportsCondition('(a:)', $this->env))->toBe('(a:)');
+            },
+        );
 
         it('concatenates operands when evaluation throws a Sass error', function () {
-            expect($this->text->resolveSupportsCondition('(a: 1px + 1em)', $this->env))->toBe('(a: 1px1em)')
+            expect($this->text->resolveSupportsCondition('(a: 1px + 1em)', $this->env))->toBe(
+                '(a: 1px1em)',
+            )
                 ->and($this->text->resolveSupportsCondition('(a: nth((), 1) + 1)', $this->env))
                 ->toBe('(a: nth((), 1) + 1)');
         });
 
         it('ignores arithmetic nested in parentheses or brackets', function () {
-            expect($this->text->resolveSupportsCondition('(a: b(c + d))', $this->env))->toBe('(a: b(c + d))')
-                ->and($this->text->resolveSupportsCondition('(a: [1 + 1])', $this->env))->toBe('(a: [1 + 1])');
+            expect($this->text->resolveSupportsCondition('(a: b(c + d))', $this->env))->toBe(
+                '(a: b(c + d))',
+            )
+                ->and($this->text->resolveSupportsCondition('(a: [1 + 1])', $this->env))->toBe(
+                    '(a: [1 + 1])',
+                );
         });
 
         it('empties a group holding only a line comment without a newline', function () {
-            expect($this->text->resolveSupportsCondition('(// comment)', $this->env))->toBe('()');
+            expect($this->text->resolveSupportsCondition('(// comment)', $this->env))->toBe(
+                '()',
+            );
         });
 
         it('empties function arguments holding a line comment without a newline', function () {
-            expect($this->text->resolveSupportsCondition('a(// comment)', $this->env))->toBe('a()');
+            expect($this->text->resolveSupportsCondition('a(// comment)', $this->env))->toBe(
+                'a()',
+            );
         });
 
         it('joins custom property values across a carriage return and newline', function () {
-            expect($this->text->resolveSupportsCondition("(--a: 1\r\n2)", $this->env))->toBe('(--a: 12)');
+            expect($this->text->resolveSupportsCondition("(--a: 1\r\n2)", $this->env))->toBe(
+                '(--a: 12)',
+            );
         });
 
         it('strips an unterminated leading comment before a feature declaration', function () {
-            expect($this->text->resolveSupportsCondition('/* x (a: b)', $this->env))->toBe('(a: b)');
+            expect($this->text->resolveSupportsCondition('/* x (a: b)', $this->env))->toBe(
+                '(a: b)',
+            );
         });
 
         it('strips a line comment without a newline before a feature declaration', function () {
-            expect($this->text->resolveSupportsCondition('// x (a: b)', $this->env))->toBe('x (a: b)');
+            expect($this->text->resolveSupportsCondition('// x (a: b)', $this->env))->toBe(
+                'x (a: b)',
+            );
         });
 
-        it('collapses concatenation into a non function parenthesis after a failed evaluation', function () {
-            expect($this->text->resolveSupportsCondition('(a: 1px + 1em (x))', $this->env))->toBe('(a: 1px1em x)');
-        });
+        it(
+            'collapses concatenation into a non function parenthesis after a failed evaluation',
+            function () {
+                expect(
+                    $this->text->resolveSupportsCondition('(a: 1px + 1em (x))', $this->env),
+                )->toBe(
+                    '(a: 1px1em x)',
+                );
+            },
+        );
 
         it('keeps a percent sign after plus when evaluation fails', function () {
-            expect($this->text->resolveSupportsCondition('(a: 1px + %)', $this->env))->toBe('(a: 1px + %)');
+            expect($this->text->resolveSupportsCondition('(a: 1px + %)', $this->env))->toBe(
+                '(a: 1px + %)',
+            );
         });
 
         it('keeps a map operand after plus when evaluation fails', function () {
-            expect($this->text->resolveSupportsCondition('(a: 1px + (a: b))', $this->env))->toBe('(a: 1px + (a: b))');
+            expect(
+                $this->text->resolveSupportsCondition('(a: 1px + (a: b))', $this->env),
+            )->toBe(
+                '(a: 1px + (a: b))',
+            );
         });
     });
 
@@ -131,22 +181,33 @@ describe('Text service', function () {
         it('replaces $var references with formatted value', function () {
             $this->env->getCurrentScope()->setVariable('gap', new SassNumber(12, 'px'));
 
-            expect($this->text->replaceVariableReferencesInText('gap: $gap', $this->env))->toBe('gap: 12px');
+            expect($this->text->replaceVariableReferencesInText('gap: $gap', $this->env))->toBe(
+                'gap: 12px',
+            );
         });
 
         it('omits a null variable while preserving the surrounding text', function () {
             $this->env->getCurrentScope()->setVariable('optional', SassNull::instance());
 
-            expect($this->text->replaceVariableReferencesInText('screen$optional and (color)', $this->env))
+            expect($this->text->replaceVariableReferencesInText(
+                'screen$optional and (color)',
+                $this->env,
+            ), )
                 ->toBe('screen and (color)');
         });
 
         it('leaves text unchanged when no $ present', function () {
-            expect($this->text->replaceVariableReferencesInText('no vars here', $this->env))->toBe('no vars here');
+            expect(
+                $this->text->replaceVariableReferencesInText('no vars here', $this->env),
+            )->toBe(
+                'no vars here',
+            );
         });
 
         it('leaves lone $ unchanged when not a valid variable name', function () {
-            expect($this->text->replaceVariableReferencesInText('price: $', $this->env))->toBe('price: $');
+            expect($this->text->replaceVariableReferencesInText('price: $', $this->env))->toBe(
+                'price: $',
+            );
         });
     });
 
@@ -209,42 +270,69 @@ describe('Text service', function () {
             ]);
         });
 
-        it('keeps the rest of supports condition when closing parenthesis is missing', function () {
-            $result = $this->text->resolveSupportsCondition('display and (color: red', $this->env);
+        it(
+            'keeps the rest of supports condition when closing parenthesis is missing',
+            function () {
+                $result = $this->text->resolveSupportsCondition(
+                    'display and (color: red',
+                    $this->env,
+                );
 
-            expect($result)->toBe('display and (color: red');
-        });
+                expect($result)->toBe('display and (color: red');
+            },
+        );
 
-        it('wraps not children in parentheses when rendering boolean supports expressions', function () {
-            $result = $this->text->resolveSupportsCondition('(not (display: grid)) and (color: red)', $this->env);
+        it(
+            'wraps not children in parentheses when rendering boolean supports expressions',
+            function () {
+                $result = $this->text->resolveSupportsCondition(
+                    '(not (display: grid)) and (color: red)',
+                    $this->env,
+                );
 
-            expect($result)->toBe('(not (display: grid)) and (color: red)');
-        });
+                expect($result)->toBe('(not (display: grid)) and (color: red)');
+            },
+        );
 
-        it('adds parentheses around unwrapped not supports expressions inside boolean groups', function () {
-            $result = $this->text->resolveSupportsCondition('not display and (color: red)', $this->env);
+        it(
+            'adds parentheses around unwrapped not supports expressions inside boolean groups',
+            function () {
+                $result = $this->text->resolveSupportsCondition(
+                    'not display and (color: red)',
+                    $this->env,
+                );
 
-            expect($result)->toBe('(not display) and (color: red)');
-        });
+                expect($result)->toBe('(not display) and (color: red)');
+            },
+        );
 
-        it('adds parentheses around nested and supports expressions inside or groups', function () {
-            $result = $this->text->resolveSupportsCondition('a or b and c', $this->env);
+        it(
+            'adds parentheses around nested and supports expressions inside or groups',
+            function () {
+                $result = $this->text->resolveSupportsCondition('a or b and c', $this->env);
 
-            expect($result)->toBe('a or (b and c)');
-        });
+                expect($result)->toBe('a or (b and c)');
+            },
+        );
 
-        it('keeps plus concatenation unchanged when plus is not followed by a variable token', function () {
-            $result = $this->text->resolveSupportsCondition('display + (color: red)', $this->env);
+        it(
+            'keeps plus concatenation unchanged when plus is not followed by a variable token',
+            function () {
+                $result = $this->text->resolveSupportsCondition(
+                    'display + (color: red)',
+                    $this->env,
+                );
 
-            expect($result)->toBe('display + (color: red)');
-        });
-
-
+                expect($result)->toBe('display + (color: red)');
+            },
+        );
     });
 
     describe('evaluateMediaFeatureOperands()', function () {
         it('keeps the rest of the prelude when a feature group is never closed', function () {
-            expect($this->text->evaluateMediaFeatureOperands('(unclosed', $this->env))->toBe('(unclosed');
+            expect($this->text->evaluateMediaFeatureOperands('(unclosed', $this->env))->toBe(
+                '(unclosed',
+            );
         });
 
         it('keeps comparison operands inside quotes intact', function () {
@@ -252,9 +340,14 @@ describe('Text service', function () {
                 ->toBe('(width >= "a\\\"b")');
         });
 
-        it('evaluates Sass operands and preserves CSS feature values', function (string $prelude, string $expected) {
-            expect($this->text->evaluateMediaFeatureOperands($prelude, $this->env))->toBe($expected);
-        })->with([
+        it(
+            'evaluates Sass operands and preserves CSS feature values',
+            function (string $prelude, string $expected) {
+                expect($this->text->evaluateMediaFeatureOperands($prelude, $this->env))->toBe(
+                    $expected,
+                );
+            },
+        )->with([
             ['(max-width: 768px - 20px)', '(max-width: 748px)'],
             ['(min-width: (576px))', '(min-width: 576px)'],
             ['(max-width: "600px+0")', '(max-width: "600px+0")'],
@@ -268,11 +361,15 @@ describe('Text service', function () {
             $serializer = mock(ValueSerializerInterface::class);
             $serializer->shouldReceive('serialize')->once()->withArgs(
                 static fn(SassNumber $value, Style $style): bool => $value->value === 1 && $style === Style::EXPANDED,
-            )->andReturn('');
+            )->andReturn(
+                '',
+            );
             $text = new Text(
                 RuntimeFactory::createFrontend(new class implements ExpressionParserInterface {
-                    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-                    {
+                    public function parseInlineExpression(
+                        string $expr,
+                        ParseOptions $options = new ParseOptions(),
+                    ): AstNode {
                         return new NumberNode(1);
                     }
                 }),
@@ -288,7 +385,9 @@ describe('Text service', function () {
                 new VariableResolver(mock(ValueEvaluatorInterface::class)),
             );
 
-            expect($text->evaluateMediaFeatureOperands('(width: 1 + 2)', $this->env))->toBe('(width: 1 + 2)');
+            expect($text->evaluateMediaFeatureOperands('(width: 1 + 2)', $this->env))->toBe(
+                '(width: 1 + 2)',
+            );
         });
     });
 
@@ -298,25 +397,35 @@ describe('Text service', function () {
         });
 
         it('keeps an unterminated loud comment in the prelude', function () {
-            expect($this->text->resolveDirectivePrelude('screen /* c', $this->env))->toBe('screen /* c');
+            expect($this->text->resolveDirectivePrelude('screen /* c', $this->env))->toBe(
+                'screen /* c',
+            );
         });
 
         it('keeps a negated media type as is', function () {
-            expect($this->text->resolveDirectivePrelude('(not screen)', $this->env))->toBe('(not screen)');
+            expect($this->text->resolveDirectivePrelude('(not screen)', $this->env))->toBe(
+                '(not screen)',
+            );
         });
 
         it('keeps a negated group with a non-parenthesized tail as is', function () {
-            expect($this->text->resolveDirectivePrelude('(not (a) and b)', $this->env))->toBe('(not (a) and b)');
+            expect($this->text->resolveDirectivePrelude('(not (a) and b)', $this->env))->toBe(
+                '(not (a) and b)',
+            );
         });
 
         it('keeps an unclosed interpolation span as is', function () {
-            expect($this->text->resolveDirectivePrelude('x#{unclosed', $this->env))->toBe('x#{unclosed');
+            expect($this->text->resolveDirectivePrelude('x#{unclosed', $this->env))->toBe(
+                'x#{unclosed',
+            );
         });
     });
 
     describe('normalizeMediaQueryPrelude()', function () {
         it('keeps interpolations with nested braces intact', function () {
-            expect($this->text->normalizeMediaQueryPrelude('screen and (min-#{"wid{t}h"}: 100px)'))
+            expect(
+                $this->text->normalizeMediaQueryPrelude('screen and (min-#{"wid{t}h"}: 100px)'),
+            )
                 ->toBe('screen and (min-#{"wid{t}h"}: 100px)');
         });
     });
@@ -327,7 +436,9 @@ describe('Text service', function () {
         });
 
         it('keeps an unclosed url() source without a query', function () {
-            expect($this->text->normalizeCssImportQuery('url(unclosed', $this->env))->toBe('url(unclosed');
+            expect($this->text->normalizeCssImportQuery('url(unclosed', $this->env))->toBe(
+                'url(unclosed',
+            );
         });
 
         it('keeps a plain source without a query', function () {
@@ -335,21 +446,32 @@ describe('Text service', function () {
         });
 
         it('keeps an unclosed feature group as is', function () {
-            expect($this->text->normalizeCssImportQuery('"x" (unclosed', $this->env))->toBe('"x" (unclosed');
+            expect($this->text->normalizeCssImportQuery('"x" (unclosed', $this->env))->toBe(
+                '"x" (unclosed',
+            );
         });
 
-        it('resolves interpolation in a feature group with an invalid static name', function () {
-            $this->env->getCurrentScope()->setVariable('a', new SassString('color'));
+        it(
+            'resolves interpolation in a feature group with an invalid static name',
+            function () {
+                $this->env->getCurrentScope()->setVariable('a', new SassString('color'));
 
-            expect($this->text->normalizeCssImportQuery('"x" (#{$a}: b)', $this->env))->toBe('"x" (color: b)');
-        });
+                expect(
+                    $this->text->normalizeCssImportQuery('"x" (#{$a}: b)', $this->env),
+                )->toBe(
+                    '"x" (color: b)',
+                );
+            },
+        );
 
         it('resolves an empty feature group to empty parentheses', function () {
             expect($this->text->normalizeCssImportQuery('"x" ( )', $this->env))->toBe('"x" ()');
         });
 
         it('unquotes a quoted feature group', function () {
-            expect($this->text->normalizeCssImportQuery('"a" ("x")', $this->env))->toBe('"a" (x)');
+            expect($this->text->normalizeCssImportQuery('"a" ("x")', $this->env))->toBe(
+                '"a" (x)',
+            );
         });
     });
 });

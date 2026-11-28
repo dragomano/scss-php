@@ -18,35 +18,51 @@ use function in_array;
 use function it;
 
 describe('Compiler service dependencies', function () {
-    it('keeps execution services independent of the composition root and broad context', function () {
-        $forbidden = [
-            'Bugo\\SCSS\\CompilerContext',
-            'Bugo\\SCSS\\CompilerRuntime',
-            'Bugo\\SCSS\\CompilerRuntimeFactory',
-        ];
-        $violations = [];
+    it(
+        'keeps execution services independent of the composition root and broad context',
+        function () {
+            $forbidden = [
+                'Bugo\\SCSS\\CompilerContext',
+                'Bugo\\SCSS\\CompilerRuntime',
+                'Bugo\\SCSS\\CompilerRuntimeFactory',
+            ];
+            $violations = [];
 
-        foreach (['Services', 'Handlers', 'Builtins', 'Selector', 'SourceMap'] as $directory) {
-            $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
-                dirname(__DIR__, 2) . '/src/' . $directory,
-                FilesystemIterator::SKIP_DOTS,
-            ));
+            foreach ([
+                'Services',
+                'Handlers',
+                'Builtins',
+                'Selector',
+                'SourceMap',
+            ] as $directory) {
+                $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
+                    dirname(__DIR__, 2) . '/src/' . $directory,
+                    FilesystemIterator::SKIP_DOTS,
+                ));
 
-            foreach ($files as $file) {
-                if ($file->getExtension() !== 'php') {
-                    continue;
-                }
+                foreach ($files as $file) {
+                    if ($file->getExtension() !== 'php') {
+                        continue;
+                    }
 
-                foreach (ParserBoundaryInspector::dependencies(file_get_contents($file->getPathname()), ParserManifest::classMap()) as $dependency) {
-                    if (in_array($dependency, $forbidden, true)) {
-                        $violations[] = $file->getPathname() . ': ' . $dependency;
+                    foreach (ParserBoundaryInspector::dependencies(
+                        file_get_contents($file->getPathname()),
+                        ParserManifest::classMap(),
+                    ) as $dependency) {
+                        if (in_array(
+                            $dependency,
+                            $forbidden,
+                            true,
+                        )) {
+                            $violations[] = $file->getPathname() . ': ' . $dependency;
+                        }
                     }
                 }
             }
-        }
 
-        expect($violations)->toBe([]);
-    });
+            expect($violations)->toBe([]);
+        },
+    );
 
     it('resolves composition roots behind namespace and docblock aliases', function () {
         $source = <<<'PHP'
@@ -61,7 +77,9 @@ describe('Compiler service dependencies', function () {
         }
         PHP;
 
-        expect(ParserBoundaryInspector::dependencies($source, ParserManifest::classMap()))->toContain(
+        expect(
+            ParserBoundaryInspector::dependencies($source, ParserManifest::classMap()),
+        )->toContain(
             'Bugo\\SCSS\\CompilerRuntime',
             'Bugo\\SCSS\\CompilerContext',
             'Bugo\\SCSS\\CompilerRuntimeFactory',

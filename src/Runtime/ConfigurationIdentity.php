@@ -143,22 +143,48 @@ final class ConfigurationIdentity
             ]),
             $value instanceof SassFunctionRef => self::frame('function', [
                 $value->name, self::optional($value->module), $value->css ? '1' : '0',
-                $this->reference($value->capturedScope), $this->reference($value->lockedDefinition), $this->reference($value->builtinBinding),
+                $this->reference($value->capturedScope), $this->reference(
+                    $value->lockedDefinition,
+                ), $this->reference(
+                    $value->builtinBinding,
+                ),
             ]),
             $value instanceof SassMixin => self::frame('mixin', [
-                $value->name, $this->reference($value->lockedDefinition), self::optional($value->builtinBinding?->value),
+                $value->name, $this->reference($value->lockedDefinition), self::optional(
+                    $value->builtinBinding?->value,
+                ),
             ]),
-            $value instanceof SassModule => self::frame('module', [self::optional($value->builtinName), $this->reference($value->scope)]),
+            $value instanceof SassModule => self::frame(
+                'module',
+                [self::optional($value->builtinName), $this->reference($value->scope)],
+            ),
             $value instanceof SassCssFunction => self::frame('css-function', [
                 $value->name, (string) $value->parenthesized, $value->compressColor ? '1' : '0',
                 $this->projectItems($value->arguments, true),
             ]),
-            $value instanceof SassCalculationOperation => self::frame('operation', [$value->operator->value, $this->project($value->left, true), $this->project($value->right, true)]),
-            $value instanceof SassCalculationGroup => self::frame('group', [(string) $value->parenthesized, $this->project($value->value, true)]),
-            $value instanceof SassCalculationSequence => self::frame('sequence', [$value->separator, $value->bracketed ? '1' : '0', $this->projectItems($value->items, true)]),
+            $value instanceof SassCalculationOperation => self::frame(
+                'operation',
+                [$value->operator->value,
+                    $this->project($value->left, true),
+                    $this->project($value->right, true),
+                ],
+            ),
+            $value instanceof SassCalculationGroup => self::frame(
+                'group',
+                [(string) $value->parenthesized, $this->project($value->value, true)],
+            ),
+            $value instanceof SassCalculationSequence => self::frame(
+                'sequence',
+                [$value->separator,
+                    $value->bracketed ? '1' : '0',
+                    $this->projectItems($value->items, true),
+                ],
+            ),
             $value instanceof CalculationOperator => self::frame('operator', [$value->value]),
             $value instanceof SassSlashOperator => self::frame('slash', []),
-            default => throw new LogicException('Unsupported configuration value: ' . $value::class),
+            default => throw new LogicException(
+                'Unsupported configuration value: ' . $value::class,
+            ),
         };
     }
 
@@ -170,18 +196,28 @@ final class ConfigurationIdentity
                 $value->separator,
                 $value->bracketed ? '1' : '0',
                 (string) $value->parenthesized,
-                $this->projectItems($value->items, $allowStructure, allowSlash: true),
+                $this->projectItems(
+                    $value->items,
+                    $allowStructure,
+                    allowSlash: true,
+                ),
             ],
         );
     }
 
     /** @param list<SassValue> $items */
-    private function projectItems(array $items, bool $allowStructure, bool $allowSlash = false): string
-    {
+    private function projectItems(
+        array $items,
+        bool $allowStructure,
+        bool $allowSlash = false,
+    ): string {
         $fields = [];
 
         foreach ($items as $item) {
-            $fields[] = $this->project($item, $allowStructure || ($allowSlash && $item instanceof SassSlashOperator));
+            $fields[] = $this->project(
+                $item,
+                $allowStructure || ($allowSlash && $item instanceof SassSlashOperator),
+            );
         }
 
         return self::frame('items', $fields);

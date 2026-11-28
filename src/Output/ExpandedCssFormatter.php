@@ -33,7 +33,11 @@ final readonly class ExpandedCssFormatter
 
         foreach ($this->splitTopLevelStatements($css) as $statement) {
             $result .= $statement['type'] === 'rule'
-                ? $this->flattenRule($statement['header'], $statement['body'], $statement['raw'])
+                ? $this->flattenRule(
+                    $statement['header'],
+                    $statement['body'],
+                    $statement['raw'],
+                )
                 : $statement['raw'];
 
             $result .= $statement['trailing'];
@@ -69,7 +73,9 @@ final readonly class ExpandedCssFormatter
                 return $raw;
             }
 
-            if ($statement['type'] === 'rule' && ! $this->isSingleLineBlock($statement['raw'])) {
+            if ($statement['type'] === 'rule' && ! $this->isSingleLineBlock(
+                $statement['raw'],
+            )) {
                 return $raw;
             }
         }
@@ -82,7 +88,11 @@ final readonly class ExpandedCssFormatter
             }
 
             $nestedHeader = $header . ' ' . $statement['header'];
-            $chunks[]     = $this->flattenRule($nestedHeader, $statement['body'], $nestedHeader . ' {' . $statement['body'] . '}');
+            $chunks[]     = $this->flattenRule(
+                $nestedHeader,
+                $statement['body'],
+                $nestedHeader . ' {' . $statement['body'] . '}',
+            );
         }
 
         return implode('', $chunks);
@@ -196,7 +206,14 @@ final readonly class ExpandedCssFormatter
             $next     = $end;
             $trailing = '';
 
-            while ($next < $length && ($css[$next] === "\n" || $css[$next] === "\r" || $css[$next] === Render::CONTINUATION_MARK)) {
+            while (
+                $next < $length
+                && (
+                    $css[$next] === "\n"
+                    || $css[$next] === "\r"
+                    || $css[$next] === Render::CONTINUATION_MARK
+                )
+            ) {
                 $trailing .= $css[$next];
 
                 $next++;
@@ -351,7 +368,10 @@ final readonly class ExpandedCssFormatter
                 $depth--;
 
                 if ($depth === 0) {
-                    return [$bodyStart === null ? '' : substr($css, $bodyStart, $i - $bodyStart), $i + 1];
+                    return [
+                        $bodyStart === null ? '' : substr($css, $bodyStart, $i - $bodyStart),
+                        $i + 1,
+                    ];
                 }
             }
 
@@ -361,8 +381,13 @@ final readonly class ExpandedCssFormatter
         return ['', $length];
     }
 
-    private function consumeQuotedChar(string $css, int $length, int &$i, bool &$inString, string &$quote): bool
-    {
+    private function consumeQuotedChar(
+        string $css,
+        int $length,
+        int &$i,
+        bool &$inString,
+        string &$quote,
+    ): bool {
         $char = $css[$i];
 
         if (! $inString && ($char === '"' || $char === "'")) {

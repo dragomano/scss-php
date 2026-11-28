@@ -74,7 +74,11 @@ final class ParsingSession implements
             } else {
                 $locate = $tracking->positionAt;
 
-                $positionAt = static function (int $offset) use ($source, $inlinePrefixLength, $locate): SourcePosition {
+                $positionAt = static function (int $offset) use (
+                    $source,
+                    $inlinePrefixLength,
+                    $locate
+                ): SourcePosition {
                     if ($locate !== null) {
                         return $locate(max(0, $offset - $inlinePrefixLength));
                     }
@@ -125,7 +129,12 @@ final class ParsingSession implements
         $this->stream->skipWhitespace();
 
         if (! $this->stream->is(TokenType::LBRACE)) {
-            return new RuleNode($selector, [], $line, $column);
+            return new RuleNode(
+                $selector,
+                [],
+                $line,
+                $column,
+            );
         }
 
         $openBrace = $this->stream->current();
@@ -182,7 +191,11 @@ final class ParsingSession implements
             $options = new ParseOptions(
                 $options->syntax,
                 $options->trackSourceLocations,
-                new SourceTracking($tracking->file, $tracking->record, $fragment->position(...)),
+                new SourceTracking(
+                    $tracking->file,
+                    $tracking->record,
+                    $fragment->position(...),
+                ),
             );
         }
 
@@ -335,7 +348,10 @@ final class ParsingSession implements
                     } elseif (
                         ! ($statement instanceof VariableDeclarationNode)
                         && ! ($statement instanceof ModuleVarDeclarationNode)
-                        && ! ($statement instanceof DirectiveNode && $statement->name === 'charset')
+                        && ! (
+                            $statement instanceof DirectiveNode
+                            && $statement->name === 'charset'
+                        )
                     ) {
                         $seenNonModuleStatement = true;
                     }
@@ -358,7 +374,10 @@ final class ParsingSession implements
         }
 
         $needsSource = match (true) {
-            $node instanceof RuleNode => str_contains($node->selector, '#{') || str_contains($node->selector, ':'),
+            $node instanceof RuleNode => str_contains($node->selector, '#{') || str_contains(
+                $node->selector,
+                ':',
+            ),
             $node instanceof DeclarationNode => str_contains($node->property, '#{'),
             $node instanceof DirectiveNode => str_contains($node->prelude, '(')
                 || str_contains($node->prelude, '#{') || str_contains($node->name, '#{'),
@@ -413,7 +432,11 @@ final class ParsingSession implements
         if (str_contains($comment->value, '#{')) {
             $start = $token->start + ($comment->isPreserved ? 3 : 2);
 
-            return $this->stream->record($comment, $start, $start + strlen($token->value));
+            return $this->stream->record(
+                $comment,
+                $start,
+                $start + strlen($token->value),
+            );
         }
 
         return $comment;
@@ -428,7 +451,10 @@ final class ParsingSession implements
 
             $token = $this->stream->current();
 
-            if ($token->type === TokenType::WHITESPACE || $token->type === TokenType::COMMENT_SILENT) {
+            if (
+                $token->type === TokenType::WHITESPACE
+                || $token->type === TokenType::COMMENT_SILENT
+            ) {
                 continue;
             }
 
@@ -445,10 +471,7 @@ final class ParsingSession implements
 
     private function initSubParsers(): void
     {
-        $this->values = new ValueParser(
-            $this->stream,
-            $this,
-        );
+        $this->values = new ValueParser($this->stream, $this);
 
         $this->rules = new RuleParser(
             $this->stream,

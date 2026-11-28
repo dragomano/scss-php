@@ -20,16 +20,23 @@ describe('Long parser productions', function () {
         $source = '@mixin long { ' . str_repeat('$local: 1px; ', 1001) . ' width: $local; } '
             . '.first { @include long; } .last { height: 2px; }';
 
-        expect($this->compiler->compileString($source))->toEqualCss('.first{width:1px}.last{height:2px}');
+        expect($this->compiler->compileString($source))->toEqualCss(
+            '.first{width:1px}.last{height:2px}',
+        );
     });
 
-    it('preserves the entire argument list and the following declaration', function (string $function, string $prefix) {
-        $values = implode(',', range(1, 120));
-        $call = $function . '(' . $prefix . $values . ')';
-        $source = ".result { font-family: $call; color: red; }";
+    it(
+        'preserves the entire argument list and the following declaration',
+        function (string $function, string $prefix) {
+            $values = implode(',', range(1, 120));
+            $call = $function . '(' . $prefix . $values . ')';
+            $source = ".result { font-family: $call; color: red; }";
 
-        expect($this->compiler->compileString($source))->toEqualCss(".result{font-family:$call;color:#f00}");
-    })->with([
+            expect($this->compiler->compileString($source))->toEqualCss(
+                ".result{font-family:$call;color:#f00}",
+            );
+        },
+    )->with([
         'var fallback' => ['var', '--fonts,'],
         'ordinary function' => ['custom', ''],
     ]);

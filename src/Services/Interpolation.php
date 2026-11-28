@@ -215,9 +215,14 @@ final readonly class Interpolation
 
         $evaluated = $this->valueEvaluator->evaluate($valueNode, $env);
 
-        if ($valueNode instanceof ListNode && count($valueNode->items) === 3
+        if (
+            $valueNode instanceof ListNode
+            && count($valueNode->items) === 3
             && SlashList::divisionLeftOperand($valueNode) !== null
-            && (! $valueNode->items[0] instanceof NumberNode || ! $valueNode->items[2] instanceof NumberNode)
+            && (
+                ! $valueNode->items[0] instanceof NumberNode
+                || ! $valueNode->items[2] instanceof NumberNode
+            )
         ) {
             $evaluated = $this->slashDivision->applySlashArithmetic($evaluated);
         }
@@ -265,9 +270,11 @@ final readonly class Interpolation
                 break;
             }
 
-            $result .= StringEscapeDecoder::decodeLiteral(
-                substr($expr, $staticStart, $index - $staticStart),
-            );
+            $result .= StringEscapeDecoder::decodeLiteral(substr(
+                $expr,
+                $staticStart,
+                $index - $staticStart,
+            ), );
 
             $start         = $index + 2;
             $lengthOfInner = $cursor - $start - 1;
@@ -282,9 +289,11 @@ final readonly class Interpolation
             $staticStart = $cursor;
         }
 
-        $result .= StringEscapeDecoder::decodeLiteral(
-            substr($expr, $staticStart, $length - 1 - $staticStart),
-        );
+        $result .= StringEscapeDecoder::decodeLiteral(substr(
+            $expr,
+            $staticStart,
+            $length - 1 - $staticStart,
+        ), );
 
         return $result;
     }

@@ -6,10 +6,15 @@ use Bugo\SCSS\Parser\Support\StringHelper;
 
 describe('StringHelper', function () {
     describe('trimPreservingEscapeTerminator()', function () {
-        it('preserves UTF-8 characters after hex escapes when trimming whitespace', function () {
-            expect(StringHelper::trimPreservingEscapeTerminator('  \41é  '))->toBe('\41é')
-                ->and(StringHelper::trimPreservingEscapeTerminator('  café  '))->toBe('café');
-        });
+        it(
+            'preserves UTF-8 characters after hex escapes when trimming whitespace',
+            function () {
+                expect(StringHelper::trimPreservingEscapeTerminator('  \41é  '))->toBe('\41é')
+                    ->and(StringHelper::trimPreservingEscapeTerminator('  café  '))->toBe(
+                        'café',
+                    );
+            },
+        );
     });
 
     describe('isQuoted()', function () {

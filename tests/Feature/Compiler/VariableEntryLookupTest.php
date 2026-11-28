@@ -14,7 +14,10 @@ describe('Variable entry lookup', function () {
         Style $style,
         string $expected,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader($files, '/'));
+        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader(
+            $files,
+            '/',
+        ));
 
         expect($compiler->compileString($source))->toEqualCss($expected);
         expect($compiler->compileString($source))->toEqualCss($expected);

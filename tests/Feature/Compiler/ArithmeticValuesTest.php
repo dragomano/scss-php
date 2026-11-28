@@ -15,7 +15,6 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
-
         it('keeps modulo and remainder as numeric values at infinite operands', function () {
             $source = <<<'SCSS'
             @use "sass:meta";
@@ -140,7 +139,10 @@ describe('Compiler', function () {
             SASS;
 
             expect(fn() => $this->compiler->compileString($scss, Syntax::SASS))
-                ->toThrow(IncompatibleUnitsException::class, '1in and 1s have incompatible units.');
+                ->toThrow(
+                    IncompatibleUnitsException::class,
+                    '1in and 1s have incompatible units.',
+                );
         });
 
         it('throws for sassscript arithmetic with calculation values', function () {
@@ -153,7 +155,10 @@ describe('Compiler', function () {
             SASS;
 
             expect(fn() => $this->compiler->compileString($scss, Syntax::SASS))
-                ->toThrow(UndefinedOperationException::class, 'Undefined operation "calc(100% + 10px) * 2".');
+                ->toThrow(
+                    UndefinedOperationException::class,
+                    'Undefined operation "calc(100% + 10px) * 2".',
+                );
         });
 
         it('evaluates modulo inside legacy max() function calls', function () {
@@ -209,27 +214,30 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('evaluates arithmetic segment after identifier token in declaration values', function () {
-            $scss = <<<'SASS'
-            @use 'sass:math';
+        it(
+            'evaluates arithmetic segment after identifier token in declaration values',
+            function () {
+                $scss = <<<'SASS'
+                @use 'sass:math';
 
-            $transition-speed: math.div(1s, 50px);
+                $transition-speed: math.div(1s, 50px);
 
-            .slider {
-              transition: left (120px - 10px) * $transition-speed;
-            }
-            SASS;
+                .slider {
+                  transition: left (120px - 10px) * $transition-speed;
+                }
+                SASS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .slider {
-              transition: left 2.2s;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .slider {
+                  transition: left 2.2s;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($scss, Syntax::SASS);
+                $css = $this->compiler->compileString($scss, Syntax::SASS);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('builds calc from a concatenation chain with a spaced unquote result', function () {
             $source = <<<'SCSS'
@@ -250,11 +258,14 @@ describe('Compiler', function () {
             }
             SCSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
-            .form-control {
-              height: calc(1.5em + 1.5rem + 2px);
-            }
-            CSS);
+            expect($this->compiler->compileString($source))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                .form-control {
+                  height: calc(1.5em + 1.5rem + 2px);
+                }
+                CSS,
+            );
         });
     });
 });

@@ -23,17 +23,20 @@ use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 describe('Numeric keyword transport', function () {
-    it('reports a numeric string as an unknown name instead of a PHP type error', function (string $name) {
-        expect(fn() => (new CallableParameterBinder())->bind(
-            [],
-            [],
-            [$name => SassNull::instance()],
-            new Scope(),
-            static function (): never {
-                throw new LogicException('Unexpected default evaluation.');
-            },
-        ))->toThrow(UnknownParameterException::class, 'No parameter named $' . $name . '.');
-    })->with([
+    it(
+        'reports a numeric string as an unknown name instead of a PHP type error',
+        function (string $name) {
+            expect(fn() => (new CallableParameterBinder())->bind(
+                [],
+                [],
+                [$name => SassNull::instance()],
+                new Scope(),
+                static function (): never {
+                    throw new LogicException('Unexpected default evaluation.');
+                },
+            ))->toThrow(UnknownParameterException::class, 'No parameter named $' . $name . '.');
+        },
+    )->with([
         'zero'         => ['0'],
         'positive'     => ['1'],
         'negative'     => ['-1'],
@@ -43,45 +46,62 @@ describe('Numeric keyword transport', function () {
         'large'        => ['9223372036854775808'],
     ]);
 
-    it('preserves keyword order and value identity through rest and meta keywords', function () {
-        $scope    = new Scope();
-        $values   = [0 => SassNull::instance(), 1 => SassBoolean::fromBool(false), -1 => new SassNumber(0), '01' => new SassString('')];
-        $resolved = new ResolvedCallArguments([], $values, 'space');
+    it(
+        'preserves keyword order and value identity through rest and meta keywords',
+        function () {
+            $scope    = new Scope();
+            $values   = [0 => SassNull::instance(), 1 => SassBoolean::fromBool(
+                false,
+            ), -1 => new SassNumber(
+                0,
+            ), '01' => new SassString(
+                '',
+            )];
+            $resolved = new ResolvedCallArguments(
+                [],
+                $values,
+                'space',
+            );
 
-        (new CallableParameterBinder())->bind(
-            [new ArgumentNode('rest', rest: true)],
-            $resolved->positional,
-            $resolved->named,
-            $scope,
-            static function (): never {
-                throw new LogicException('Unexpected default evaluation.');
-            },
-            $resolved->separator,
-        );
+            (new CallableParameterBinder())->bind(
+                [new ArgumentNode('rest', rest: true)],
+                $resolved->positional,
+                $resolved->named,
+                $scope,
+                static function (): never {
+                    throw new LogicException('Unexpected default evaluation.');
+                },
+                $resolved->separator,
+            );
 
-        $rest = $scope->findVariableEntry('rest')?->value;
-        expect($rest)->toBeInstanceOf(SassArgumentList::class);
-        /** @var SassArgumentList $rest */
-        expect($rest->keywords)->toBe($values)->and($rest->separator)->toBe('space');
+            $rest = $scope->findVariableEntry('rest')?->value;
+            expect($rest)->toBeInstanceOf(SassArgumentList::class);
+            /** @var SassArgumentList $rest */
+            expect($rest->keywords)->toBe($values)->and($rest->separator)->toBe('space');
 
-        $map = (new SassMetaModule())->call('keywords', [$rest], []);
-        expect($map)->toBeInstanceOf(SassMap::class);
-        /** @var SassMap $map */
-        expect($map->pairs)->toHaveCount(4);
+            $map = (new SassMetaModule())->call(
+                'keywords',
+                [$rest],
+                [],
+            );
+            expect($map)->toBeInstanceOf(SassMap::class);
+            /** @var SassMap $map */
+            expect($map->pairs)->toHaveCount(4);
 
-        foreach ($map->pairs as $index => $pair) {
-            expect($pair['key'])->toBeInstanceOf(SassString::class);
+            foreach ($map->pairs as $index => $pair) {
+                expect($pair['key'])->toBeInstanceOf(SassString::class);
 
-            /** @var SassString $key */
-            $key  = $pair['key'];
-            $name = ['0', '1', '-1', '01'][$index];
+                /** @var SassString $key */
+                $key  = $pair['key'];
+                $name = ['0', '1', '-1', '01'][$index];
 
-            expect($key->value)->toBe($name)->and($key->quoted)->toBeFalse()
-                ->and($pair['value'])->toBe($values[$name]);
-        }
+                expect($key->value)->toBe($name)->and($key->quoted)->toBeFalse()
+                    ->and($pair['value'])->toBe($values[$name]);
+            }
 
-        expect(array_keys($rest->keywords))->toBe([0, 1, -1, '01']);
-    });
+            expect(array_keys($rest->keywords))->toBe([0, 1, -1, '01']);
+        },
+    );
 
     it('resolves and forwards numeric names without replacing the keyword value', function () {
         $runtime  = RuntimeFactory::createRuntime();
@@ -90,7 +110,9 @@ describe('Numeric keyword transport', function () {
         $value    = SassBoolean::fromBool(false);
         $syntax   = new BooleanNode(false);
         $resolved = $callArguments->resolveCallArguments([
-            new SpreadArgumentNode(new MapNode([new MapPair(new StringNode('1', true), $syntax)])),
+            new SpreadArgumentNode(new MapNode([
+                new MapPair(new StringNode('1', true), $syntax),
+            ])),
         ], $ctx->env);
 
         expect(array_keys($resolved->named))->toBe([1])->and($resolved->named[1])->toBe($value);

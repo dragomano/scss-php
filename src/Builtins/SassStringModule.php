@@ -172,7 +172,11 @@ final class SassStringModule extends AbstractModule
         $this->warnAboutDeprecatedStringFunction($context, 'quote', $positional);
 
         return new SassString(
-            $this->requireStringArg($positional, 0, 'string.quote')->value,
+            $this->requireStringArg(
+                $positional,
+                0,
+                'string.quote',
+            )->value,
             true,
         );
     }
@@ -222,7 +226,11 @@ final class SassStringModule extends AbstractModule
             }
         }
 
-        return $string->split($separator, $limit, $this->builtinCallReference('string.split'));
+        return $string->split(
+            $separator,
+            $limit,
+            $this->builtinCallReference('string.split'),
+        );
     }
 
     /**
@@ -339,8 +347,11 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
-    private function requireStringArg(array $positional, int $index, string $context): SassString
-    {
+    private function requireStringArg(
+        array $positional,
+        int $index,
+        string $context,
+    ): SassString {
         $value = $positional[$index];
 
         if ($value instanceof SassString) {

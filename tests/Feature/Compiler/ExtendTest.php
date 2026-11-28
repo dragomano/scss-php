@@ -198,83 +198,101 @@ describe('Compiler', function () {
             SCSS;
 
             expect(fn() => $this->compiler->compileString($source))
-                ->toThrow(SassErrorException::class, 'You may not @extend selectors across media queries.');
-        });
-
-        it('throws when the same selector is extended from different media queries', function () {
-            $source = <<<'SCSS'
-            @media screen {
-              a {@extend b !optional}
-            }
-
-            @media print {
-              a {@extend b !optional}
-            }
-            SCSS;
-
-            expect(fn() => $this->compiler->compileString($source))
                 ->toThrow(
                     SassErrorException::class,
-                    'You may not @extend the same selector from within different media queries.',
+                    'You may not @extend selectors across media queries.',
                 );
         });
 
-        it('throws when the same selector extends an undefined private placeholder from different media queries', function () {
-            $source = <<<'SCSS'
-            @media screen {
-              a {@extend %-foo !optional}
-            }
+        it(
+            'throws when the same selector is extended from different media queries',
+            function () {
+                $source = <<<'SCSS'
+                @media screen {
+                  a {@extend b !optional}
+                }
 
-            @media print {
-              a {@extend %-foo !optional}
-            }
-            SCSS;
+                @media print {
+                  a {@extend b !optional}
+                }
+                SCSS;
 
-            expect(fn() => $this->compiler->compileString($source))
-                ->toThrow(
-                    SassErrorException::class,
-                    'You may not @extend the same selector from within different media queries.',
-                );
-        });
+                expect(fn() => $this->compiler->compileString($source))
+                    ->toThrow(
+                        SassErrorException::class,
+                        'You may not @extend the same selector from within different media queries.',
+                    );
+            },
+        );
 
-        it('skips a bogus-combinator extender inside a media query without treating it as a real extend', function () {
-            $source = <<<'SCSS'
-            @media screen {
-              a > > b {
-                @extend .x;
-              }
-            }
+        it(
+            'throws when the same selector extends an undefined private placeholder from different media queries',
+            function () {
+                $source = <<<'SCSS'
+                @media screen {
+                  a {@extend %-foo !optional}
+                }
 
-            .x {
-              c: d;
-            }
-            SCSS;
+                @media print {
+                  a {@extend %-foo !optional}
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .x {
-              c: d;
-            }
-            CSS;
+                expect(fn() => $this->compiler->compileString($source))
+                    ->toThrow(
+                        SassErrorException::class,
+                        'You may not @extend the same selector from within different media queries.',
+                    );
+            },
+        );
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+        it(
+            'skips a bogus-combinator extender inside a media query without treating it as a real extend',
+            function () {
+                $source = <<<'SCSS'
+                @media screen {
+                  a > > b {
+                    @extend .x;
+                  }
+                }
 
-        it('throws when extending a rule declared outside media from an inner context', function () {
-            $source = <<<'SCSS'
-            .error {
-              border: 1px #f00;
-            }
+                .x {
+                  c: d;
+                }
+                SCSS;
 
-            @media print {
-              .note {
-                @extend .error;
-              }
-            }
-            SCSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .x {
+                  c: d;
+                }
+                CSS;
 
-            expect(fn() => $this->compiler->compileString($source))
-                ->toThrow(SassErrorException::class, 'You may not @extend selectors across media queries.');
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
+
+        it(
+            'throws when extending a rule declared outside media from an inner context',
+            function () {
+                $source = <<<'SCSS'
+                .error {
+                  border: 1px #f00;
+                }
+
+                @media print {
+                  .note {
+                    @extend .error;
+                  }
+                }
+                SCSS;
+
+                expect(fn() => $this->compiler->compileString($source))
+                    ->toThrow(
+                        SassErrorException::class,
+                        'You may not @extend selectors across media queries.',
+                    );
+            },
+        );
 
         it('extends universal selector', function () {
             $source = <<<'SCSS'
@@ -347,45 +365,48 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('extends nested selectors without generating impossible or redundant combinations', function () {
-            $source = <<<'SCSS'
-            .content nav.sidebar {
-              @extend .info;
-            }
+        it(
+            'extends nested selectors without generating impossible or redundant combinations',
+            function () {
+                $source = <<<'SCSS'
+                .content nav.sidebar {
+                  @extend .info;
+                }
 
-            p.info {
-              background-color: #dee9fc;
-            }
+                p.info {
+                  background-color: #dee9fc;
+                }
 
-            .guide .info {
-              border: 1px solid rgba(#000, 0.8);
-              border-radius: 2px;
-            }
+                .guide .info {
+                  border: 1px solid rgba(#000, 0.8);
+                  border-radius: 2px;
+                }
 
-            main.content .info {
-              font-size: 0.8em;
-            }
-            SCSS;
+                main.content .info {
+                  font-size: 0.8em;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            p.info {
-              background-color: #dee9fc;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                p.info {
+                  background-color: #dee9fc;
+                }
 
-            .guide .info, .guide .content nav.sidebar, .content .guide nav.sidebar {
-              border: 1px solid rgba(0, 0, 0, 0.8);
-              border-radius: 2px;
-            }
+                .guide .info, .guide .content nav.sidebar, .content .guide nav.sidebar {
+                  border: 1px solid rgba(0, 0, 0, 0.8);
+                  border-radius: 2px;
+                }
 
-            main.content .info, main.content nav.sidebar {
-              font-size: 0.8em;
-            }
-            CSS;
+                main.content .info, main.content nav.sidebar {
+                  font-size: 0.8em;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('combines independent extends within a complex selector', function () {
             $source = <<<'SCSS'
@@ -461,61 +482,67 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('weaves ancestor chains when extending selectors that contain combinators', function () {
-            $source = <<<'SCSS'
-            .layout > .warning .title {
-              color: red;
-            }
+        it(
+            'weaves ancestor chains when extending selectors that contain combinators',
+            function () {
+                $source = <<<'SCSS'
+                .layout > .warning .title {
+                  color: red;
+                }
 
-            .sidebar .notice {
-              @extend .warning;
-            }
-            SCSS;
+                .sidebar .notice {
+                  @extend .warning;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .layout > .warning .title, .sidebar .layout > .notice .title {
-              color: red;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .layout > .warning .title, .sidebar .layout > .notice .title {
+                  color: red;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
-        it('keeps source line breaks in combinator selector lists when other rules use @extend', function () {
-            $source = <<<'SCSS'
-            .article {
-              color: red;
-            }
+        it(
+            'keeps source line breaks in combinator selector lists when other rules use @extend',
+            function () {
+                $source = <<<'SCSS'
+                .article {
+                  color: red;
+                }
 
-            .layout {
-              .a+.b,
-              .c+.d {
-                margin: 0;
-              }
-            }
+                .layout {
+                  .a+.b,
+                  .c+.d {
+                    margin: 0;
+                  }
+                }
 
-            .featured {
-              @extend .article;
-            }
-            SCSS;
+                .featured {
+                  @extend .article;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .article, .featured {
-              color: red;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                .article, .featured {
+                  color: red;
+                }
 
-            .layout .a + .b,
-            .layout .c + .d {
-              margin: 0;
-            }
-            CSS;
+                .layout .a + .b,
+                .layout .c + .d {
+                  margin: 0;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('supports transitive extends through placeholders', function () {
             $source = <<<'SCSS'
@@ -543,31 +570,34 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('combines child combinator replacements across multiple extend targets', function () {
-            $source = <<<'SCSS'
-            .container > .item {
-              color: red;
-            }
+        it(
+            'combines child combinator replacements across multiple extend targets',
+            function () {
+                $source = <<<'SCSS'
+                .container > .item {
+                  color: red;
+                }
 
-            .panel {
-              @extend .container;
-            }
+                .panel {
+                  @extend .container;
+                }
 
-            .entry {
-              @extend .item;
-            }
-            SCSS;
+                .entry {
+                  @extend .item;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .container > .item, .container > .entry, .panel > .item, .panel > .entry {
-              color: red;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .container > .item, .container > .entry, .panel > .item, .panel > .entry {
+                  color: red;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('supports exact extend chains that end in compound selectors', function () {
             $source = <<<'SCSS'
@@ -643,161 +673,173 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('does not render placeholder selectors and only emits extended placeholders', function () {
-            $source = <<<'SCSS'
-            %message-shared {
-              border: 1px solid #ccc;
-              padding: 10px;
-              color: #333;
-            }
+        it(
+            'does not render placeholder selectors and only emits extended placeholders',
+            function () {
+                $source = <<<'SCSS'
+                %message-shared {
+                  border: 1px solid #ccc;
+                  padding: 10px;
+                  color: #333;
+                }
 
-            %equal-heights {
-              display: flex;
-              flex-wrap: wrap;
-            }
+                %equal-heights {
+                  display: flex;
+                  flex-wrap: wrap;
+                }
 
-            .message {
-              @extend %message-shared;
-            }
+                .message {
+                  @extend %message-shared;
+                }
 
-            .success {
-              @extend %message-shared;
-              border-color: green;
-            }
+                .success {
+                  @extend %message-shared;
+                  border-color: green;
+                }
 
-            .error {
-              @extend %message-shared;
-              border-color: red;
-            }
+                .error {
+                  @extend %message-shared;
+                  border-color: red;
+                }
 
-            .warning {
-              @extend %message-shared;
-              border-color: yellow;
-            }
-            SCSS;
+                .warning {
+                  @extend %message-shared;
+                  border-color: yellow;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .warning, .error, .success, .message {
-              border: 1px solid #ccc;
-              padding: 10px;
-              color: #333;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                .warning, .error, .success, .message {
+                  border: 1px solid #ccc;
+                  padding: 10px;
+                  color: #333;
+                }
 
-            .success {
-              border-color: green;
-            }
+                .success {
+                  border-color: green;
+                }
 
-            .error {
-              border-color: red;
-            }
+                .error {
+                  border-color: red;
+                }
 
-            .warning {
-              border-color: yellow;
-            }
-            CSS;
+                .warning {
+                  border-color: yellow;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
-        it('orders placeholder extenders in reverse declaration order like dart sass', function () {
-            $source = <<<'SCSS'
-            %toolbelt {
-              box-sizing: border-box;
-              border-top: 1px rgba(#000, .12) solid;
-              padding: 16px 0;
-              width: 100%;
+        it(
+            'orders placeholder extenders in reverse declaration order like dart sass',
+            function () {
+                $source = <<<'SCSS'
+                %toolbelt {
+                  box-sizing: border-box;
+                  border-top: 1px rgba(#000, .12) solid;
+                  padding: 16px 0;
+                  width: 100%;
 
-              &:hover { border: 2px rgba(#000, .5) solid; }
-            }
+                  &:hover { border: 2px rgba(#000, .5) solid; }
+                }
 
-            .action-buttons {
-              @extend %toolbelt;
-              color: #4285f4;
-            }
+                .action-buttons {
+                  @extend %toolbelt;
+                  color: #4285f4;
+                }
 
-            .reset-buttons {
-              @extend %toolbelt;
-              color: #cddc39;
-            }
-            SCSS;
+                .reset-buttons {
+                  @extend %toolbelt;
+                  color: #cddc39;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .reset-buttons, .action-buttons {
-              box-sizing: border-box;
-              border-top: 1px rgba(0, 0, 0, 0.12) solid;
-              padding: 16px 0;
-              width: 100%;
-            }
-            .reset-buttons:hover, .action-buttons:hover {
-              border: 2px rgba(0, 0, 0, 0.5) solid;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                .reset-buttons, .action-buttons {
+                  box-sizing: border-box;
+                  border-top: 1px rgba(0, 0, 0, 0.12) solid;
+                  padding: 16px 0;
+                  width: 100%;
+                }
+                .reset-buttons:hover, .action-buttons:hover {
+                  border: 2px rgba(0, 0, 0, 0.5) solid;
+                }
 
-            .action-buttons {
-              color: #4285f4;
-            }
+                .action-buttons {
+                  color: #4285f4;
+                }
 
-            .reset-buttons {
-              color: #cddc39;
-            }
-            CSS;
+                .reset-buttons {
+                  color: #cddc39;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
-        it('orders many simple extenders in reverse declaration order like dart sass', function () {
-            $source = <<<'SCSS'
-            .s {
-              color: red;
-            }
+        it(
+            'orders many simple extenders in reverse declaration order like dart sass',
+            function () {
+                $source = <<<'SCSS'
+                .s {
+                  color: red;
+                }
 
-            @for $i from 1 through 1000 {
-              .c#{$i} {
-                @extend .s;
-              }
-            }
-            SCSS;
+                @for $i from 1 through 1000 {
+                  .c#{$i} {
+                    @extend .s;
+                  }
+                }
+                SCSS;
 
-            $selectors = array_map(
-                static fn(int $index): string => '.c' . $index,
-                range(1000, 1),
-            );
+                $selectors = array_map(
+                    static fn(int $index): string => '.c' . $index,
+                    range(1000, 1),
+                );
 
-            $expected = /** @lang text */ '.s, ' . implode(', ', $selectors) . <<<'CSS'
-             {
-              color: red;
-            }
-            CSS;
+                $expected = /** @lang text */ '.s, ' . implode(', ', $selectors) . <<<'CSS'
+                 {
+                  color: red;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
-        it('omits placeholder-only rules and placeholder parts in mixed selector lists without extends', function () {
-            $source = <<<'SCSS'
-            .alert:hover, %strong-alert {
-              font-weight: bold;
-            }
+        it(
+            'omits placeholder-only rules and placeholder parts in mixed selector lists without extends',
+            function () {
+                $source = <<<'SCSS'
+                .alert:hover, %strong-alert {
+                  font-weight: bold;
+                }
 
-            %strong-alert:hover {
-              color: red;
-            }
-            SCSS;
+                %strong-alert:hover {
+                  color: red;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .alert:hover {
-              font-weight: bold;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .alert:hover {
+                  font-weight: bold;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('omits invalid repeated combinators from emitted css', function () {
             $source = <<<'SCSS'
@@ -809,108 +851,132 @@ describe('Compiler', function () {
             expect($this->compiler->compileString($source))->toEqualCss('');
         });
 
-        it('treats private placeholders from other modules as unavailable extend targets', function () {
-            $tmpDir = sys_get_temp_dir() . '/dart-sass-private-placeholder-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+        it(
+            'treats private placeholders from other modules as unavailable extend targets',
+            function () {
+                $tmpDir = sys_get_temp_dir() . '/dart-sass-private-placeholder-' . uniqid(
+                    '',
+                    true,
+                );
+                mkdir(
+                    $tmpDir,
+                    0777,
+                    true,
+                );
 
-            $modulePath = $tmpDir . '/_private.scss';
-            file_put_contents($modulePath, <<<'SCSS'
-            %-hidden {
-              color: red;
-            }
-            SCSS);
+                $modulePath = $tmpDir . '/_private.scss';
+                file_put_contents($modulePath, <<<'SCSS'
+                %-hidden {
+                  color: red;
+                }
+                SCSS);
 
-            try {
-                $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
+                try {
+                    $compiler = new Compiler(loader: new Loader([
+                        $tmpDir,
+                    ]), logger: $this->logger);
 
-                $source = <<<'SCSS'
-                @use 'private';
+                    $source = <<<'SCSS'
+                    @use 'private';
 
-                .case {
-                  @extend %-hidden;
+                    .case {
+                      @extend %-hidden;
+                    }
+                    SCSS;
+
+                    expect(fn() => $compiler->compileString($source))
+                        ->toThrow(
+                            SassErrorException::class,
+                            'The target selector was not found.',
+                        );
+                } finally {
+                    if (file_exists($modulePath)) {
+                        unlink($modulePath);
+                    }
+
+                    if (is_dir($tmpDir)) {
+                        rmdir($tmpDir);
+                    }
+                }
+            },
+        );
+
+        it(
+            'collects extensions through mixin content with its call-site variables and media context',
+            function () {
+                $scss = <<<'SCSS'
+                @function viewport($limit) {
+                  @return $limit + 36px;
+                }
+
+                @mixin media-up($min, $width: $min) {
+                  @media (min-width: $width) {
+                    @content($min);
+                  }
+                }
+
+                @each $name, $limit in (sm: 540px, md: 720px) {
+                  $min: viewport($limit);
+
+                  @include media-up($min: $min) using ($min) {
+                    %container-#{$name} {
+                      min-width: $min;
+                      max-width: $limit;
+                    }
+
+                    .container {
+                      @extend %container-#{$name};
+                    }
+                  }
                 }
                 SCSS;
 
-                expect(fn() => $compiler->compileString($source))
-                    ->toThrow(SassErrorException::class, 'The target selector was not found.');
-            } finally {
-                if (file_exists($modulePath)) {
-                    unlink($modulePath);
+                $expected = /** @lang text */ <<<'CSS'
+                @media (min-width: 576px) {
+                  .container {
+                    min-width: 576px;
+                    max-width: 540px;
+                  }
+                }
+                @media (min-width: 756px) {
+                  .container {
+                    min-width: 756px;
+                    max-width: 720px;
+                  }
+                }
+                CSS;
+
+                expect($this->compiler->compileString($scss))->toEqualCss($expected);
+            },
+        );
+
+        it(
+            'extends a placeholder from content directly inside the including rule',
+            function () {
+                $scss = <<<'SCSS'
+                @mixin wrapper {
+                  @content;
                 }
 
-                if (is_dir($tmpDir)) {
-                    rmdir($tmpDir);
+                %panel { color: red; }
+
+                .panel {
+                  @include wrapper {
+                    @extend %panel;
+                  }
                 }
-            }
-        });
+                SCSS;
 
-        it('collects extensions through mixin content with its call-site variables and media context', function () {
-            $scss = <<<'SCSS'
-            @function viewport($limit) {
-              @return $limit + 36px;
-            }
-
-            @mixin media-up($min, $width: $min) {
-              @media (min-width: $width) {
-                @content($min);
-              }
-            }
-
-            @each $name, $limit in (sm: 540px, md: 720px) {
-              $min: viewport($limit);
-
-              @include media-up($min: $min) using ($min) {
-                %container-#{$name} {
-                  min-width: $min;
-                  max-width: $limit;
-                }
-
-                .container {
-                  @extend %container-#{$name};
-                }
-              }
-            }
-            SCSS;
-
-            $expected = /** @lang text */ <<<'CSS'
-            @media (min-width: 576px) {
-              .container {
-                min-width: 576px;
-                max-width: 540px;
-              }
-            }
-            @media (min-width: 756px) {
-              .container {
-                min-width: 756px;
-                max-width: 720px;
-              }
-            }
-            CSS;
-
-            expect($this->compiler->compileString($scss))->toEqualCss($expected);
-        });
-
-        it('extends a placeholder from content directly inside the including rule', function () {
-            $scss = <<<'SCSS'
-            @mixin wrapper {
-              @content;
-            }
-
-            %panel { color: red; }
-
-            .panel {
-              @include wrapper {
-                @extend %panel;
-              }
-            }
-            SCSS;
-
-            expect($this->compiler->compileString($scss))->toEqualCss(/** @lang text */ <<<'CSS'
-            .panel {
-              color: red;
-            }
-            CSS);
-        });
+                expect($this->compiler->compileString($scss))->toEqualCss(
+                    /** @lang text */
+                    <<<'CSS'
+                    .panel {
+                      color: red;
+                    }
+                    CSS,
+                );
+            },
+        );
 
         it('rejects extensions emitted by a mixin without a style rule', function () {
             $scss = <<<'SCSS'
@@ -923,18 +989,21 @@ describe('Compiler', function () {
                 ->toThrow(ExtendOutsideStyleRuleException::class);
         });
 
-        it('reports a missing mixin argument when rendering a call that could not be collected', function () {
-            $scss = <<<'SCSS'
-            @mixin wrapper($required) { @content; }
-            %panel { color: red; }
-            @include wrapper {
-              .panel { @extend %panel; }
-            }
-            SCSS;
+        it(
+            'reports a missing mixin argument when rendering a call that could not be collected',
+            function () {
+                $scss = <<<'SCSS'
+                @mixin wrapper($required) { @content; }
+                %panel { color: red; }
+                @include wrapper {
+                  .panel { @extend %panel; }
+                }
+                SCSS;
 
-            expect(fn() => $this->compiler->compileString($scss))
-                ->toThrow(MissingArgumentException::class);
-        });
+                expect(fn() => $this->compiler->compileString($scss))
+                    ->toThrow(MissingArgumentException::class);
+            },
+        );
 
         it('rejects a compound extend target inside mixin content', function () {
             $scss = <<<'SCSS'
@@ -968,7 +1037,10 @@ describe('Compiler', function () {
             SCSS;
 
             expect(fn() => $this->compiler->compileString($scss))
-                ->toThrow(SassErrorException::class, 'You may not @extend selectors across media queries.');
+                ->toThrow(
+                    SassErrorException::class,
+                    'You may not @extend selectors across media queries.',
+                );
         });
 
         it('compiles many @extend directives without performance regression', function () {

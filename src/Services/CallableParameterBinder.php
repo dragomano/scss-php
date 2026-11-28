@@ -85,13 +85,18 @@ final readonly class CallableParameterBinder
             $actual  = count($resolvedPositional);
 
             if ($actual > $maximum) {
-                throw new TooManyArgumentsException($maximum, $actual, $resolvedNamed !== []);
+                throw new TooManyArgumentsException(
+                    $maximum,
+                    $actual,
+                    $resolvedNamed !== [],
+                );
             }
 
             if ($unmatchedNamed !== []) {
-                throw new UnknownParameterException(
-                    ...array_map(strval(...), array_keys($unmatchedNamed)),
-                );
+                throw new UnknownParameterException(...array_map(
+                    strval(...),
+                    array_keys($unmatchedNamed),
+                ), );
             }
         }
 

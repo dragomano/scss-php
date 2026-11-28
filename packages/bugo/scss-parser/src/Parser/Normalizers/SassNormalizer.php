@@ -139,7 +139,11 @@ final readonly class SassNormalizer implements SourceNormalizer
 
                 $commentLine = $line;
 
-                $positions?->startLine($index + 1, 1, strlen($line));
+                $positions?->startLine(
+                    $index + 1,
+                    1,
+                    strlen($line),
+                );
 
                 while (
                     $this->hasUnclosedInterpolation($commentLine)
@@ -374,7 +378,12 @@ final readonly class SassNormalizer implements SourceNormalizer
                     $indentLength,
                 );
             } elseif ($this->startsWithAtKeyword($trimmed, ['media'])) {
-                $this->appendNormalizedLine($result, $indent . $this->ensureBlockHeaderHasOpeningBrace($trimmed), $positions, $indentLength);
+                $this->appendNormalizedLine(
+                    $result,
+                    $indent . $this->ensureBlockHeaderHasOpeningBrace($trimmed),
+                    $positions,
+                    $indentLength,
+                );
 
                 $stack[] = ['level' => $level, 'spaces' => $leadingSpaces];
             } elseif (
@@ -470,7 +479,11 @@ final readonly class SassNormalizer implements SourceNormalizer
         $max          = count($lines);
         $prefixLength = strlen($prefix);
 
-        $positions?->startLine($index + 1, $inBase + 1, strlen(ltrim($head)));
+        $positions?->startLine(
+            $index + 1,
+            $inBase + 1,
+            strlen(ltrim($head)),
+        );
 
         if ($this->loudCommentHeadIsEmpty(ltrim($head)) && $index + 1 < $max) {
             $nextLine = rtrim($lines[$index + 1], "\r\n");
@@ -676,7 +689,12 @@ final readonly class SassNormalizer implements SourceNormalizer
         int $column = 1,
     ): string {
         if ($positions !== null && trim($fragment) !== '') {
-            $positions->append(strlen($prefix), $sourceIndex + 1, $column, strlen($fragment));
+            $positions->append(
+                strlen($prefix),
+                $sourceIndex + 1,
+                $column,
+                strlen($fragment),
+            );
         }
 
         return $prefix . $fragment;
@@ -795,7 +813,11 @@ final readonly class SassNormalizer implements SourceNormalizer
             $line    = rtrim($lines[$index], "\r\n");
             $trimmed = ltrim($line);
 
-            if (! in_array(rtrim($trimmed), self::DIRECTIVE_HEADER_KEYWORDS, true)) {
+            if (! in_array(
+                rtrim($trimmed),
+                self::DIRECTIVE_HEADER_KEYWORDS,
+                true,
+            )) {
                 continue;
             }
 
@@ -843,7 +865,10 @@ final readonly class SassNormalizer implements SourceNormalizer
 
         if (
             $next === ''
-            || ($next < "\x80" && ctype_alnum($next))
+            || (
+                $next < "\x80"
+                && ctype_alnum($next)
+            )
             || $next === '_'
             || $next === ' '
         ) {
@@ -1505,7 +1530,10 @@ final readonly class SassNormalizer implements SourceNormalizer
                 $nextTrimmed = ltrim($nextLine);
 
                 $candidate = $this->joinSourceLine(
-                    $candidate . $this->parenthesizedContinuationSeparator($candidate, $nextTrimmed),
+                    $candidate . $this->parenthesizedContinuationSeparator(
+                        $candidate,
+                        $nextTrimmed,
+                    ),
                     $nextTrimmed,
                     $index + 1,
                     $positions,
@@ -1608,7 +1636,10 @@ final readonly class SassNormalizer implements SourceNormalizer
             }
 
             $candidate = $this->joinSourceLine(
-                $candidate . $this->interpolationContinuationSeparator($candidate, $nextTrimmed),
+                $candidate . $this->interpolationContinuationSeparator(
+                    $candidate,
+                    $nextTrimmed,
+                ),
                 $nextTrimmed,
                 $index + 1,
                 $positions,
@@ -1747,7 +1778,10 @@ final readonly class SassNormalizer implements SourceNormalizer
     {
         if (
             str_starts_with($line, '$')
-            || ($line[0] < "\x80" && ctype_digit($line[0]))
+            || (
+                $line[0] < "\x80"
+                && ctype_digit($line[0])
+            )
             || str_starts_with($line, ',')
         ) {
             return true;
@@ -2146,7 +2180,8 @@ final readonly class SassNormalizer implements SourceNormalizer
                 $next = $line[$nextIndex];
 
                 if (
-                    ! ($next < "\x80" && ctype_alnum($next))
+                    ! ($next < "\x80"
+                        && ctype_alnum($next))
                     && $next !== '_'
                     && $next !== '-'
                 ) {

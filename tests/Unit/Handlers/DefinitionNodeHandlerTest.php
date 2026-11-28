@@ -27,12 +27,18 @@ it('registers functions mixins and variables in scope', function () {
         $ctx,
     );
     $runtime->dispatcher()->compileWithContext(
-        new ModuleVarDeclarationNode('theme', 'tone', new NumberNode(3)),
+        new ModuleVarDeclarationNode(
+            'theme',
+            'tone',
+            new NumberNode(3),
+        ),
         $ctx,
     );
 
     expect($ctx->env->getCurrentScope()->hasFunction('size'))->toBeTrue()
         ->and($ctx->env->getCurrentScope()->hasMixin('box'))->toBeTrue()
-        ->and($ctx->env->getCurrentScope()->getVariable('gap'))->toBeInstanceOf(SassNumber::class)
+        ->and($ctx->env->getCurrentScope()->getVariable('gap'))->toBeInstanceOf(
+            SassNumber::class,
+        )
         ->and($moduleScope->getVariable('tone')->value)->toBe(3);
 });

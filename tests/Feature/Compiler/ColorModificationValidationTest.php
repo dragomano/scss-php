@@ -27,55 +27,101 @@ describe('Color modification validation', function () {
         $amount = $mode === 'scale' ? '50%' : '.5';
         $source = '@use "sass:color"; @use "sass:meta"; a { value: color.' . $mode . '(' . $color . ', $alpha: ' . $amount . '); }';
 
-        expect(fn() => (new Compiler())->compileString($source))->toThrow(SassArgumentException::class);
+        expect(fn() => (new Compiler())->compileString($source))->toThrow(
+            SassArgumentException::class,
+        );
     })->with(['adjust', 'change', 'scale'])->with([
         '1', 'null', 'none', '"red"', 'unquote("red")', 'var(--color)', 'currentColor', '(red, blue)', '(a: b)', 'true',
         'rgb(var(--r) 0 0)', 'meta.call(meta.get-function("rgb", $css: true), 1, 2, 3)',
     ]);
 
-    it('rejects extra positional arguments and recovers on the next compilation', function (string $mode) {
-        $compiler = new Compiler();
+    it(
+        'rejects extra positional arguments and recovers on the next compilation',
+        function (string $mode) {
+            $compiler = new Compiler();
 
-        expect(fn() => $compiler->compileString('@use "sass:color"; a { value: color.' . $mode . '(#369, 1); }'))
-            ->toThrow(InvalidColorChannelsException::class, 'Only one positional argument is allowed.');
+            expect(
+                fn() => $compiler->compileString(
+                    '@use "sass:color"; a { value: color.' . $mode . '(#369, 1); }',
+                ),
+            )
+                ->toThrow(
+                    InvalidColorChannelsException::class,
+                    'Only one positional argument is allowed.',
+                );
 
-        $expected = /** @lang text */ <<<'CSS'
-        a {
-          value: 0.5;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            a {
+              value: 0.5;
+            }
+            CSS;
 
-        expect($compiler->compileString('@use "sass:color"; a { value: color.channel(color.change(#369, $alpha: .5), "alpha"); }'))
-            ->toEqualCss($expected);
-    })->with(['adjust', 'change', 'scale']);
+            expect(
+                $compiler->compileString(
+                    '@use "sass:color"; a { value: color.channel(color.change(#369, $alpha: .5), "alpha"); }',
+                ),
+            )
+                ->toEqualCss($expected);
+        },
+    )->with(['adjust', 'change', 'scale']);
 
-    it('rejects legacy parameter aliases as unknown modifier channels', function (string $mode, string $channel) {
-        $source = '@use "sass:color"; a { value: color.' . $mode . '(#369, $' . $channel . ': 10); }';
+    it(
+        'rejects legacy parameter aliases as unknown modifier channels',
+        function (string $mode, string $channel) {
+            $source = '@use "sass:color"; a { value: color.' . $mode . '(#369, $' . $channel . ': 10); }';
 
-        expect(fn() => (new Compiler())->compileString($source))
-            ->toThrow(UnknownColorChannelException::class, "Unknown rgb channel '$channel'.");
-    })->with(['adjust', 'change', 'scale'])->with(['amount', 'degrees', 'channel']);
+            expect(fn() => (new Compiler())->compileString($source))
+                ->toThrow(
+                    UnknownColorChannelException::class,
+                    "Unknown rgb channel '$channel'.",
+                );
+        },
+    )->with(['adjust', 'change', 'scale'])->with(['amount', 'degrees', 'channel']);
 
     it('rejects invalid scale inputs', function (string $argument) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a { value: color.scale(#369, ' . $argument . '); }'))
+        expect(
+            fn() => (new Compiler())->compileString(
+                '@use "sass:color"; a { value: color.scale(#369, ' . $argument . '); }',
+            ),
+        )
             ->toThrow(SassArgumentException::class);
     })->with([
         '$red: 50', '$red: 10px', '$red: 101%', '$alpha: -101%', '$red: none', '$alpha: null', '$hue: 10%',
         '$red: calc(NaN * 1%)', '$alpha: calc(infinity * 1%)', '$alpha: calc(-infinity * 1%)',
     ]);
 
-    it('rejects invalid change alpha instead of silently clamping it', function (string $value) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a { value: color.change(#369, $alpha: ' . $value . '); }'))
-            ->toThrow(InvalidColorChannelsException::class, '$alpha: Expected');
-    })->with(['-.001', '1.001', '150%', 'calc(NaN)', 'calc(infinity)', 'calc(-infinity)']);
+    it(
+        'rejects invalid change alpha instead of silently clamping it',
+        function (string $value) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    '@use "sass:color"; a { value: color.change(#369, $alpha: ' . $value . '); }',
+                ),
+            )
+                ->toThrow(InvalidColorChannelsException::class, '$alpha: Expected');
+        },
+    )->with(['-.001', '1.001', '150%', 'calc(NaN)', 'calc(infinity)', 'calc(-infinity)']);
 
-    it('keeps quoted none and quoted spaces distinct from keywords', function (string $mode, string $argument) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a { value: color.' . $mode . '(#369, ' . $argument . '); }'))
-            ->toThrow(SassArgumentException::class);
-    })->with(['adjust', 'change', 'scale'])->with(['$red: "none"', '$alpha: "none"', '$space: "rgb"']);
+    it(
+        'keeps quoted none and quoted spaces distinct from keywords',
+        function (string $mode, string $argument) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    '@use "sass:color"; a { value: color.' . $mode . '(#369, ' . $argument . '); }',
+                ),
+            )
+                ->toThrow(SassArgumentException::class);
+        },
+    )->with(['adjust', 'change', 'scale'])->with(
+        ['$red: "none"', '$alpha: "none"', '$space: "rgb"'],
+    );
 
     it('validates units in modern and hwb channels', function (string $expression) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a { value: ' . $expression . '; }'))
+        expect(
+            fn() => (new Compiler())->compileString(
+                '@use "sass:color"; a { value: ' . $expression . '; }',
+            ),
+        )
             ->toThrow(InvalidColorChannelsException::class);
     })->with([
         'color.adjust(#369, $red: 1px)',

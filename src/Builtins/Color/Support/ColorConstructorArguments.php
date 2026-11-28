@@ -120,7 +120,10 @@ final readonly class ColorConstructorArguments
         if (
             $alpha !== null
             && $this->divisionHead($channels) !== null
-            && (! $legacy || $this->isSymbolic($first, true))
+            && (
+                ! $legacy
+                || $this->isSymbolic($first, true)
+            )
         ) {
             return $this->cssCall($name, $channels, $alpha, spacedSlash: $spacedSlash);
         }
@@ -190,7 +193,10 @@ final readonly class ColorConstructorArguments
             if (
                 $channel instanceof SassNumber
                 || $this->isMissing($channel)
-                && (! $hasSeparateArguments || $space === 'hwb')
+                && (
+                    ! $hasSeparateArguments
+                    || $space === 'hwb'
+                )
             ) {
                 continue;
             }
@@ -209,14 +215,19 @@ final readonly class ColorConstructorArguments
             if (
                 ! $legacy
                 || $hasSeparateArguments
-                && ! ($space === 'hwb' && $channel instanceof SassList)
+                && ! (
+                    $space === 'hwb'
+                    && $channel instanceof SassList
+                )
             ) {
                 throw new MissingFunctionArgumentsException($context, 'number arguments');
             }
 
             throw InvalidColorChannelsException::channelType(
                 $argument,
-                $this->schema->channelNamesForSpace($space)[$index] ?? 'channel ' . ($index + 1),
+                $this->schema->channelNamesForSpace(
+                    $space,
+                )[$index] ?? 'channel ' . ($index + 1),
                 $this->describe($channel),
             );
         }
@@ -230,7 +241,9 @@ final readonly class ColorConstructorArguments
                 $name,
                 [...$description, ...$channels],
                 $alpha,
-                $hasSeparateArguments || ($legacy && $space !== 'hwb' && count($channels) === 3),
+                $hasSeparateArguments || ($legacy && $space !== 'hwb' && count(
+                    $channels,
+                ) === 3),
                 $spacedSlash,
             );
         }
@@ -248,14 +261,19 @@ final readonly class ColorConstructorArguments
                 $name,
                 [...$description, ...$channels],
                 $alpha,
-                $hasSeparateArguments || ($legacy && $space !== 'hwb' && count($channels) === 3),
+                $hasSeparateArguments || ($legacy && $space !== 'hwb' && count(
+                    $channels,
+                ) === 3),
                 $spacedSlash,
             );
         }
 
         if (count($channels) !== 3) {
             if (! $legacy) {
-                throw InvalidColorChannelsException::constructorChannels($space, count($channels));
+                throw InvalidColorChannelsException::constructorChannels(
+                    $space,
+                    count($channels),
+                );
             }
 
             throw InvalidColorChannelsException::channelCount(
@@ -312,7 +330,11 @@ final readonly class ColorConstructorArguments
         if (
             $input instanceof SassList
             && ! $input->bracketed
-            && in_array($input->separator, ['slash', '/'], true)
+            && in_array(
+                $input->separator,
+                ['slash', '/'],
+                true,
+            )
         ) {
             if (count($input->items) !== 2) {
                 throw InvalidColorChannelsException::slashElementCount(
@@ -373,7 +395,10 @@ final readonly class ColorConstructorArguments
                 $items = $this->evaluateChannelDivision($value->items);
 
                 if ($items !== $value->items) {
-                    $value = count($items) === 1 ? $items[0] : new SassList($items, parenthesized: $value->parenthesized);
+                    $value = count($items) === 1 ? $items[0] : new SassList(
+                        $items,
+                        parenthesized: $value->parenthesized,
+                    );
                 }
             }
 
@@ -395,7 +420,13 @@ final readonly class ColorConstructorArguments
                 continue;
             }
 
-            $division = NumberArithmetic::applyOperator($left, '/', $right, insideCalc: true, isLiteral: false);
+            $division = NumberArithmetic::applyOperator(
+                $left,
+                '/',
+                $right,
+                insideCalc: true,
+                isLiteral: false,
+            );
 
             $resolved = [
                 ...array_slice($resolved, 0, $index),
@@ -470,13 +501,19 @@ final readonly class ColorConstructorArguments
         string $name,
     ): float {
         if ($space === 'hsl' || ($space === 'hwb' && $type === 'hue')) {
-            return ColorChannelDecoder::normalizeChannelValue(
-                ColorChannelDecoder::decode((float) $channel->value, $channel->unit, $type),
-            );
+            return ColorChannelDecoder::normalizeChannelValue(ColorChannelDecoder::decode(
+                (float) $channel->value,
+                $channel->unit,
+                $type,
+            ), );
         }
 
         if ($space === 'hwb') {
-            return ColorChannelDecoder::decodeHwbConstructorChannel($channel->value, $channel->unit, $name);
+            return ColorChannelDecoder::decodeHwbConstructorChannel(
+                $channel->value,
+                $channel->unit,
+                $name,
+            );
         }
 
         $value = ColorChannelDecoder::decodeConstructor(
@@ -530,7 +567,9 @@ final readonly class ColorConstructorArguments
 
         return $this->isCall($value, self::SPECIAL_NUMBERS)
             || ($allowCalculations && ($value instanceof SassCalculation
-                || ($value instanceof SassCssFunction && SassCalculation::isCalculationFunctionName($value->name))));
+                || ($value instanceof SassCssFunction && SassCalculation::isCalculationFunctionName(
+                    $value->name,
+                ))));
     }
 
     /** @param list<SassValue> $values */
@@ -554,7 +593,11 @@ final readonly class ColorConstructorArguments
     public function isCall(SassValue $value, array $names): bool
     {
         if ($value instanceof SassCssFunction || $value instanceof SassCalculation) {
-            return in_array(strtolower($value->name), $names, true);
+            return in_array(
+                strtolower($value->name),
+                $names,
+                true,
+            );
         }
 
         if ($value instanceof SassString && ! $value->quoted) {
@@ -574,7 +617,11 @@ final readonly class ColorConstructorArguments
     {
         if (
             $value instanceof SassNull
-            || ($value instanceof SassString && ! $value->quoted && $value->value === '')
+            || (
+                $value instanceof SassString
+                && ! $value->quoted
+                && $value->value === ''
+            )
         ) {
             return null;
         }

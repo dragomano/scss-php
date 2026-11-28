@@ -39,20 +39,48 @@ describe('Sass truthiness', function () {
         'empty quoted string'   => [new SassString('', true), true],
         'string false'          => [new SassString('false'), true],
         'string null'           => [new SassString('null', true), true],
-        'color'                 => [new SassColor('rgb', [0.0, 0.0, 0.0], 0.0), true],
-        'missing color'         => [new SassColor('oklch', [null, null, null], null), true],
+        'color'                 => [new SassColor(
+            'rgb',
+            [0.0, 0.0, 0.0],
+            0.0,
+        ), true],
+        'missing color'         => [new SassColor(
+            'oklch',
+            [null, null, null],
+            null,
+        ), true],
         'empty list'            => [new SassList(), true],
-        'list of false values'  => [fn() => new SassList([SassBoolean::fromBool(false), SassNull::instance()]), true],
+        'list of false values'  => [fn() => new SassList([
+            SassBoolean::fromBool(false),
+            SassNull::instance(),
+        ]), true],
         'empty argument list'   => [new SassArgumentList(), true],
-        'keyword arguments'     => [fn() => new SassArgumentList(keywords: ['key' => SassNull::instance()]), true],
+        'keyword arguments'     => [fn() => new SassArgumentList(
+            keywords: ['key' => SassNull::instance()],
+        ), true],
         'empty map'             => [new SassMap([]), true],
-        'map containing false'  => [fn() => new SassMap([['key' => new SassString('key'), 'value' => SassBoolean::fromBool(false)]]), true],
+        'map containing false'  => [fn() => new SassMap([['key' => new SassString(
+            'key',
+        ), 'value' => SassBoolean::fromBool(
+            false,
+        )]]), true],
         'calculation'           => [new SassCalculation('calc', [new SassNumber(0)]), true],
-        'calculation group'     => [fn() => new SassCalculationGroup(SassNull::instance()), true],
-        'calculation operation' => [new SassCalculationOperation(CalculationOperator::Add, new SassNumber(0), new SassNumber(0)), true],
+        'calculation group'     => [fn() => new SassCalculationGroup(
+            SassNull::instance(),
+        ), true],
+        'calculation operation' => [
+            new SassCalculationOperation(
+                CalculationOperator::Add,
+                new SassNumber(0),
+                new SassNumber(0),
+            ),
+            true,
+        ],
         'calculation sequence'  => [new SassCalculationSequence(), true],
         'calculation operator'  => [CalculationOperator::Add, true],
-        'ready css call'        => [fn() => new SassCssFunction('calc', [SassBoolean::fromBool(false)]), true],
+        'ready css call'        => [fn() => new SassCssFunction('calc', [
+            SassBoolean::fromBool(false),
+        ]), true],
         'slash marker'          => [new SassSlashOperator(), true],
         'function reference'    => [new SassFunctionRef('sample'), true],
         'css reference'         => [new SassFunctionRef('sample', css: true), true],

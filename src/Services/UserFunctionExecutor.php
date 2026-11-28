@@ -70,7 +70,10 @@ final readonly class UserFunctionExecutor
                     $positional,
                     $named,
                     $currentScope,
-                    fn(AstNode $defaultValue): SassValue => $this->valueEvaluator->evaluate($defaultValue, $env),
+                    fn(AstNode $defaultValue): SassValue => $this->valueEvaluator->evaluate(
+                        $defaultValue,
+                        $env,
+                    ),
                     $restSeparator,
                 );
 
@@ -150,7 +153,10 @@ final readonly class UserFunctionExecutor
                         $to,
                         $statement->inclusive,
                         function (int $i) use ($statement, $unit, $env, &$result) {
-                            $env->getCurrentScope()->setVariable($statement->variable, new SassNumber($i, $unit));
+                            $env->getCurrentScope()->setVariable(
+                                $statement->variable,
+                                new SassNumber($i, $unit),
+                            );
 
                             $result = $this->runStatements($statement->body, $env);
 
@@ -212,7 +218,11 @@ final readonly class UserFunctionExecutor
                     $env->getCurrentScope()->markAsFlowControlScope();
 
                     $this->loopIterator->whileLoop(
-                        fn(): bool => $this->condition->evaluate($statement->condition, $env, origin: $statement),
+                        fn(): bool => $this->condition->evaluate(
+                            $statement->condition,
+                            $env,
+                            origin: $statement,
+                        ),
                         function () use ($statement, $env, &$result): bool {
                             $result = $this->runStatements($statement->body, $env);
 
@@ -231,7 +241,11 @@ final readonly class UserFunctionExecutor
             }
 
             if ($statement instanceof IfNode) {
-                if ($this->condition->evaluate($statement->condition, $env, origin: $statement)) {
+                if ($this->condition->evaluate(
+                    $statement->condition,
+                    $env,
+                    origin: $statement,
+                )) {
                     $result = $this->runIfBody($statement->body, $env);
 
                     if ($result !== null) {

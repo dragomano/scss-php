@@ -224,7 +224,9 @@ describe('Sass List Module Feature', function () {
             $this->compiler->compileString($scss);
 
             expect($this->logger->records)->toHaveCount(1)
-                ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> 1px / 50px / 100px');
+                ->and($this->logger->records[0]['message'])->toBe(
+                    'input.scss:2 >>> 1px / 50px / 100px',
+                );
         });
     });
 
@@ -461,23 +463,41 @@ describe('Sass List Module Feature', function () {
         $this->compiler->compileString($scss);
 
         expect($this->logger->records)->toHaveCount(18)
-            ->and($this->logger->records[0]['message'])->toContain('append() is deprecated. Suggestion: list.append(10px 20px, 30px 40px)')
+            ->and($this->logger->records[0]['message'])->toContain(
+                'append() is deprecated. Suggestion: list.append(10px 20px, 30px 40px)',
+            )
             ->and($this->logger->records[1]['message'])->toContain('10px 20px 30px 40px')
-            ->and($this->logger->records[2]['message'])->toContain('index() is deprecated. Suggestion: list.index(1px solid red, 1px)')
+            ->and($this->logger->records[2]['message'])->toContain(
+                'index() is deprecated. Suggestion: list.index(1px solid red, 1px)',
+            )
             ->and($this->logger->records[3]['message'])->toContain('1')
-            ->and($this->logger->records[4]['message'])->toContain('is-bracketed() is deprecated. Suggestion: list.is-bracketed(1px 2px 3px)')
+            ->and($this->logger->records[4]['message'])->toContain(
+                'is-bracketed() is deprecated. Suggestion: list.is-bracketed(1px 2px 3px)',
+            )
             ->and($this->logger->records[5]['message'])->toContain('false')
-            ->and($this->logger->records[6]['message'])->toContain('join() is deprecated. Suggestion: list.join(10px 20px, 30px 40px)')
+            ->and($this->logger->records[6]['message'])->toContain(
+                'join() is deprecated. Suggestion: list.join(10px 20px, 30px 40px)',
+            )
             ->and($this->logger->records[7]['message'])->toContain('10px 20px 30px 40px')
-            ->and($this->logger->records[8]['message'])->toContain('length() is deprecated. Suggestion: list.length((width: 10px, height: 20px))')
+            ->and($this->logger->records[8]['message'])->toContain(
+                'length() is deprecated. Suggestion: list.length((width: 10px, height: 20px))',
+            )
             ->and($this->logger->records[9]['message'])->toContain('2')
-            ->and($this->logger->records[10]['message'])->toContain('nth() is deprecated. Suggestion: list.nth([line1, line2, line3], -1)')
+            ->and($this->logger->records[10]['message'])->toContain(
+                'nth() is deprecated. Suggestion: list.nth([line1, line2, line3], -1)',
+            )
             ->and($this->logger->records[11]['message'])->toContain('line3')
-            ->and($this->logger->records[12]['message'])->toContain('list-separator() is deprecated. Suggestion: list.separator((1px, 2px, 3px))')
+            ->and($this->logger->records[12]['message'])->toContain(
+                'list-separator() is deprecated. Suggestion: list.separator((1px, 2px, 3px))',
+            )
             ->and($this->logger->records[13]['message'])->toContain('comma')
-            ->and($this->logger->records[14]['message'])->toContain('set-nth() is deprecated. Suggestion: list.set-nth((Helvetica, Arial, sans-serif), 3, Roboto)')
+            ->and($this->logger->records[14]['message'])->toContain(
+                'set-nth() is deprecated. Suggestion: list.set-nth((Helvetica, Arial, sans-serif), 3, Roboto)',
+            )
             ->and($this->logger->records[15]['message'])->toContain('Helvetica, Arial, Roboto')
-            ->and($this->logger->records[16]['message'])->toContain('zip() is deprecated. Suggestion: list.zip(10px 50px 100px, short mid)')
+            ->and($this->logger->records[16]['message'])->toContain(
+                'zip() is deprecated. Suggestion: list.zip(10px 50px 100px, short mid)',
+            )
             ->and($this->logger->records[17]['message'])->toContain('10px short, 50px mid');
     });
 });

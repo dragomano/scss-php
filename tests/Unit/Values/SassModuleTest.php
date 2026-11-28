@@ -19,7 +19,9 @@ describe('SassModule', function () {
     });
 
     it('serializes its data through the output serializer', function () {
-        expect((new ValueSerializer())->serialize(new SassModule(builtinName: 'color')))->toBe('get-module("color")')
+        expect((new ValueSerializer())->serialize(new SassModule(builtinName: 'color')))->toBe(
+            'get-module("color")',
+        )
             ->and((new ValueSerializer())->serialize(new SassModule()))->toBe('get-module()');
     });
 });

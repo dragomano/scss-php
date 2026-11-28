@@ -13,12 +13,15 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\ValueEquality;
 
 describe(CssFunctionResult::class, function () {
-    it('creates an unquoted string from prepared argument text', function (string $name, array $arguments, string $expected) {
-        $value = CssFunctionResult::fromArgumentTexts($name, $arguments);
+    it(
+        'creates an unquoted string from prepared argument text',
+        function (string $name, array $arguments, string $expected) {
+            $value = CssFunctionResult::fromArgumentTexts($name, $arguments);
 
-        expect($value->value)->toBe($expected)
-            ->and($value->quoted)->toBeFalse();
-    })->with([
+            expect($value->value)->toBe($expected)
+                ->and($value->quoted)->toBeFalse();
+        },
+    )->with([
         'empty call'          => ['foo', [], 'foo()'],
         'omitted argument'    => ['foo', [''], 'foo()'],
         'omitted first'       => ['foo', ['', '2'], 'foo(, 2)'],
@@ -40,14 +43,17 @@ describe(CssFunctionResult::class, function () {
         'literal url'         => ['url', ['"a b"'], 'url("a b")'],
     ]);
 
-    it('uses string equality for ready call results in every profile', function (array $leftArguments, array $rightArguments, bool $expected) {
-        $left  = CssFunctionResult::fromArgumentTexts('foo', $leftArguments);
-        $right = CssFunctionResult::fromArgumentTexts('foo', $rightArguments);
+    it(
+        'uses string equality for ready call results in every profile',
+        function (array $leftArguments, array $rightArguments, bool $expected) {
+            $left  = CssFunctionResult::fromArgumentTexts('foo', $leftArguments);
+            $right = CssFunctionResult::fromArgumentTexts('foo', $rightArguments);
 
-        foreach (EqualityProfile::cases() as $profile) {
-            expect(ValueEquality::equals($left, $right, $profile))->toBe($expected);
-        }
-    })->with([
+            foreach (EqualityProfile::cases() as $profile) {
+                expect(ValueEquality::equals($left, $right, $profile))->toBe($expected);
+            }
+        },
+    )->with([
         'same text'            => [['a'], ['a'], true],
         'converted units'      => [['1in'], ['96px'], false],
         'quoting within value' => [['"a"'], ['a'], false],
@@ -59,24 +65,27 @@ describe(CssFunctionResult::class, function () {
         'slash spacing'        => [['1 / 2'], ['1/2'], false],
     ]);
 
-    it('preserves ready string identity through collections and immutable string operations', function () {
-        $arguments    = ['"a"', 'var(--x)'];
-        $value        = CssFunctionResult::fromArgumentTexts('foo', $arguments);
-        $key          = new SassString('foo("a", var(--x))', true);
-        $map          = new SassMap([['key' => $value, 'value' => new SassNumber(1)]]);
-        $updated      = $map->withValue($key, new SassNumber(2));
-        $list         = new SassList([$value]);
-        $arguments[0] = 'changed';
+    it(
+        'preserves ready string identity through collections and immutable string operations',
+        function () {
+            $arguments    = ['"a"', 'var(--x)'];
+            $value        = CssFunctionResult::fromArgumentTexts('foo', $arguments);
+            $key          = new SassString('foo("a", var(--x))', true);
+            $map          = new SassMap([['key' => $value, 'value' => new SassNumber(1)]]);
+            $updated      = $map->withValue($key, new SassNumber(2));
+            $list         = new SassList([$value]);
+            $arguments[0] = 'changed';
 
-        expect($value->value)->toBe('foo("a", var(--x))')
-            ->and($map->hasKey($key))->toBeTrue()
-            ->and($map->get($key))->toEqual(new SassNumber(1))
-            ->and($updated->pairs[0]['key'])->toBe($value)
-            ->and($updated->get($value))->toEqual(new SassNumber(2))
-            ->and($list->indexOf($key))->toBe(1)
-            ->and($value->withQuotes(true)->value)->toBe($value->value)
-            ->and($value->slice(1, 3)->value)->toBe('foo');
-    });
+            expect($value->value)->toBe('foo("a", var(--x))')
+                ->and($map->hasKey($key))->toBeTrue()
+                ->and($map->get($key))->toEqual(new SassNumber(1))
+                ->and($updated->pairs[0]['key'])->toBe($value)
+                ->and($updated->get($value))->toEqual(new SassNumber(2))
+                ->and($list->indexOf($key))->toBe(1)
+                ->and($value->withQuotes(true)->value)->toBe($value->value)
+                ->and($value->slice(1, 3)->value)->toBe('foo');
+        },
+    );
 
     it('keeps literal calculation names distinct from calculation values', function () {
         $result      = CssFunctionResult::fromArgumentTexts('calc', ['var(--x)']);
@@ -84,16 +93,38 @@ describe(CssFunctionResult::class, function () {
 
         foreach (EqualityProfile::cases() as $profile) {
             expect(ValueEquality::equals($result, $calculation, $profile))->toBeFalse()
-                ->and(ValueEquality::equals($result, new SassString('calc(var(--x))', true), $profile))->toBeTrue();
+                ->and(ValueEquality::equals(
+                    $result,
+                    new SassString(
+                        'calc(var(--x))',
+                        true,
+                    ),
+                    $profile,
+                ), )->toBeTrue();
         }
     });
 
-    it('compares a structural call with its serialized result according to the equality profile', function () {
-        $call   = new SassCssFunction('foo', [new SassNumber(1)]);
-        $result = CssFunctionResult::fromArgumentTexts('foo', ['1']);
+    it(
+        'compares a structural call with its serialized result according to the equality profile',
+        function () {
+            $call   = new SassCssFunction('foo', [new SassNumber(1)]);
+            $result = CssFunctionResult::fromArgumentTexts('foo', ['1']);
 
-        expect(ValueEquality::equals($call, $result, EqualityProfile::Comparison))->toBeFalse()
-            ->and(ValueEquality::equals($call, $result, EqualityProfile::MapKey))->toBeTrue()
-            ->and(ValueEquality::equals($result, $call, EqualityProfile::ListIndex))->toBeTrue();
-    });
+            expect(ValueEquality::equals(
+                $call,
+                $result,
+                EqualityProfile::Comparison,
+            ), )->toBeFalse()
+                ->and(ValueEquality::equals(
+                    $call,
+                    $result,
+                    EqualityProfile::MapKey,
+                ), )->toBeTrue()
+                ->and(ValueEquality::equals(
+                    $result,
+                    $call,
+                    EqualityProfile::ListIndex,
+                ), )->toBeTrue();
+        },
+    );
 });

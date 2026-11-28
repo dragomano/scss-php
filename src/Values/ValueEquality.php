@@ -132,11 +132,19 @@ final class ValueEquality
 
     private static function requireComparable(SassValue $value): void
     {
-        if ($value instanceof SassBoolean || $value instanceof SassNull
-            || $value instanceof SassNumber || $value instanceof SassString || $value instanceof SassColor
-            || $value instanceof SassCalculation || $value instanceof SassCssFunction
-            || $value instanceof SassMap || $value instanceof SassList
-            || $value instanceof SassFunctionRef || $value instanceof SassMixin || $value instanceof SassModule
+        if (
+            $value instanceof SassBoolean
+            || $value instanceof SassNull
+            || $value instanceof SassNumber
+            || $value instanceof SassString
+            || $value instanceof SassColor
+            || $value instanceof SassCalculation
+            || $value instanceof SassCssFunction
+            || $value instanceof SassMap
+            || $value instanceof SassList
+            || $value instanceof SassFunctionRef
+            || $value instanceof SassMixin
+            || $value instanceof SassModule
         ) {
             return;
         }
@@ -164,7 +172,10 @@ final class ValueEquality
 
         if (
             $left->separator !== $right->separator
-            && ($profile === EqualityProfile::Comparison || $count > 1)
+            && (
+                $profile === EqualityProfile::Comparison
+                || $count > 1
+            )
         ) {
             return false;
         }
@@ -194,8 +205,16 @@ final class ValueEquality
         if ($profile !== EqualityProfile::Comparison) {
             foreach ($left->pairs as $index => $pair) {
                 if (
-                    ! self::equals($pair['key'], $right->pairs[$index]['key'], EqualityProfile::MapKey)
-                    || ! self::equals($pair['value'], $right->pairs[$index]['value'], EqualityProfile::MapKey)
+                    ! self::equals(
+                        $pair['key'],
+                        $right->pairs[$index]['key'],
+                        EqualityProfile::MapKey,
+                    )
+                    || ! self::equals(
+                        $pair['value'],
+                        $right->pairs[$index]['value'],
+                        EqualityProfile::MapKey,
+                    )
                 ) {
                     return false;
                 }

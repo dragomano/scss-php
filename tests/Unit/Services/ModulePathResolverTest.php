@@ -30,15 +30,35 @@ describe('Module path resolution', function () {
         $outer = new ModuleState();
         $inner = new ModuleState();
 
-        $outer->prefetchModule('a', 'theme', '/a/_theme.scss', 'outer a', new RootNode());
-        $outer->prefetchModule('b', 'theme', '/b/_theme.scss', 'outer b', new RootNode());
-        $inner->prefetchModule('a', 'theme', '/inner/_theme.scss', 'inner a', new RootNode());
+        $outer->prefetchModule(
+            'a',
+            'theme',
+            '/a/_theme.scss',
+            'outer a',
+            new RootNode(),
+        );
+        $outer->prefetchModule(
+            'b',
+            'theme',
+            '/b/_theme.scss',
+            'outer b',
+            new RootNode(),
+        );
+        $inner->prefetchModule(
+            'a',
+            'theme',
+            '/inner/_theme.scss',
+            'inner a',
+            new RootNode(),
+        );
 
         $outer->currentModuleId = 'a';
         $inner->currentModuleId = 'a';
 
         $active = $outer;
-        $paths  = new ModulePathResolver($loader, static function (string $path) use (&$active): ?LoadedFile {
+        $paths  = new ModulePathResolver($loader, static function (string $path) use (
+            &$active
+        ): ?LoadedFile {
             return $active->prefetchedFile($path);
         });
 
@@ -52,31 +72,37 @@ describe('Module path resolution', function () {
     });
 
     it('returns null for a missing path while required loading reports the error', function () {
-        $paths = new ModulePathResolver(new MemoryLoader([]), static fn(string $path): ?LoadedFile => null);
+        $paths = new ModulePathResolver(new MemoryLoader(
+            [
+            ],
+        ), static fn(string $path): ?LoadedFile => null);
 
         expect($paths->resolve('missing'))->toBeNull()
             ->and(fn() => $paths->load('missing'))->toThrow(ModuleResolutionException::class);
     });
 
-    it('preserves optional lookup fallback without swallowing required loading failures', function (bool $fromPrefetch) {
-        $loader = mock(LoaderInterface::class);
-        $error  = new LogicException('Resolution failed.');
+    it(
+        'preserves optional lookup fallback without swallowing required loading failures',
+        function (bool $fromPrefetch) {
+            $loader = mock(LoaderInterface::class);
+            $error  = new LogicException('Resolution failed.');
 
-        if ($fromPrefetch) {
-            $loader->shouldNotReceive('load');
+            if ($fromPrefetch) {
+                $loader->shouldNotReceive('load');
 
-            $prefetch = static function (string $path) use ($error): ?LoadedFile {
-                throw $error;
-            };
-        } else {
-            $loader->shouldReceive('load')->twice()->with('theme', false)->andThrow($error);
+                $prefetch = static function (string $path) use ($error): ?LoadedFile {
+                    throw $error;
+                };
+            } else {
+                $loader->shouldReceive('load')->twice()->with('theme', false)->andThrow($error);
 
-            $prefetch = static fn(string $path): ?LoadedFile => null;
-        }
+                $prefetch = static fn(string $path): ?LoadedFile => null;
+            }
 
-        $paths = new ModulePathResolver($loader, $prefetch);
+            $paths = new ModulePathResolver($loader, $prefetch);
 
-        expect($paths->resolve('theme'))->toBeNull()
-            ->and(fn() => $paths->load('theme'))->toThrow($error);
-    })->with([false, true]);
+            expect($paths->resolve('theme'))->toBeNull()
+                ->and(fn() => $paths->load('theme'))->toThrow($error);
+        },
+    )->with([false, true]);
 });

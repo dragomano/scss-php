@@ -791,63 +791,72 @@ describe('Sass Meta Module Feature', function () {
 
     describe('global meta functions', function () {
         describe('accepts-content()', function () {
-            it('returns false for mixin without @content and true for mixin with @content', function () {
-                $scss = <<<'SCSS'
-                @mixin simple {}
-                @mixin with-content { @content; }
-                .accepts-test {
-                  a: accepts-content(get-mixin("simple"));
-                  b: accepts-content(get-mixin("with-content"));
-                }
-                SCSS;
+            it(
+                'returns false for mixin without @content and true for mixin with @content',
+                function () {
+                    $scss = <<<'SCSS'
+                    @mixin simple {}
+                    @mixin with-content { @content; }
+                    .accepts-test {
+                      a: accepts-content(get-mixin("simple"));
+                      b: accepts-content(get-mixin("with-content"));
+                    }
+                    SCSS;
 
-                $css = $this->compiler->compileString($scss);
+                    $css = $this->compiler->compileString($scss);
 
-                $expected = /** @lang text */ <<<'CSS'
-                .accepts-test {
-                  a: false;
-                  b: true;
-                }
-                CSS;
+                    $expected = /** @lang text */ <<<'CSS'
+                    .accepts-test {
+                      a: false;
+                      b: true;
+                    }
+                    CSS;
 
-                expect($css)->toEqualCss($expected);
-            });
+                    expect($css)->toEqualCss($expected);
+                },
+            );
         });
 
         describe('calc-args()', function () {
-            it('returns as-is when called as global function (function does not exist globally)', function () {
-                $scss = <<<'SCSS'
-                .meta-global-calc-args { value: calc-args(calc(100% - 10px)); }
-                SCSS;
+            it(
+                'returns as-is when called as global function (function does not exist globally)',
+                function () {
+                    $scss = <<<'SCSS'
+                    .meta-global-calc-args { value: calc-args(calc(100% - 10px)); }
+                    SCSS;
 
-                $css = $this->compiler->compileString($scss);
+                    $css = $this->compiler->compileString($scss);
 
-                $expected = /** @lang text */ <<<'CSS'
-                .meta-global-calc-args {
-                  value: calc-args(calc(100% - 10px));
-                }
-                CSS;
+                    $expected = /** @lang text */ <<<'CSS'
+                    .meta-global-calc-args {
+                      value: calc-args(calc(100% - 10px));
+                    }
+                    CSS;
 
-                expect($css)->toEqualCss($expected);
-            });
+                    expect($css)->toEqualCss($expected);
+                },
+            );
         });
 
         describe('calc-name()', function () {
-            it('returns as-is when called as global function (function does not exist globally)', function () {
-                $scss = <<<'SCSS'
-                .meta-global-calc-name { value: calc-name(calc(100% - 10px)); }
-                SCSS;
+            it(
+                'returns as-is when called as global function (function does not exist globally)',
+                function () {
+                    $scss = <<<'SCSS'
+                    .meta-global-calc-name { value: calc-name(calc(100% - 10px)); }
+                    SCSS;
 
-                $css = $this->compiler->compileString($scss);
+                    $css = $this->compiler->compileString($scss);
 
-                $expected = /** @lang text */ <<<'CSS'
-                .meta-global-calc-name {
-                  value: calc-name(calc(100% - 10px));
-                }
-                CSS;
+                    $expected = /** @lang text */ <<<'CSS'
+                    .meta-global-calc-name {
+                      value: calc-name(calc(100% - 10px));
+                    }
+                    CSS;
 
-                expect($css)->toEqualCss($expected);
-            });
+                    expect($css)->toEqualCss($expected);
+                },
+            );
         });
 
         describe('call()', function () {
@@ -1170,14 +1179,24 @@ describe('Sass Meta Module Feature', function () {
 
         expect($this->logger->records)->toHaveCount(17)
             ->and($messages)->toContain('input.scss:4 >>> true')
-            ->and($messages)->toContain('feature-exists() is deprecated. Suggestion: meta.feature-exists("unrecognized")')
+            ->and($messages)->toContain(
+                'feature-exists() is deprecated. Suggestion: meta.feature-exists("unrecognized")',
+            )
             ->and($messages)->toContain('input.scss:5 >>> false')
-            ->and($messages)->toContain('function-exists() is deprecated. Suggestion: meta.function-exists("add")')
+            ->and($messages)->toContain(
+                'function-exists() is deprecated. Suggestion: meta.function-exists("add")',
+            )
             ->and($messages)->toContain('input.scss:7 >>> true')
             ->and($messages)->toContain('input.scss:8 >>> true')
             ->and($messages)->toContain('input.scss:9 >>> false')
-            ->and($messages)->toContain('global-variable-exists() is deprecated. Suggestion: meta.global-variable-exists("var1")')
-            ->and($messages)->toContain('mixin-exists() is deprecated. Suggestion: meta.mixin-exists("shadow-none")')
-            ->and($messages)->toContain('variable-exists() is deprecated. Suggestion: meta.variable-exists("var2")');
+            ->and($messages)->toContain(
+                'global-variable-exists() is deprecated. Suggestion: meta.global-variable-exists("var1")',
+            )
+            ->and($messages)->toContain(
+                'mixin-exists() is deprecated. Suggestion: meta.mixin-exists("shadow-none")',
+            )
+            ->and($messages)->toContain(
+                'variable-exists() is deprecated. Suggestion: meta.variable-exists("var2")',
+            );
     });
 });

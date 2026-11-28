@@ -32,8 +32,12 @@ final class NumberComparison
         SassNumber $right,
         EqualityProfile $profile,
     ): bool {
-        if ($profile === EqualityProfile::MapKey
-            || ($profile === EqualityProfile::ListIndex && $left->unit === $right->unit)
+        if (
+            $profile === EqualityProfile::MapKey
+            || (
+                $profile === EqualityProfile::ListIndex
+                && $left->unit === $right->unit
+            )
         ) {
             return (float) $left->value === (float) $right->value
                 && $left->unit === $right->unit;
@@ -82,9 +86,11 @@ final class NumberComparison
         }
 
         if ($left->unit !== $right->unit) {
-            $rightValue = self::normalizePrecision(
-                UnitConverter::convert($rightValue, $right->unit, $left->unit),
-            );
+            $rightValue = self::normalizePrecision(UnitConverter::convert(
+                $rightValue,
+                $right->unit,
+                $left->unit,
+            ), );
         }
 
         return match ($operator) {

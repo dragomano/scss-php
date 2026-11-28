@@ -162,10 +162,7 @@ final class SassMetaModule extends AbstractModule
             )->validatedPositional();
 
             return match ($name) {
-                'accepts-content'        => $this->acceptsContent(
-                    $positional,
-                    $context,
-                ),
+                'accepts-content'        => $this->acceptsContent($positional, $context),
                 'calc-args'              => $this->calcArgs($positional),
                 'calc-name'              => $this->calcName($positional),
                 'content-exists'         => $this->contentExists($context),
@@ -219,7 +216,9 @@ final class SassMetaModule extends AbstractModule
             && $mixinArg->lockedDefinition === null
             && $mixinArg->builtinBinding !== null
         ) {
-            return SassBoolean::fromBool($mixinArg->builtinBinding === BuiltinMixinBinding::Apply);
+            return SassBoolean::fromBool(
+                $mixinArg->builtinBinding === BuiltinMixinBinding::Apply,
+            );
         }
 
         $reference = $this->mixinReferenceName($mixinArg);
@@ -239,7 +238,6 @@ final class SassMetaModule extends AbstractModule
             }
 
             return SassBoolean::fromBool(false);
-
         }
 
         return SassBoolean::fromBool($this->mixinBodyAcceptsContent($mixinBody));
@@ -322,13 +320,13 @@ final class SassMetaModule extends AbstractModule
         $environment = $context->environment;
 
         if ($invoker === null || $environment === null) {
-            throw new LogicException(
-                'meta.call requires a function invocation context.',
-            );
+            throw new LogicException('meta.call requires a function invocation context.');
         }
 
         return $invoker->invokeFunctionReference(
-            $original instanceof SassFunctionRef ? $original : new SassFunctionRef($original->value),
+            $original instanceof SassFunctionRef ? $original : new SassFunctionRef(
+                $original->value,
+            ),
             $resolvedArguments,
             $environment,
             $context->callLine ?? 0,
@@ -401,7 +399,10 @@ final class SassMetaModule extends AbstractModule
                 $module->scope?->findModuleFunction($name) !== null
                 || (
                     $module->scope !== null
-                    && $context?->registry?->resolveForwardedFunctionBinding($module->scope, $name) !== null
+                    && $context?->registry?->resolveForwardedFunctionBinding(
+                        $module->scope,
+                        $name,
+                    ) !== null
                 ),
             );
         }
@@ -455,16 +456,14 @@ final class SassMetaModule extends AbstractModule
             $lockedDefinition = $moduleScope?->findModuleFunction($name);
 
             if ($builtinBinding === null && $lockedDefinition !== null) {
-                return new SassFunctionRef(
-                    $name,
-                    $moduleName,
-                    $moduleScope,
-                    $lockedDefinition,
-                );
+                return new SassFunctionRef($name, $moduleName, $moduleScope, $lockedDefinition);
             }
 
             if ($builtinBinding === null && $moduleScope !== null) {
-                $builtinBinding = $context?->registry?->resolveForwardedFunctionBinding($moduleScope, $name);
+                $builtinBinding = $context?->registry?->resolveForwardedFunctionBinding(
+                    $moduleScope,
+                    $name,
+                );
             }
 
             if ($builtinBinding === null) {
@@ -598,11 +597,7 @@ final class SassMetaModule extends AbstractModule
         array $named,
         ?BuiltinCallContext $context,
     ): SassValue {
-        $this->warnAboutDeprecatedMetaFunction(
-            $context,
-            'global-variable-exists',
-            $positional,
-        );
+        $this->warnAboutDeprecatedMetaFunction($context, 'global-variable-exists', $positional);
 
         $name   = $this->requiredString($positional, 'meta.global-variable-exists');
         $scope  = $this->scopeFromContext($context);
@@ -616,9 +611,11 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
-        return SassBoolean::fromBool(
-            $this->variableIsVisibleAtCallSite($scope->getGlobalScope(), $name, $context),
-        );
+        return SassBoolean::fromBool($this->variableIsVisibleAtCallSite(
+            $scope->getGlobalScope(),
+            $name,
+            $context,
+        ), );
     }
 
     /**
@@ -659,7 +656,9 @@ final class SassMetaModule extends AbstractModule
                 || BuiltinMixinResolver::resolve(
                     $moduleScope,
                     $name,
-                    $context?->registry?->resolveModuleAlias($module->name ?? '') ?? $module->name,
+                    $context?->registry?->resolveModuleAlias(
+                        $module->name ?? '',
+                    ) ?? $module->name,
                 ) !== null,
             );
         }
@@ -694,7 +693,10 @@ final class SassMetaModule extends AbstractModule
                         'value' => new SassFunctionRef(
                             $function,
                             $moduleName,
-                            builtinBinding: $registry->resolveBuiltinFunctionBinding($function, $moduleName),
+                            builtinBinding: $registry->resolveBuiltinFunctionBinding(
+                                $function,
+                                $moduleName,
+                            ),
                         ),
                     ];
                 }
@@ -706,7 +708,9 @@ final class SassMetaModule extends AbstractModule
         $moduleScope = $this->requireModuleScope($module);
         $pairs       = [];
 
-        foreach ($context?->registry?->forwardedFunctionBindings($moduleScope) ?? [] as $name => $binding) {
+        foreach ($context?->registry?->forwardedFunctionBindings(
+            $moduleScope,
+        ) ?? [] as $name => $binding) {
             $pairs[] = [
                 'key'   => new SassString($name, true),
                 'value' => new SassFunctionRef($name, $moduleName, builtinBinding: $binding),
@@ -716,12 +720,7 @@ final class SassMetaModule extends AbstractModule
         foreach ($moduleScope->getModuleFunctions() as $name => $function) {
             $pairs[] = [
                 'key'   => new SassString($name, true),
-                'value' => new SassFunctionRef(
-                    $name,
-                    $moduleName,
-                    $moduleScope,
-                    $function,
-                ),
+                'value' => new SassFunctionRef($name, $moduleName, $moduleScope, $function),
             ];
         }
 
@@ -752,8 +751,14 @@ final class SassMetaModule extends AbstractModule
         $prefix = $moduleName !== null ? $moduleName . '.' : '';
         $pairs  = [];
 
-        foreach (BuiltinMixinResolver::exports($scope, $isMeta ? 'meta' : null) as $name => $binding) {
-            $pairs[] = ['key' => new SassString($name, true), 'value' => new SassMixin($prefix . $name, builtinBinding: $binding)];
+        foreach (BuiltinMixinResolver::exports(
+            $scope,
+            $isMeta ? 'meta' : null,
+        ) as $name => $binding) {
+            $pairs[] = ['key' => new SassString($name, true), 'value' => new SassMixin(
+                $prefix . $name,
+                builtinBinding: $binding,
+            )];
         }
 
         foreach ($scope?->getModuleMixins() ?? [] as $name => $mixin) {
@@ -814,9 +819,11 @@ final class SassMetaModule extends AbstractModule
             return SassBoolean::fromBool($moduleScope->findModuleVariableEntry($name) !== null);
         }
 
-        return SassBoolean::fromBool(
-            $this->variableIsVisibleAtCallSite($scope, $name, $context),
-        );
+        return SassBoolean::fromBool($this->variableIsVisibleAtCallSite(
+            $scope,
+            $name,
+            $context,
+        ), );
     }
 
     /**

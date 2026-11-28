@@ -31,7 +31,10 @@ describe('Ready CSS invocation fallback', function () {
         $mapFile = sys_get_temp_dir() . '/scss-css-fallback-' . uniqid('', true) . '.map';
 
         try {
-            (new Compiler(new CompilerOptions(style: $style, sourceMapFile: $mapFile)))->compileString($source);
+            (new Compiler(new CompilerOptions(
+                style: $style,
+                sourceMapFile: $mapFile,
+            )))->compileString($source);
             $map = new SourceMap(json_decode((string) file_get_contents($mapFile), true));
             $origins = [];
 
@@ -47,17 +50,25 @@ describe('Ready CSS invocation fallback', function () {
         }
     })->with([Style::EXPANDED, Style::COMPRESSED]);
 
-    it('returns CSS text after resolving the callable', function (string $source, Style $style, ?string $expectedCss, ?string $expectedException) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'returns CSS text after resolving the callable',
+        function (
+            string $source,
+            Style $style,
+            ?string $expectedCss,
+            ?string $expectedException,
+        ) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        if ($expectedException !== null) {
-            expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
+            if ($expectedException !== null) {
+                expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
 
-            return;
-        }
+                return;
+            }
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'unknown-zero-expanded' => [
             /** @lang text */
             <<<'SCSS'

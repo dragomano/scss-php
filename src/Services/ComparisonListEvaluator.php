@@ -37,7 +37,11 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
             if (
                 $item instanceof SassString
                 && ! $item->quoted
-                && in_array(trim($item->value), ['==', '!=', '>=', '<=', '>', '<'], true)
+                && in_array(
+                    trim($item->value),
+                    ['==', '!=', '>=', '<=', '>', '<'],
+                    true,
+                )
             ) {
                 $comparisonIndex = $index;
                 $operator        = trim($item->value);
@@ -50,7 +54,11 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
             return null;
         }
 
-        if (in_array($comparisonIndex, [null, 0, count($list->items) - 1], true)) {
+        if (in_array(
+            $comparisonIndex,
+            [null, 0, count($list->items) - 1],
+            true,
+        )) {
             return null;
         }
 
@@ -58,12 +66,18 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
 
         $leftStart = $comparisonIndex - 1;
 
-        while ($leftStart >= 2 && $this->isArithmeticOperatorItem($list->items[$leftStart - 1])) {
+        while ($leftStart >= 2 && $this->isArithmeticOperatorItem(
+            $list->items[$leftStart - 1],
+        )) {
             $leftStart -= 2;
         }
 
         $left = $this->evaluateSpaceSeparatedItems(
-            array_slice($list->items, $leftStart, $comparisonIndex - $leftStart),
+            array_slice(
+                $list->items,
+                $leftStart,
+                $comparisonIndex - $leftStart,
+            ),
             $env,
         );
 
@@ -72,13 +86,21 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
         while ($rightEnd + 1 < $count
             && $list->items[$rightEnd] instanceof SassString
             && ! $list->items[$rightEnd]->quoted
-            && in_array(trim($list->items[$rightEnd]->value), ['+', '-', '*', '/', '%'], true)
+            && in_array(
+                trim($list->items[$rightEnd]->value),
+                ['+', '-', '*', '/', '%'],
+                true,
+            )
         ) {
             $rightEnd += 2;
         }
 
         $right = $this->evaluateSpaceSeparatedItems(
-            array_slice($list->items, $comparisonIndex + 1, $rightEnd - $comparisonIndex - 1),
+            array_slice(
+                $list->items,
+                $comparisonIndex + 1,
+                $rightEnd - $comparisonIndex - 1,
+            ),
             $env,
         );
 
@@ -114,7 +136,11 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
     {
         return $node instanceof SassString
             && ! $node->quoted
-            && in_array(trim($node->value), ['+', '-', '*', '/', '%'], true);
+            && in_array(
+                trim($node->value),
+                ['+', '-', '*', '/', '%'],
+                true,
+            );
     }
 
     /**
@@ -128,6 +154,8 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
 
         $list = new SassList($items);
 
-        return $this->slashDivision->applySlashArithmetic($this->arithmetic->evaluate($list, true) ?? $list);
+        return $this->slashDivision->applySlashArithmetic(
+            $this->arithmetic->evaluate($list, true) ?? $list,
+        );
     }
 }

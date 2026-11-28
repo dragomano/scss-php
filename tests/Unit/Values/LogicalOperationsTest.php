@@ -11,9 +11,14 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe(LogicalOperations::class, function () {
-    it('negates ready values without parsing their contents', function (SassValue $value, bool $expected) {
-        expect(LogicalOperations::logicalNot($value))->toBe(SassBoolean::fromBool($expected));
-    })->with([
+    it(
+        'negates ready values without parsing their contents',
+        function (SassValue $value, bool $expected) {
+            expect(LogicalOperations::logicalNot($value))->toBe(
+                SassBoolean::fromBool($expected),
+            );
+        },
+    )->with([
         'false'      => [fn() => SassBoolean::fromBool(false), true],
         'null'       => [fn() => SassNull::instance(), true],
         'true'       => [fn() => SassBoolean::fromBool(true), false],
@@ -22,12 +27,19 @@ describe(LogicalOperations::class, function () {
         'empty list' => [new SassList(), false],
     ]);
 
-    it('selects the original operands for and and or', function (SassValue $left, bool $isTruthy) {
-        $right = new SassList([new SassString('right', true)]);
+    it(
+        'selects the original operands for and and or',
+        function (SassValue $left, bool $isTruthy) {
+            $right = new SassList([new SassString('right', true)]);
 
-        expect(LogicalOperations::logicalAnd($left, $right))->toBe($isTruthy ? $right : $left)
-            ->and(LogicalOperations::logicalOr($left, $right))->toBe($isTruthy ? $left : $right);
-    })->with([
+            expect(LogicalOperations::logicalAnd($left, $right))->toBe(
+                $isTruthy ? $right : $left,
+            )
+                ->and(LogicalOperations::logicalOr($left, $right))->toBe(
+                    $isTruthy ? $left : $right,
+                );
+        },
+    )->with([
         'false'      => [fn() => SassBoolean::fromBool(false), false],
         'null'       => [fn() => SassNull::instance(), false],
         'true'       => [fn() => SassBoolean::fromBool(true), true],

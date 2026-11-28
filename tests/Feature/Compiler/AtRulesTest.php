@@ -12,23 +12,26 @@ describe('Compiler', function () {
     });
 
     describe('@keyframes', function () {
-        it('joins keyframe selector lists on one line', function (string $stops, string $expectedStops, string $directive) {
-            $source = <<<SCSS
-            @$directive blink {
-              $stops { opacity: 1; }
-            }
-            SCSS;
+        it(
+            'joins keyframe selector lists on one line',
+            function (string $stops, string $expectedStops, string $directive) {
+                $source = <<<SCSS
+                @$directive blink {
+                  $stops { opacity: 1; }
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<CSS
-            @$directive blink {
-              $expectedStops {
-                opacity: 1;
-              }
-            }
-            CSS;
+                $expected = /** @lang text */ <<<CSS
+                @$directive blink {
+                  $expectedStops {
+                    opacity: 1;
+                  }
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        })->with([
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        )->with([
             'inline'               => ['0%, 100%', '0%, 100%'],
             'newline after comma'  => ["0%,\n100%", '0%, 100%'],
             'newline before comma' => ["0%\n,100%", '0%, 100%'],
@@ -37,30 +40,33 @@ describe('Compiler', function () {
             'interpolation'        => ["#{0%},\n#{100%}", '0%, 100%'],
         ])->with(['keyframes', '-webkit-keyframes']);
 
-        it('joins keyframe selector lists inside cascade layers and nested style rules', function () {
-            $source = <<<'SCSS'
-            @layer utilities {
-              .a {
-                @-webkit-keyframes blink {
-                  0%,
-                  100% { opacity: 1; }
+        it(
+            'joins keyframe selector lists inside cascade layers and nested style rules',
+            function () {
+                $source = <<<'SCSS'
+                @layer utilities {
+                  .a {
+                    @-webkit-keyframes blink {
+                      0%,
+                      100% { opacity: 1; }
+                    }
+                  }
                 }
-              }
-            }
-            SCSS;
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            @layer utilities {
-              @-webkit-keyframes blink {
-                0%, 100% {
-                  opacity: 1;
+                $expected = /** @lang text */ <<<'CSS'
+                @layer utilities {
+                  @-webkit-keyframes blink {
+                    0%, 100% {
+                      opacity: 1;
+                    }
+                  }
                 }
-              }
-            }
-            CSS;
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
         it('keeps keyframe selector lists compact in compressed output', function () {
             $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
@@ -72,7 +78,9 @@ describe('Compiler', function () {
             }
             SCSS;
 
-            expect($compiler->compileString($source))->toEqualCss('@keyframes blink{0%,100%{opacity:1}}');
+            expect($compiler->compileString($source))->toEqualCss(
+                '@keyframes blink{0%,100%{opacity:1}}',
+            );
         });
 
         it('preserves multiline style selectors after keyframes', function () {
@@ -177,7 +185,9 @@ describe('Compiler', function () {
             }
             CSS;
 
-            $css = $this->compiler->compileString('@keyframes k { 0% { @media screen { b: c } } }');
+            $css = $this->compiler->compileString(
+                '@keyframes k { 0% { @media screen { b: c } } }',
+            );
 
             expect($css)->toEqualCss($expected);
         });
@@ -197,38 +207,41 @@ describe('Compiler', function () {
             @media (aspect-ratio: 16 / 9) { a { color: red; } }
             SCSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
-            @media (max-width: 575.98px) {
-              a {
-                color: red;
-              }
-            }
-            @media (max-width: 748px) {
-              a {
-                color: red;
-              }
-            }
-            @media (max-width: 480px) {
-              a {
-                color: red;
-              }
-            }
-            @media (max-width: 384px) {
-              a {
-                color: red;
-              }
-            }
-            @media (device-aspect-ratio: 16/9) {
-              a {
-                color: red;
-              }
-            }
-            @media (aspect-ratio: 16/9) {
-              a {
-                color: red;
-              }
-            }
-            CSS);
+            expect($this->compiler->compileString($source))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                @media (max-width: 575.98px) {
+                  a {
+                    color: red;
+                  }
+                }
+                @media (max-width: 748px) {
+                  a {
+                    color: red;
+                  }
+                }
+                @media (max-width: 480px) {
+                  a {
+                    color: red;
+                  }
+                }
+                @media (max-width: 384px) {
+                  a {
+                    color: red;
+                  }
+                }
+                @media (device-aspect-ratio: 16/9) {
+                  a {
+                    color: red;
+                  }
+                }
+                @media (aspect-ratio: 16/9) {
+                  a {
+                    color: red;
+                  }
+                }
+                CSS,
+            );
         });
 
         it('evaluates legacy if branches in media breakpoint mixins', function () {
@@ -266,33 +279,41 @@ describe('Compiler', function () {
             }
             SCSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
-            @media (max-width: 575.98px) {
-              .resp-xs {
-                display: block;
-              }
-            }
-            @media (max-width: 767.98px) {
-              .resp-sm {
-                display: block;
-              }
-            }
-            CSS);
+            expect($this->compiler->compileString($source))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                @media (max-width: 575.98px) {
+                  .resp-xs {
+                    display: block;
+                  }
+                }
+                @media (max-width: 767.98px) {
+                  .resp-sm {
+                    display: block;
+                  }
+                }
+                CSS,
+            );
         });
     });
 
     describe('at-rule bubbling', function () {
-        it('bubbles an unknown at-rule with a declaration child out of a style rule', function () {
-            $expected = /** @lang text */ <<<'CSS'
-            @b {
-              a {
-                c: d;
-              }
-            }
-            CSS;
+        it(
+            'bubbles an unknown at-rule with a declaration child out of a style rule',
+            function () {
+                $expected = /** @lang text */ <<<'CSS'
+                @b {
+                  a {
+                    c: d;
+                  }
+                }
+                CSS;
 
-            expect($this->compiler->compileString('a { @b { c: d } }'))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString('a { @b { c: d } }'))->toEqualCss(
+                    $expected,
+                );
+            },
+        );
 
         it('bubbles an unknown at-rule with a rule child out of a style rule', function () {
             $expected = /** @lang text */ <<<'CSS'
@@ -303,7 +324,9 @@ describe('Compiler', function () {
             }
             CSS;
 
-            expect($this->compiler->compileString('a { @b { c { d: e } } }'))->toEqualCss($expected);
+            expect($this->compiler->compileString('a { @b { c { d: e } } }'))->toEqualCss(
+                $expected,
+            );
         });
 
         it('keeps a childless at-rule in place', function () {
@@ -323,7 +346,9 @@ describe('Compiler', function () {
             }
             CSS;
 
-            expect($this->compiler->compileString('a { @font-face { c: d } }'))->toEqualCss($expected);
+            expect($this->compiler->compileString('a { @font-face { c: d } }'))->toEqualCss(
+                $expected,
+            );
         });
 
         it('bubbles @keyframes without copying the parent selector', function () {
@@ -335,7 +360,11 @@ describe('Compiler', function () {
             }
             CSS;
 
-            expect($this->compiler->compileString('a { @keyframes b { 0% { c: d } } }'))->toEqualCss($expected);
+            expect(
+                $this->compiler->compileString('a { @keyframes b { 0% { c: d } } }'),
+            )->toEqualCss(
+                $expected,
+            );
         });
 
         it('bubbles @supports out of a style rule nested in @media', function () {
@@ -349,7 +378,9 @@ describe('Compiler', function () {
             }
             CSS;
 
-            $css = $this->compiler->compileString('@media screen { a { @supports (x: y) { b: c } } }');
+            $css = $this->compiler->compileString(
+                '@media screen { a { @supports (x: y) { b: c } } }',
+            );
 
             expect($css)->toEqualCss($expected);
         });

@@ -23,7 +23,11 @@ final readonly class ColorChannelDecoder
     public static function supportsUnit(?string $unit, string $type): bool
     {
         return $unit === null || $unit === '' || ($type === 'hue'
-            ? in_array($unit, ['deg', 'rad', 'grad', 'turn'], true)
+            ? in_array(
+                $unit,
+                ['deg', 'rad', 'grad', 'turn'],
+                true,
+            )
             : $unit === '%');
     }
 
@@ -362,11 +366,24 @@ final readonly class ColorChannelDecoder
     ): float {
         $number = (float) $value;
 
-        if (is_nan($number)
-            || ($number < $minimum && ! ColorComparison::channelEquals($number, $minimum))
-            || ($number > $maximum && ! ColorComparison::channelEquals($number, $maximum))
+        if (
+            is_nan($number)
+            || (
+                $number < $minimum
+                && ! ColorComparison::channelEquals($number, $minimum)
+            )
+            || (
+                $number > $maximum
+                && ! ColorComparison::channelEquals($number, $maximum)
+            )
         ) {
-            throw InvalidColorChannelsException::channelRange($channel, $value, $unit, $minimum, $maximum);
+            throw InvalidColorChannelsException::channelRange(
+                $channel,
+                $value,
+                $unit,
+                $minimum,
+                $maximum,
+            );
         }
 
         return max($minimum, min($maximum, $number));
@@ -384,7 +401,11 @@ final readonly class ColorChannelDecoder
         $hueIndex  = (new ColorChannelSchema())->indexForSpace($space, 'hue');
         $invertHue = false;
 
-        if (in_array($space, ['hsl', 'lch', 'oklch'], true) && $channels[1] !== null) {
+        if (in_array(
+            $space,
+            ['hsl', 'lch', 'oklch'],
+            true,
+        ) && $channels[1] !== null) {
             $invertHue   = $channels[1] < 0.0 && ! $math->fuzzyEquals($channels[1], 0.0);
             $channels[1] = abs($channels[1]);
         }
@@ -392,7 +413,9 @@ final readonly class ColorChannelDecoder
         $channels = self::normalizeNaNChannels($channels);
 
         if ($hueIndex !== null && isset($channels[$hueIndex])) {
-            $channels[$hueIndex] = $channels[$hueIndex] === 0.0 || ! is_finite($channels[$hueIndex])
+            $channels[$hueIndex] = $channels[$hueIndex] === 0.0 || ! is_finite(
+                $channels[$hueIndex],
+            )
                 ? 0.0
                 : $math->normalizeHue($channels[$hueIndex], $invertHue);
         }

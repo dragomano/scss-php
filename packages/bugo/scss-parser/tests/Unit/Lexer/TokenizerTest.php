@@ -70,7 +70,9 @@ describe('Tokenizer', function () {
     it('keeps a trailing minus separate from the number unit', function () {
         $tokens = $this->tokenizer->tokenize('12px-');
 
-        expect(array_column($tokens, 'type'))->toBe([TokenType::NUMBER, TokenType::MINUS, TokenType::EOF])
+        expect(array_column($tokens, 'type'))->toBe(
+            [TokenType::NUMBER, TokenType::MINUS, TokenType::EOF],
+        )
             ->and($tokens[0]->value)->toBe('12px')
             ->and($tokens[1]->value)->toBe('-');
     });
@@ -188,23 +190,28 @@ describe('Tokenizer', function () {
         $tokens = $this->tokenizer->tokenize("foo\nbar");
 
         // 'bar' should be on line 2
-        $barToken = array_values(array_filter($tokens, fn($t) => $t->value === 'bar'))[0] ?? null;
+        $barToken = array_values(
+            array_filter($tokens, fn($t) => $t->value === 'bar'),
+        )[0] ?? null;
         expect($barToken)->not->toBeNull()
             ->and($barToken->line)->toBe(2);
     });
 
-    it('skips unknown characters and handles unclosed comments or strings with trailing escapes', function () {
-        $unknown = $this->tokenizer->tokenize('`');
-        $comment = $this->tokenizer->tokenize('/* unterminated');
-        $string = $this->tokenizer->tokenize('"foo\\');
+    it(
+        'skips unknown characters and handles unclosed comments or strings with trailing escapes',
+        function () {
+            $unknown = $this->tokenizer->tokenize('`');
+            $comment = $this->tokenizer->tokenize('/* unterminated');
+            $string = $this->tokenizer->tokenize('"foo\\');
 
-        expect($unknown)->toHaveCount(1)
-            ->and($unknown[0]->type)->toBe(TokenType::EOF)
-            ->and($comment[0]->type)->toBe(TokenType::COMMENT_LOUD)
-            ->and($comment[0]->value)->toBe(' unterminated')
-            ->and($string[0]->type)->toBe(TokenType::STRING)
-            ->and($string[0]->value)->toBe('foo\\');
-    });
+            expect($unknown)->toHaveCount(1)
+                ->and($unknown[0]->type)->toBe(TokenType::EOF)
+                ->and($comment[0]->type)->toBe(TokenType::COMMENT_LOUD)
+                ->and($comment[0]->value)->toBe(' unterminated')
+                ->and($string[0]->type)->toBe(TokenType::STRING)
+                ->and($string[0]->value)->toBe('foo\\');
+        },
+    );
 
     it('handles exponent edge cases css variables and optional operators', function () {
         $exponent = $this->tokenizer->tokenize('1e');
@@ -250,7 +257,10 @@ describe('Tokenizer', function () {
     });
 
     it('supports tokenization without tracking positions', function () {
-        $tokens = $this->tokenizer->tokenize("a\nb", new ParseOptions(trackSourceLocations: false));
+        $tokens = $this->tokenizer->tokenize(
+            "a\nb",
+            new ParseOptions(trackSourceLocations: false),
+        );
 
         expect($tokens[0]->type)->toBe(TokenType::IDENTIFIER)
             ->and($tokens[0]->value)->toBe('a')
@@ -258,12 +268,15 @@ describe('Tokenizer', function () {
             ->and($tokens[2]->value)->toBe('b');
     });
 
-    it('normalizes invalid Unicode escapes in identifiers', function (string $source, string $expected) {
-        $tokens = $this->tokenizer->tokenize($source);
+    it(
+        'normalizes invalid Unicode escapes in identifiers',
+        function (string $source, string $expected) {
+            $tokens = $this->tokenizer->tokenize($source);
 
-        expect($tokens[0]->type)->toBe(TokenType::IDENTIFIER)
-            ->and($tokens[0]->value)->toBe($expected);
-    })->with([
+            expect($tokens[0]->type)->toBe(TokenType::IDENTIFIER)
+                ->and($tokens[0]->value)->toBe($expected);
+        },
+    )->with([
         'null at the start' => ['\0xyz', "\u{FFFD}xyz"],
         'null in the middle' => ['x\0y', "x\u{FFFD}y"],
         'null at the end' => ['x\0', "x\u{FFFD}"],

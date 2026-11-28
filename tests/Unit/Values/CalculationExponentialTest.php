@@ -17,16 +17,21 @@ use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 
 describe('Prepared exponential functions', function () {
-    it('folds unitless numbers without changing their source', function (string $name, array $arguments, float $expected) {
-        $input    = new SassCalculation($name, $arguments);
-        $snapshot = serialize($input);
-        $result   = (new CalculationSimplifier())->simplify($input);
+    it(
+        'folds unitless numbers without changing their source',
+        function (string $name, array $arguments, float $expected) {
+            $input    = new SassCalculation($name, $arguments);
+            $snapshot = serialize($input);
+            $result   = (new CalculationSimplifier())->simplify($input);
 
-        expect($result)->toBeInstanceOf(SassNumber::class);
-        /** @var SassNumber $result */
-        expect($result->value)->toBeCloseTo($expected, 1e-12)->and($result->unit)->toBeNull()
-            ->and(serialize($input))->toBe($snapshot);
-    })->with([
+            expect($result)->toBeInstanceOf(SassNumber::class);
+            /** @var SassNumber $result */
+            expect($result->value)->toBeCloseTo($expected, 1e-12)->and(
+                $result->unit,
+            )->toBeNull()
+                ->and(serialize($input))->toBe($snapshot);
+        },
+    )->with([
         ['pow', [new SassNumber(2), new SassNumber(3)], 8.0],
         ['pow', [new SassNumber(-2), new SassNumber(3)], -8.0],
         ['pow', [new SassNumber(2, ''), new SassNumber(-2, '')], 0.25],
@@ -66,13 +71,19 @@ describe('Prepared exponential functions', function () {
     it('retains numeric NaN and IEEE zero through simplification', function () {
         $simplifier   = new CalculationSimplifier();
         $negativeZero = NumberArithmetic::signedZero(true);
-        $zero         = $simplifier->simplify(new SassCalculation('sqrt', [new SassNumber($negativeZero)]));
+        $zero         = $simplifier->simplify(
+            new SassCalculation('sqrt', [new SassNumber($negativeZero)]),
+        );
 
         expect($zero)->toBeInstanceOf(SassNumber::class);
         /** @var SassNumber $zero */
         expect(fdiv(1.0, $zero->value))->toBe(-INF);
 
-        foreach ([new SassCalculation('sqrt', [new SassNumber(-1)]), new SassCalculation('pow', [new SassNumber(NAN), new SassNumber(1)]), new SassCalculation('log', [new SassNumber(1), new SassNumber(-1)])] as $input) {
+        foreach ([
+            new SassCalculation('sqrt', [new SassNumber(-1)]),
+            new SassCalculation('pow', [new SassNumber(NAN), new SassNumber(1)]),
+            new SassCalculation('log', [new SassNumber(1), new SassNumber(-1)]),
+        ] as $input) {
             $result = $simplifier->simplify($input);
             expect($result)->toBeInstanceOf(SassNumber::class);
             /** @var SassNumber $result */
@@ -80,15 +91,18 @@ describe('Prepared exponential functions', function () {
         }
     });
 
-    it('leaves incomplete calls and semantic strings opaque', function (string $name, array $arguments) {
-        $input      = new SassCalculation($name, $arguments);
-        $snapshot   = serialize($input);
-        $simplifier = new CalculationSimplifier();
+    it(
+        'leaves incomplete calls and semantic strings opaque',
+        function (string $name, array $arguments) {
+            $input      = new SassCalculation($name, $arguments);
+            $snapshot   = serialize($input);
+            $simplifier = new CalculationSimplifier();
 
-        expect($simplifier->simplify($input))->toBe($input)
-            ->and($simplifier->simplify($input))->toBe($input)
-            ->and(serialize($input))->toBe($snapshot);
-    })->with([
+            expect($simplifier->simplify($input))->toBe($input)
+                ->and($simplifier->simplify($input))->toBe($input)
+                ->and(serialize($input))->toBe($snapshot);
+        },
+    )->with([
         ['pow', [new SassString('var(--args)')]],
         ['pow', [new SassNumber(1, 'px'), new SassString('var(--x)')]],
         ['pow', [new SassString('var(--x)'), new SassNumber(1, 'px*s')]],
@@ -100,22 +114,36 @@ describe('Prepared exponential functions', function () {
     ]);
 
     it('rebuilds a simplified path without traversing CSS payload', function () {
-        $css        = new SassCssFunction('var', [new SassCalculation('log', [new SassNumber(1, 'px')])]);
-        $input      = new SassCalculation('POW', [new SassCalculationGroup(new SassNumber(2)), $css]);
+        $css        = new SassCssFunction('var', [
+            new SassCalculation('log', [new SassNumber(1, 'px')]),
+        ]);
+        $input      = new SassCalculation('POW', [
+            new SassCalculationGroup(new SassNumber(2)),
+            $css,
+        ]);
         $simplifier = new CalculationSimplifier();
         $result     = $simplifier->simplify($input);
 
         expect($result)->toBeInstanceOf(SassCalculation::class)->not->toBe($input);
         /** @var SassCalculation $result */
-        expect($result->name)->toBe('POW')->and($result->arguments[0])->toEqual(new SassNumber(2))
-            ->and($result->arguments[1])->toBe($css)->and($simplifier->simplify($result))->toBe($result);
+        expect($result->name)->toBe('POW')->and($result->arguments[0])->toEqual(
+            new SassNumber(2),
+        )
+            ->and($result->arguments[1])->toBe($css)->and($simplifier->simplify($result))->toBe(
+                $result,
+            );
     });
 
     it('rejects numeric arity and units', function (string $name, array $arguments) {
-        expect(fn() => (new CalculationSimplifier())->simplify(new SassCalculation($name, $arguments)))
+        expect(fn() => (new CalculationSimplifier())->simplify(new SassCalculation(
+            $name,
+            $arguments,
+        )), )
             ->toThrow(InvalidCssValueException::class);
     })->with([
-        ['pow', []], ['pow', [new SassNumber(1)]], ['pow', [new SassNumber(1), new SassNumber(2), new SassNumber(3)]],
+        ['pow', []], ['pow', [new SassNumber(1)]], [
+            'pow',
+            [new SassNumber(1), new SassNumber(2), new SassNumber(3)]],
         ['sqrt', []], ['sqrt', [new SassNumber(1), new SassNumber(2)]],
         ['log', []], ['log', [new SassNumber(1), new SassNumber(2), new SassNumber(3)]],
         ['pow', [new SassNumber(1, 'px'), new SassNumber(2)]],
@@ -128,9 +156,18 @@ describe('Prepared exponential functions', function () {
 
     it('rejects a semantic null base and legacy unitless arithmetic', function () {
         $simplifier = new CalculationSimplifier();
-        $sum        = new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2, 'px'));
+        $sum        = new SassCalculationOperation(
+            CalculationOperator::Add,
+            new SassNumber(1),
+            new SassNumber(2, 'px'),
+        );
 
-        expect(fn() => $simplifier->simplify(new SassCalculation('log', [new SassNumber(1), SassNull::instance()])))->toThrow(InvalidCssValueException::class)
-            ->and(fn() => $simplifier->simplify(new SassCalculation('sqrt', [$sum])))->toThrow(IncompatibleUnitsException::class);
+        expect(fn() => $simplifier->simplify(new SassCalculation('log', [
+            new SassNumber(1),
+            SassNull::instance(),
+        ])), )->toThrow(InvalidCssValueException::class)
+            ->and(fn() => $simplifier->simplify(new SassCalculation('sqrt', [$sum])))->toThrow(
+                IncompatibleUnitsException::class,
+            );
     });
 });

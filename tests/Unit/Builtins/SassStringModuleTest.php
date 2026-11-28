@@ -43,60 +43,119 @@ describe('SassStringModule', function () {
     });
 
     it('evaluates index', function () {
-        $result = $this->module->call('index', [new SassString('hello'), new SassString('ll')], []);
+        $result = $this->module->call(
+            'index',
+            [new SassString('hello'), new SassString('ll')],
+            [],
+        );
 
         expect($result->value)->toBe(3);
     });
 
-    it('returns position one for an empty substring and counts unicode characters in index', function () {
-        $empty     = $this->module->call('index', [new SassString('abc'), new SassString('')], []);
-        $bothEmpty = $this->module->call('index', [new SassString(''), new SassString('')], []);
-        $unicode   = $this->module->call('index', [new SassString('aéb'), new SassString('é')], []);
-        $missing   = $this->module->call('index', [new SassString('abc'), new SassString('z')], []);
+    it(
+        'returns position one for an empty substring and counts unicode characters in index',
+        function () {
+            $empty     = $this->module->call(
+                'index',
+                [new SassString('abc'), new SassString('')],
+                [],
+            );
+            $bothEmpty = $this->module->call(
+                'index',
+                [new SassString(''), new SassString('')],
+                [],
+            );
+            $unicode   = $this->module->call(
+                'index',
+                [new SassString('aéb'), new SassString('é')],
+                [],
+            );
+            $missing   = $this->module->call(
+                'index',
+                [new SassString('abc'), new SassString('z')],
+                [],
+            );
 
-        expect($empty->value)->toBe(1)
-            ->and($bothEmpty->value)->toBe(1)
-            ->and($unicode->value)->toBe(2)
-            ->and($missing)->toBeInstanceOf(SassNull::class);
-    });
+            expect($empty->value)->toBe(1)
+                ->and($bothEmpty->value)->toBe(1)
+                ->and($unicode->value)->toBe(2)
+                ->and($missing)->toBeInstanceOf(SassNull::class);
+        },
+    );
 
     it('evaluates insert', function () {
-        $result = $this->module->call('insert', [new SassString('abcd'), new SassString('X'), new SassNumber(3)], []);
+        $result = $this->module->call(
+            'insert',
+            [new SassString('abcd'), new SassString('X'), new SassNumber(3)],
+            [],
+        );
 
         expect($result->value)->toBe('abXcd');
     });
 
     it('clamps insert offsets to the string boundaries', function () {
-        $beforeStart = $this->module->call('insert', [new SassString('abcd'), new SassString('X'), new SassNumber(-10)], []);
-        $afterEnd    = $this->module->call('insert', [new SassString('abcd'), new SassString('X'), new SassNumber(99)], []);
+        $beforeStart = $this->module->call(
+            'insert',
+            [new SassString('abcd'), new SassString('X'), new SassNumber(-10)],
+            [],
+        );
+        $afterEnd    = $this->module->call(
+            'insert',
+            [new SassString('abcd'), new SassString('X'), new SassNumber(99)],
+            [],
+        );
 
         expect($beforeStart->value)->toBe('Xabcd')
             ->and($afterEnd->value)->toBe('abcdX');
     });
 
     it('evaluates length', function () {
-        $result = $this->module->call('length', [new SassString('hello')], []);
+        $result = $this->module->call(
+            'length',
+            [new SassString('hello')],
+            [],
+        );
 
         expect($result->value)->toBe(5);
     });
 
     it('evaluates quote', function () {
-        $result = $this->module->call('quote', [new SassString('x')], []);
+        $result = $this->module->call(
+            'quote',
+            [new SassString('x')],
+            [],
+        );
 
         expect($result->value)->toBe('x')
             ->and($result->quoted)->toBeTrue();
     });
 
     it('evaluates slice', function () {
-        $result = $this->module->call('slice', [new SassString('abcdef'), new SassNumber(2), new SassNumber(4)], []);
+        $result = $this->module->call(
+            'slice',
+            [new SassString('abcdef'), new SassNumber(2), new SassNumber(4)],
+            [],
+        );
 
         expect($result->value)->toBe('bcd');
     });
 
     it('clamps slice bounds and returns empty strings for inverted ranges', function () {
-        $startBeforeBeginning = $this->module->call('slice', [new SassString('abcdef'), new SassNumber(-99), new SassNumber(2)], []);
-        $endBeforeBeginning   = $this->module->call('slice', [new SassString('abcdef'), new SassNumber(2), new SassNumber(-99)], []);
-        $inverted             = $this->module->call('slice', [new SassString('abcdef', true), new SassNumber(4), new SassNumber(2)], []);
+        $startBeforeBeginning = $this->module->call(
+            'slice',
+            [new SassString('abcdef'), new SassNumber(-99), new SassNumber(2)],
+            [],
+        );
+        $endBeforeBeginning   = $this->module->call(
+            'slice',
+            [new SassString('abcdef'), new SassNumber(2), new SassNumber(-99)],
+            [],
+        );
+        $inverted             = $this->module->call(
+            'slice',
+            [new SassString('abcdef', true), new SassNumber(4), new SassNumber(2)],
+            [],
+        );
 
         expect($startBeforeBeginning->value)->toBe('ab')
             ->and($endBeforeBeginning->value)->toBe('')
@@ -105,7 +164,11 @@ describe('SassStringModule', function () {
     });
 
     it('evaluates split', function () {
-        $result = $this->module->call('split', [new SassString('a-b-c'), new SassString('-')], []);
+        $result = $this->module->call(
+            'split',
+            [new SassString('a-b-c'), new SassString('-')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassList::class)
             ->and($result->separator)->toBe('comma')
@@ -113,7 +176,11 @@ describe('SassStringModule', function () {
     });
 
     it('validates split limits and keeps empty input as an empty bracketed list', function () {
-        $empty = $this->module->call('split', [new SassString('', true), new SassString('-')], []);
+        $empty = $this->module->call(
+            'split',
+            [new SassString('', true), new SassString('-')],
+            [],
+        );
 
         expect(fn() => $this->module->call('split', [
             new SassString('a-b'),
@@ -132,20 +199,36 @@ describe('SassStringModule', function () {
     });
 
     it('evaluates to-lower-case', function () {
-        $result = $this->module->call('to-lower-case', [new SassString('AB')], []);
+        $result = $this->module->call(
+            'to-lower-case',
+            [new SassString('AB')],
+            [],
+        );
 
         expect($result->value)->toBe('ab');
     });
 
     it('evaluates to-upper-case', function () {
-        $result = $this->module->call('to-upper-case', [new SassString('ab')], []);
+        $result = $this->module->call(
+            'to-upper-case',
+            [new SassString('ab')],
+            [],
+        );
 
         expect($result->value)->toBe('AB');
     });
 
     it('evaluates unique-id', function () {
-        $first  = $this->module->call('unique-id', [], []);
-        $second = $this->module->call('unique-id', [], []);
+        $first  = $this->module->call(
+            'unique-id',
+            [],
+            [],
+        );
+        $second = $this->module->call(
+            'unique-id',
+            [],
+            [],
+        );
 
         expect($first)->toBeInstanceOf(SassString::class)
             ->and($second)->toBeInstanceOf(SassString::class)
@@ -153,19 +236,33 @@ describe('SassStringModule', function () {
     });
 
     it('evaluates unquote', function () {
-        $result = $this->module->call('unquote', [new SassString('"x"', true)], []);
+        $result = $this->module->call(
+            'unquote',
+            [new SassString('"x"', true)],
+            [],
+        );
 
         expect($result->value)->toBe('"x"')
             ->and($result->quoted)->toBeFalse();
     });
 
-    it('accepts numbers where string coercion is supported and rejects other value types', function () {
-        $length = $this->module->call('length', [new SassNumber(12, 'px')], []);
+    it(
+        'accepts numbers where string coercion is supported and rejects other value types',
+        function () {
+            $length = $this->module->call(
+                'length',
+                [new SassNumber(12, 'px')],
+                [],
+            );
 
-        expect($length->value)->toBe(4)
-            ->and(fn() => $this->module->call('length', [new SassList([])], []))
-            ->toThrow(MissingFunctionArgumentsException::class, 'expects a string argument');
-    });
+            expect($length->value)->toBe(4)
+                ->and(fn() => $this->module->call('length', [new SassList([])], []))
+                ->toThrow(
+                    MissingFunctionArgumentsException::class,
+                    'expects a string argument',
+                );
+        },
+    );
 
     it('requires integer indexes for insert and slice', function () {
         expect(fn() => $this->module->call('insert', [
@@ -181,25 +278,33 @@ describe('SassStringModule', function () {
             ->toThrow(MissingFunctionArgumentsException::class, 'expects an integer argument');
     });
 
-    it('describes list color and unsupported raw arguments in deprecated global suggestions', function () {
-        $warnings = [];
-        $context  = new BuiltinCallContext(
-            logWarning: static function (string $message) use (&$warnings): void {
-                $warnings[] = $message;
-            },
-            builtinDisplayName: 'str-length',
-            rawArguments: [
-                new ListNode([new StringNode('a'), new NumberNode(2)], 'space'),
-                new ColorNode('#112233'),
-                new FunctionNode('noop'),
-            ],
-        );
+    it(
+        'describes list color and unsupported raw arguments in deprecated global suggestions',
+        function () {
+            $warnings = [];
+            $context  = new BuiltinCallContext(
+                logWarning: static function (string $message) use (&$warnings): void {
+                    $warnings[] = $message;
+                },
+                builtinDisplayName: 'str-length',
+                rawArguments: [
+                    new ListNode([new StringNode('a'), new NumberNode(2)], 'space'),
+                    new ColorNode('#112233'),
+                    new FunctionNode('noop'),
+                ],
+            );
 
-        $this->module->call('length', [new SassString('hello')], [], $context);
+            $this->module->call(
+                'length',
+                [new SassString('hello')],
+                [],
+                $context,
+            );
 
-        expect($warnings)->toHaveCount(1)
-            ->and($warnings[0])->toContain('string.length(a 2, #112233, )');
-    });
+            expect($warnings)->toHaveCount(1)
+                ->and($warnings[0])->toContain('string.length(a 2, #112233, )');
+        },
+    );
 
     it('describes bracketed list raw arguments in deprecated global suggestions', function () {
         $warnings = [];
@@ -209,11 +314,20 @@ describe('SassStringModule', function () {
             },
             builtinDisplayName: 'str-length',
             rawArguments: [
-                new ListNode([new StringNode('a'), new StringNode('b')], 'comma', true),
+                new ListNode(
+                    [new StringNode('a'), new StringNode('b')],
+                    'comma',
+                    true,
+                ),
             ],
         );
 
-        $this->module->call('length', [new SassString('hello')], [], $context);
+        $this->module->call(
+            'length',
+            [new SassString('hello')],
+            [],
+            $context,
+        );
 
         expect($warnings)->toHaveCount(1)
             ->and($warnings[0])->toContain('string.length([a, b])');
@@ -232,31 +346,51 @@ describe('SassStringModule', function () {
             ],
         );
 
-        $this->module->call('length', [new SassString('hello')], [], $context);
+        $this->module->call(
+            'length',
+            [new SassString('hello')],
+            [],
+            $context,
+        );
 
         expect($warnings)->toHaveCount(1)
             ->and($warnings[0])->toContain('string.length(raw)')
             ->and($warnings[0])->not->toContain('ignored');
     });
 
-    it('describes ready values in deprecation warnings before reporting an invalid argument', function (
-        \Bugo\SCSS\Values\SassValue $value,
-        string $display,
-    ) {
-        $warnings = [];
-        $context = new \Bugo\SCSS\Runtime\BuiltinCallContext(
-            logWarning: static function (string $message) use (&$warnings): void {
+    it(
+        'describes ready values in deprecation warnings before reporting an invalid argument',
+        function (\Bugo\SCSS\Values\SassValue $value, string $display) {
+            $warnings = [];
+            $context = new \Bugo\SCSS\Runtime\BuiltinCallContext(logWarning: static function (
+                string $message,
+            ) use (
+                &$warnings
+            ): void {
                 $warnings[] = $message;
-            },
-        );
+            }, );
 
-        expect(fn() => $this->module->call('length', [$value], [], $context))
-            ->toThrow(\Bugo\SCSS\Exceptions\MissingFunctionArgumentsException::class)
-            ->and($warnings[0])->toContain('string.length(' . $display . ')');
-    })->with([
-        [new SassList([new SassString('one'), new SassString('two')], 'comma', true), '[one, two]'],
-        [new \Bugo\SCSS\Values\SassColor('rgb', [255.0, 0.0, 0.0], representation: 'red'), 'red'],
+            expect(fn() => $this->module->call('length', [$value], [], $context))
+                ->toThrow(\Bugo\SCSS\Exceptions\MissingFunctionArgumentsException::class)
+                ->and($warnings[0])->toContain('string.length(' . $display . ')');
+        },
+    )->with([
+        [
+            new SassList(
+                [new SassString('one'), new SassString('two')],
+                'comma',
+                true,
+            ),
+            '[one, two]',
+        ],
+        [
+            new \Bugo\SCSS\Values\SassColor(
+                'rgb',
+                [255.0, 0.0, 0.0],
+                representation: 'red',
+            ),
+            'red',
+        ],
         [fn() => SassNull::instance(), ''],
     ]);
-
 });

@@ -29,7 +29,9 @@ final readonly class VariableDeclarationApplier implements VariableDeclarationAp
                     $origin = $currentScope->findLegacyImportedVariableOrigin($node->name);
 
                     if ($origin !== null) {
-                        $target = $origin['scope']->findModuleVariableAssignmentTarget($origin['name']);
+                        $target = $origin['scope']->findModuleVariableAssignmentTarget(
+                            $origin['name'],
+                        );
                         $origin = $target ?? $origin;
                     }
 

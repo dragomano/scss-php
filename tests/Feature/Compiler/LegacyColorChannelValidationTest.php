@@ -9,29 +9,57 @@ use Bugo\SCSS\Exceptions\SassArgumentException;
 use function str_starts_with;
 
 describe('Legacy color channel validation', function () {
-    it('requires numeric comma-separated RGB channels', function (string $function, string $channel) {
-        expect(fn() => (new Compiler())->compileString('a {value: ' . $function . '(' . $channel . ', 20, 30);}'))
-            ->toThrow(SassArgumentException::class);
-    })->with(['rgb', 'rgba'])->with(['none', '"none"', 'null', 'true', 'foo', 'foo()']);
+    it(
+        'requires numeric comma-separated RGB channels',
+        function (string $function, string $channel) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    'a {value: ' . $function . '(' . $channel . ', 20, 30);}',
+                ),
+            )
+                ->toThrow(SassArgumentException::class);
+        },
+    )->with(['rgb', 'rgba'])->with(['none', '"none"', 'null', 'true', 'foo', 'foo()']);
 
-    it('requires numeric comma-separated HSL channels', function (string $function, string $channel) {
-        expect(fn() => (new Compiler())->compileString('a {value: ' . $function . '(210, ' . $channel . ', 40%);}'))
-            ->toThrow(SassArgumentException::class);
-    })->with(['hsl', 'hsla'])->with(['none', '"none"', 'null', 'true', 'foo', 'foo()']);
+    it(
+        'requires numeric comma-separated HSL channels',
+        function (string $function, string $channel) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    'a {value: ' . $function . '(210, ' . $channel . ', 40%);}',
+                ),
+            )
+                ->toThrow(SassArgumentException::class);
+        },
+    )->with(['hsl', 'hsla'])->with(['none', '"none"', 'null', 'true', 'foo', 'foo()']);
 
-    it('requires numeric alpha in resolved comma forms', function (string $function, string $alpha) {
-        $channels = str_starts_with($function, 'rgb') ? '10, 20, 30' : '210, 50%, 40%';
+    it(
+        'requires numeric alpha in resolved comma forms',
+        function (string $function, string $alpha) {
+            $channels = str_starts_with($function, 'rgb') ? '10, 20, 30' : '210, 50%, 40%';
 
-        expect(fn() => (new Compiler())->compileString('a {value: ' . $function . '(' . $channels . ', ' . $alpha . ');}'))
-            ->toThrow(SassArgumentException::class);
-    })->with(['rgb', 'rgba', 'hsl', 'hsla'])->with(['none', '"none"', 'null', 'foo']);
+            expect(
+                fn() => (new Compiler())->compileString(
+                    'a {value: ' . $function . '(' . $channels . ', ' . $alpha . ');}',
+                ),
+            )
+                ->toThrow(SassArgumentException::class);
+        },
+    )->with(['rgb', 'rgba', 'hsl', 'hsla'])->with(['none', '"none"', 'null', 'foo']);
 
-    it('validates calculated alpha units before evaluating channel division', function (string $function, string $alpha) {
-        $channels = str_starts_with($function, 'rgb') ? '10 20 30' : '210 50% 40%';
+    it(
+        'validates calculated alpha units before evaluating channel division',
+        function (string $function, string $alpha) {
+            $channels = str_starts_with($function, 'rgb') ? '10 20 30' : '210 50% 40%';
 
-        expect(fn() => (new Compiler())->compileString('a {value: ' . $function . '(' . $channels . ' / ' . $alpha . ');}'))
-            ->toThrow(InvalidColorChannelsException::class, '$alpha: Expected');
-    })->with(['rgb', 'rgba', 'hsl', 'hsla'])->with(['calc(1px * 1px)', 'calc(1px / 1s)']);
+            expect(
+                fn() => (new Compiler())->compileString(
+                    'a {value: ' . $function . '(' . $channels . ' / ' . $alpha . ');}',
+                ),
+            )
+                ->toThrow(InvalidColorChannelsException::class, '$alpha: Expected');
+        },
+    )->with(['rgb', 'rgba', 'hsl', 'hsla'])->with(['calc(1px * 1px)', 'calc(1px / 1s)']);
 
     it('keeps unresolved comma forms on their CSS path', function (string $expression) {
         expect((new Compiler())->compileString('a {value: ' . $expression . ';}'))

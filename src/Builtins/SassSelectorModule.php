@@ -61,10 +61,7 @@ final class SassSelectorModule extends AbstractModule
         'unify',
     ];
 
-    private const GLOBAL_FUNCTIONS = [
-        'is-superselector',
-        'simple-selectors',
-    ];
+    private const GLOBAL_FUNCTIONS = ['is-superselector', 'simple-selectors'];
 
     private const GLOBAL_ALIASES = [
         'selector-append'  => 'append',
@@ -85,9 +82,7 @@ final class SassSelectorModule extends AbstractModule
         'unify'            => ['selector1' => true, 'selector2' => true],
     ];
 
-    public function __construct(
-        private readonly SelectorTokenizer $tokenizer = new SelectorTokenizer(),
-    ) {}
+    public function __construct(private readonly SelectorTokenizer $tokenizer = new SelectorTokenizer()) {}
 
     public function getName(): string
     {
@@ -117,7 +112,11 @@ final class SassSelectorModule extends AbstractModule
         $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
-            if (in_array($name, ['append', 'nest'], true) && $positional === []) {
+            if (in_array(
+                $name,
+                ['append', 'nest'],
+                true,
+            ) && $positional === []) {
                 throw new BuiltinArgumentException(
                     '$selectors: At least one selector must be passed.',
                 );
@@ -139,10 +138,7 @@ final class SassSelectorModule extends AbstractModule
                 'replace'          => $this->replace($positional, $context),
                 'simple-selectors' => $this->simpleSelectors($positional, $context),
                 'unify'            => $this->unify($positional, $context),
-                default            => throw new UnknownSassFunctionException(
-                    'selector',
-                    $name,
-                ),
+                default            => throw new UnknownSassFunctionException('selector', $name),
             };
         } finally {
             $this->endBuiltinCall($previousContext);
@@ -181,7 +177,11 @@ final class SassSelectorModule extends AbstractModule
         $this->assertNoParentSelector($target);
         $this->assertNoParentSelector($source);
 
-        foreach ($this->tokenizer->splitAtTopLevel($target, [','], true) as $targetPart) {
+        foreach ($this->tokenizer->splitAtTopLevel(
+            $target,
+            [','],
+            true,
+        ) as $targetPart) {
             if ($this->hasUnsupportedTopLevelCombinator($targetPart)) {
                 throw new SassErrorException(
                     'Complex selectors may not be extended. Use a simple selector target in @extend.',
@@ -199,13 +199,33 @@ final class SassSelectorModule extends AbstractModule
 
         $result         = [];
         $variantsByPart = [];
-        $targets        = $this->tokenizer->splitAtTopLevel($target, [','], true);
-        $extenders      = $this->tokenizer->splitAtTopLevel($source, [','], true);
-        $parts          = $this->tokenizer->splitAtTopLevel($selector, [','], true);
+        $targets        = $this->tokenizer->splitAtTopLevel(
+            $target,
+            [','],
+            true,
+        );
+        $extenders      = $this->tokenizer->splitAtTopLevel(
+            $source,
+            [','],
+            true,
+        );
+        $parts          = $this->tokenizer->splitAtTopLevel(
+            $selector,
+            [','],
+            true,
+        );
 
         foreach ($parts as $partIndex => $part) {
-            foreach ($this->tokenizer->extendSelectorPartByTargets($part, $targets, $extenders) as $extendedPart) {
-                if (! in_array($extendedPart, $variantsByPart[$partIndex] ?? [], true)) {
+            foreach ($this->tokenizer->extendSelectorPartByTargets(
+                $part,
+                $targets,
+                $extenders,
+            ) as $extendedPart) {
+                if (! in_array(
+                    $extendedPart,
+                    $variantsByPart[$partIndex] ?? [],
+                    true,
+                )) {
                     $variantsByPart[$partIndex][] = $extendedPart;
                 }
             }
@@ -315,7 +335,11 @@ final class SassSelectorModule extends AbstractModule
                 throw new SassErrorException("Can't extend complex selector $target.");
             }
 
-            $complexes = $this->tokenizer->replaceSelectorTargetInComplexes($complexes, $target, $replacement);
+            $complexes = $this->tokenizer->replaceSelectorTargetInComplexes(
+                $complexes,
+                $target,
+                $replacement,
+            );
         }
 
         return $this->selectorListNode(
@@ -586,7 +610,11 @@ final class SassSelectorModule extends AbstractModule
 
     private function prependParentToCompound(string $sel): ?string
     {
-        if (in_array($sel[0], ['.', '#', '%', ':', '['], true)) {
+        if (in_array(
+            $sel[0],
+            ['.', '#', '%', ':', '['],
+            true,
+        )) {
             return '&' . $sel;
         }
 
@@ -1079,7 +1107,11 @@ final class SassSelectorModule extends AbstractModule
 
     private function isSuffixCharacter(string $char): bool
     {
-        return in_array($char, ['-', '_'], true)
+        return in_array(
+            $char,
+            ['-', '_'],
+            true,
+        )
             || ($char >= 'a' && $char <= 'z')
             || ($char >= 'A' && $char <= 'Z')
             || ($char >= '0' && $char <= '9')
@@ -1154,7 +1186,11 @@ final class SassSelectorModule extends AbstractModule
         for ($i = 0; $i < $length; $i++) {
             $char = $selector[$i];
 
-            if (in_array($char, [' ', "\t", "\n", "\r", "\f"], true)) {
+            if (in_array(
+                $char,
+                [' ', "\t", "\n", "\r", "\f"],
+                true,
+            )) {
                 if (! $inWhitespace) {
                     $result .= ' ';
 

@@ -113,14 +113,23 @@ final class SassMapModule extends AbstractModule
 
             $requiredPositionalErrors = [];
 
-            $isVariadicOverload = in_array($name, ['merge', 'set'], true)
+            $isVariadicOverload = in_array(
+                $name,
+                ['merge', 'set'],
+                true,
+            )
                 && (
                     count($positional) + count($named) !== count($parameters ?? [])
                     || array_diff_key($named, $parameters ?? []) !== []
                 );
 
             if ($isVariadicOverload) {
-                $parameters               = array_slice($parameters ?? [], 0, 1, true);
+                $parameters               = array_slice(
+                    $parameters ?? [],
+                    0,
+                    1,
+                    true,
+                );
                 $requiredPositionalErrors = self::VARIADIC_ARGUMENT_ERRORS[$name];
             }
 
@@ -183,7 +192,9 @@ final class SassMapModule extends AbstractModule
         $map1 = $positional[0];
         $map2 = $positional[1];
 
-        return $this->asMap($map1, 'map.deep-merge')->deepMerge($this->asMap($map2, 'map.deep-merge'));
+        return $this->asMap($map1, 'map.deep-merge')->deepMerge(
+            $this->asMap($map2, 'map.deep-merge'),
+        );
     }
 
     /**
@@ -204,7 +215,10 @@ final class SassMapModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedMapFunction($context, 'get', $positional);
 
-        return $map->getPath($positional[1], ...array_slice($positional, 2)) ?? SassNull::instance();
+        return $map->getPath(
+            $positional[1],
+            ...array_slice($positional, 2),
+        ) ?? SassNull::instance();
     }
 
     /**
@@ -217,7 +231,9 @@ final class SassMapModule extends AbstractModule
     ): SassValue {
         $this->warnAboutDeprecatedMapFunction($context, 'has-key', $positional);
 
-        return SassBoolean::fromBool($map->hasPath($positional[1], ...array_slice($positional, 2)));
+        return SassBoolean::fromBool(
+            $map->hasPath($positional[1], ...array_slice($positional, 2)),
+        );
     }
 
     /**
@@ -249,7 +265,15 @@ final class SassMapModule extends AbstractModule
             return $map1->merge($map2);
         }
 
-        return $map1->mergeAt($map2, $positional[1], ...array_slice($positional, 2, -1));
+        return $map1->mergeAt(
+            $map2,
+            $positional[1],
+            ...array_slice(
+                $positional,
+                2,
+                -1,
+            ),
+        );
     }
 
     /**
@@ -277,7 +301,15 @@ final class SassMapModule extends AbstractModule
 
         $value = $positional[count($positional) - 1];
 
-        return $map->withPathValue($value, $positional[1], ...array_slice($positional, 2, -1));
+        return $map->withPathValue(
+            $value,
+            $positional[1],
+            ...array_slice(
+                $positional,
+                2,
+                -1,
+            ),
+        );
     }
 
     /**

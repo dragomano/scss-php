@@ -33,7 +33,9 @@ describe('Compiler frontend isolation', function () {
         }
         CSS;
 
-        expect($compiler->compileString('@use "plain.css"; @use "theme"; .root { color: red; }'))
+        expect(
+            $compiler->compileString('@use "plain.css"; @use "theme"; .root { color: red; }'),
+        )
             ->toEqualCss($expected);
     });
 

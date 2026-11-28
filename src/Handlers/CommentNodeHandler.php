@@ -44,13 +44,31 @@ final readonly class CommentNodeHandler
         }
 
         if ($node->isPreserved) {
-            $this->render->appendChunk($output, $this->formatComment($comment, true, $prefix, $node->layoutColumn()), $node);
+            $this->render->appendChunk(
+                $output,
+                $this->formatComment(
+                    $comment,
+                    true,
+                    $prefix,
+                    $node->layoutColumn(),
+                ),
+                $node,
+            );
 
             return $output;
         }
 
         if ($this->style === Style::EXPANDED) {
-            $this->render->appendChunk($output, $this->formatComment($comment, false, $prefix, $node->layoutColumn()), $node);
+            $this->render->appendChunk(
+                $output,
+                $this->formatComment(
+                    $comment,
+                    false,
+                    $prefix,
+                    $node->layoutColumn(),
+                ),
+                $node,
+            );
 
             return $output;
         }
@@ -58,8 +76,12 @@ final readonly class CommentNodeHandler
         return '';
     }
 
-    private function formatComment(string $comment, bool $preserved, string $prefix, ?int $column): string
-    {
+    private function formatComment(
+        string $comment,
+        bool $preserved,
+        string $prefix,
+        ?int $column,
+    ): string {
         $open = $preserved ? '/*!' : '/*';
         $full = $open . $comment . '*/';
 
@@ -73,7 +95,11 @@ final readonly class CommentNodeHandler
             $minimum = min($minimum, $column - 1);
         }
 
-        return $this->reindent($full, max($minimum, 0), $prefix);
+        return $this->reindent(
+            $full,
+            max($minimum, 0),
+            $prefix,
+        );
     }
 
     private function minimumIndentation(string $text): ?int
@@ -119,7 +145,12 @@ final readonly class CommentNodeHandler
     {
         $text = ltrim($comment);
 
-        foreach (['# sourceMappingURL=', '# sourceURL=', '# sourcemappingurl=', '# sourceurl='] as $needle) {
+        foreach ([
+            '# sourceMappingURL=',
+            '# sourceURL=',
+            '# sourcemappingurl=',
+            '# sourceurl=',
+        ] as $needle) {
             if (str_starts_with(strtolower($text), $needle)) {
                 return true;
             }

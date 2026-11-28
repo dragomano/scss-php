@@ -108,7 +108,15 @@ final class ParserManifest
         $classes = [];
 
         foreach (self::FILES as $file) {
-            $classes['Bugo\\SCSS\\' . str_replace('/', '\\', substr($file, 0, -4))] = $file;
+            $classes['Bugo\\SCSS\\' . str_replace(
+                '/',
+                '\\',
+                substr(
+                    $file,
+                    0,
+                    -4,
+                ),
+            )] = $file;
         }
 
         return $classes;

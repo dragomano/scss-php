@@ -18,13 +18,22 @@ describe('Resolved spread arguments', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())), loader: new MemoryLoader($files, '/'));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
-            expect($compiler->compileString('@use "sass:string"; .recovered { value:string.slice(abc,2); }'))
-                ->toEqualCss($style === Style::EXPANDED ? ".recovered {\n  value: bc;\n}" : '.recovered{value:bc}');
+            expect(
+                $compiler->compileString(
+                    '@use "sass:string"; .recovered { value:string.slice(abc,2); }',
+                ),
+            )
+                ->toEqualCss(
+                    $style === Style::EXPANDED ? ".recovered {\n  value: bc;\n}" : '.recovered{value:bc}',
+                );
 
             return;
         }

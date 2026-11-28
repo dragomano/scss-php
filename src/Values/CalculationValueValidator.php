@@ -13,7 +13,10 @@ final class CalculationValueValidator
         if (
             $value instanceof SassNumber
             || $value instanceof SassCssFunction
-            || ($value instanceof SassString && ! $value->quoted)
+            || (
+                $value instanceof SassString
+                && ! $value->quoted
+            )
         ) {
             return;
         }

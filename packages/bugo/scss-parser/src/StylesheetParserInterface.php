@@ -9,5 +9,8 @@ use Bugo\SCSS\Parser\ParseOptions;
 
 interface StylesheetParserInterface
 {
-    public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet;
+    public function parse(
+        string $source,
+        ParseOptions $options = new ParseOptions(),
+    ): ParsedStylesheet;
 }

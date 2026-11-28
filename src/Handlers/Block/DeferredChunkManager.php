@@ -144,10 +144,7 @@ final readonly class DeferredChunkManager
 
         $this->render->outputState()
             ->deferral
-            ->atRuleStack[$atRuleStackIndex][] = new DeferredAtRuleChunk(
-                $levels,
-                $chunk,
-            );
+            ->atRuleStack[$atRuleStackIndex][] = new DeferredAtRuleChunk($levels, $chunk);
 
         return true;
     }
@@ -242,7 +239,10 @@ final readonly class DeferredChunkManager
 
         if (
             $preparedChunk['splitParentRule']
-            && ($rule->hasRenderedChildren || $chunk !== null)
+            && (
+                $rule->hasRenderedChildren
+                || $chunk !== null
+            )
         ) {
             $this->appendInterleavedRuleChunks(
                 $rule->output,
@@ -437,7 +437,9 @@ final readonly class DeferredChunkManager
             if ($this->shouldDeferBubblingChunkToTrailingRoot($child, $hasRenderedChildren)) {
                 $this->render->restorePosition($preparedChunk['saved']);
 
-                $atRootStackIndex = count($this->render->outputState()->deferral->atRootStack) - 1;
+                $atRootStackIndex = count(
+                    $this->render->outputState()->deferral->atRootStack,
+                ) - 1;
 
                 if ($atRootStackIndex >= 0) {
                     $this->render->outputState()
@@ -490,7 +492,11 @@ final readonly class DeferredChunkManager
         }
 
         if ($compiled !== null && $compiled !== '') {
-            $this->appendOutputChunk($output, $first, $mappedChunk ?? new RawChunk($compiled));
+            $this->appendOutputChunk(
+                $output,
+                $first,
+                $mappedChunk ?? new RawChunk($compiled),
+            );
 
             return;
         }
@@ -648,11 +654,7 @@ final readonly class DeferredChunkManager
             if (! $hasRenderedChildren) {
                 $formattedSelector = str_replace("\n", "\n" . $prefix, $selector);
 
-                $this->render->appendChunk(
-                    $output,
-                    $prefix . $formattedSelector . ' {',
-                    $node,
-                );
+                $this->render->appendChunk($output, $prefix . $formattedSelector . ' {', $node);
 
                 $hasRenderedChildren = true;
 
@@ -756,7 +758,6 @@ final readonly class DeferredChunkManager
                 $this->render->restorePosition($saved);
 
                 if ($chunk !== '') {
-
                     if ($this->appendDeferredAtRuleChunk(1, $chunk)) {
                         return null;
                     }
@@ -874,7 +875,10 @@ final readonly class DeferredChunkManager
 
             $savedPosition = null;
 
-            if ($this->render->collectSourceMappings() && ! $child instanceof DeclarationNode) {
+            if (
+                $this->render->collectSourceMappings()
+                && ! $child instanceof DeclarationNode
+            ) {
                 $savedPosition = $this->render->savePosition();
             }
 
@@ -903,8 +907,15 @@ final readonly class DeferredChunkManager
                 $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
 
                 if ($parentSelector !== null && $parentSelector !== '') {
-                    $formattedSelector = str_replace("\n", "\n" . $parentPrefix, $parentSelector);
-                    $this->render->appendChunk($output, "\n" . $parentPrefix . $formattedSelector . ' {');
+                    $formattedSelector = str_replace(
+                        "\n",
+                        "\n" . $parentPrefix,
+                        $parentSelector,
+                    );
+                    $this->render->appendChunk(
+                        $output,
+                        "\n" . $parentPrefix . $formattedSelector . ' {',
+                    );
 
                     $parentReopen = false;
                     $parentOpened = true;
@@ -1181,7 +1192,11 @@ final readonly class DeferredChunkManager
         TraversalContext $ctx,
         array $saved,
     ): array {
-        $childPrelude  = $this->text->resolveDirectivePrelude($child->prelude, $ctx->env, $child);
+        $childPrelude  = $this->text->resolveDirectivePrelude(
+            $child->prelude,
+            $ctx->env,
+            $child,
+        );
         $mergedPrelude = $this->mediaQueries->merge($parentMediaPrelude, $childPrelude)
             ?? $this->mediaQueries->combine($parentMediaPrelude, $childPrelude);
 
@@ -1208,9 +1223,13 @@ final readonly class DeferredChunkManager
 
     private function separatorBetween(?OutputChunk $previous, OutputChunk $chunk): string
     {
-        if ($previous instanceof GroupStartChunk && (
-            $chunk instanceof GroupStartChunk || $previous->fromInclude
-        )) {
+        if (
+            $previous instanceof GroupStartChunk
+            && (
+                $chunk instanceof GroupStartChunk
+                || $previous->fromInclude
+            )
+        ) {
             return "\n";
         }
 

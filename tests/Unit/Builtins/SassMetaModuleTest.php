@@ -86,49 +86,101 @@ describe('SassMetaModule', function () {
             ]);
     });
 
-    it('does not expose apply, load-css, calc-args or calc-name as global aliases', function () {
-        expect($this->module->getGlobalAliases())->not->toHaveKey('apply')
-            ->and($this->module->getGlobalAliases())->not->toHaveKey('load-css')
-            ->and($this->module->getGlobalAliases())->not->toHaveKey('calc-args')
-            ->and($this->module->getGlobalAliases())->not->toHaveKey('calc-name');
-    });
+    it(
+        'does not expose apply, load-css, calc-args or calc-name as global aliases',
+        function () {
+            expect($this->module->getGlobalAliases())->not->toHaveKey('apply')
+                ->and($this->module->getGlobalAliases())->not->toHaveKey('load-css')
+                ->and($this->module->getGlobalAliases())->not->toHaveKey('calc-args')
+                ->and($this->module->getGlobalAliases())->not->toHaveKey('calc-name');
+        },
+    );
 
     it('evaluates accepts-content false without a mixin reference', function () {
-        $acceptsContent = $this->module->call('accepts-content', [new SassString('any')], [], $this->context);
+        $acceptsContent = $this->module->call(
+            'accepts-content',
+            [new SassString('any')],
+            [],
+            $this->context,
+        );
 
         expect($acceptsContent->value)->toBeFalse();
     });
 
-    it('rejects missing accepts-content input and returns false for unresolved mixins', function () {
-        expect(fn() => $this->module->call('accepts-content', [], [], $this->context))
-            ->toThrow(MissingArgumentException::class, 'Missing argument $mixin.');
+    it(
+        'rejects missing accepts-content input and returns false for unresolved mixins',
+        function () {
+            expect(fn() => $this->module->call('accepts-content', [], [], $this->context))
+                ->toThrow(MissingArgumentException::class, 'Missing argument $mixin.');
 
-        $missingMixin     = $this->module->call('accepts-content', [new SassMixin('missing')], [], $this->context);
-        $invalidReference = $this->module->call('accepts-content', [new SassNumber(1)], [], $this->context);
+            $missingMixin     = $this->module->call(
+                'accepts-content',
+                [new SassMixin('missing')],
+                [],
+                $this->context,
+            );
+            $invalidReference = $this->module->call(
+                'accepts-content',
+                [new SassNumber(1)],
+                [],
+                $this->context,
+            );
 
-        expect($missingMixin->value)->toBeFalse()
-            ->and($invalidReference->value)->toBeFalse();
-    });
+            expect($missingMixin->value)->toBeFalse()
+                ->and($invalidReference->value)->toBeFalse();
+        },
+    );
 
     it('evaluates accepts-content true for mixin with @content directive', function () {
-        $this->env->getCurrentScope()->defineMixin('wrap', [], [new ContentNode()]);
+        $this->env->getCurrentScope()->defineMixin(
+            'wrap',
+            [],
+            [new ContentNode()],
+        );
 
-        $acceptsContent = $this->module->call('accepts-content', [new SassString('wrap')], [], $this->context);
+        $acceptsContent = $this->module->call(
+            'accepts-content',
+            [new SassString('wrap')],
+            [],
+            $this->context,
+        );
 
         expect($acceptsContent->value)->toBeTrue();
     });
 
     it('evaluates accepts-content for mixin references returned by get-mixin', function () {
-        $this->env->getCurrentScope()->defineMixin('wrap', [], [new ContentNode()]);
+        $this->env->getCurrentScope()->defineMixin(
+            'wrap',
+            [],
+            [new ContentNode()],
+        );
 
-        $acceptsContent = $this->module->call('accepts-content', [new SassMixin('wrap')], [], $this->context);
+        $acceptsContent = $this->module->call(
+            'accepts-content',
+            [new SassMixin('wrap')],
+            [],
+            $this->context,
+        );
 
         expect($acceptsContent->value)->toBeTrue();
     });
 
     it('evaluates calc-args', function () {
-        $calc = new SassCalculation('calc', [new SassCalculationOperation(CalculationOperator::Subtract, new SassNumber(100, '%'), new SassNumber(10, 'px'))]);
-        $args = $this->module->call('calc-args', [$calc], []);
+        $calc = new SassCalculation('calc', [
+            new SassCalculationOperation(
+                CalculationOperator::Subtract,
+                new SassNumber(
+                    100,
+                    '%',
+                ),
+                new SassNumber(10, 'px'),
+            ),
+        ]);
+        $args = $this->module->call(
+            'calc-args',
+            [$calc],
+            [],
+        );
 
         expect($args)->toBeInstanceOf(SassList::class)
             ->and($args->separator)->toBe('comma')
@@ -143,8 +195,21 @@ describe('SassMetaModule', function () {
     });
 
     it('evaluates calc-name', function () {
-        $calc = new SassCalculation('calc', [new SassCalculationOperation(CalculationOperator::Subtract, new SassNumber(100, '%'), new SassNumber(10, 'px'))]);
-        $name = $this->module->call('calc-name', [$calc], []);
+        $calc = new SassCalculation('calc', [
+            new SassCalculationOperation(
+                CalculationOperator::Subtract,
+                new SassNumber(
+                    100,
+                    '%',
+                ),
+                new SassNumber(10, 'px'),
+            ),
+        ]);
+        $name = $this->module->call(
+            'calc-name',
+            [$calc],
+            [],
+        );
 
         expect($name->value)->toBe('calc');
     });
@@ -152,7 +217,12 @@ describe('SassMetaModule', function () {
     it('invokes a builtin reference through the invocation port', function () {
         $this->registry->registerUse('sass:list', null);
 
-        $fn       = $this->module->call('get-function', [new SassString('length')], ['module' => new SassString('list')], $this->context);
+        $fn       = $this->module->call(
+            'get-function',
+            [new SassString('length')],
+            ['module' => new SassString('list')],
+            $this->context,
+        );
         $argument = new SassList([new SassString('a'), new SassString('b')], 'space');
         $result   = new SassNumber(2);
 
@@ -167,69 +237,104 @@ describe('SassMetaModule', function () {
                 && $arguments->named === [] && $environment === $this->env && $line === 0;
         })->andReturn($result);
 
-        $context = new BuiltinCallContext($this->env, $this->registry, functionInvoker: $invoker);
+        $context = new BuiltinCallContext(
+            $this->env,
+            $this->registry,
+            functionInvoker: $invoker,
+        );
 
         expect($this->module->call('call', [$fn, $argument], [], $context))->toBe($result);
     });
 
-    it('executes a captured reference through the invocation port and validates input', function () {
-        $capturedScope = new Scope();
-        $function      = new SassFunctionRef('user-fn', capturedScope: $capturedScope);
-        $argument      = new SassNumber(2);
-        $value         = new SassNumber(7);
+    it(
+        'executes a captured reference through the invocation port and validates input',
+        function () {
+            $capturedScope = new Scope();
+            $function      = new SassFunctionRef('user-fn', capturedScope: $capturedScope);
+            $argument      = new SassNumber(2);
+            $value         = new SassNumber(7);
 
-        $invoker = mock(FunctionInvokerInterface::class);
-        $invoker->shouldReceive('invokeFunctionReference')->once()->withArgs(function (
-            SassFunctionRef $reference,
-            ResolvedCallArguments $arguments,
-            Environment $environment,
-            int $line,
-        ) use ($function, $argument): bool {
-            expect($reference)->toBe($function)
-                ->and($arguments->positional)->toBe([$argument])
-                ->and($arguments->named)->toBe([])
-                ->and($environment)->toBe($this->env)
-                ->and($line)->toBe(14);
+            $invoker = mock(FunctionInvokerInterface::class);
+            $invoker->shouldReceive('invokeFunctionReference')->once()->withArgs(function (
+                SassFunctionRef $reference,
+                ResolvedCallArguments $arguments,
+                Environment $environment,
+                int $line,
+            ) use ($function, $argument): bool {
+                expect($reference)->toBe($function)
+                    ->and($arguments->positional)->toBe([$argument])
+                    ->and($arguments->named)->toBe([])
+                    ->and($environment)->toBe($this->env)
+                    ->and($line)->toBe(14);
 
-            return true;
-        })->andReturn($value);
+                return true;
+            })->andReturn($value);
 
-        $context = new BuiltinCallContext(
-            $this->env,
-            $this->registry,
-            callLine: 14,
-            functionInvoker: $invoker,
-        );
+            $context = new BuiltinCallContext(
+                $this->env,
+                $this->registry,
+                callLine: 14,
+                functionInvoker: $invoker,
+            );
 
-        expect($this->module->call('call', [$function, $argument], [], $context))->toBe($value)
-            ->and(fn() => $this->module->call('call', [], [], $this->context))
-            ->toThrow(MissingArgumentException::class)
-            ->and(fn() => $this->module->call('call', [new SassNumber(1)], [], $this->context))
-            ->toThrow(InvalidArgumentTypeException::class)
-            ->and(fn() => $this->module->call('call', [new SassCssFunction('user-fn')], [], $this->context))
-            ->toThrow(InvalidArgumentTypeException::class);
-    });
+            expect($this->module->call('call', [$function, $argument], [], $context))->toBe(
+                $value,
+            )
+                ->and(fn() => $this->module->call('call', [], [], $this->context))
+                ->toThrow(MissingArgumentException::class)
+                ->and(fn() => $this->module->call(
+                    'call',
+                    [new SassNumber(1)],
+                    [],
+                    $this->context,
+                ), )
+                ->toThrow(InvalidArgumentTypeException::class)
+                ->and(fn() => $this->module->call(
+                    'call',
+                    [
+                        new SassCssFunction('user-fn'),
+                    ],
+                    [],
+                    $this->context,
+                ), )
+                ->toThrow(InvalidArgumentTypeException::class);
+        },
+    );
 
-    it('requires an execution context instead of returning a deferred value', function (bool $withEnvironment, bool $builtin) {
-        $invoker = mock(FunctionInvokerInterface::class);
-        $invoker->shouldNotReceive('invokeFunctionReference');
+    it(
+        'requires an execution context instead of returning a deferred value',
+        function (bool $withEnvironment, bool $builtin) {
+            $invoker = mock(FunctionInvokerInterface::class);
+            $invoker->shouldNotReceive('invokeFunctionReference');
 
-        $context = new BuiltinCallContext(
-            $withEnvironment ? $this->env : null,
-            $this->registry,
-            functionInvoker: $withEnvironment ? null : $invoker,
-        );
+            $context = new BuiltinCallContext(
+                $withEnvironment ? $this->env : null,
+                $this->registry,
+                functionInvoker: $withEnvironment ? null : $invoker,
+            );
 
-        $reference = $builtin
-            ? new SassFunctionRef('length', builtinBinding: $this->registry->resolveBuiltinFunctionBinding('length'))
-            : new SassFunctionRef('user-fn');
+            $reference = $builtin
+                ? new SassFunctionRef(
+                    'length',
+                    builtinBinding: $this->registry->resolveBuiltinFunctionBinding('length'),
+                )
+                : new SassFunctionRef('user-fn');
 
-        expect(fn() => $this->module->call('call', [$reference], [], $context))
-            ->toThrow(LogicException::class, 'meta.call requires a function invocation context.');
-    })->with([false, true])->with([false, true]);
+            expect(fn() => $this->module->call('call', [$reference], [], $context))
+                ->toThrow(
+                    LogicException::class,
+                    'meta.call requires a function invocation context.',
+                );
+        },
+    )->with([false, true])->with([false, true]);
 
     it('evaluates content-exists false outside include-content context', function () {
-        $contentExists = $this->module->call('content-exists', [], [], $this->context);
+        $contentExists = $this->module->call(
+            'content-exists',
+            [],
+            [],
+            $this->context,
+        );
 
         expect($contentExists->value)->toBeFalse();
     });
@@ -238,14 +343,27 @@ describe('SassMetaModule', function () {
         $scope = $this->env->getCurrentScope();
         $scope->setContentBlock(new ContentBlock(true, [], [], $scope));
 
-        $contentExists = $this->module->call('content-exists', [], [], $this->context);
+        $contentExists = $this->module->call(
+            'content-exists',
+            [],
+            [],
+            $this->context,
+        );
 
         expect($contentExists->value)->toBeTrue();
     });
 
     it('evaluates feature-exists', function () {
-        $supported = $this->module->call('feature-exists', [new SassString('global-variable-shadowing')], []);
-        $unknown   = $this->module->call('feature-exists', [new SassString('any-feature')], []);
+        $supported = $this->module->call(
+            'feature-exists',
+            [new SassString('global-variable-shadowing')],
+            [],
+        );
+        $unknown   = $this->module->call(
+            'feature-exists',
+            [new SassString('any-feature')],
+            [],
+        );
 
         expect($supported->value)->toBeTrue()
             ->and($unknown->value)->toBeFalse();
@@ -280,28 +398,68 @@ describe('SassMetaModule', function () {
         expect($exists->value)->toBeTrue();
     });
 
-    it('evaluates function-exists for user modules and throws for unknown namespaces', function () {
-        $moduleScope = new Scope();
-        $moduleScope->defineFunction('custom-fn', [], []);
+    it(
+        'evaluates function-exists for user modules and throws for unknown namespaces',
+        function () {
+            $moduleScope = new Scope();
+            $moduleScope->defineFunction(
+                'custom-fn',
+                [],
+                [],
+            );
 
-        $this->env->getCurrentScope()->addModule('helpers', $moduleScope);
+            $this->env->getCurrentScope()->addModule('helpers', $moduleScope);
 
-        $exists  = $this->module->call('function-exists', [new SassString('custom-fn')], ['module' => new SassString('helpers')], $this->context);
-        $missing = $this->module->call('function-exists', [new SassString('missing-fn')], ['module' => new SassString('helpers')], $this->context);
+            $exists  = $this->module->call(
+                'function-exists',
+                [new SassString('custom-fn')],
+                ['module' => new SassString('helpers')],
+                $this->context,
+            );
+            $missing = $this->module->call(
+                'function-exists',
+                [new SassString('missing-fn')],
+                ['module' => new SassString('helpers')],
+                $this->context,
+            );
 
-        expect($exists->value)->toBeTrue()
-            ->and($missing->value)->toBeFalse()
-            ->and(fn() => $this->module->call('function-exists', [new SassString('custom-fn')], ['module' => new SassString('unknown')], $this->context))
-            ->toThrow(ModuleResolutionException::class);
-    });
+            expect($exists->value)->toBeTrue()
+                ->and($missing->value)->toBeFalse()
+                ->and(fn() => $this->module->call(
+                    'function-exists',
+                    [
+                        new SassString('custom-fn'),
+                    ],
+                    ['module' => new SassString('unknown')],
+                    $this->context,
+                ), )
+                ->toThrow(ModuleResolutionException::class);
+        },
+    );
 
     it('treats captured functions as visible before the current call line', function () {
         $outerScope   = new Scope();
         $currentScope = $this->env->getCurrentScope();
-        $currentScope->defineFunction('captured-fn', [], [], false, $outerScope, 20);
+        $currentScope->defineFunction(
+            'captured-fn',
+            [],
+            [],
+            false,
+            $outerScope,
+            20,
+        );
 
-        $context = new BuiltinCallContext($this->env, $this->registry, callLine: 10);
-        $result  = $this->module->call('function-exists', [new SassString('captured-fn')], [], $context);
+        $context = new BuiltinCallContext(
+            $this->env,
+            $this->registry,
+            callLine: 10,
+        );
+        $result  = $this->module->call(
+            'function-exists',
+            [new SassString('captured-fn')],
+            [],
+            $context,
+        );
 
         expect($result->value)->toBeTrue();
     });
@@ -309,7 +467,12 @@ describe('SassMetaModule', function () {
     it('evaluates get-function', function () {
         $this->registry->registerUse('sass:list', null);
 
-        $fn = $this->module->call('get-function', [new SassString('length')], ['module' => new SassString('list')], $this->context);
+        $fn = $this->module->call(
+            'get-function',
+            [new SassString('length')],
+            ['module' => new SassString('list')],
+            $this->context,
+        );
 
         expect($fn)->toBeInstanceOf(SassFunctionRef::class)
             ->and($fn->module)->toBe('list')
@@ -317,7 +480,11 @@ describe('SassMetaModule', function () {
     });
 
     it('evaluates get-function for user functions and throws when missing', function () {
-        $this->env->getCurrentScope()->defineFunction('custom-fn', [], []);
+        $this->env->getCurrentScope()->defineFunction(
+            'custom-fn',
+            [],
+            [],
+        );
 
         $userFunction = $this->module->call(
             'get-function',
@@ -328,45 +495,99 @@ describe('SassMetaModule', function () {
 
         expect($userFunction)->toBeInstanceOf(SassFunctionRef::class)
             ->and($userFunction->name)->toBe('custom-fn')
-            ->and(fn() => $this->module->call('get-function', [new SassString('missing-fn')], [], $this->context))
+            ->and(fn() => $this->module->call(
+                'get-function',
+                [
+                    new SassString('missing-fn'),
+                ],
+                [],
+                $this->context,
+            ), )
             ->toThrow(ModuleResolutionException::class)
-            ->and(fn() => $this->module->call('get-function', [new SassString('missing-fn')], ['module' => new SassString('helpers')], $this->context))
+            ->and(fn() => $this->module->call(
+                'get-function',
+                [
+                    new SassString('missing-fn'),
+                ],
+                ['module' => new SassString('helpers')],
+                $this->context,
+            ), )
             ->toThrow(ModuleResolutionException::class);
     });
 
     it('evaluates get-mixin', function () {
         $moduleScope = new Scope();
-        $moduleScope->defineMixin('highlight', [], []);
+        $moduleScope->defineMixin(
+            'highlight',
+            [],
+            [],
+        );
 
         $this->env->getCurrentScope()->addModule('functions', $moduleScope);
 
-        $mixin = $this->module->call('get-mixin', [new SassString('highlight')], ['module' => new SassString('functions')], $this->context);
+        $mixin = $this->module->call(
+            'get-mixin',
+            [new SassString('highlight')],
+            ['module' => new SassString('functions')],
+            $this->context,
+        );
 
         expect($mixin->name)->toBe('functions.highlight');
     });
 
     it('throws when get-mixin target is missing', function () {
-        expect(fn() => $this->module->call('get-mixin', [new SassString('missing')], [], $this->context))
+        expect(fn() => $this->module->call(
+            'get-mixin',
+            [
+                new SassString('missing'),
+            ],
+            [],
+            $this->context,
+        ), )
             ->toThrow(ModuleResolutionException::class)
-            ->and(fn() => $this->module->call('get-mixin', [new SassString('missing')], ['module' => new SassString('functions')], $this->context))
+            ->and(fn() => $this->module->call(
+                'get-mixin',
+                [
+                    new SassString('missing'),
+                ],
+                ['module' => new SassString('functions')],
+                $this->context,
+            ), )
             ->toThrow(ModuleResolutionException::class);
     });
 
     it('evaluates global-variable-exists', function () {
         $this->env->getCurrentScope()->setVariable('x', new SassNumber(1));
 
-        $global = $this->module->call('global-variable-exists', [new SassString('x')], [], $this->context);
+        $global = $this->module->call(
+            'global-variable-exists',
+            [new SassString('x')],
+            [],
+            $this->context,
+        );
 
         expect($global->value)->toBeTrue();
     });
 
     it('evaluates global-variable-exists for module variables', function () {
         $moduleScope = new Scope();
-        $moduleScope->setVariable('primary-color', new SassColor('rgb', [17.0, 34.0, 51.0], representation: '#112233'));
+        $moduleScope->setVariable(
+            'primary-color',
+            new SassColor(
+                'rgb',
+                [17.0, 34.0, 51.0],
+                representation: '#112233',
+            ),
+        );
 
         $this->env->getCurrentScope()->addModule('theme', $moduleScope);
 
-        $global = $this->module->call('global-variable-exists', [new SassString('primary-color')], ['module' => new SassString('theme')], $this->context);
+        $global = $this->module->call(
+            'global-variable-exists',
+            [new SassString('primary-color')],
+            ['module' => new SassString('theme')],
+            $this->context,
+        );
 
         expect($global->value)->toBeTrue();
     });
@@ -374,16 +595,27 @@ describe('SassMetaModule', function () {
     it('evaluates inspect', function () {
         $value = new SassMap([
             ['key' => new SassString('a'), 'value' => new SassNumber(1)],
-            ['key' => new SassString('b'), 'value' => new SassList([new SassString('x'), new SassString('y')], 'comma')],
+            ['key' => new SassString('b'), 'value' => new SassList([
+                new SassString('x'),
+                new SassString('y'),
+            ], 'comma')],
         ]);
 
-        $result = $this->module->call('inspect', [$value], []);
+        $result = $this->module->call(
+            'inspect',
+            [$value],
+            [],
+        );
 
         expect($result->value)->toBe('(a: 1, b: (x, y))');
     });
 
     it('evaluates inspect for scalar values', function () {
-        $result = $this->module->call('inspect', [new SassNumber(12, 'px')], []);
+        $result = $this->module->call(
+            'inspect',
+            [new SassNumber(12, 'px')],
+            [],
+        );
 
         expect($result->value)->toBe('12px');
     });
@@ -398,12 +630,21 @@ describe('SassMetaModule', function () {
     });
 
     it('evaluates keywords for argument lists', function () {
-        $argumentList = new SassArgumentList([], 'comma', false, [
-            'alpha' => new SassNumber(1),
-            'beta'  => new SassString('two'),
-        ]);
+        $argumentList = new SassArgumentList(
+            [],
+            'comma',
+            false,
+            [
+                'alpha' => new SassNumber(1),
+                'beta'  => new SassString('two'),
+            ],
+        );
 
-        $result = $this->module->call('keywords', [$argumentList], []);
+        $result = $this->module->call(
+            'keywords',
+            [$argumentList],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and(count($result->pairs))->toBe(2)
@@ -420,11 +661,20 @@ describe('SassMetaModule', function () {
 
     it('evaluates mixin-exists', function () {
         $moduleScope = new Scope();
-        $moduleScope->defineMixin('highlight', [], []);
+        $moduleScope->defineMixin(
+            'highlight',
+            [],
+            [],
+        );
 
         $this->env->getCurrentScope()->addModule('functions', $moduleScope);
 
-        $exists = $this->module->call('mixin-exists', [new SassString('highlight')], ['module' => new SassString('functions')], $this->context);
+        $exists = $this->module->call(
+            'mixin-exists',
+            [new SassString('highlight')],
+            ['module' => new SassString('functions')],
+            $this->context,
+        );
 
         expect($exists->value)->toBeTrue();
     });
@@ -432,7 +682,12 @@ describe('SassMetaModule', function () {
     it('evaluates module-functions for builtins', function () {
         $this->registry->registerUse('sass:list', null);
 
-        $result = $this->module->call('module-functions', [new SassString('list')], [], $this->context);
+        $result = $this->module->call(
+            'module-functions',
+            [new SassString('list')],
+            [],
+            $this->context,
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and($result->pairs[0]['key']->value)->toBe('append')
@@ -440,21 +695,51 @@ describe('SassMetaModule', function () {
     });
 
     it('throws for unknown namespaces in module export helpers', function () {
-        expect(fn() => $this->module->call('module-functions', [new SassString('unknown')], [], $this->context))
+        expect(fn() => $this->module->call(
+            'module-functions',
+            [
+                new SassString('unknown'),
+            ],
+            [],
+            $this->context,
+        ), )
             ->toThrow(ModuleResolutionException::class)
-            ->and(fn() => $this->module->call('module-mixins', [new SassString('unknown')], [], $this->context))
+            ->and(fn() => $this->module->call(
+                'module-mixins',
+                [
+                    new SassString('unknown'),
+                ],
+                [],
+                $this->context,
+            ), )
             ->toThrow(ModuleResolutionException::class)
-            ->and(fn() => $this->module->call('module-variables', [new SassString('unknown')], [], $this->context))
+            ->and(fn() => $this->module->call(
+                'module-variables',
+                [
+                    new SassString('unknown'),
+                ],
+                [],
+                $this->context,
+            ), )
             ->toThrow(ModuleResolutionException::class);
     });
 
     it('evaluates module-mixins', function () {
         $moduleScope = new Scope();
-        $moduleScope->defineMixin('highlight', [], []);
+        $moduleScope->defineMixin(
+            'highlight',
+            [],
+            [],
+        );
 
         $this->env->getCurrentScope()->addModule('functions', $moduleScope);
 
-        $mixins = $this->module->call('module-mixins', [new SassString('functions')], [], $this->context);
+        $mixins = $this->module->call(
+            'module-mixins',
+            [new SassString('functions')],
+            [],
+            $this->context,
+        );
 
         expect($mixins)->toBeInstanceOf(SassMap::class)
             ->and($mixins->pairs[0]['key']->value)->toBe('highlight');
@@ -462,11 +747,23 @@ describe('SassMetaModule', function () {
 
     it('evaluates module-variables', function () {
         $moduleScope = new Scope();
-        $moduleScope->setVariable('primary-color', new SassColor('rgb', [17.0, 34.0, 51.0], representation: '#112233'));
+        $moduleScope->setVariable(
+            'primary-color',
+            new SassColor(
+                'rgb',
+                [17.0, 34.0, 51.0],
+                representation: '#112233',
+            ),
+        );
 
         $this->env->getCurrentScope()->addModule('theme', $moduleScope);
 
-        $result = $this->module->call('module-variables', [new SassString('theme')], [], $this->context);
+        $result = $this->module->call(
+            'module-variables',
+            [new SassString('theme')],
+            [],
+            $this->context,
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and(count($result->pairs))->toBe(1)
@@ -474,39 +771,104 @@ describe('SassMetaModule', function () {
     });
 
     it('evaluates type-of variants', function () {
-        expect($this->module->call('type-of', [new SassNumber(1, 'px')], [])->value)->toBe('number')
-            ->and($this->module->call('type-of', [new SassColor('rgb', [17.0, 34.0, 51.0], representation: '#112233')], [])->value)->toBe('color')
-            ->and($this->module->call('type-of', [new SassArgumentList()], [])->value)->toBe('arglist')
-            ->and($this->module->call('type-of', [new SassList([new SassString('a')])], [])->value)->toBe('list')
+        expect($this->module->call('type-of', [new SassNumber(1, 'px')], [])->value)->toBe(
+            'number',
+        )
+            ->and($this->module->call(
+                'type-of',
+                [new SassColor(
+                    'rgb',
+                    [17.0, 34.0, 51.0],
+                    representation: '#112233',
+                )],
+                [],
+            )->value, )->toBe('color')
+            ->and($this->module->call('type-of', [new SassArgumentList()], [])->value)->toBe(
+                'arglist',
+            )
+            ->and($this->module->call(
+                'type-of',
+                [new SassList([new SassString('a')])],
+                [],
+            )->value, )->toBe('list')
             ->and($this->module->call('type-of', [new SassMap([])], [])->value)->toBe('map')
-            ->and($this->module->call('type-of', [new SassCalculation('calc')], [])->value)->toBe('calculation')
-            ->and($this->module->call('type-of', [new SassCssFunction('fn')], [])->value)->toBe('function')
-            ->and($this->module->call('type-of', [new SassMixin('wrap')], [])->value)->toBe('mixin')
-            ->and($this->module->call('type-of', [SassBoolean::fromBool(true)], [])->value)->toBe('bool')
-            ->and($this->module->call('type-of', [SassNull::instance()], [])->value)->toBe('null')
-            ->and($this->module->call('type-of', [new SassString('abc')], [])->value)->toBe('string');
+            ->and($this->module->call(
+                'type-of',
+                [new SassCalculation('calc')],
+                [],
+            )->value, )->toBe('calculation')
+            ->and($this->module->call('type-of', [new SassCssFunction('fn')], [])->value)->toBe(
+                'function',
+            )
+            ->and($this->module->call('type-of', [new SassMixin('wrap')], [])->value)->toBe(
+                'mixin',
+            )
+            ->and($this->module->call(
+                'type-of',
+                [SassBoolean::fromBool(true)],
+                [],
+            )->value, )->toBe('bool')
+            ->and($this->module->call('type-of', [SassNull::instance()], [])->value)->toBe(
+                'null',
+            )
+            ->and($this->module->call('type-of', [new SassString('abc')], [])->value)->toBe(
+                'string',
+            );
     });
 
     it('evaluates variable-exists', function () {
         $this->env->getCurrentScope()->setVariable('x', new SassNumber(1));
 
-        $local = $this->module->call('variable-exists', [new SassString('x')], [], $this->context);
+        $local = $this->module->call(
+            'variable-exists',
+            [new SassString('x')],
+            [],
+            $this->context,
+        );
 
         expect($local->value)->toBeTrue();
     });
 
     it('evaluates user-defined module exports', function () {
         $moduleScope = new Scope();
-        $moduleScope->defineFunction('custom-fn', [], []);
-        $moduleScope->defineMixin('custom-mixin', [], []);
+        $moduleScope->defineFunction(
+            'custom-fn',
+            [],
+            [],
+        );
+        $moduleScope->defineMixin(
+            'custom-mixin',
+            [],
+            [],
+        );
         $moduleScope->setVariable('answer', new SassNumber(42));
 
         $this->env->getCurrentScope()->addModule('helpers', $moduleScope);
 
-        $functions = $this->module->call('module-functions', [new SassString('helpers')], [], $this->context);
-        $mixins    = $this->module->call('module-mixins', [new SassString('helpers')], [], $this->context);
-        $variables = $this->module->call('module-variables', [new SassString('helpers')], [], $this->context);
-        $exists    = $this->module->call('variable-exists', [new SassString('answer')], ['module' => new SassString('helpers')], $this->context);
+        $functions = $this->module->call(
+            'module-functions',
+            [new SassString('helpers')],
+            [],
+            $this->context,
+        );
+        $mixins    = $this->module->call(
+            'module-mixins',
+            [new SassString('helpers')],
+            [],
+            $this->context,
+        );
+        $variables = $this->module->call(
+            'module-variables',
+            [new SassString('helpers')],
+            [],
+            $this->context,
+        );
+        $exists    = $this->module->call(
+            'variable-exists',
+            [new SassString('answer')],
+            ['module' => new SassString('helpers')],
+            $this->context,
+        );
 
         expect($functions)->toBeInstanceOf(SassMap::class)
             ->and($functions->pairs[0]['key']->value)->toBe('custom-fn')
@@ -518,33 +880,86 @@ describe('SassMetaModule', function () {
             ->and($exists->value)->toBeTrue();
     });
 
-    it('evaluates accepts-content for namespaced mixin references and missing namespaced mixins', function () {
-        $moduleScope = new Scope();
-        $moduleScope->defineMixin('wrap', [], [new ContentNode()]);
+    it(
+        'evaluates accepts-content for namespaced mixin references and missing namespaced mixins',
+        function () {
+            $moduleScope = new Scope();
+            $moduleScope->defineMixin(
+                'wrap',
+                [],
+                [new ContentNode()],
+            );
 
-        $this->env->getCurrentScope()->addModule('helpers', $moduleScope);
+            $this->env->getCurrentScope()->addModule('helpers', $moduleScope);
 
-        $existing = $this->module->call('accepts-content', [new SassString('helpers.wrap')], [], $this->context);
-        $missing  = $this->module->call('accepts-content', [new SassString('helpers.missing')], [], $this->context);
+            $existing = $this->module->call(
+                'accepts-content',
+                [new SassString('helpers.wrap')],
+                [],
+                $this->context,
+            );
+            $missing  = $this->module->call(
+                'accepts-content',
+                [new SassString('helpers.missing')],
+                [],
+                $this->context,
+            );
 
-        expect($existing->value)->toBeTrue()
-            ->and($missing->value)->toBeFalse();
-    });
+            expect($existing->value)->toBeTrue()
+                ->and($missing->value)->toBeFalse();
+        },
+    );
 
     it('detects nested content directives in directive if-elseif and rule nodes', function () {
-        $this->env->getCurrentScope()->defineMixin('directive-wrap', [], [
-            new DirectiveNode('media', 'screen', [new ContentNode()], true),
-        ]);
-        $this->env->getCurrentScope()->defineMixin('if-wrap', [], [
-            new IfNode('false', [], [new ElseIfNode('true', [new ContentNode()])]),
-        ]);
-        $this->env->getCurrentScope()->defineMixin('rule-wrap', [], [
-            new RuleNode('.child', [new ContentNode()]),
-        ]);
+        $this->env->getCurrentScope()->defineMixin(
+            'directive-wrap',
+            [],
+            [
+                new DirectiveNode(
+                    'media',
+                    'screen',
+                    [new ContentNode()],
+                    true,
+                ),
+            ],
+        );
+        $this->env->getCurrentScope()->defineMixin(
+            'if-wrap',
+            [],
+            [
+                new IfNode(
+                    'false',
+                    [],
+                    [new ElseIfNode('true', [new ContentNode()])],
+                ),
+            ],
+        );
+        $this->env->getCurrentScope()->defineMixin(
+            'rule-wrap',
+            [],
+            [
+                new RuleNode('.child', [new ContentNode()]),
+            ],
+        );
 
-        $directive = $this->module->call('accepts-content', [new SassString('directive-wrap')], [], $this->context);
-        $ifElseIf  = $this->module->call('accepts-content', [new SassString('if-wrap')], [], $this->context);
-        $rule      = $this->module->call('accepts-content', [new SassString('rule-wrap')], [], $this->context);
+        $directive = $this->module->call(
+            'accepts-content',
+            [new SassString('directive-wrap')],
+            [],
+            $this->context,
+        );
+        $ifElseIf  = $this->module->call(
+            'accepts-content',
+            [new SassString('if-wrap')],
+            [],
+            $this->context,
+        );
+        $rule      = $this->module->call(
+            'accepts-content',
+            [new SassString('rule-wrap')],
+            [],
+            $this->context,
+        );
 
         expect($directive->value)->toBeTrue()
             ->and($ifElseIf->value)->toBeTrue()
@@ -552,9 +967,21 @@ describe('SassMetaModule', function () {
     });
 
     it('validates string and module helper arguments', function () {
-        expect(fn() => $this->module->call('get-mixin', [new SassNumber(1)], [], $this->context))
+        expect(fn() => $this->module->call(
+            'get-mixin',
+            [new SassNumber(1)],
+            [],
+            $this->context,
+        ), )
             ->toThrow(MissingFunctionArgumentsException::class)
-            ->and(fn() => $this->module->call('get-function', [new SassString('length')], ['module' => new SassNumber(1)], $this->context))
+            ->and(fn() => $this->module->call(
+                'get-function',
+                [
+                    new SassString('length'),
+                ],
+                ['module' => new SassNumber(1)],
+                $this->context,
+            ), )
             ->toThrow(InvalidArgumentTypeException::class);
     });
 
@@ -569,7 +996,14 @@ describe('SassMetaModule', function () {
             'variable-exists',
         );
 
-        expect(fn() => $this->module->call('variable-exists', [new SassNumber(12, 'px')], [], $context))
+        expect(fn() => $this->module->call(
+            'variable-exists',
+            [
+                new SassNumber(12, 'px'),
+            ],
+            [],
+            $context,
+        ), )
             ->toThrow(MissingFunctionArgumentsException::class)
             ->and($warnings)->toHaveCount(1)
             ->and($warnings[0])->toContain('meta.variable-exists(12px)');
@@ -580,26 +1014,43 @@ describe('SassMetaModule', function () {
             ->toThrow(LogicException::class);
     });
 
-    it('returns an unpinned reference when a module function name matches a builtin', function () {
-        $this->registry->registerUse('sass:math', null);
+    it(
+        'returns an unpinned reference when a module function name matches a builtin',
+        function () {
+            $this->registry->registerUse('sass:math', null);
 
-        $moduleScope = new Scope();
-        $moduleScope->defineFunction('div', [], []);
+            $moduleScope = new Scope();
+            $moduleScope->defineFunction(
+                'div',
+                [],
+                [],
+            );
 
-        $this->env->getCurrentScope()->addModule('math', $moduleScope);
+            $this->env->getCurrentScope()->addModule('math', $moduleScope);
 
-        $reference = $this->module->call('get-function', [new SassString('div')], ['module' => new SassString('math')], $this->context);
+            $reference = $this->module->call(
+                'get-function',
+                [new SassString('div')],
+                ['module' => new SassString('math')],
+                $this->context,
+            );
 
-        expect($reference)->toBeInstanceOf(SassFunctionRef::class)
-            ->and($reference->name)->toBe('div')
-            ->and($reference->module)->toBe('math')
-            ->and($reference->lockedDefinition)->toBeNull();
-    });
+            expect($reference)->toBeInstanceOf(SassFunctionRef::class)
+                ->and($reference->name)->toBe('div')
+                ->and($reference->module)->toBe('math')
+                ->and($reference->lockedDefinition)->toBeNull();
+        },
+    );
 
     it('evaluates get-module for builtin modules', function () {
         $this->registry->registerUse('sass:meta', null);
 
-        $module = $this->module->call('get-module', [new SassString('meta')], [], $this->context);
+        $module = $this->module->call(
+            'get-module',
+            [new SassString('meta')],
+            [],
+            $this->context,
+        );
 
         expect($module)->toBeInstanceOf(SassModule::class)
             ->and($module->builtinName)->toBe('meta')
@@ -611,7 +1062,12 @@ describe('SassMetaModule', function () {
 
         $this->env->getCurrentScope()->addModule('helpers', $moduleScope);
 
-        $module = $this->module->call('get-module', [new SassString('helpers')], [], $this->context);
+        $module = $this->module->call(
+            'get-module',
+            [new SassString('helpers')],
+            [],
+            $this->context,
+        );
 
         expect($module)->toBeInstanceOf(SassModule::class)
             ->and($module->scope)->toBe($moduleScope)
@@ -619,19 +1075,36 @@ describe('SassMetaModule', function () {
     });
 
     it('throws when get-module target is an unknown namespace', function () {
-        expect(fn() => $this->module->call('get-module', [new SassString('missing')], [], $this->context))
+        expect(fn() => $this->module->call(
+            'get-module',
+            [
+                new SassString('missing'),
+            ],
+            [],
+            $this->context,
+        ), )
             ->toThrow(ModuleResolutionException::class);
     });
 
     it('requires a string argument for get-module', function () {
-        expect(fn() => $this->module->call('get-module', [new SassNumber(1)], [], $this->context))
+        expect(fn() => $this->module->call(
+            'get-module',
+            [new SassNumber(1)],
+            [],
+            $this->context,
+        ), )
             ->toThrow(MissingFunctionArgumentsException::class);
     });
 
     it('consumes the named function argument of call instead of forwarding it', function () {
         $this->registry->registerUse('sass:list', null);
 
-        $fn = $this->module->call('get-function', [new SassString('length')], ['module' => new SassString('list')], $this->context);
+        $fn = $this->module->call(
+            'get-function',
+            [new SassString('length')],
+            ['module' => new SassString('list')],
+            $this->context,
+        );
 
         $list   = new SassList([new SassString('a'), new SassString('b')], 'space');
         $result = new SassNumber(2);
@@ -646,7 +1119,11 @@ describe('SassMetaModule', function () {
                 && $arguments->named === ['list' => $list] && $environment === $this->env;
         })->andReturn($result);
 
-        $context = new BuiltinCallContext($this->env, $this->registry, functionInvoker: $invoker);
+        $context = new BuiltinCallContext(
+            $this->env,
+            $this->registry,
+            functionInvoker: $invoker,
+        );
 
         expect($this->module->call('call', [], [
             'function' => $fn,

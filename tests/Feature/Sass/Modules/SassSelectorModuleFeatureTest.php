@@ -208,7 +208,10 @@ describe('Sass Selector Module Feature', function () {
             SCSS;
 
             expect(fn() => $this->compiler->compileString($scss))
-                ->toThrow(SassErrorException::class, 'is not a valid selector: it must be a string');
+                ->toThrow(
+                    SassErrorException::class,
+                    'is not a valid selector: it must be a string',
+                );
         });
     });
 
@@ -447,21 +450,39 @@ describe('Sass Selector Module Feature', function () {
         $this->compiler->compileString($scss);
 
         expect($this->logger->records)->toHaveCount(16)
-            ->and($this->logger->records[0]['message'])->toContain('selector-append() is deprecated. Suggestion: selector.append(".accordion", "__copy")')
+            ->and($this->logger->records[0]['message'])->toContain(
+                'selector-append() is deprecated. Suggestion: selector.append(".accordion", "__copy")',
+            )
             ->and($this->logger->records[1]['message'])->toContain('.accordion__copy')
-            ->and($this->logger->records[2]['message'])->toContain('selector-extend() is deprecated. Suggestion: selector.extend("a.disabled", "h1", "h2")')
+            ->and($this->logger->records[2]['message'])->toContain(
+                'selector-extend() is deprecated. Suggestion: selector.extend("a.disabled", "h1", "h2")',
+            )
             ->and($this->logger->records[3]['message'])->toContain('a.disabled')
-            ->and($this->logger->records[4]['message'])->toContain('is-superselector() is deprecated. Suggestion: selector.is-superselector("a.disabled", "a")')
+            ->and($this->logger->records[4]['message'])->toContain(
+                'is-superselector() is deprecated. Suggestion: selector.is-superselector("a.disabled", "a")',
+            )
             ->and($this->logger->records[5]['message'])->toContain('false')
-            ->and($this->logger->records[6]['message'])->toContain('selector-nest() is deprecated. Suggestion: selector.nest(".alert, .warning", "p")')
+            ->and($this->logger->records[6]['message'])->toContain(
+                'selector-nest() is deprecated. Suggestion: selector.nest(".alert, .warning", "p")',
+            )
             ->and($this->logger->records[7]['message'])->toContain('.alert p, .warning p')
-            ->and($this->logger->records[8]['message'])->toContain('selector-parse() is deprecated. Suggestion: selector.parse(".main aside:hover, .sidebar p")')
-            ->and($this->logger->records[9]['message'])->toContain('.main aside:hover, .sidebar p')
-            ->and($this->logger->records[10]['message'])->toContain('selector-replace() is deprecated. Suggestion: selector.replace("a.disabled", "h1", "h2")')
+            ->and($this->logger->records[8]['message'])->toContain(
+                'selector-parse() is deprecated. Suggestion: selector.parse(".main aside:hover, .sidebar p")',
+            )
+            ->and($this->logger->records[9]['message'])->toContain(
+                '.main aside:hover, .sidebar p',
+            )
+            ->and($this->logger->records[10]['message'])->toContain(
+                'selector-replace() is deprecated. Suggestion: selector.replace("a.disabled", "h1", "h2")',
+            )
             ->and($this->logger->records[11]['message'])->toContain('a.disabled')
-            ->and($this->logger->records[12]['message'])->toContain('simple-selectors() is deprecated. Suggestion: selector.simple-selectors("main.blog:after")')
+            ->and($this->logger->records[12]['message'])->toContain(
+                'simple-selectors() is deprecated. Suggestion: selector.simple-selectors("main.blog:after")',
+            )
             ->and($this->logger->records[13]['message'])->toContain('main, .blog, :after')
-            ->and($this->logger->records[14]['message'])->toContain('selector-unify() is deprecated. Suggestion: selector.unify("a.disabled", "a.outgoing")')
+            ->and($this->logger->records[14]['message'])->toContain(
+                'selector-unify() is deprecated. Suggestion: selector.unify("a.disabled", "a.outgoing")',
+            )
             ->and($this->logger->records[15]['message'])->toContain('a.disabled.outgoing');
     });
 });

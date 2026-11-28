@@ -8,17 +8,27 @@ use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
 describe('Saved mixin content queries', function () {
-    it('uses the saved definition and scans its raw content bodies without execution', function (
-        string $source,
-        array $files,
-        string $expanded,
-        string $compressed,
-        Style $style,
-    ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader($files, '/'));
+    it(
+        'uses the saved definition and scans its raw content bodies without execution',
+        function (
+            string $source,
+            array $files,
+            string $expanded,
+            string $compressed,
+            Style $style,
+        ) {
+            $compiler = new Compiler(new CompilerOptions(
+                style: $style,
+            ), loader: new MemoryLoader(
+                $files,
+                '/',
+            ));
 
-        expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss(
+                $style === Style::EXPANDED ? $expanded : $compressed,
+            );
+        },
+    )->with([
         'locked-yes-to-no' => [
             <<<'SCSS'
             @use "sass:meta"; @mixin wrap { @content; } $saved: meta.get-mixin("wrap"); @mixin wrap {} .audit { saved: meta.accepts-content($saved); current: meta.accepts-content(meta.get-mixin("wrap")); @include meta.apply($saved) { content: yes; } }

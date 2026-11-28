@@ -12,20 +12,27 @@ beforeEach(function () {
     $this->optimizer = new OutputOptimizer();
 });
 
-it('removes CSS comments while preserving quoted comment markers in compressed Default', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED);
-    $source = '.a { content: "/* literal */"; } /*# sourceMappingURL=unused.css.map */';
+it(
+    'removes CSS comments while preserving quoted comment markers in compressed Default',
+    function () {
+        $options = new CompilerOptions(style: Style::COMPRESSED);
+        $source = '.a { content: "/* literal */"; } /*# sourceMappingURL=unused.css.map */';
 
-    expect($this->optimizer->optimizeBody($source, $options))->toBe('.a{content:"/* literal */"}')
-        ->and($this->optimizer->optimizeBody('/* ordinary comment */', $options))->toBe('')
-        ->and($this->optimizer->optimizeBody('/* ordinary comment */', new CompilerOptions(
-            style: Style::COMPRESSED,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
-        )))->toBe('/* ordinary comment */');
-});
+        expect($this->optimizer->optimizeBody($source, $options))->toBe(
+            '.a{content:"/* literal */"}',
+        )
+            ->and($this->optimizer->optimizeBody('/* ordinary comment */', $options))->toBe('')
+            ->and($this->optimizer->optimizeBody('/* ordinary comment */', new CompilerOptions(
+                style: Style::COMPRESSED,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+            )))->toBe('/* ordinary comment */');
+    },
+);
 
 it('returns a charset prefix for non ascii css', function () {
-    expect($this->optimizer->charsetPrefix('.test{content:"панда"}'))->toBe("@charset \"UTF-8\";\n");
+    expect($this->optimizer->charsetPrefix('.test{content:"панда"}'))->toBe(
+        "@charset \"UTF-8\";\n",
+    );
 });
 
 it('returns no charset prefix for ascii css', function () {
@@ -51,7 +58,9 @@ it('adds blank lines between root rules in expanded style', function () {
 });
 
 it('compresses css output when style is compressed', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
+    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+        compressed: new CustomOutputProfile(),
+    ));
     $source  = /** @lang text */ <<<'SCSS'
     /* comment */ .test { width: 10px; opacity: 0.7; } /*# sourceMappingURL=style.css.map */
     SCSS;
@@ -62,7 +71,9 @@ it('compresses css output when style is compressed', function () {
 });
 
 it('keeps an unterminated source map comment when compressed', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
+    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+        compressed: new CustomOutputProfile(),
+    ));
     $source  = /** @lang text */ <<<'CSS'
     .test { color: red; } /*# sourceMappingURL=a.css.map
     CSS;
@@ -73,7 +84,9 @@ it('keeps an unterminated source map comment when compressed', function () {
 });
 
 it('removes spaces around multiplication in math expressions when compressed', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
+    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+        compressed: new CustomOutputProfile(),
+    ));
     $source  = /** @lang text */ <<<'SCSS'
     .test { padding: max(8px, min(10px, 2vw) * 2); }
     SCSS;
@@ -84,7 +97,9 @@ it('removes spaces around multiplication in math expressions when compressed', f
 });
 
 it('keeps preserved comments without inserting extra spaces when compressed', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
+    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+        compressed: new CustomOutputProfile(),
+    ));
     $source  = /** @lang text */ <<<'SCSS'
     /*! one */ /*! two */ .test { width: 1px; }
     SCSS;
@@ -95,7 +110,9 @@ it('keeps preserved comments without inserting extra spaces when compressed', fu
 });
 
 it('removes spaces between adjacent function calls when compressed', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
+    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+        compressed: new CustomOutputProfile(),
+    ));
     $source  = /** @lang text */ <<<'SCSS'
     .test { filter: hue-rotate(120deg) saturate(113%); }
     SCSS;
@@ -106,18 +123,24 @@ it('removes spaces between adjacent function calls when compressed', function ()
 });
 
 it('preserves raw rgba literals in compressed output', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
+    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+        compressed: new CustomOutputProfile(),
+    ));
     $source  = /** @lang text */ <<<'SCSS'
     .test { box-shadow: 0 2px 5px rgba(0,0,0,.3); color: rgba(255,255,255,1); }
     SCSS;
 
     $result = $this->optimizer->optimizeBody($source, $options);
 
-    expect($result)->toBe('.test{box-shadow:0 2px 5px rgba(0,0,0,.3);color:rgba(255,255,255,1)}');
+    expect($result)->toBe(
+        '.test{box-shadow:0 2px 5px rgba(0,0,0,.3);color:rgba(255,255,255,1)}',
+    );
 });
 
 it('shortens hue-rotate zero angle in compressed output', function () {
-    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile()));
+    $options = new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+        compressed: new CustomOutputProfile(),
+    ));
     $source  = /** @lang text */ <<<'SCSS'
     .test { filter: hue-rotate(0deg) saturate(100%); }
     SCSS;

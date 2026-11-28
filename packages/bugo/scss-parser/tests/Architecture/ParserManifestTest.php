@@ -21,12 +21,22 @@ use function strlen;
 describe('Parser manifest', function () {
     it('pins every syntax file and remains transitively closed', function () {
         $root   = dirname(__DIR__, 2) . '/src/';
-        $actual = ['Parser.php', 'StylesheetParserInterface.php', 'ExpressionParserInterface.php'];
+        $actual = [
+            'Parser.php',
+            'StylesheetParserInterface.php',
+            'ExpressionParserInterface.php',
+        ];
 
         foreach (['Nodes', 'Lexer', 'Parser'] as $directory) {
-            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . $directory)) as $file) {
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
+                $root . $directory,
+            )) as $file) {
                 if ($file->isFile() && $file->getExtension() === 'php') {
-                    $actual[] = str_replace('\\', '/', substr($file->getPathname(), strlen($root)));
+                    $actual[] = str_replace(
+                        '\\',
+                        '/',
+                        substr($file->getPathname(), strlen($root)),
+                    );
                 }
             }
         }
@@ -39,7 +49,10 @@ describe('Parser manifest', function () {
         $violations = [];
 
         foreach (ParserManifest::classMap() as $class => $file) {
-            foreach (ParserBoundaryInspector::violations(file_get_contents($root . $file), ParserManifest::classMap()) as $dependency) {
+            foreach (ParserBoundaryInspector::violations(
+                file_get_contents($root . $file),
+                ParserManifest::classMap(),
+            ) as $dependency) {
                 $violations[] = $class . ' -> ' . $dependency;
             }
         }
@@ -48,25 +61,57 @@ describe('Parser manifest', function () {
     });
 
     it('rejects hidden runtime dependencies', function (string $source) {
-        expect(ParserBoundaryInspector::violations($source, ParserManifest::classMap()))->toContain('Bugo\\SCSS\\Runtime\\Scope');
+        expect(
+            ParserBoundaryInspector::violations($source, ParserManifest::classMap()),
+        )->toContain(
+            'Bugo\\SCSS\\Runtime\\Scope',
+        );
     })->with([
-        'aliased import and inheritance' => ['<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime\\Scope as RuntimeScope; class Fixture extends RuntimeScope {}'],
-        'namespace alias signature'      => ['<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime as Execution; class Fixture { public function take(Execution\\Scope $scope): void {} }'],
-        'group import'                   => ['<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime\\{Scope as RuntimeScope}; class Fixture { public RuntimeScope $scope; }'],
-        'fully qualified property'       => ['<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public \\Bugo\\SCSS\\Runtime\\Scope $scope; }'],
-        'fully qualified return'         => ['<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): \\Bugo\\SCSS\\Runtime\\Scope {} }'],
-        'dead branch construction'       => ['<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): void { if (false) { new \\Bugo\\SCSS\\Runtime\\Scope(); } } }'],
-        'static call'                    => ['<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): void { \\Bugo\\SCSS\\Runtime\\Scope::unused(); } }'],
-        'docblock alias'                 => ['<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime as Execution; /** @return array<string, Execution\\Scope> */ class Fixture {}'],
-        'docblock fully qualified type'  => ['<?php namespace Bugo\\SCSS\\Nodes; /** @param list<\\Bugo\\SCSS\\Runtime\\Scope> $scope */ class Fixture {}'],
-        'dynamic class literal'          => ['<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): void { $class = "Bugo\\\\SCSS\\\\Runtime\\\\Scope"; new $class(); } }'],
-        'spaced docblock union'          => ['<?php namespace Bugo\\SCSS\\Nodes; /** @return RootNode | \\Bugo\\SCSS\\Runtime\\Scope */ class Fixture {}'],
+        'aliased import and inheritance' => [
+            '<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime\\Scope as RuntimeScope; class Fixture extends RuntimeScope {}',
+        ],
+        'namespace alias signature'      => [
+            '<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime as Execution; class Fixture { public function take(Execution\\Scope $scope): void {} }',
+        ],
+        'group import'                   => [
+            '<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime\\{Scope as RuntimeScope}; class Fixture { public RuntimeScope $scope; }',
+        ],
+        'fully qualified property'       => [
+            '<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public \\Bugo\\SCSS\\Runtime\\Scope $scope; }',
+        ],
+        'fully qualified return'         => [
+            '<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): \\Bugo\\SCSS\\Runtime\\Scope {} }',
+        ],
+        'dead branch construction'       => [
+            '<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): void { if (false) { new \\Bugo\\SCSS\\Runtime\\Scope(); } } }',
+        ],
+        'static call'                    => [
+            '<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): void { \\Bugo\\SCSS\\Runtime\\Scope::unused(); } }',
+        ],
+        'docblock alias'                 => [
+            '<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS\\Runtime as Execution; /** @return array<string, Execution\\Scope> */ class Fixture {}',
+        ],
+        'docblock fully qualified type'  => [
+            '<?php namespace Bugo\\SCSS\\Nodes; /** @param list<\\Bugo\\SCSS\\Runtime\\Scope> $scope */ class Fixture {}',
+        ],
+        'dynamic class literal'          => [
+            '<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function take(): void { $class = "Bugo\\\\SCSS\\\\Runtime\\\\Scope"; new $class(); } }',
+        ],
+        'spaced docblock union'          => [
+            '<?php namespace Bugo\\SCSS\\Nodes; /** @return RootNode | \\Bugo\\SCSS\\Runtime\\Scope */ class Fixture {}',
+        ],
     ]);
 
     it('rejects namespaced function calls and namespaces used as classes', function () {
-        expect(ParserBoundaryInspector::violations('<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function run(): void { \\Bugo\\SCSS\\Services\\loader(); } }', ParserManifest::classMap()))
+        expect(ParserBoundaryInspector::violations(
+            '<?php namespace Bugo\\SCSS\\Nodes; class Fixture { public function run(): void { \\Bugo\\SCSS\\Services\\loader(); } }',
+            ParserManifest::classMap(),
+        ), )
             ->toContain('Bugo\\SCSS\\Services\\loader');
-        expect(ParserBoundaryInspector::violations('<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS as Core; class Fixture { public function run(): void { new Core(); } }', ParserManifest::classMap()))
+        expect(ParserBoundaryInspector::violations(
+            '<?php namespace Bugo\\SCSS\\Nodes; use Bugo\\SCSS as Core; class Fixture { public function run(): void { new Core(); } }',
+            ParserManifest::classMap(),
+        ), )
             ->toContain('Bugo\\SCSS');
     });
 
@@ -83,6 +128,8 @@ describe('Parser manifest', function () {
         }
         PHP;
 
-        expect(ParserBoundaryInspector::violations($source, ParserManifest::classMap()))->toBe([]);
+        expect(ParserBoundaryInspector::violations($source, ParserManifest::classMap()))->toBe(
+            [],
+        );
     });
 });

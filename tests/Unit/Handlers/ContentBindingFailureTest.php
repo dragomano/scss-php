@@ -78,7 +78,9 @@ describe('Content argument binding failure recovery', function () {
             ->and($caller->findVariableEntry('value')?->value)->toBe($original)
             ->and($entry->ruleExecutionState()->parentSelector())->toBe('.host');
 
-        expect($runtime->dispatcher()->compileWithContext(new ContentNode([new NumberNode(3)]), $ctx))
+        expect($runtime->dispatcher()->compileWithContext(new ContentNode([
+            new NumberNode(3),
+        ]), $ctx), )
             ->toBe($empty ? '' : 'value: 3;');
         expect($ctx->env->getCurrentScope())->toBe($entry)
             ->and($caller->findVariableEntry('value')?->value)->toBe($original);
@@ -103,14 +105,19 @@ describe('Content argument binding failure recovery', function () {
 
         $entry->setContentBlock($content);
 
-        expect(fn() => $runtime->dispatcher()->compileWithContext(new ContentNode([new NumberNode(1), new NumberNode(2)]), $ctx))
+        expect(fn() => $runtime->dispatcher()->compileWithContext(new ContentNode([
+            new NumberNode(1),
+            new NumberNode(2),
+        ]), $ctx), )
             ->toThrow(TooManyArgumentsException::class)
             ->and($ctx->env->getCurrentScope())->toBe($entry)
             ->and($entry->contentBlock())->toBe($content)
             ->and($entry->ruleExecutionState()->parentSelector())->toBe('.host')
             ->and($caller->findVariableEntry('value')?->value)->toBe($original);
 
-        expect($runtime->dispatcher()->compileWithContext(new ContentNode([new NumberNode(3)]), $ctx))
+        expect($runtime->dispatcher()->compileWithContext(new ContentNode([
+            new NumberNode(3),
+        ]), $ctx), )
             ->toEqualCss($empty ? '' : 'value: 3;');
         expect($ctx->env->getCurrentScope())->toBe($entry)
             ->and($caller->findVariableEntry('value')?->value)->toBe($original);
@@ -120,9 +127,14 @@ describe('Content argument binding failure recovery', function () {
         $runtime = RuntimeFactory::createRuntime();
         $ctx     = RuntimeFactory::context();
         $entry   = $ctx->env->getCurrentScope();
-        $content = new ContentBlock(true, [new DeclarationNode('value', new NumberNode(1))], [
-            new ArgumentNode('value', new VariableReferenceNode('missing')),
-        ], new Scope());
+        $content = new ContentBlock(
+            true,
+            [new DeclarationNode('value', new NumberNode(1))],
+            [
+                new ArgumentNode('value', new VariableReferenceNode('missing')),
+            ],
+            new Scope(),
+        );
 
         $entry->setContentBlock($content);
 

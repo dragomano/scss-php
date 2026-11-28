@@ -40,11 +40,20 @@ if (getenv('RUN_SASS_SPEC') && is_dir($specDir)) {
                     continue;
                 }
 
-                it('checks ' . $relative, function () use ($compiler, $testCases, $relative, $outdatedSpecCases) {
+                it('checks ' . $relative, function () use (
+                    $compiler,
+                    $testCases,
+                    $relative,
+                    $outdatedSpecCases
+                ) {
                     $failures = [];
 
                     foreach ($testCases as [$testName, $inputName, $input, $expectedCss, $files]) {
-                        if (in_array($relative, $outdatedSpecCases, true)) {
+                        if (in_array(
+                            $relative,
+                            $outdatedSpecCases,
+                            true,
+                        )) {
                             continue;
                         }
 
@@ -60,7 +69,9 @@ if (getenv('RUN_SASS_SPEC') && is_dir($specDir)) {
                         }
 
                         $testCompiler = $hasExtraFiles
-                            ? new Compiler(loader: new MemoryLoader($files, dirname($inputName)))
+                            ? new Compiler(loader: new MemoryLoader($files, dirname(
+                                $inputName,
+                            )))
                             : $compiler;
 
                         try {
@@ -101,9 +112,10 @@ function collectSpecFilesGrouped(string $specDir): array
     $specDir  = rtrim($specDir, '/\\') . '/';
     $allFiles = [];
 
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($specDir, RecursiveDirectoryIterator::SKIP_DOTS),
-    );
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
+        $specDir,
+        RecursiveDirectoryIterator::SKIP_DOTS,
+    ), );
 
     /** @var SplFileInfo $file */
     foreach ($iterator as $file) {
@@ -112,12 +124,19 @@ function collectSpecFilesGrouped(string $specDir): array
         }
 
         $realPath = $file->getRealPath() ?: $file->getPathname();
-        $relative = str_replace('\\', '/', substr($realPath, strlen($specDir)));
+        $relative = str_replace(
+            '\\',
+            '/',
+            substr($realPath, strlen($specDir)),
+        );
 
         $allFiles[] = ['absolute' => $realPath, 'relative' => $relative];
     }
 
-    usort($allFiles, static fn(array $a, array $b): int => strcmp($a['relative'], $b['relative']));
+    usort(
+        $allFiles,
+        static fn(array $a, array $b): int => strcmp($a['relative'], $b['relative']),
+    );
 
     $batches   = [];
     $batchSize = 100;
@@ -304,7 +323,10 @@ function hasRecursiveSelfReference(string $input): bool
             continue;
         }
 
-        if (! str_starts_with($trimmed, '@mixin ') && ! str_starts_with($trimmed, '@function ')) {
+        if (! str_starts_with($trimmed, '@mixin ') && ! str_starts_with(
+            $trimmed,
+            '@function ',
+        )) {
             continue;
         }
 
@@ -357,7 +379,10 @@ function hasExternalDependency(string $input): bool
         foreach ($directives as $directive) {
             $directiveLen = strlen($directive);
 
-            if (! str_starts_with($trimmed, $directive . ' ') && ! str_starts_with($trimmed, $directive . "\t")) {
+            if (! str_starts_with($trimmed, $directive . ' ') && ! str_starts_with(
+                $trimmed,
+                $directive . "\t",
+            )) {
                 continue;
             }
 

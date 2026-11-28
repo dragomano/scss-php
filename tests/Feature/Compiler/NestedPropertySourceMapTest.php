@@ -20,62 +20,70 @@ use function uniqid;
 use function unlink;
 
 describe('Nested property source maps', function () {
-    it('maps flattened declarations to their emitted positions', function (string $source, array $tokens, Style $style) {
-        $mapFile  = sys_get_temp_dir() . '/scss-nested-map-' . uniqid('', true) . '.map';
-        $compiler = new Compiler(new CompilerOptions(style: $style, sourceMapFile: $mapFile));
+    it(
+        'maps flattened declarations to their emitted positions',
+        function (string $source, array $tokens, Style $style) {
+            $mapFile  = sys_get_temp_dir() . '/scss-nested-map-' . uniqid('', true) . '.map';
+            $compiler = new Compiler(new CompilerOptions(
+                style: $style,
+                sourceMapFile: $mapFile,
+            ));
 
-        $findToken = static function (string $text, string $token): array {
-            foreach (explode("\n", $text) as $line => $value) {
-                $column = strpos($value, $token);
+            $findToken = static function (string $text, string $token): array {
+                foreach (explode("\n", $text) as $line => $value) {
+                    $column = strpos($value, $token);
 
-                if ($column !== false) {
-                    return [$line, $column];
+                    if ($column !== false) {
+                        return [$line, $column];
+                    }
+                }
+
+                throw new LogicException('Token not found: ' . $token);
+            };
+
+            try {
+                $css   = $compiler->compileString($source);
+                $body  = explode("\n/*# sourceMappingURL=", $css)[0];
+                $plain = (new Compiler(new CompilerOptions(style: $style)))->compileString(
+                    $source,
+                );
+                $map   = new SourceMap(json_decode((string) file_get_contents($mapFile), true));
+
+                expect(rtrim($body))->toBe(rtrim($plain));
+
+                $lines       = explode("\n", $body);
+                $sourceLines = explode("\n", $source);
+
+                foreach ($map->find() as $position) {
+                    expect($position->generated->line)->toBeGreaterThanOrEqual(0)
+                        ->toBeLessThan(count($lines))
+                        ->and($position->generated->column)->toBeGreaterThanOrEqual(0)
+                        ->toBeLessThanOrEqual(strlen($lines[$position->generated->line]))
+                        ->and($position->source->line)->toBeGreaterThanOrEqual(0)
+                        ->toBeLessThan(count($sourceLines))
+                        ->and($position->source->column)->toBeGreaterThanOrEqual(0)
+                        ->toBeLessThanOrEqual(strlen($sourceLines[$position->source->line]));
+                }
+
+                foreach ($tokens as $generatedToken => $sourceToken) {
+                    [$line, $column]             = $findToken($body, $generatedToken);
+                    [$sourceLine, $sourceColumn] = $findToken($source, $sourceToken);
+
+                    $position = $map->getPosition($line, $column);
+
+                    expect($position)->not->toBeNull()
+                        ->and($position->generated->line)->toBe($line)
+                        ->and($position->generated->column)->toBe($column)
+                        ->and($position->source->line)->toBe($sourceLine)
+                        ->and($position->source->column)->toBe($sourceColumn);
+                }
+            } finally {
+                if (is_file($mapFile)) {
+                    unlink($mapFile);
                 }
             }
-
-            throw new LogicException('Token not found: ' . $token);
-        };
-
-        try {
-            $css   = $compiler->compileString($source);
-            $body  = explode("\n/*# sourceMappingURL=", $css)[0];
-            $plain = (new Compiler(new CompilerOptions(style: $style)))->compileString($source);
-            $map   = new SourceMap(json_decode((string) file_get_contents($mapFile), true));
-
-            expect(rtrim($body))->toBe(rtrim($plain));
-
-            $lines       = explode("\n", $body);
-            $sourceLines = explode("\n", $source);
-
-            foreach ($map->find() as $position) {
-                expect($position->generated->line)->toBeGreaterThanOrEqual(0)
-                    ->toBeLessThan(count($lines))
-                    ->and($position->generated->column)->toBeGreaterThanOrEqual(0)
-                    ->toBeLessThanOrEqual(strlen($lines[$position->generated->line]))
-                    ->and($position->source->line)->toBeGreaterThanOrEqual(0)
-                    ->toBeLessThan(count($sourceLines))
-                    ->and($position->source->column)->toBeGreaterThanOrEqual(0)
-                    ->toBeLessThanOrEqual(strlen($sourceLines[$position->source->line]));
-            }
-
-            foreach ($tokens as $generatedToken => $sourceToken) {
-                [$line, $column]             = $findToken($body, $generatedToken);
-                [$sourceLine, $sourceColumn] = $findToken($source, $sourceToken);
-
-                $position = $map->getPosition($line, $column);
-
-                expect($position)->not->toBeNull()
-                    ->and($position->generated->line)->toBe($line)
-                    ->and($position->generated->column)->toBe($column)
-                    ->and($position->source->line)->toBe($sourceLine)
-                    ->and($position->source->column)->toBe($sourceColumn);
-            }
-        } finally {
-            if (is_file($mapFile)) {
-                unlink($mapFile);
-            }
-        }
-    })->with([
+        },
+    )->with([
         'children' => [
             <<<'SCSS'
             .a {

@@ -48,8 +48,11 @@ final readonly class StringConcatenationEvaluator
         private bool $dartSassCompatibility = false,
     ) {}
 
-    public function evaluate(SassList $list, ?Environment $env = null, ?EvaluationOptions $options = null): ?SassValue
-    {
+    public function evaluate(
+        SassList $list,
+        ?Environment $env = null,
+        ?EvaluationOptions $options = null,
+    ): ?SassValue {
         if ($options !== null && $options->skipConcatenation) {
             return null;
         }
@@ -62,7 +65,11 @@ final readonly class StringConcatenationEvaluator
 
         if ($count === 2
             && $list->items[0] instanceof SassString
-            && in_array($list->items[0]->value, ['-', '+', '/'], true)
+            && in_array(
+                $list->items[0]->value,
+                ['-', '+', '/'],
+                true,
+            )
         ) {
             return new SassString($list->items[0]->value . $this->serialize($list->items[1]));
         }
@@ -76,7 +83,11 @@ final readonly class StringConcatenationEvaluator
         }
 
         if ($count === 3) {
-            $collapsedDimension = $this->collapseNumberWithUnitSuffix($list->items[0], $list->items[1], $list->items[2]);
+            $collapsedDimension = $this->collapseNumberWithUnitSuffix(
+                $list->items[0],
+                $list->items[1],
+                $list->items[2],
+            );
 
             if ($collapsedDimension !== null) {
                 return $collapsedDimension;
@@ -109,7 +120,9 @@ final readonly class StringConcatenationEvaluator
         }
 
         /** @var non-empty-list<SassValue> $items Each fold replaces operands with one value. */
-        if ($this->isBareOperator($items[0]) || $this->isBareOperator($items[array_key_last($items)])) {
+        if ($this->isBareOperator($items[0]) || $this->isBareOperator(
+            $items[array_key_last($items)],
+        )) {
             return null;
         }
 
@@ -129,7 +142,11 @@ final readonly class StringConcatenationEvaluator
                 $item instanceof SassString
                 && ! $item->quoted
                 && ! $item->isSpecialString
-                && in_array($item->value, ['+', '-'], true)
+                && in_array(
+                    $item->value,
+                    ['+', '-'],
+                    true,
+                )
             ) {
                 $operators .= $item->value;
 
@@ -145,7 +162,15 @@ final readonly class StringConcatenationEvaluator
 
             return $tail === []
                 ? $folded
-                : new SassList([$folded, ...$tail], $list->separator, $list->bracketed, $list->parenthesized);
+                : new SassList(
+                    [
+                        $folded,
+                        ...$tail,
+                    ],
+                    $list->separator,
+                    $list->bracketed,
+                    $list->parenthesized,
+                );
         }
 
         return null;
@@ -165,7 +190,11 @@ final readonly class StringConcatenationEvaluator
             return false;
         }
 
-        return in_array(strtolower(trim($node->value)), self::OPERATOR_WORDS, true);
+        return in_array(
+            strtolower(trim($node->value)),
+            self::OPERATOR_WORDS,
+            true,
+        );
     }
 
     /**
@@ -182,7 +211,9 @@ final readonly class StringConcatenationEvaluator
             $item = $items[$index];
             $next = $items[$index + 1] ?? null;
 
-            if ($this->isNotOperator($item) && $next !== null && $this->isFoldableOperand($next)) {
+            if ($this->isNotOperator($item) && $next !== null && $this->isFoldableOperand(
+                $next,
+            )) {
                 if ($this->isTruthy !== null) {
                     $result[] = SassBoolean::fromBool(! ($this->isTruthy)($next));
                     $changed  = true;
@@ -231,21 +262,35 @@ final readonly class StringConcatenationEvaluator
         return [$result, $changed];
     }
 
-    private function canFoldPair(?SassValue $left, ?SassValue $operator, ?SassValue $right): bool
-    {
+    private function canFoldPair(
+        ?SassValue $left,
+        ?SassValue $operator,
+        ?SassValue $right,
+    ): bool {
         if (! $operator instanceof SassString
             || $operator->quoted
             || $operator->isSpecialString
-            || ! in_array($operator->value, ['+', '-'], true)
+            || ! in_array(
+                $operator->value,
+                ['+', '-'],
+                true,
+            )
         ) {
             return false;
         }
 
-        if ($left === null || $right === null || ! $this->isFoldableOperand($right) || ! $this->isFoldableOperand($left)) {
+        if (
+            $left === null
+            || $right === null
+            || ! $this->isFoldableOperand($right)
+            || ! $this->isFoldableOperand($left)
+        ) {
             return false;
         }
 
-        if ($this->isCalculationFamilyOperand($left) || $this->isCalculationFamilyOperand($right)) {
+        if ($this->isCalculationFamilyOperand($left) || $this->isCalculationFamilyOperand(
+            $right,
+        )) {
             $other = $this->isCalculationFamilyOperand($left) ? $right : $left;
 
             return $other instanceof SassString;
@@ -266,7 +311,11 @@ final readonly class StringConcatenationEvaluator
             }
 
             // Operator tokens never include surrounding whitespace.
-            return ! in_array(strtolower($node->value), self::OPERATOR_WORDS, true);
+            return ! in_array(
+                strtolower($node->value),
+                self::OPERATOR_WORDS,
+                true,
+            );
         }
 
         return $node instanceof SassNumber
@@ -281,7 +330,9 @@ final readonly class StringConcatenationEvaluator
     private function isCalculationFamilyOperand(SassValue $node): bool
     {
         return $node instanceof SassCalculation
-            || ($node instanceof SassCssFunction && SassCalculation::isCalculationFunctionName($node->name));
+            || ($node instanceof SassCssFunction && SassCalculation::isCalculationFunctionName(
+                $node->name,
+            ));
     }
 
     private function isNotOperator(?SassValue $node): bool
@@ -347,7 +398,12 @@ final readonly class StringConcatenationEvaluator
                 && $this->isConcatBoundary($after)
             ) {
                 try {
-                    $folded[] = NumberArithmetic::applyOperator($item, '/', $right, isLiteral: false);
+                    $folded[] = NumberArithmetic::applyOperator(
+                        $item,
+                        '/',
+                        $right,
+                        isLiteral: false,
+                    );
                     $changed  = true;
 
                     $i += 2;
@@ -386,7 +442,10 @@ final readonly class StringConcatenationEvaluator
                 continue;
             }
 
-            if ($item instanceof SassList && ($operand = $item->singleParenthesizedItem()) instanceof SassString) {
+            if (
+                $item instanceof SassList
+                && ($operand = $item->singleParenthesizedItem()) instanceof SassString
+            ) {
                 $items[$index] = $operand;
                 $changed       = true;
             }
@@ -399,8 +458,11 @@ final readonly class StringConcatenationEvaluator
         return new SassList($items, $list->separator, $list->bracketed, $list->parenthesized);
     }
 
-    private function collapseNumberWithUnitSuffix(SassValue $left, SassValue $operator, SassValue $right): ?SassValue
-    {
+    private function collapseNumberWithUnitSuffix(
+        SassValue $left,
+        SassValue $operator,
+        SassValue $right,
+    ): ?SassValue {
         if (
             ! $left instanceof SassNumber
             || $left->unit !== null
@@ -413,12 +475,19 @@ final readonly class StringConcatenationEvaluator
             return null;
         }
 
-        return new SassNumber($left->value, trim($right->value), $left->isLiteral);
+        return new SassNumber(
+            $left->value,
+            trim($right->value),
+            $left->isLiteral,
+        );
     }
 
     private function serialize(SassValue $value): string
     {
-        return $value instanceof SassNull ? '' : $this->serializer->serialize($value, $this->style);
+        return $value instanceof SassNull ? '' : $this->serializer->serialize(
+            $value,
+            $this->style,
+        );
     }
 
     private function isUnitSuffix(string $value): bool

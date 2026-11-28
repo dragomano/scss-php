@@ -41,7 +41,10 @@ final class ColorInterpolation
                 ? null
                 : ($i === $hueIndex
                     ? self::hue($value1, $value2, $hueMethod, $weight)
-                    : fdiv($value1 * $firstMultiplier + $value2 * $secondMultiplier, $alpha ?? 1.0));
+                    : fdiv(
+                        $value1 * $firstMultiplier + $value2 * $secondMultiplier,
+                        $alpha ?? 1.0,
+                    ));
         }
 
         return [[$result[0], $result[1], $result[2]], $alpha];

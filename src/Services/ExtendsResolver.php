@@ -117,15 +117,22 @@ final readonly class ExtendsResolver
         private ?NodeDispatcherInterface $moduleDispatcher = null,
     ) {}
 
-    public function collectExtends(AstNode $node, Environment $env, bool $evaluateRootVariables = false): void
-    {
+    public function collectExtends(
+        AstNode $node,
+        Environment $env,
+        bool $evaluateRootVariables = false,
+    ): void {
         if ($node instanceof RootNode) {
             $this->collectRootExtends($node, $env, $evaluateRootVariables);
 
             return;
         }
 
-        if ($node instanceof UseNode || $node instanceof ForwardNode || $node instanceof ImportNode) {
+        if (
+            $node instanceof UseNode
+            || $node instanceof ForwardNode
+            || $node instanceof ImportNode
+        ) {
             $this->moduleDispatcher?->compile($node, $env);
 
             return;
@@ -150,13 +157,23 @@ final readonly class ExtendsResolver
         }
 
         if ($node instanceof MixinNode) {
-            $env->getCurrentScope()->defineMixin($node->name, $node->arguments, $node->body, line: $node->line);
+            $env->getCurrentScope()->defineMixin(
+                $node->name,
+                $node->arguments,
+                $node->body,
+                line: $node->line,
+            );
 
             return;
         }
 
         if ($node instanceof FunctionDeclarationNode) {
-            $env->getCurrentScope()->defineFunction($node->name, $node->arguments, $node->body, line: $node->line);
+            $env->getCurrentScope()->defineFunction(
+                $node->name,
+                $node->arguments,
+                $node->body,
+                line: $node->line,
+            );
 
             return;
         }
@@ -209,7 +226,10 @@ final readonly class ExtendsResolver
         foreach ($ast->children as $child) {
             if ($child instanceof VariableDeclarationNode) {
                 $this->recordRootVariable($child, $env);
-            } elseif ($child instanceof FunctionDeclarationNode || $child instanceof MixinNode) {
+            } elseif (
+                $child instanceof FunctionDeclarationNode
+                || $child instanceof MixinNode
+            ) {
                 $this->collectExtends($child, $env);
             }
         }
@@ -341,7 +361,9 @@ final readonly class ExtendsResolver
             $trimmed = $this->trimExtendedComplexes(
                 $store,
                 $complexes,
-                fn(array $complex): bool => isset($store['boxOriginals'][$boxId][$this->complexKey($complex)]),
+                fn(array $complex): bool => isset($store['boxOriginals'][$boxId][$this->complexKey(
+                    $complex,
+                )]),
             );
 
             $selectors = [];
@@ -442,7 +464,11 @@ final readonly class ExtendsResolver
         }
 
         if ($selectorsToExtend !== []) {
-            $this->extendExistingSelectorsInStore($store, array_keys($selectorsToExtend), $newExtensions);
+            $this->extendExistingSelectorsInStore(
+                $store,
+                array_keys($selectorsToExtend),
+                $newExtensions,
+            );
         }
     }
 
@@ -518,7 +544,10 @@ final readonly class ExtendsResolver
             $parts = $this->splitTopLevelSelectorList($selector);
 
             foreach ($state->boxes as $box) {
-                if ($box['originals'] === $parts && $box['originalLineBreaks'] === $ownLineBreaks) {
+                if (
+                    $box['originals'] === $parts
+                    && $box['originalLineBreaks'] === $ownLineBreaks
+                ) {
                     return $this->joinSelectorListWithLineBreaks(
                         $this->renderBoxSelectors($box['selectors']),
                         $ownLineBreaks,
@@ -606,8 +635,12 @@ final readonly class ExtendsResolver
      * @param ExtensionStore $store
      * @param array<int, Complex> $complexes
      */
-    private function addSelectorToStore(array &$store, int $boxId, array $complexes, string $context): void
-    {
+    private function addSelectorToStore(
+        array &$store,
+        int $boxId,
+        array $complexes,
+        string $context,
+    ): void {
         $isInvisible = true;
 
         foreach ($complexes as $complex) {
@@ -629,7 +662,13 @@ final readonly class ExtendsResolver
 
         $extended = $store['extensions'] === []
             ? $complexes
-            : ($this->extendComplexListInStore($store, $complexes, $store['extensions'], $context, $boxId) ?? $complexes);
+            : ($this->extendComplexListInStore(
+                $store,
+                $complexes,
+                $store['extensions'],
+                $context,
+                $boxId,
+            ) ?? $complexes);
 
         $store['boxes'][$boxId]    = $extended;
         $store['contexts'][$boxId] = $context;
@@ -651,7 +690,9 @@ final readonly class ExtendsResolver
                     $pseudo = $this->tokenizer->parsePseudoToken($simple);
 
                     if ($pseudo !== null && $pseudo['selector'] !== null) {
-                        $innerComplexes = $this->tokenizer->parseSelectorList($pseudo['selector']);
+                        $innerComplexes = $this->tokenizer->parseSelectorList(
+                            $pseudo['selector'],
+                        );
                         $this->registerBoxSelectors($store, $innerComplexes, $boxId);
                     }
                 }
@@ -714,7 +755,9 @@ final readonly class ExtendsResolver
             foreach ($this->simpleSelectorsRecursive($extender) as $simple) {
                 $store['byExtender'][$simple][] = $extension;
 
-                $store['sourceSpecificity'][$simple] ??= $this->structuralSpecificity($extender);
+                $store['sourceSpecificity'][$simple] ??= $this->structuralSpecificity(
+                    $extender,
+                );
             }
 
             if ($selectorsForTarget !== null || $hadExistingExtensions) {
@@ -733,7 +776,11 @@ final readonly class ExtendsResolver
 
         if ($existingExtensions !== []) {
             foreach (
-                $this->extendExistingExtensionsInStore($store, $existingExtensions, $newExtensionsByTarget) as $additionalTarget => $map
+                $this->extendExistingExtensionsInStore(
+                    $store,
+                    $existingExtensions,
+                    $newExtensionsByTarget,
+                ) as $additionalTarget => $map
             ) {
                 foreach ($map as $key => $extension) {
                     $newExtensionsByTarget[$additionalTarget][$key] = $extension;
@@ -742,7 +789,11 @@ final readonly class ExtendsResolver
         }
 
         if ($selectorsForTarget !== null) {
-            $this->extendExistingSelectorsInStore($store, array_keys($selectorsForTarget), $newExtensionsByTarget);
+            $this->extendExistingSelectorsInStore(
+                $store,
+                array_keys($selectorsForTarget),
+                $newExtensionsByTarget,
+            );
         }
     }
 
@@ -752,8 +803,11 @@ final readonly class ExtendsResolver
      * @param ExtensionMap $newExtensions
      * @return ExtensionMap
      */
-    private function extendExistingExtensionsInStore(array &$store, array $extensions, array $newExtensions): array
-    {
+    private function extendExistingExtensionsInStore(
+        array &$store,
+        array $extensions,
+        array $newExtensions,
+    ): array {
         /** @var ExtensionMap $additional */
         $additional = [];
 
@@ -764,7 +818,9 @@ final readonly class ExtendsResolver
                 continue;
             }
 
-            $effectiveNewExtensions = $this->excludeExtensionsContainingOwnTarget($newExtensions) ?? $newExtensions;
+            $effectiveNewExtensions = $this->excludeExtensionsContainingOwnTarget(
+                $newExtensions,
+            ) ?? $newExtensions;
 
             $extendedExtender = $this->extendSingleComplex(
                 $store,
@@ -779,7 +835,9 @@ final readonly class ExtendsResolver
 
             $start = 0;
 
-            if ($this->complexKey($extendedExtender[0]) === $this->complexKey($extension['extender'])) {
+            if ($this->complexKey($extendedExtender[0]) === $this->complexKey(
+                $extension['extender'],
+            )) {
                 $start = 1;
             }
 
@@ -826,7 +884,11 @@ final readonly class ExtendsResolver
 
         foreach ($newExtensions as $target => $map) {
             foreach ($map as $key => $extension) {
-                if (! in_array($target, $this->simpleSelectorsRecursive($extension['extender']), true)) {
+                if (! in_array(
+                    $target,
+                    $this->simpleSelectorsRecursive($extension['extender']),
+                    true,
+                )) {
                     continue;
                 }
 
@@ -844,13 +906,22 @@ final readonly class ExtendsResolver
      * @param list<int> $boxIds
      * @param ExtensionMap $newExtensions
      */
-    private function extendExistingSelectorsInStore(array &$store, array $boxIds, array $newExtensions): void
-    {
+    private function extendExistingSelectorsInStore(
+        array &$store,
+        array $boxIds,
+        array $newExtensions,
+    ): void {
         foreach ($boxIds as $boxId) {
             $oldValue = $store['boxes'][$boxId] ?? [];
             $context  = $store['contexts'][$boxId] ?? '';
 
-            $newValue = $this->extendComplexListInStore($store, $oldValue, $newExtensions, $context, $boxId);
+            $newValue = $this->extendComplexListInStore(
+                $store,
+                $oldValue,
+                $newExtensions,
+                $context,
+                $boxId,
+            );
 
             if ($newValue === null) {
                 continue;
@@ -879,7 +950,13 @@ final readonly class ExtendsResolver
         $unchanged = [];
 
         foreach ($list as $complex) {
-            $result = $this->extendSingleComplex($store, $complex, $extensionsMap, $context, $boxId);
+            $result = $this->extendSingleComplex(
+                $store,
+                $complex,
+                $extensionsMap,
+                $context,
+                $boxId,
+            );
 
             if ($result === null) {
                 if ($extended !== null) {
@@ -937,11 +1014,19 @@ final readonly class ExtendsResolver
 
         for ($i = 0; $i < $componentCount; $i++) {
             $component = $complex[$i];
-            $extended  = $this->extendCompoundComponent($store, $component, $extensionsMap, $context, $isOriginal);
+            $extended  = $this->extendCompoundComponent(
+                $store,
+                $component,
+                $extensionsMap,
+                $context,
+                $isOriginal,
+            );
 
             if ($extended === null) {
                 if ($extendedNotExpanded !== null) {
-                    $extendedNotExpanded[] = [[new SelectorComponent($component->sel, $component->comb)]];
+                    $extendedNotExpanded[] = [[
+                        new SelectorComponent($component->sel, $component->comb),
+                    ]];
                 }
             } elseif ($extendedNotExpanded !== null) {
                 $extendedNotExpanded[] = $extended;
@@ -956,7 +1041,11 @@ final readonly class ExtendsResolver
                     $newLead = $newComplex[0]->lead ?? '';
 
                     if ($newLead === '' || $newLead === $lead) {
-                        $newComplex[0] = new SelectorComponent($newComplex[0]->sel, $newComplex[0]->comb, $lead);
+                        $newComplex[0] = new SelectorComponent(
+                            $newComplex[0]->sel,
+                            $newComplex[0]->comb,
+                            $lead,
+                        );
                         $filtered[]    = $newComplex;
                     }
                 }
@@ -978,7 +1067,9 @@ final readonly class ExtendsResolver
 
         foreach ($this->tokenizer->paths($extendedNotExpanded) as $path) {
             $hasLineBreak = $sourceHasLineBreak;
-            $pathIsOriginal = count($path) === 1 && isset($store['originals'][$this->complexKey($path[0])]);
+            $pathIsOriginal = count($path) === 1 && isset($store['originals'][$this->complexKey(
+                $path[0],
+            )]);
 
             if (! $hasLineBreak && $store['extenderLineBreaks'] !== []) {
                 foreach ($path as $part) {
@@ -1050,7 +1141,9 @@ final readonly class ExtendsResolver
                     $options = [];
 
                     if ($index !== 0) {
-                        $options[] = [$this->extenderForCompound(array_slice($simples, 0, $index))];
+                        $options[] = [
+                            $this->extenderForCompound(array_slice($simples, 0, $index)),
+                        ];
                     }
                 }
 
@@ -1071,7 +1164,10 @@ final readonly class ExtendsResolver
             foreach ($options[0] as $extender) {
                 $this->assertExtensionMediaContext($extender, $context);
 
-                $candidate = $this->withAdditionalCombinators($extender['selector'], $component->comb);
+                $candidate = $this->withAdditionalCombinators(
+                    $extender['selector'],
+                    $component->comb,
+                );
 
                 if ($this->isUselessComplex($candidate)) {
                     continue;
@@ -1109,7 +1205,10 @@ final readonly class ExtendsResolver
             }
 
             foreach ($unified as $unifiedComplex) {
-                $withCombinators = $this->withAdditionalCombinators($unifiedComplex, $component->comb);
+                $withCombinators = $this->withAdditionalCombinators(
+                    $unifiedComplex,
+                    $component->comb,
+                );
 
                 if (! $this->isUselessComplex($withCombinators)) {
                     $result[] = $withCombinators;
@@ -1122,7 +1221,9 @@ final readonly class ExtendsResolver
         return $this->trimExtendedComplexes(
             $store,
             $result,
-            fn(array $complex): bool => $inOriginal && $this->complexKey($complex) === $originalKey,
+            fn(array $complex): bool => $inOriginal && $this->complexKey(
+                $complex,
+            ) === $originalKey,
         );
     }
 
@@ -1195,7 +1296,9 @@ final readonly class ExtendsResolver
             $last            = $complex[count($complex) - 1];
             $lastCombination = trim($last->comb);
 
-            if ($lastCombination !== '' && $this->countCombinatorWords($lastCombination) === 1) {
+            if ($lastCombination !== '' && $this->countCombinatorWords(
+                $lastCombination,
+            ) === 1) {
                 if ($trailing === '') {
                     $trailing = $lastCombination;
                 } elseif ($trailing !== $lastCombination) {
@@ -1214,7 +1317,9 @@ final readonly class ExtendsResolver
             $base = $candidate;
         }
 
-        $baseComplex = [new SelectorComponent($base ?? '', $trailing, $lead !== '' ? $lead : null)];
+        $baseComplex = [
+            new SelectorComponent($base ?? '', $trailing, $lead !== '' ? $lead : null),
+        ];
 
         /** @var list<Complex> $prefixes */
         $prefixes = [];
@@ -1251,7 +1356,13 @@ final readonly class ExtendsResolver
         $pseudo = $this->tokenizer->parsePseudoToken($simple);
 
         if ($pseudo !== null && $pseudo['selector'] !== null) {
-            $extendedPseudos = $this->extendPseudoSelector($store, $simple, $pseudo, $extensionsMap, $context);
+            $extendedPseudos = $this->extendPseudoSelector(
+                $store,
+                $simple,
+                $pseudo,
+                $extensionsMap,
+                $context,
+            );
 
             if ($extendedPseudos !== null) {
                 $choices = [];
@@ -1302,11 +1413,21 @@ final readonly class ExtendsResolver
      * @param array{name: string, argument: string, selector: string, isElement: bool} $pseudo
      * @return list<string>|null
      */
-    private function extendPseudoSelector(array &$store, string $token, array $pseudo, array $extensionsMap, string $context): ?array
-    {
+    private function extendPseudoSelector(
+        array &$store,
+        string $token,
+        array $pseudo,
+        array $extensionsMap,
+        string $context,
+    ): ?array {
         $inner = $this->tokenizer->parseSelectorList($pseudo['selector']);
 
-        $extendedInner = $this->extendComplexListInStore($store, $inner, $extensionsMap, $context);
+        $extendedInner = $this->extendComplexListInStore(
+            $store,
+            $inner,
+            $extensionsMap,
+            $context,
+        );
 
         if ($extendedInner === null) {
             return null;
@@ -1373,10 +1494,26 @@ final readonly class ExtendsResolver
 
             $innerNormalizedName = $this->normalizePseudoName($innerPseudo['name']);
 
-            $isPlainPseudo = in_array($normalizedName, ['has', 'host', 'host-context', 'slotted'], true);
-            $isNotPseudo   = $normalizedName === 'not' && in_array($innerNormalizedName, ['is', 'matches', 'where'], true);
-            $isGroupPseudo = in_array($normalizedName, ['is', 'matches', 'where', 'any', 'current'], true) && $innerNormalizedName === $normalizedName;
-            $isNthPseudo   = in_array($normalizedName, ['nth-child', 'nth-last-child'], true) && $innerPseudo['name'] === $name && $innerPseudo['argument'] === $pseudo['argument'];
+            $isPlainPseudo = in_array(
+                $normalizedName,
+                ['has', 'host', 'host-context', 'slotted'],
+                true,
+            );
+            $isNotPseudo   = $normalizedName === 'not' && in_array(
+                $innerNormalizedName,
+                ['is', 'matches', 'where'],
+                true,
+            );
+            $isGroupPseudo = in_array(
+                $normalizedName,
+                ['is', 'matches', 'where', 'any', 'current'],
+                true,
+            ) && $innerNormalizedName === $normalizedName;
+            $isNthPseudo   = in_array(
+                $normalizedName,
+                ['nth-child', 'nth-last-child'],
+                true,
+            ) && $innerPseudo['name'] === $name && $innerPseudo['argument'] === $pseudo['argument'];
 
             $matched = $isPlainPseudo || $isNotPseudo || $isGroupPseudo || $isNthPseudo;
 
@@ -1390,7 +1527,9 @@ final readonly class ExtendsResolver
                 continue;
             }
 
-            foreach ($this->tokenizer->parseSelectorList($innerPseudo['selector']) as $innerComplex) {
+            foreach ($this->tokenizer->parseSelectorList(
+                $innerPseudo['selector'],
+            ) as $innerComplex) {
                 $expanded[] = $innerComplex;
             }
         }
@@ -1427,8 +1566,11 @@ final readonly class ExtendsResolver
      * @param callable(Complex): bool $isOriginal
      * @return list<Complex>
      */
-    private function trimExtendedComplexes(array $store, array $complexes, callable $isOriginal): array
-    {
+    private function trimExtendedComplexes(
+        array $store,
+        array $complexes,
+        callable $isOriginal,
+    ): array {
         if (count($complexes) > 100) {
             return $complexes;
         }
@@ -1496,7 +1638,10 @@ final readonly class ExtendsResolver
                 foreach (array_slice($complexes, 0, $i) as $earlierCandidate) {
                     if (
                         $this->structuralSpecificity($earlierCandidate) >= $maxSpecificity
-                        && $this->tokenizer->complexesAreSuperselector($earlierCandidate, $complex)
+                        && $this->tokenizer->complexesAreSuperselector(
+                            $earlierCandidate,
+                            $complex,
+                        )
                     ) {
                         $redundant = true;
 
@@ -1634,7 +1779,9 @@ final readonly class ExtendsResolver
             'has',
             'matches'        => $this->maxInnerStructuralSpecificity($parsed['selector']),
             'nth-child',
-            'nth-last-child' => 1000 + $this->maxInnerStructuralSpecificity($parsed['selector']),
+            'nth-last-child' => 1000 + $this->maxInnerStructuralSpecificity(
+                $parsed['selector'],
+            ),
             default          => 1000,
         };
     }
@@ -1732,8 +1879,12 @@ final readonly class ExtendsResolver
                 $pseudo = $this->tokenizer->parsePseudoToken($simple);
 
                 if ($pseudo !== null && $pseudo['selector'] !== null) {
-                    foreach ($this->tokenizer->parseSelectorList($pseudo['selector']) as $innerComplex) {
-                        foreach ($this->simpleSelectorsRecursive($innerComplex) as $innerSimple) {
+                    foreach ($this->tokenizer->parseSelectorList(
+                        $pseudo['selector'],
+                    ) as $innerComplex) {
+                        foreach ($this->simpleSelectorsRecursive(
+                            $innerComplex,
+                        ) as $innerSimple) {
                             $simples[] = $innerSimple;
                         }
                     }
@@ -1807,8 +1958,11 @@ final readonly class ExtendsResolver
      * @param ExtensionStore $store
      * @param array{type: 'extend', boxId: int, target: string, context: string, optional: bool, priority: int} $event
      */
-    private function assertExtendMediaContextIsConsistent(array &$extenderContexts, array $store, array $event): void
-    {
+    private function assertExtendMediaContextIsConsistent(
+        array &$extenderContexts,
+        array $store,
+        array $event,
+    ): void {
         $context = $event['context'];
 
         if ($context === '') {
@@ -1842,7 +1996,12 @@ final readonly class ExtendsResolver
     {
         $map = [];
 
-        foreach ($this->tokenizer->splitAtTopLevel($rawSelector, [','], handleQuotes: true, trim: false) as $part) {
+        foreach ($this->tokenizer->splitAtTopLevel(
+            $rawSelector,
+            [','],
+            handleQuotes: true,
+            trim: false,
+        ) as $part) {
             if (trim($part) === '') {
                 continue;
             }
@@ -1864,8 +2023,11 @@ final readonly class ExtendsResolver
      * @param array<string, bool> $ownLineBreaks
      * @param array<string, true> $inheritedLineBreaks
      */
-    private function joinSelectorListWithLineBreaks(array $parts, array $ownLineBreaks, array $inheritedLineBreaks): string
-    {
+    private function joinSelectorListWithLineBreaks(
+        array $parts,
+        array $ownLineBreaks,
+        array $inheritedLineBreaks,
+    ): string {
         if ($parts === []) {
             return '';
         }
@@ -2095,10 +2257,19 @@ final readonly class ExtendsResolver
         return $extends;
     }
 
-    private function collectRootExtends(RootNode $node, Environment $env, bool $evaluateVariables): void
-    {
+    private function collectRootExtends(
+        RootNode $node,
+        Environment $env,
+        bool $evaluateVariables,
+    ): void {
         foreach ($node->children as $child) {
-            if ($evaluateVariables && ($child instanceof VariableDeclarationNode || $child instanceof ModuleVarDeclarationNode)) {
+            if (
+                $evaluateVariables
+                && (
+                    $child instanceof VariableDeclarationNode
+                    || $child instanceof ModuleVarDeclarationNode
+                )
+            ) {
                 $this->variableDeclarationApplier->apply($child, $env);
             } elseif ($child instanceof VariableDeclarationNode) {
                 $this->recordRootVariable($child, $env);
@@ -2174,7 +2345,13 @@ final readonly class ExtendsResolver
         $state->ruleStack[] = $state->ruleCount - 1;
 
         try {
-            $this->collectChildren($node->children, $env, $selector, $currentContext, applyDeclarations: true);
+            $this->collectChildren(
+                $node->children,
+                $env,
+                $selector,
+                $currentContext,
+                applyDeclarations: true,
+            );
         } finally {
             array_pop($state->ruleStack);
 
@@ -2199,7 +2376,10 @@ final readonly class ExtendsResolver
         $name   = strtolower(trim($node->name));
         $prelude = trim($node->prelude);
 
-        if ($name === 'media' && (str_contains($prelude, '$') || str_contains($prelude, '#{'))) {
+        if ($name === 'media' && (str_contains($prelude, '$') || str_contains(
+            $prelude,
+            '#{',
+        ))) {
             $prelude = $this->text->resolveDirectivePrelude($prelude, $env, $node);
         }
 
@@ -2242,13 +2422,25 @@ final readonly class ExtendsResolver
 
             try {
                 $scope = $env->getCurrentScope();
-                $scope->setContentBlock(new ContentBlock($node->hasContent, $node->contentBlock, $node->contentArguments, $caller));
+                $scope->setContentBlock(new ContentBlock(
+                    $node->hasContent,
+                    $node->contentBlock,
+                    $node->contentArguments,
+                    $caller,
+                ), );
 
                 if ($module !== null) {
                     $scope->setModuleGlobalTarget($module);
                 }
 
-                $this->collectCallableBody($definition->body, $definition->arguments, $arguments, $caller, $env, $arguments->separator);
+                $this->collectCallableBody(
+                    $definition->body,
+                    $definition->arguments,
+                    $arguments,
+                    $caller,
+                    $env,
+                    $arguments->separator,
+                );
             } finally {
                 $env->exitScope();
             }
@@ -2283,7 +2475,13 @@ final readonly class ExtendsResolver
                 $env->getCurrentScope()->setModuleGlobalTarget($target);
             }
 
-            $this->collectCallableBody($content->body, $content->arguments, $arguments, $caller, $env);
+            $this->collectCallableBody(
+                $content->body,
+                $content->arguments,
+                $arguments,
+                $caller,
+                $env,
+            );
         } finally {
             $env->exitScope();
         }
@@ -2327,15 +2525,29 @@ final readonly class ExtendsResolver
         $this->collectChildren($body, $env, $selector, $context, applyDeclarations: true);
     }
 
-    private function collectIfExtends(IfNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void
-    {
+    private function collectIfExtends(
+        IfNode $node,
+        Environment $env,
+        ?string $selector = null,
+        string $currentContext = '',
+    ): void {
         $branch = $this->resolveIfBranch($node, $env);
 
-        $this->collectChildren($branch, $env, $selector, $currentContext, applyDeclarations: true);
+        $this->collectChildren(
+            $branch,
+            $env,
+            $selector,
+            $currentContext,
+            applyDeclarations: true,
+        );
     }
 
-    private function collectEachExtends(EachNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void
-    {
+    private function collectEachExtends(
+        EachNode $node,
+        Environment $env,
+        ?string $selector = null,
+        string $currentContext = '',
+    ): void {
         $iterableValue = $this->valueEvaluator->evaluate($node->list, $env);
         $items         = $this->eachLoopBinder->items($iterableValue);
 
@@ -2345,18 +2557,34 @@ final readonly class ExtendsResolver
             foreach ($items as $item) {
                 $this->eachLoopBinder->assign($node->variables, $item, $env);
 
-                $this->collectChildren($node->body, $env, $selector, $currentContext, applyDeclarations: true);
+                $this->collectChildren(
+                    $node->body,
+                    $env,
+                    $selector,
+                    $currentContext,
+                    applyDeclarations: true,
+                );
             }
         } finally {
             $env->exitScope();
         }
     }
 
-    private function collectForExtends(ForNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void
-    {
+    private function collectForExtends(
+        ForNode $node,
+        Environment $env,
+        ?string $selector = null,
+        string $currentContext = '',
+    ): void {
         $format    = $this->valueSerializer->serialize(...);
-        $fromValue = LoopBoundary::requireNumber($this->valueEvaluator->evaluate($node->from, $env), $format);
-        $toValue   = LoopBoundary::requireNumber($this->valueEvaluator->evaluate($node->to, $env), $format);
+        $fromValue = LoopBoundary::requireNumber(
+            $this->valueEvaluator->evaluate($node->from, $env),
+            $format,
+        );
+        $toValue   = LoopBoundary::requireNumber(
+            $this->valueEvaluator->evaluate($node->to, $env),
+            $format,
+        );
 
         $env->enterScope();
 
@@ -2368,7 +2596,13 @@ final readonly class ExtendsResolver
                 function (int $i) use ($node, $env, $selector, $currentContext): bool {
                     $env->getCurrentScope()->setVariable($node->variable, new SassNumber($i));
 
-                    $this->collectChildren($node->body, $env, $selector, $currentContext, applyDeclarations: true);
+                    $this->collectChildren(
+                        $node->body,
+                        $env,
+                        $selector,
+                        $currentContext,
+                        applyDeclarations: true,
+                    );
 
                     return true;
                 },
@@ -2378,12 +2612,26 @@ final readonly class ExtendsResolver
         }
     }
 
-    private function collectWhileExtends(WhileNode $node, Environment $env, ?string $selector = null, string $currentContext = ''): void
-    {
+    private function collectWhileExtends(
+        WhileNode $node,
+        Environment $env,
+        ?string $selector = null,
+        string $currentContext = '',
+    ): void {
         $this->loopIterator->whileLoop(
-            fn(): bool => $this->conditionEvaluator->evaluate($node->condition, $env, origin: $node),
+            fn(): bool => $this->conditionEvaluator->evaluate(
+                $node->condition,
+                $env,
+                origin: $node,
+            ),
             function () use ($node, $env, $selector, $currentContext): bool {
-                $this->collectChildren($node->body, $env, $selector, $currentContext, applyDeclarations: true);
+                $this->collectChildren(
+                    $node->body,
+                    $env,
+                    $selector,
+                    $currentContext,
+                    applyDeclarations: true,
+                );
 
                 return true;
             },
@@ -2395,8 +2643,10 @@ final readonly class ExtendsResolver
      * @param array<int, string> $protectedSelectors
      * @return array<int, string>
      */
-    private function trimRedundantSelectors(array $selectors, array $protectedSelectors = []): array
-    {
+    private function trimRedundantSelectors(
+        array $selectors,
+        array $protectedSelectors = [],
+    ): array {
         $protectedLookup = array_flip($protectedSelectors);
 
         $trimmed = [];
@@ -2505,9 +2755,15 @@ final readonly class ExtendsResolver
                 $selectorCompound = $selectorCompounds[$index];
 
                 if ($this->compoundContainsUniversal($selectorCompound)) {
-                    $matched = $this->universalSuperselectorMatch($selectorCompound, $superselectorCompound);
+                    $matched = $this->universalSuperselectorMatch(
+                        $selectorCompound,
+                        $superselectorCompound,
+                    );
                 } else {
-                    $matched = $this->tokenizer->doesCompoundSatisfy($selectorCompound, $superselectorCompound);
+                    $matched = $this->tokenizer->doesCompoundSatisfy(
+                        $selectorCompound,
+                        $superselectorCompound,
+                    );
                 }
 
                 $index++;
@@ -2515,7 +2771,6 @@ final readonly class ExtendsResolver
                 if ($matched) {
                     break;
                 }
-
             }
 
             if (! $matched) {
@@ -2544,8 +2799,10 @@ final readonly class ExtendsResolver
             || str_ends_with($token, '|*');
     }
 
-    private function universalSuperselectorMatch(string $selectorCompound, string $superselectorCompound): bool
-    {
+    private function universalSuperselectorMatch(
+        string $selectorCompound,
+        string $superselectorCompound,
+    ): bool {
         $selectorTokens      = $this->tokenizer->tokenizeCompound($selectorCompound);
         $superselectorTokens = $this->tokenizer->tokenizeCompound($superselectorCompound);
 
@@ -2564,7 +2821,10 @@ final readonly class ExtendsResolver
                 if (
                     $namespace !== null
                     && $namespace !== '*'
-                    && ($selectorUniversalNamespace === null || $selectorUniversalNamespace !== $namespace)
+                    && (
+                        $selectorUniversalNamespace === null
+                        || $selectorUniversalNamespace !== $namespace
+                    )
                 ) {
                     return false;
                 }
@@ -2610,8 +2870,11 @@ final readonly class ExtendsResolver
     /**
      * @param array<int, AstNode> $children
      */
-    private function collectExtendsInDirectiveContext(array $children, string $contextSegment, Environment $env): void
-    {
+    private function collectExtendsInDirectiveContext(
+        array $children,
+        string $contextSegment,
+        Environment $env,
+    ): void {
         $parentContext = $env->getCurrentScope()->ruleExecutionState()->extendDirectiveContext();
 
         $context = $contextSegment === '' || $parentContext === ''
@@ -2640,17 +2903,25 @@ final readonly class ExtendsResolver
     ): void {
         foreach ($children as $child) {
             if ($child instanceof ExtendNode && $selector !== null) {
-                $extendTargetSelector = $this->interpolation->interpolateText($child->selector, $env, $child);
+                $extendTargetSelector = $this->interpolation->interpolateText(
+                    $child->selector,
+                    $env,
+                    $child,
+                );
 
                 $state = ($this->extendsState)();
                 $state->extendSequence++;
 
-                $boxId = $state->ruleStack !== [] ? $state->ruleStack[count($state->ruleStack) - 1] : null;
+                $boxId = $state->ruleStack !== [] ? $state->ruleStack[count(
+                    $state->ruleStack,
+                ) - 1] : null;
 
                 $sourceParts = [];
 
                 foreach ($this->splitTopLevelSelectorList($selector) as $sourcePart) {
-                    if ($sourcePart !== '' && ! $this->tokenizer->hasBogusTrailingCombinator($sourcePart)) {
+                    if ($sourcePart !== '' && ! $this->tokenizer->hasBogusTrailingCombinator(
+                        $sourcePart,
+                    )) {
                         $sourceParts[] = $sourcePart;
                     }
                 }
@@ -2659,7 +2930,9 @@ final readonly class ExtendsResolver
                     continue;
                 }
 
-                foreach ($this->extractSimpleExtendTargetSelectors($extendTargetSelector) as $extendTarget) {
+                foreach ($this->extractSimpleExtendTargetSelectors(
+                    $extendTargetSelector,
+                ) as $extendTarget) {
                     if ($boxId !== null) {
                         $state->events[] = [
                             'type'     => 'extend',
@@ -2727,7 +3000,11 @@ final readonly class ExtendsResolver
         }
 
         foreach ($node->elseIfBranches as $elseIfBranch) {
-            if ($this->conditionEvaluator->evaluate($elseIfBranch->condition, $env, origin: $elseIfBranch)) {
+            if ($this->conditionEvaluator->evaluate(
+                $elseIfBranch->condition,
+                $env,
+                origin: $elseIfBranch,
+            )) {
                 return $elseIfBranch->body;
             }
         }
@@ -2767,7 +3044,11 @@ final readonly class ExtendsResolver
      */
     private function splitSelectorCompoundsByDescendant(string $selector): array
     {
-        return $this->tokenizer->splitAtTopLevel($selector, [' '], handleQuotes: true);
+        return $this->tokenizer->splitAtTopLevel(
+            $selector,
+            [' '],
+            handleQuotes: true,
+        );
     }
 
     /**
@@ -2784,9 +3065,16 @@ final readonly class ExtendsResolver
     /**
      * @return array<int, string>
      */
-    private function replaceExtendTargetInSelectorPart(string $part, string $target, string $extender): array
-    {
-        $structured = $this->replaceExtendTargetInStructuredSelectorPart($part, $target, $extender);
+    private function replaceExtendTargetInSelectorPart(
+        string $part,
+        string $target,
+        string $extender,
+    ): array {
+        $structured = $this->replaceExtendTargetInStructuredSelectorPart(
+            $part,
+            $target,
+            $extender,
+        );
 
         if ($structured !== null) {
             return $structured;
@@ -2800,8 +3088,11 @@ final readonly class ExtendsResolver
     /**
      * @return array<int, string>|null
      */
-    private function replaceExtendTargetInStructuredSelectorPart(string $part, string $target, string $extender): ?array
-    {
+    private function replaceExtendTargetInStructuredSelectorPart(
+        string $part,
+        string $target,
+        string $extender,
+    ): ?array {
         $targetTokens = $this->tokenizeSelectorCompound($target);
 
         if ($targetTokens === []) {
@@ -2817,8 +3108,11 @@ final readonly class ExtendsResolver
         return $woven === [] ? null : $woven;
     }
 
-    private function replaceExtendTargetInSelectorPartFallback(string $part, string $target, string $extender): ?string
-    {
+    private function replaceExtendTargetInSelectorPartFallback(
+        string $part,
+        string $target,
+        string $extender,
+    ): ?string {
         $partLength   = strlen($part);
         $targetLength = strlen($target);
         $offset       = 0;
@@ -2854,13 +3148,19 @@ final readonly class ExtendsResolver
         return $replacement;
     }
 
-    private function weaveFallbackExtendedSelector(string $before, string $after, string $extender): ?string
-    {
+    private function weaveFallbackExtendedSelector(
+        string $before,
+        string $after,
+        string $extender,
+    ): ?string {
         if ($before === '' || $this->tokenizer->hasUnsupportedTopLevelCombinator($extender)) {
             return null;
         }
 
-        if (! str_contains($before, '>') && ! str_contains($before, '+') && ! str_contains($before, '~')) {
+        if (! str_contains($before, '>') && ! str_contains($before, '+') && ! str_contains(
+            $before,
+            '~',
+        )) {
             return null;
         }
 
@@ -2880,8 +3180,11 @@ final readonly class ExtendsResolver
         return implode(' ', $segments);
     }
 
-    private function isValidSelectorTokenBoundary(string $target, string $beforeChar, string $afterChar): bool
-    {
+    private function isValidSelectorTokenBoundary(
+        string $target,
+        string $beforeChar,
+        string $afterChar,
+    ): bool {
         $firstChar         = $target[0];
         $startsWithSpecial = $firstChar === '.' || $firstChar === '#' || $firstChar === '%';
 
@@ -2889,16 +3192,24 @@ final readonly class ExtendsResolver
             || $startsWithSpecial
             || ! ctype_alnum($beforeChar) && $beforeChar !== '-' && $beforeChar !== '_';
 
-        $rightBoundary = $afterChar === '' || ! ctype_alnum($afterChar) && $afterChar !== '-' && $afterChar !== '_';
+        $rightBoundary = $afterChar === '' || ! ctype_alnum(
+            $afterChar,
+        ) && $afterChar !== '-' && $afterChar !== '_';
 
         return $leftBoundary && $rightBoundary;
     }
 
-    private function assertExtendContextIsCompatible(string $target, string $sourceContext): void
-    {
-        foreach (array_keys(($this->extendsState)()->selectorContexts[$target] ?? []) as $targetContext) {
+    private function assertExtendContextIsCompatible(
+        string $target,
+        string $sourceContext,
+    ): void {
+        foreach (array_keys(
+            ($this->extendsState)()->selectorContexts[$target] ?? [],
+        ) as $targetContext) {
             if ($targetContext !== $sourceContext) {
-                throw new SassErrorException('You may not @extend selectors across media queries.');
+                throw new SassErrorException(
+                    'You may not @extend selectors across media queries.',
+                );
             }
         }
     }
@@ -2934,7 +3245,10 @@ final readonly class ExtendsResolver
      */
     private function splitTopLevelSelectorList(string $selector): array
     {
-        return $this->tokenizer->splitAtTopLevel($selector, [','], handleQuotes: true);
+        return $this->tokenizer->splitAtTopLevel(
+            $selector,
+            [','],
+            handleQuotes: true,
+        );
     }
-
 }

@@ -8,17 +8,25 @@ use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Style;
 
 describe('Ready CSS reference names', function () {
-    it('preserves callable names and native results', function (string $source, Style $style, ?string $expectedCss, ?string $expectedException) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'preserves callable names and native results',
+        function (
+            string $source,
+            Style $style,
+            ?string $expectedCss,
+            ?string $expectedException,
+        ) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        if ($expectedException !== null) {
-            expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
+            if ($expectedException !== null) {
+                expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
 
-            return;
-        }
+                return;
+            }
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'unknown-qualified-expanded' => [
             /** @lang text */
             <<<'SCSS'

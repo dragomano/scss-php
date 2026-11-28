@@ -21,23 +21,39 @@ describe('Forwarded builtin exports', function () {
             ->and($filtered->exportCallableName('is_unitless'))->toBe('my-is-unitless');
     });
 
-    it('applies visibility to the prefixed name in separate variable and callable namespaces', function () {
-        $rule = new ModuleForwardRule('brand_', 'show', ['', '$brand-value', 'brand-function', 'brand_function']);
+    it(
+        'applies visibility to the prefixed name in separate variable and callable namespaces',
+        function () {
+            $rule = new ModuleForwardRule(
+                'brand_',
+                'show',
+                [
+                    '',
+                    '$brand-value',
+                    'brand-function',
+                    'brand_function',
+                ],
+            );
 
-        expect($rule->exportName('value'))->toBe('brand_value')
-            ->and($rule->allows('value', true))->toBeTrue()
-            ->and($rule->allows('value', false))->toBeFalse()
-            ->and($rule->allows('function', false))->toBeTrue()
-            ->and($rule->allows('function', true))->toBeFalse()
-            ->and($rule->importCallableName('brand_function'))->toBe('function')
-            ->and($rule->importCallableName('brand_value'))->toBeNull()
-            ->and($rule->importCallableName('other-function'))->toBeNull()
-            ->and($rule->importCallableName('brand_'))->toBeNull();
-    });
+            expect($rule->exportName('value'))->toBe('brand_value')
+                ->and($rule->allows('value', true))->toBeTrue()
+                ->and($rule->allows('value', false))->toBeFalse()
+                ->and($rule->allows('function', false))->toBeTrue()
+                ->and($rule->allows('function', true))->toBeFalse()
+                ->and($rule->importCallableName('brand_function'))->toBe('function')
+                ->and($rule->importCallableName('brand_value'))->toBeNull()
+                ->and($rule->importCallableName('other-function'))->toBeNull()
+                ->and($rule->importCallableName('brand_'))->toBeNull();
+        },
+    );
 
     it('preserves unrestricted and hidden member policies', function () {
         $all    = new ModuleForwardRule();
-        $hidden = new ModuleForwardRule('', 'hide', ['$value', 'function']);
+        $hidden = new ModuleForwardRule(
+            '',
+            'hide',
+            ['$value', 'function'],
+        );
 
         expect($all->allows('value', true))->toBeTrue()
             ->and($all->importCallableName('some_value'))->toBe('some-value')
@@ -48,7 +64,13 @@ describe('Forwarded builtin exports', function () {
     });
 
     it('composes forward rules without changing the upstream exports', function () {
-        $base  = new ForwardedBuiltinModule('math', [new ModuleForwardRule('m-', 'show', ['m-abs', 'm-round'])]);
+        $base  = new ForwardedBuiltinModule('math', [
+            new ModuleForwardRule(
+                'm-',
+                'show',
+                ['m-abs', 'm-round'],
+            ),
+        ]);
         $outer = $base->forward(new ModuleForwardRule('t-', 'hide', ['t-m-round']));
 
         expect($base->resolveCallableName('m-round'))->toBe('round')
@@ -75,31 +97,60 @@ describe('Forwarded builtin exports', function () {
             ->and($outer->resolveCallableName('public-_m-abs'))->toBeNull();
     });
 
-    it('uses the same canonical binding for calls and listings without executing it', function () {
-        $scope = new Scope();
-        $scope->addForwardedBuiltin(new ForwardedBuiltinModule('absent'));
-        $scope->addForwardedBuiltin(new ForwardedBuiltinModule('math', [new ModuleForwardRule('m-', 'show', ['m-abs', 'm-round'])]));
-        $scope->addForwardedBuiltin(new ForwardedBuiltinModule('math', [new ModuleForwardRule('m-', 'show', ['m-abs'])]));
-        $scope->defineFunction('m-round', [], []);
+    it(
+        'uses the same canonical binding for calls and listings without executing it',
+        function () {
+            $scope = new Scope();
+            $scope->addForwardedBuiltin(new ForwardedBuiltinModule('absent'));
+            $scope->addForwardedBuiltin(new ForwardedBuiltinModule('math', [
+                new ModuleForwardRule(
+                    'm-',
+                    'show',
+                    ['m-abs', 'm-round'],
+                ),
+            ]), );
+            $scope->addForwardedBuiltin(new ForwardedBuiltinModule('math', [
+                new ModuleForwardRule(
+                    'm-',
+                    'show',
+                    ['m-abs'],
+                ),
+            ]), );
+            $scope->defineFunction(
+                'm-round',
+                [],
+                [],
+            );
 
-        $registry = new FunctionRegistry();
-        $registry->registerUse('sass:string', 'math');
+            $registry = new FunctionRegistry();
+            $registry->registerUse('sass:string', 'math');
 
-        $binding = $registry->resolveForwardedFunctionBinding($scope, 'm_abs');
+            $binding = $registry->resolveForwardedFunctionBinding($scope, 'm_abs');
 
-        expect($binding)->not->toBeNull()
-            ->and($binding)->toBe($registry->resolveForwardedBuiltinFunctionBinding('math', 'abs'))
-            ->and($registry->forwardedFunctionBindings($scope))->toBe(['m-abs' => $binding])
-            ->and($registry->resolveForwardedFunctionBinding($scope, 'other'))->toBeNull()
-            ->and($registry->forwardedFunctionBindings(new Scope()))->toBe([]);
-    });
+            expect($binding)->not->toBeNull()
+                ->and($binding)->toBe(
+                    $registry->resolveForwardedBuiltinFunctionBinding('math', 'abs'),
+                )
+                ->and($registry->forwardedFunctionBindings($scope))->toBe(['m-abs' => $binding])
+                ->and($registry->resolveForwardedFunctionBinding($scope, 'other'))->toBeNull()
+                ->and($registry->forwardedFunctionBindings(new Scope()))->toBe([]);
+        },
+    );
 
     it('forwards builtin metadata through the same merger as user exports', function () {
         $source = new Scope();
-        $source->addForwardedBuiltin(new ForwardedBuiltinModule('math', [new ModuleForwardRule('m-')]));
+        $source->addForwardedBuiltin(
+            new ForwardedBuiltinModule('math', [new ModuleForwardRule('m-')]),
+        );
 
         $target = new Scope();
-        (new ModuleExportMerger())->merge($source, $target, 't-', 'show', ['t-m-abs']);
+        (new ModuleExportMerger())->merge(
+            $source,
+            $target,
+            't-',
+            'show',
+            ['t-m-abs'],
+        );
 
         $registry = new FunctionRegistry();
 
@@ -109,6 +160,8 @@ describe('Forwarded builtin exports', function () {
                 't-m-abs' => $registry->resolveForwardedBuiltinFunctionBinding('math', 'abs'),
             ])
             ->and($registry->resolveForwardedFunctionBinding($target, 't-m-round'))->toBeNull()
-            ->and($registry->resolveForwardedFunctionBinding($source, 'm-round'))->not->toBeNull();
+            ->and(
+                $registry->resolveForwardedFunctionBinding($source, 'm-round'),
+            )->not->toBeNull();
     });
 });

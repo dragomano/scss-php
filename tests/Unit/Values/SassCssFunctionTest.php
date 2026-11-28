@@ -35,7 +35,11 @@ describe(SassCssFunction::class, function () {
 
     it('converts ordinary functions into typed css call data', function () {
         $number = new NumberNode(1.1234567890123, 'px');
-        $list   = new ListNode([$number], 'comma', true);
+        $list   = new ListNode(
+            [$number],
+            'comma',
+            true,
+        );
         $source = new FunctionNode('Custom', [$list]);
         $value  = (new ValueFactory())->fromAst($source);
 
@@ -78,14 +82,22 @@ describe(SassCssFunction::class, function () {
 
         /** @var SassCalculation $calculation */
         expect($calculation->arguments[0])->toBeInstanceOf(SassCssFunction::class)
-            ->and((new ValueSerializer())->serialize($value))->toBe('custom(calc(var()), calc(2))');
+            ->and((new ValueSerializer())->serialize($value))->toBe(
+                'custom(calc(var()), calc(2))',
+            );
     });
 
-    it('keeps the legacy modern color layout in the output owner', function (string $name, array $arguments, string $expected) {
-        $value = new SassCssFunction($name, array_map(static fn(string $argument): SassString => new SassString($argument), $arguments));
+    it(
+        'keeps the legacy modern color layout in the output owner',
+        function (string $name, array $arguments, string $expected) {
+            $value = new SassCssFunction($name, array_map(
+                static fn(string $argument): SassString => new SassString($argument),
+                $arguments,
+            ));
 
-        expect((new ValueSerializer())->serialize($value))->toBe($expected);
-    })->with([
+            expect((new ValueSerializer())->serialize($value))->toBe($expected);
+        },
+    )->with([
         ['hwb', ['1', '2', '3', '0.5'], 'hwb(1 2 3 / 0.5)'],
         ['color', ['red', 'green', 'blue', 'alpha', '1'], 'color(red green blue alpha / 1)'],
         ['LAB', ['1', '2', '3'], 'LAB(1 2 3)'],
@@ -93,19 +105,40 @@ describe(SassCssFunction::class, function () {
     ]);
 
     it('preserves null quoted and slash arguments without flattening their data', function () {
-        $list = new SassList([new SassNumber(1, 'px'), new SassSlashOperator(), new SassNumber(2, 'px')]);
-        $call = new SassCssFunction('custom', [SassNull::instance(), new SassString('null', true), $list]);
+        $list = new SassList([
+            new SassNumber(1, 'px'),
+            new SassSlashOperator(),
+            new SassNumber(2, 'px'),
+        ]);
+        $call = new SassCssFunction('custom', [
+            SassNull::instance(),
+            new SassString('null', true),
+            $list,
+        ]);
 
         expect((new ValueSerializer())->serialize($call))->toBe('custom(, "null", 1px/2px)')
-            ->and((new ValueSerializer())->serialize(new SassCssFunction('calc', [$list])))->toBe('calc(1px / 2px)')
+            ->and(
+                (new ValueSerializer())->serialize(new SassCssFunction('calc', [$list])),
+            )->toBe(
+                'calc(1px / 2px)',
+            )
             ->and($call->arguments[0])->toBeInstanceOf(SassNull::class)
             ->and($call->arguments[1])->toBeInstanceOf(SassString::class)
             ->and($call->arguments[2])->toBe($list);
     });
 
-    it('assembles already formatted calculation fragments without storing css in values', function () {
-        expect(FunctionSerializer::serialize('calc', ['(var(--x) + -2px)']))->toBe('calc((var(--x) - 2px))')
-            ->and(FunctionSerializer::serialize('calc', ['1px - -2px']))->toBe('calc(1px + 2px)')
-            ->and(FunctionSerializer::serialize('custom', ["a\nb", '']))->toBe("custom(a\nb, )");
-    });
+    it(
+        'assembles already formatted calculation fragments without storing css in values',
+        function () {
+            expect(FunctionSerializer::serialize('calc', ['(var(--x) + -2px)']))->toBe(
+                'calc((var(--x) - 2px))',
+            )
+                ->and(FunctionSerializer::serialize('calc', ['1px - -2px']))->toBe(
+                    'calc(1px + 2px)',
+                )
+                ->and(FunctionSerializer::serialize('custom', ["a\nb", '']))->toBe(
+                    "custom(a\nb, )",
+                );
+        },
+    );
 });

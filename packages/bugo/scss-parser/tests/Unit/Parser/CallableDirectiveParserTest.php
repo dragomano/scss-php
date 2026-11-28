@@ -30,12 +30,16 @@ function callableDirectiveToken(
  * @param array<int, Token> $tokens
  * @param array<string, mixed> $overrides
  */
-function createCallableDirectiveParser(array $tokens, array $overrides = []): CallableDirectiveParser
-{
+function createCallableDirectiveParser(
+    array $tokens,
+    array $overrides = [],
+): CallableDirectiveParser {
     $stream     = new TokenStream($tokens);
     $parseBlock = $overrides['parseBlock'] ?? static fn(): array => [];
 
-    $parseStatementsInsideBlock = $overrides['parseStatementsInsideBlock'] ?? function () use ($stream): array {
+    $parseStatementsInsideBlock = $overrides['parseStatementsInsideBlock'] ?? function () use (
+        $stream
+    ): array {
         while (! $stream->isEof() && ! $stream->is(TokenType::RBRACE)) {
             $stream->advance();
         }
@@ -45,13 +49,18 @@ function createCallableDirectiveParser(array $tokens, array $overrides = []): Ca
 
     $parseValue = $overrides['parseValue'] ?? static fn(): AstNode => new StringNode('value');
 
-    $parseValueUntil = $overrides['parseValueUntil'] ?? function (array $stopTypes) use ($stream): ?AstNode {
+    $parseValueUntil = $overrides['parseValueUntil'] ?? function (array $stopTypes) use (
+        $stream
+    ): ?AstNode {
         $buffer = '';
 
         while (! $stream->isEof() && ! $stream->match(...$stopTypes)) {
             $buffer .= $stream->current()->type === TokenType::WHITESPACE
                 ? ' '
-                : TokenStreamHelper::tokenToRawString($stream->current()->type, $stream->current()->value);
+                : TokenStreamHelper::tokenToRawString(
+                    $stream->current()->type,
+                    $stream->current()->value,
+                );
 
             $stream->advance();
         }
@@ -67,7 +76,12 @@ function createCallableDirectiveParser(array $tokens, array $overrides = []): Ca
     };
 
     $parseRuleFromSelector = $overrides['parseRuleFromSelector']
-        ?? static fn(string $selector, int $line, int $column): RuleNode => new RuleNode($selector, [], $line, $column);
+        ?? static fn(string $selector, int $line, int $column): RuleNode => new RuleNode(
+            $selector,
+            [],
+            $line,
+            $column,
+        );
 
     $incrementBlockDepth = $overrides['incrementBlockDepth'] ?? static function (): void {};
     $decrementBlockDepth = $overrides['decrementBlockDepth'] ?? static function (): void {};
@@ -104,8 +118,11 @@ function createCallableDirectiveParser(array $tokens, array $overrides = []): Ca
             return ($this->consumeIdentifier)();
         }
 
-        public function parseRuleFromSelector(string $selector, int $line = 1, int $column = 1): RuleNode
-        {
+        public function parseRuleFromSelector(
+            string $selector,
+            int $line = 1,
+            int $column = 1,
+        ): RuleNode {
             return ($this->parseRuleFromSelector)($selector, $line, $column);
         }
 
@@ -147,11 +164,7 @@ function createCallableDirectiveParser(array $tokens, array $overrides = []): Ca
         }
     };
 
-    return new CallableDirectiveParser(
-        $stream,
-        $parsingContext,
-        $valueContext,
-    );
+    return new CallableDirectiveParser($stream, $parsingContext, $valueContext);
 }
 
 describe('CallableDirectiveParser', function () {
@@ -180,7 +193,11 @@ describe('CallableDirectiveParser', function () {
         ]);
 
         /* @var $node RuleNode */
-        $node = $parser->parseFunctionDirective('function', 3, 5);
+        $node = $parser->parseFunctionDirective(
+            'function',
+            3,
+            5,
+        );
 
         expect($node)->toBeInstanceOf(RuleNode::class)
             ->and($node->selector)->toBe('@function --token($value, calc(1 + 2))')
@@ -227,7 +244,10 @@ describe('CallableDirectiveParser', function () {
             callableDirectiveToken(TokenType::RBRACE, '}'),
             callableDirectiveToken(TokenType::EOF),
         ], [
-            'parseValueUntil' => static fn(array $stopTypes): AstNode => new ListNode([], 'comma'),
+            'parseValueUntil' => static fn(array $stopTypes): AstNode => new ListNode(
+                [],
+                'comma',
+            ),
         ]);
 
         /** @var MixinNode $node */
@@ -251,7 +271,10 @@ describe('CallableDirectiveParser', function () {
             callableDirectiveToken(TokenType::RBRACE, '}'),
             callableDirectiveToken(TokenType::EOF),
         ], [
-            'parseValueUntil' => static fn(array $stopTypes): AstNode => new ListNode([], 'comma'),
+            'parseValueUntil' => static fn(array $stopTypes): AstNode => new ListNode(
+                [],
+                'comma',
+            ),
         ]);
 
         /** @var MixinNode $node */
@@ -262,24 +285,27 @@ describe('CallableDirectiveParser', function () {
             ->and($node->arguments[0]->defaultValue)->toBeNull();
     });
 
-    it('stops parsing parameter lists when only whitespace remains before the closing parenthesis', function () {
-        $parser = createCallableDirectiveParser([
-            callableDirectiveToken(TokenType::IDENTIFIER, 'sample'),
-            callableDirectiveToken(TokenType::LPAREN, '('),
-            callableDirectiveToken(TokenType::WHITESPACE, ' '),
-            callableDirectiveToken(TokenType::RPAREN, ')'),
-            callableDirectiveToken(TokenType::LBRACE, '{'),
-            callableDirectiveToken(TokenType::RBRACE, '}'),
-            callableDirectiveToken(TokenType::EOF),
-        ]);
+    it(
+        'stops parsing parameter lists when only whitespace remains before the closing parenthesis',
+        function () {
+            $parser = createCallableDirectiveParser([
+                callableDirectiveToken(TokenType::IDENTIFIER, 'sample'),
+                callableDirectiveToken(TokenType::LPAREN, '('),
+                callableDirectiveToken(TokenType::WHITESPACE, ' '),
+                callableDirectiveToken(TokenType::RPAREN, ')'),
+                callableDirectiveToken(TokenType::LBRACE, '{'),
+                callableDirectiveToken(TokenType::RBRACE, '}'),
+                callableDirectiveToken(TokenType::EOF),
+            ]);
 
-        /* @var $node MixinNode */
-        $node = $parser->parseMixinDirective();
+            /* @var $node MixinNode */
+            $node = $parser->parseMixinDirective();
 
-        expect($node)->toBeInstanceOf(MixinNode::class)
-            ->and($node->name)->toBe('sample')
-            ->and($node->arguments)->toBe([]);
-    });
+            expect($node)->toBeInstanceOf(MixinNode::class)
+                ->and($node->name)->toBe('sample')
+                ->and($node->arguments)->toBe([]);
+        },
+    );
 
     it('consumes trailing comma after rest parameter', function () {
         $parser = createCallableDirectiveParser([
@@ -339,7 +365,11 @@ describe('CallableDirectiveParser CSS function names', function () {
         ]);
 
         /* @var $node RuleNode */
-        $node = $parser->parseFunctionDirective('function', 2, 3);
+        $node = $parser->parseFunctionDirective(
+            'function',
+            2,
+            3,
+        );
 
         expect($node)->toBeInstanceOf(RuleNode::class)
             ->and($node->selector)->toBe('@function --f-a')

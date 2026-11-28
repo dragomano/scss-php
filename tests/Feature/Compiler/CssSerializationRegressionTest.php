@@ -21,12 +21,15 @@ describe('CSS serialization regressions', function () {
         expect((new Compiler())->compileString($source))->toEqualCss($expected);
     });
 
-    it('preserves interpolated media operators', function (string $condition, string $expected) {
-        $source = '@media (' . $condition . ') { x { y: z; } }';
-        $css = "@media $expected {\n  x {\n    y: z;\n  }\n}";
+    it(
+        'preserves interpolated media operators',
+        function (string $condition, string $expected) {
+            $source = '@media (' . $condition . ') { x { y: z; } }';
+            $css = "@media $expected {\n  x {\n    y: z;\n  }\n}";
 
-        expect((new Compiler())->compileString($source))->toEqualCss($css);
-    })->with([
+            expect((new Compiler())->compileString($source))->toEqualCss($css);
+        },
+    )->with([
         ['NoT (a)', 'not (a)'],
         ['#{"not (a)"}', 'not (a)'],
         ['#{"NoT (a)"}', '(NoT (a))'],

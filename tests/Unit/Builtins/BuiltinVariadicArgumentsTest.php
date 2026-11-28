@@ -29,7 +29,10 @@ describe('Pure variadic builtin binding', function () {
         expect($module)->toBeInstanceOf(ModuleInterface::class);
         /** @var ModuleInterface $module */
         expect(fn() => $module->call($name, $positional, $named, null))
-            ->toThrow(UnknownParameterException::class, 'No parameter named $' . $restName . '.');
+            ->toThrow(
+                UnknownParameterException::class,
+                'No parameter named $' . $restName . '.',
+            );
         expect($positional)->toBe($snapshot);
         expect($named)->toBe([$restName => $value]);
         expect($module->call($name, $positional, [], null))->toBeInstanceOf(SassValue::class);
@@ -38,9 +41,21 @@ describe('Pure variadic builtin binding', function () {
         [fn(): array => [new SassMathModule(), 'max', 'numbers', [new SassNumber(1)]]],
         [fn(): array => [new SassMathModule(), 'hypot', 'numbers', [new SassNumber(1)]]],
         [fn(): array => [new SassListModule(), 'zip', 'lists', [new SassNumber(1)]]],
-        [fn(): array => [new SassListModule(), 'slash', 'elements', [new SassNumber(1), new SassNumber(2)]]],
-        [fn(): array => [new SassSelectorModule(), 'append', 'selectors', [new SassString('.a')]]],
-        [fn(): array => [new SassSelectorModule(), 'nest', 'selectors', [new SassString('.a')]]],
+        [fn(): array => [
+            new SassListModule(),
+            'slash',
+            'elements',
+            [new SassNumber(1), new SassNumber(2)]]],
+        [fn(): array => [
+            new SassSelectorModule(),
+            'append',
+            'selectors',
+            [new SassString('.a')]]],
+        [fn(): array => [
+            new SassSelectorModule(),
+            'nest',
+            'selectors',
+            [new SassString('.a')]]],
     ])->with([
         [fn(): SassValue => SassNull::instance()],
         [fn(): SassValue => SassBoolean::fromBool(false)],
@@ -59,19 +74,58 @@ describe('Pure variadic builtin binding', function () {
             ->toThrow(BuiltinArgumentException::class, $message);
         expect($named)->toBe(['extra' => $value]);
     })->with([
-        [fn(): array => [new SassMathModule(), 'min', [], 'At least one argument must be passed.']],
-        [fn(): array => [new SassMathModule(), 'max', [], 'At least one argument must be passed.']],
-        [fn(): array => [new SassMathModule(), 'hypot', [], 'At least one argument must be passed.']],
-        [fn(): array => [new SassListModule(), 'slash', [], 'At least two elements are required.']],
-        [fn(): array => [new SassListModule(), 'slash', [SassNull::instance()], 'At least two elements are required.']],
-        [fn(): array => [new SassSelectorModule(), 'append', [], '$selectors: At least one selector must be passed.']],
-        [fn(): array => [new SassSelectorModule(), 'nest', [], '$selectors: At least one selector must be passed.']],
+        [fn(): array => [
+            new SassMathModule(),
+            'min',
+            [],
+            'At least one argument must be passed.',
+        ]],
+        [fn(): array => [
+            new SassMathModule(),
+            'max',
+            [],
+            'At least one argument must be passed.',
+        ]],
+        [fn(): array => [
+            new SassMathModule(),
+            'hypot',
+            [],
+            'At least one argument must be passed.',
+        ]],
+        [fn(): array => [
+            new SassListModule(),
+            'slash',
+            [],
+            'At least two elements are required.',
+        ]],
+        [fn(): array => [
+            new SassListModule(),
+            'slash',
+            [SassNull::instance()],
+            'At least two elements are required.',
+        ]],
+        [fn(): array => [
+            new SassSelectorModule(),
+            'append',
+            [],
+            '$selectors: At least one selector must be passed.',
+        ]],
+        [fn(): array => [
+            new SassSelectorModule(),
+            'nest',
+            [],
+            '$selectors: At least one selector must be passed.',
+        ]],
     ]);
 
     it('counts supplied false and null as slash elements', function () {
         $first  = SassBoolean::fromBool(false);
         $second = SassNull::instance();
-        $result = (new SassListModule())->call('slash', [$first, $second], []);
+        $result = (new SassListModule())->call(
+            'slash',
+            [$first, $second],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassList::class);
         /** @var SassList $result */

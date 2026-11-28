@@ -15,141 +15,161 @@ describe('Compiler extend module graph', function () {
         $this->logger = new ArrayLogger();
     });
 
-    it('applies extends from imported modules and resolves import branches across shared sub modules', function () {
-        $tmpDir = sys_get_temp_dir() . '/scss-php-modgraph-' . uniqid('', true);
+    it(
+        'applies extends from imported modules and resolves import branches across shared sub modules',
+        function () {
+            $tmpDir = sys_get_temp_dir() . '/scss-php-modgraph-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
-        file_put_contents($tmpDir . '/_shared.scss', <<<'SCSS'
-        .sh {
-          color: blue;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_shared.scss', <<<'SCSS'
+            .sh {
+              color: blue;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/_sub.scss', <<<'SCSS'
-        .sub {
-          @extend .z;
-        }
+            file_put_contents($tmpDir . '/_sub.scss', <<<'SCSS'
+            .sub {
+              @extend .z;
+            }
 
-        .z {
-          color: lime;
-        }
+            .z {
+              color: lime;
+            }
 
-        .sub2 {
-          padding: 1px;
-        }
-        SCSS);
+            .sub2 {
+              padding: 1px;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/_c.scss', <<<'SCSS'
-        @use '_shared';
-        @import '_sub';
-        .c1 {
-          color: yellow;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_c.scss', <<<'SCSS'
+            @use '_shared';
+            @import '_sub';
+            .c1 {
+              color: yellow;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/_a.scss', <<<'SCSS'
-        @use '_shared';
-        @import '_c';
-        SCSS);
+            file_put_contents($tmpDir . '/_a.scss', <<<'SCSS'
+            @use '_shared';
+            @import '_c';
+            SCSS);
 
-        file_put_contents($tmpDir . '/_b2.scss', <<<'SCSS'
-        @import '_c';
-        SCSS);
+            file_put_contents($tmpDir . '/_b2.scss', <<<'SCSS'
+            @import '_c';
+            SCSS);
 
-        file_put_contents($tmpDir . '/_shared2.scss', <<<'SCSS'
-        .sh2 {
-          color: navy;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_shared2.scss', <<<'SCSS'
+            .sh2 {
+              color: navy;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/_b.scss', <<<'SCSS'
-        @use '_shared2';
-        @import '_d';
-        SCSS);
+            file_put_contents($tmpDir . '/_b.scss', <<<'SCSS'
+            @use '_shared2';
+            @import '_d';
+            SCSS);
 
-        file_put_contents($tmpDir . '/_d.scss', <<<'SCSS'
-        .d1 {
-          margin: 0;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_d.scss', <<<'SCSS'
+            .d1 {
+              margin: 0;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
-        @use '_shared';
-        @import '_a';
-        @import '_b2';
-        .target {
-          color: red;
-        }
-        .every {
-          @extend .target;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
+            @use '_shared';
+            @import '_a';
+            @import '_b2';
+            .target {
+              color: red;
+            }
+            .every {
+              @extend .target;
+            }
+            SCSS);
 
-        $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
+            $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
-        $css = $compiler->compileString(@file_get_contents($tmpDir . '/root.scss'));
+            $css = $compiler->compileString(@file_get_contents($tmpDir . '/root.scss'));
 
-        expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-        .sh {
-          color: blue;
-        }
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .sh {
+              color: blue;
+            }
 
-        .sh {
-          color: blue;
-        }
+            .sh {
+              color: blue;
+            }
 
-        .sh {
-          color: blue;
-        }
+            .sh {
+              color: blue;
+            }
 
-        .z, .sub {
-          color: lime;
-        }
+            .z, .sub {
+              color: lime;
+            }
 
-        .sub2 {
-          padding: 1px;
-        }
+            .sub2 {
+              padding: 1px;
+            }
 
-        .c1 {
-          color: yellow;
-        }
+            .c1 {
+              color: yellow;
+            }
 
-        .sh {
-          color: blue;
-        }
+            .sh {
+              color: blue;
+            }
 
-        .z, .sub {
-          color: lime;
-        }
+            .z, .sub {
+              color: lime;
+            }
 
-        .sub2 {
-          padding: 1px;
-        }
+            .sub2 {
+              padding: 1px;
+            }
 
-        .c1 {
-          color: yellow;
-        }
+            .c1 {
+              color: yellow;
+            }
 
-        .target, .every {
-          color: red;
-        }
-        CSS);
-    });
+            .target, .every {
+              color: red;
+            }
+            CSS);
+        },
+    );
 
     it('stops importing dependency chains beyond the maximum depth', function () {
         $tmpDir = sys_get_temp_dir() . '/scss-php-modchain-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+        mkdir(
+            $tmpDir,
+            0777,
+            true,
+        );
 
         $count = 24;
 
         for ($i = 1; $i < $count; $i++) {
-            file_put_contents($tmpDir . "/_n$i.scss", "@import '_n" . ($i + 1) . "';\n.next-$i { padding: {$i}px; }");
+            file_put_contents(
+                $tmpDir . "/_n$i.scss",
+                "@import '_n" . ($i + 1) . "';\n.next-$i { padding: {$i}px; }",
+            );
         }
 
-        file_put_contents($tmpDir . "/_n$count.scss", ".nth { margin: 0 }\n.tail { @extend .nth; }");
-        file_put_contents($tmpDir . '/root.scss', ".base { color: red; }\n.every { @extend .base; }\n@import '_n1';");
+        file_put_contents(
+            $tmpDir . "/_n$count.scss",
+            ".nth { margin: 0 }\n.tail { @extend .nth; }",
+        );
+        file_put_contents(
+            $tmpDir . '/root.scss',
+            ".base { color: red; }\n.every { @extend .base; }\n@import '_n1';",
+        );
 
         $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
@@ -161,7 +181,11 @@ describe('Compiler extend module graph', function () {
     it('keeps extenders from import ancestors inside nested import branches', function () {
         $tmpDir = sys_get_temp_dir() . '/scss-php-modbranch-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+        mkdir(
+            $tmpDir,
+            0777,
+            true,
+        );
 
         file_put_contents($tmpDir . '/_shared.scss', <<<'SCSS'
         .sh {
@@ -219,154 +243,185 @@ describe('Compiler extend module graph', function () {
         CSS);
     });
 
-    it('keeps extenders from import ancestors when load-css re-renders the imported subtree', function () {
-        $tmpDir = sys_get_temp_dir() . '/scss-php-modbranchcss-' . uniqid('', true);
+    it(
+        'keeps extenders from import ancestors when load-css re-renders the imported subtree',
+        function () {
+            $tmpDir = sys_get_temp_dir() . '/scss-php-modbranchcss-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
-        file_put_contents($tmpDir . '/_shared.scss', <<<'SCSS'
-        .sh {
-          color: blue;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_shared.scss', <<<'SCSS'
+            .sh {
+              color: blue;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/_c.scss', <<<'SCSS'
-        @use '_shared';
-        .c1 {
-          color: yellow;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_c.scss', <<<'SCSS'
+            @use '_shared';
+            .c1 {
+              color: yellow;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/_a.scss', <<<'SCSS'
-        @use '_shared';
-        @import '_c';
-        .a1 {
-          @extend .sh;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_a.scss', <<<'SCSS'
+            @use '_shared';
+            @import '_c';
+            .a1 {
+              @extend .sh;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
-        @use 'sass:meta';
-        @use '_shared';
-        @import '_a';
-        @include meta.load-css('_a');
-        .target {
-          color: red;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
+            @use 'sass:meta';
+            @use '_shared';
+            @import '_a';
+            @include meta.load-css('_a');
+            .target {
+              color: red;
+            }
+            SCSS);
 
-        $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
+            $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
-        $css = $compiler->compileString(@file_get_contents($tmpDir . '/root.scss'));
+            $css = $compiler->compileString(@file_get_contents($tmpDir . '/root.scss'));
 
-        expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-        .sh, .a1 {
-          color: blue;
-        }
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .sh, .a1 {
+              color: blue;
+            }
 
-        .sh, .a1 {
-          color: blue;
-        }
+            .sh, .a1 {
+              color: blue;
+            }
 
-        .sh, .a1 {
-          color: blue;
-        }
+            .sh, .a1 {
+              color: blue;
+            }
 
-        .c1 {
-          color: yellow;
-        }
+            .c1 {
+              color: yellow;
+            }
 
-        .sh, .a1 {
-          color: blue;
-        }
+            .sh, .a1 {
+              color: blue;
+            }
 
-        .sh, .a1 {
-          color: blue;
-        }
+            .sh, .a1 {
+              color: blue;
+            }
 
-        .c1 {
-          color: yellow;
-        }
+            .c1 {
+              color: yellow;
+            }
 
-        .target {
-          color: red;
-        }
-        CSS);
-    });
+            .target {
+              color: red;
+            }
+            CSS);
+        },
+    );
 
-    it('fails compilation when module resolution raises an error inside the extend graph sweep', function () {
-        $tmpDir = sys_get_temp_dir() . '/scss-php-modlint-' . uniqid('', true);
+    it(
+        'fails compilation when module resolution raises an error inside the extend graph sweep',
+        function () {
+            $tmpDir = sys_get_temp_dir() . '/scss-php-modlint-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
-        file_put_contents($tmpDir . '/root.scss', ".base { color: red; }\n@import 'missing-module';");
+            file_put_contents(
+                $tmpDir . '/root.scss',
+                ".base { color: red; }\n@import 'missing-module';",
+            );
 
-        $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
+            $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
-        expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
-            ->toThrow(ModuleResolutionException::class);
-    });
+            expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
+                ->toThrow(ModuleResolutionException::class);
+        },
+    );
 
-    it('merges import edges into the use-reachable load-css branch without promoting the imported module to a branch root', function () {
-        $tmpDir = sys_get_temp_dir() . '/scss-php-modbranchuse-' . uniqid('', true);
+    it(
+        'merges import edges into the use-reachable load-css branch without promoting the imported module to a branch root',
+        function () {
+            $tmpDir = sys_get_temp_dir() . '/scss-php-modbranchuse-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
-        file_put_contents($tmpDir . '/_sub.scss', <<<'SCSS'
-        .sub-x {
-          color: green;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_sub.scss', <<<'SCSS'
+            .sub-x {
+              color: green;
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/_a.scss', <<<'SCSS'
-        @import '_sub';
-        SCSS);
+            file_put_contents($tmpDir . '/_a.scss', <<<'SCSS'
+            @import '_sub';
+            SCSS);
 
-        file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
-        @use 'sass:meta';
-        @use '_a';
-        @include meta.load-css('_a');
-        .base {
-          color: red;
-        }
-        .every {
-          @extend .base;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
+            @use 'sass:meta';
+            @use '_a';
+            @include meta.load-css('_a');
+            .base {
+              color: red;
+            }
+            .every {
+              @extend .base;
+            }
+            SCSS);
 
-        $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
+            $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
-        $css = $compiler->compileString(@file_get_contents($tmpDir . '/root.scss'));
+            $css = $compiler->compileString(@file_get_contents($tmpDir . '/root.scss'));
 
-        expect($css)->toContain('.base, .every')
-            ->and($css)->toContain('.sub-x');
-    });
+            expect($css)->toContain('.base, .every')
+                ->and($css)->toContain('.sub-x');
+        },
+    );
 
-    it('abandons the extend graph when a dependency fails to parse during the sweep', function () {
-        $tmpDir = sys_get_temp_dir() . '/scss-php-modparse-' . uniqid('', true);
+    it(
+        'abandons the extend graph when a dependency fails to parse during the sweep',
+        function () {
+            $tmpDir = sys_get_temp_dir() . '/scss-php-modparse-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
-        file_put_contents($tmpDir . '/_bad.scss', <<<'SCSS'
-        .foo {
-          color: red;
-        }
+            file_put_contents($tmpDir . '/_bad.scss', <<<'SCSS'
+            .foo {
+              color: red;
+            }
 
-        @use 'never-reached';
-        SCSS);
+            @use 'never-reached';
+            SCSS);
 
-        file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
-        @use 'bad';
-        .base {
-          color: red;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
+            @use 'bad';
+            .base {
+              color: red;
+            }
+            SCSS);
 
-        $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
+            $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
-        expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
-            ->toThrow(CompilationSyntaxException::class);
-    });
+            expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
+                ->toThrow(CompilationSyntaxException::class);
+        },
+    );
 
     it('collects extends in the shared scope of a legacy import chain', function () {
         $compiler = new Compiler(loader: new MemoryLoader([
@@ -426,78 +481,94 @@ describe('Compiler extend module graph', function () {
             '/_notice.scss' => '%base { color: red; } .notice { @extend %base; }',
         ]));
 
-        expect($compiler->compileString('@use "module"; @import "notice";'))->toEqualCss(/** @lang text */ <<<'CSS'
-        .module-1 {
-          color: blue;
-        }
+        expect($compiler->compileString('@use "module"; @import "notice";'))->toEqualCss(
+            /** @lang text */
+            <<<'CSS'
+            .module-1 {
+              color: blue;
+            }
 
-        .notice {
-          color: red;
-        }
-        CSS);
+            .notice {
+              color: red;
+            }
+            CSS,
+        );
     });
 
-    it('reports a loop boundary error during rendering after the module is dropped from the extend graph', function () {
-        $tmpDir = sys_get_temp_dir() . '/scss-php-modfor-' . uniqid('', true);
+    it(
+        'reports a loop boundary error during rendering after the module is dropped from the extend graph',
+        function () {
+            $tmpDir = sys_get_temp_dir() . '/scss-php-modfor-' . uniqid('', true);
 
-        mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
-        file_put_contents($tmpDir . '/_loop.scss', <<<'SCSS'
-        @for $i from oops through 1 {
-          .x {
-            color: red;
-          }
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/_loop.scss', <<<'SCSS'
+            @for $i from oops through 1 {
+              .x {
+                color: red;
+              }
+            }
+            SCSS);
 
-        file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
-        @use 'loop';
-        .base {
-          color: red;
-        }
-        .every {
-          @extend .base;
-        }
-        SCSS);
+            file_put_contents($tmpDir . '/root.scss', <<<'SCSS'
+            @use 'loop';
+            .base {
+              color: red;
+            }
+            .every {
+              @extend .base;
+            }
+            SCSS);
 
-        $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
+            $compiler = new Compiler(loader: new Loader([$tmpDir]), logger: $this->logger);
 
-        expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
-            ->toThrow(InvalidLoopBoundaryException::class);
-    });
+            expect(fn() => $compiler->compileString(file_get_contents($tmpDir . '/root.scss')))
+                ->toThrow(InvalidLoopBoundaryException::class);
+        },
+    );
 
-    it('preserves root evaluation errors when collecting a combined import chain fails', function () {
-        $compiler = new Compiler(loader: new MemoryLoader([
-            '/_parts.scss' => '.a { color: red; } .b { @extend .a; }',
-        ]));
+    it(
+        'preserves root evaluation errors when collecting a combined import chain fails',
+        function () {
+            $compiler = new Compiler(loader: new MemoryLoader([
+                '/_parts.scss' => '.a { color: red; } .b { @extend .a; }',
+            ]));
 
-        expect(fn() => $compiler->compileString(<<<'SCSS'
-        @import "parts";
-        @for $i from oops through 1 {
-          .x { color: red; }
-        }
-        SCSS))->toThrow(InvalidLoopBoundaryException::class);
-    });
+            expect(fn() => $compiler->compileString(<<<'SCSS'
+            @import "parts";
+            @for $i from oops through 1 {
+              .x { color: red; }
+            }
+            SCSS))->toThrow(InvalidLoopBoundaryException::class);
+        },
+    );
 
-    it('keeps builtin module bindings when collecting a legacy import with extends', function () {
-        $compiler = new Compiler(loader: new MemoryLoader([
-            '/_parts.scss' => '.base { color: red; } .part { @extend .base; }',
-        ]));
+    it(
+        'keeps builtin module bindings when collecting a legacy import with extends',
+        function () {
+            $compiler = new Compiler(loader: new MemoryLoader([
+                '/_parts.scss' => '.base { color: red; } .part { @extend .base; }',
+            ]));
 
-        expect($compiler->compileString(<<<'SCSS'
-        @use 'sass:math';
-        @import 'parts';
-        .wrapper { width: math.div(10px, 2); }
-        SCSS))->toEqualCss(/** @lang text */ <<<'CSS'
-        .base, .part {
-          color: red;
-        }
+            expect($compiler->compileString(<<<'SCSS'
+            @use 'sass:math';
+            @import 'parts';
+            .wrapper { width: math.div(10px, 2); }
+            SCSS))->toEqualCss(/** @lang text */ <<<'CSS'
+            .base, .part {
+              color: red;
+            }
 
-        .wrapper {
-          width: 5px;
-        }
-        CSS);
-    });
+            .wrapper {
+              width: 5px;
+            }
+            CSS);
+        },
+    );
 
     it('collects one copy of the extenders from a repeated import-only file', function () {
         $compiler = new Compiler(loader: new MemoryLoader([

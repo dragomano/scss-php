@@ -10,17 +10,25 @@ use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Style;
 
 describe('CSS reference argument validation', function () {
-    it('distinguishes absent arguments from omittable values', function (string $source, Style $style, ?string $expectedCss, ?string $expectedException) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'distinguishes absent arguments from omittable values',
+        function (
+            string $source,
+            Style $style,
+            ?string $expectedCss,
+            ?string $expectedException,
+        ) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        if ($expectedException !== null) {
-            expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
+            if ($expectedException !== null) {
+                expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
 
-            return;
-        }
+                return;
+            }
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'css-positional-zero-expanded' => [
             /** @lang text */
             <<<'SCSS'

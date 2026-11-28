@@ -19,7 +19,13 @@ final readonly class CalculationExpressionBuilder
         $count = count($items);
         $first = $items[0] ?? null;
 
-        if ($separator !== 'space' || $bracketed || $first === null || $count % 2 === 0 || $first instanceof CalculationOperator) {
+        if (
+            $separator !== 'space'
+            || $bracketed
+            || $first === null
+            || $count % 2 === 0
+            || $first instanceof CalculationOperator
+        ) {
             return new SassCalculationSequence($items, $separator, $bracketed);
         }
 
@@ -29,7 +35,10 @@ final readonly class CalculationExpressionBuilder
             $operator = $items[$index];
             $right    = $items[$index + 1];
 
-            if (! $operator instanceof CalculationOperator || $right instanceof CalculationOperator) {
+            if (
+                ! $operator instanceof CalculationOperator
+                || $right instanceof CalculationOperator
+            ) {
                 return new SassCalculationSequence($items, $separator, $bracketed);
             }
 

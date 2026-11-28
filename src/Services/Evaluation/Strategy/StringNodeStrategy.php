@@ -49,14 +49,24 @@ final readonly class StringNodeStrategy implements EvaluationStrategyInterface
 
         if (! $node->quoted && $this->isPureInterpolation($node->value)) {
             return new SassString(
-                $this->interpolation->replaceInterpolations($node->value, $env, false, $node),
+                $this->interpolation->replaceInterpolations(
+                    $node->value,
+                    $env,
+                    false,
+                    $node,
+                ),
                 false,
                 isSpecialString: true,
             );
         }
 
         return new SassString(
-            $this->interpolation->replaceInterpolations($node->value, $env, $node->quoted, $node),
+            $this->interpolation->replaceInterpolations(
+                $node->value,
+                $env,
+                $node->quoted,
+                $node,
+            ),
             $node->quoted,
         );
     }

@@ -97,7 +97,10 @@ final readonly class SassColor implements SassValue
 
         return new self(
             $this->space,
-            ColorChannelDecoder::normalizeModifiedChannels(ColorChannelSchema::canonicalSpace($this->space), $channels),
+            ColorChannelDecoder::normalizeModifiedChannels(
+                ColorChannelSchema::canonicalSpace($this->space),
+                $channels,
+            ),
             $alpha,
             $channelsChanged ? null : $this->originColorSpace,
             $channelsChanged ? null : $this->originSrgbChannels,
@@ -118,7 +121,11 @@ final readonly class SassColor implements SassValue
         return $changed
             ? new self(
                 $this->space,
-                ColorChannelDecoder::normalizeModifiedChannels(ColorChannelSchema::canonicalSpace($this->space), $channels, preserveNonFinite: true),
+                ColorChannelDecoder::normalizeModifiedChannels(
+                    ColorChannelSchema::canonicalSpace($this->space),
+                    $channels,
+                    preserveNonFinite: true,
+                ),
                 $alpha,
             )
             : $this;

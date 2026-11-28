@@ -55,14 +55,20 @@ describe('Parser operation isolation', function () {
         $parser = new Parser();
         $source = ".a { width: 1px; }\n.b { width: 2px; }";
 
-        expect($parser->parse($source, new ParseOptions(trackSourceLocations: false))->ast->children[1]->line)->toBe(1)
+        expect($parser->parse(
+            $source,
+            new ParseOptions(trackSourceLocations: false),
+        )->ast->children[1]->line, )->toBe(1)
             ->and($parser->parse($source)->ast->children[1]->line)->toBe(2);
     });
 
     it('starts a new session after a syntax error with different options', function () {
         $parser = new Parser();
 
-        expect(fn() => $parser->parse('.a {} @use "other";', new ParseOptions(syntax: Syntax::CSS))->ast)
+        expect(fn() => $parser->parse(
+            '.a {} @use "other";',
+            new ParseOptions(syntax: Syntax::CSS),
+        )->ast, )
             ->toThrow(DirectiveOrderException::class);
 
         $ast = $parser->parse("// ignored\n.a { width: 1px; }")->ast;
@@ -72,45 +78,63 @@ describe('Parser operation isolation', function () {
             ->and($ast->children[0]->line)->toBe(2);
     });
 
-    it('keeps CSS and SCSS modes independent in either call order', function (bool $firstPlainCss) {
-        $parser = new Parser();
-        $source = ".a { value: 1 // comment\n + 2; }";
+    it(
+        'keeps CSS and SCSS modes independent in either call order',
+        function (bool $firstPlainCss) {
+            $parser = new Parser();
+            $source = ".a { value: 1 // comment\n + 2; }";
 
-        foreach ([$firstPlainCss, ! $firstPlainCss, $firstPlainCss] as $plainCss) {
-            $value = $parser->parse($source, new ParseOptions(syntax: $plainCss ? Syntax::CSS : Syntax::SCSS))->ast->children[0]->children[0]->value;
+            foreach ([$firstPlainCss, ! $firstPlainCss, $firstPlainCss] as $plainCss) {
+                $value = $parser->parse(
+                    $source,
+                    new ParseOptions(syntax: $plainCss ? Syntax::CSS : Syntax::SCSS),
+                )->ast->children[0]->children[0]->value;
 
-            expect($value)->toBeInstanceOf(ListNode::class);
-            /** @var ListNode $value */
-            expect($value->items)->toHaveCount($plainCss ? 6 : 3);
-        }
-    })->with([true, false]);
-
-    it('passes the same options to nested expressions without disturbing the outer stream', function () {
-        $tokenizer = new Tokenizer();
-
-        $parser = new class (new Parser($tokenizer)) implements ExpressionParserInterface {
-            /** @var list<ParseOptions> */
-            public array $receivedOptions = [];
-
-            public function __construct(private readonly Parser $parser) {}
-
-            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-            {
-                $this->receivedOptions[] = $options;
-
-                $this->parser->parse('.nested { width: 1px; }')->ast;
-
-                return new StringNode($expr);
+                expect($value)->toBeInstanceOf(ListNode::class);
+                /** @var ListNode $value */
+                expect($value->items)->toHaveCount($plainCss ? 6 : 3);
             }
-        };
+        },
+    )->with([true, false]);
 
-        $options = new ParseOptions(syntax: Syntax::CSS, trackSourceLocations: false);
-        $session = new ParsingSession('@for $i from 1 through 2 { .a { width: 1px; } } .b { width: 2px; }', $tokenizer, $parser, $options);
+    it(
+        'passes the same options to nested expressions without disturbing the outer stream',
+        function () {
+            $tokenizer = new Tokenizer();
 
-        $ast = $session->parse();
+            $parser = new class (new Parser(
+                $tokenizer,
+            )) implements ExpressionParserInterface {
+                /** @var list<ParseOptions> */
+                public array $receivedOptions = [];
 
-        expect($parser->receivedOptions)->toBe([$options, $options])
-            ->and($ast->children)->toHaveCount(2)
-            ->and($ast->children[1]->selector)->toBe('.b');
-    });
+                public function __construct(private readonly Parser $parser) {}
+
+                public function parseInlineExpression(
+                    string $expr,
+                    ParseOptions $options = new ParseOptions(),
+                ): AstNode {
+                    $this->receivedOptions[] = $options;
+
+                    $this->parser->parse('.nested { width: 1px; }')->ast;
+
+                    return new StringNode($expr);
+                }
+            };
+
+            $options = new ParseOptions(syntax: Syntax::CSS, trackSourceLocations: false);
+            $session = new ParsingSession(
+                '@for $i from 1 through 2 { .a { width: 1px; } } .b { width: 2px; }',
+                $tokenizer,
+                $parser,
+                $options,
+            );
+
+            $ast = $session->parse();
+
+            expect($parser->receivedOptions)->toBe([$options, $options])
+                ->and($ast->children)->toHaveCount(2)
+                ->and($ast->children[1]->selector)->toBe('.b');
+        },
+    );
 });

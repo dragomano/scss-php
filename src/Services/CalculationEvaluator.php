@@ -39,9 +39,21 @@ final readonly class CalculationEvaluator
             return $this->round($arguments);
         }
 
-        if (($name === 'abs' && count($arguments) !== 1)
-            || ($name === 'clamp' && count($arguments) !== 3)
-            || (in_array($name, ['min', 'max'], true) && $arguments === [])
+        if (
+            ($name === 'abs'
+                && count($arguments) !== 1)
+            || (
+                $name === 'clamp'
+                && count($arguments) !== 3
+            )
+            || (
+                in_array(
+                    $name,
+                    ['min', 'max'],
+                    true,
+                )
+                && $arguments === []
+            )
         ) {
             return null;
         }
@@ -75,7 +87,10 @@ final readonly class CalculationEvaluator
                 || $argument instanceof SassCssFunction
                 || $argument instanceof SassCalculation
                 || $argument instanceof SassList
-                || ($argument instanceof SassString && ! $argument->quoted)
+                || (
+                    $argument instanceof SassString
+                    && ! $argument->quoted
+                )
             ) {
                 continue;
             }
@@ -190,7 +205,9 @@ final readonly class CalculationEvaluator
         foreach ($value->items as $item) {
             $operator = $item instanceof SassSlashOperator
                 ? CalculationOperator::Divide
-                : ($item instanceof SassString && ! $item->quoted ? CalculationOperator::tryFrom($item->value) : null);
+                : ($item instanceof SassString && ! $item->quoted ? CalculationOperator::tryFrom(
+                    $item->value,
+                ) : null);
 
             $items[] = $operator ?? $this->operand($item);
         }
@@ -204,7 +221,9 @@ final readonly class CalculationEvaluator
         if ($result instanceof SassCalculationSequence) {
             foreach ($result->items as $item) {
                 if ($item instanceof CalculationOperator) {
-                    throw new InvalidCssValueException("This expression can't be used in a calculation.");
+                    throw new InvalidCssValueException(
+                        "This expression can't be used in a calculation.",
+                    );
                 }
             }
         }

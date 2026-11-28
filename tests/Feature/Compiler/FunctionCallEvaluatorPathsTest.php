@@ -57,20 +57,27 @@ describe('Compiler', function () {
             CSS);
         });
 
-        it('falls back to css output for a namespaced call with an empty member name', function () {
-            $css = $this->compiler->compileString('.a { b: math.(); }');
+        it(
+            'falls back to css output for a namespaced call with an empty member name',
+            function () {
+                $css = $this->compiler->compileString('.a { b: math.(); }');
 
-            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-            .a {
-              b: ();
-            }
-            CSS);
-        });
+                expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+                .a {
+                  b: ();
+                }
+                CSS);
+            },
+        );
 
         it('emits forwarded builtins through a module prefix', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-fce-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $modulePath = $tmpDir . '/_fw.scss';
 
@@ -97,14 +104,20 @@ describe('Compiler', function () {
                 expect(fn() => $missCompiler->compileString(<<<'SCSS'
                 @use "fw" as f;
                 .a { b: f.rgb(1, 2, 3); }
-                SCSS))->toThrow(UndefinedSymbolException::class, 'Undefined function: f.rgb');
+                SCSS))->toThrow(
+                    UndefinedSymbolException::class,
+                    'Undefined function: f.rgb',
+                );
 
                 $emptyCandidateCompiler = new Compiler(loader: new Loader([$tmpDir]));
 
                 expect(fn() => $emptyCandidateCompiler->compileString(<<<'SCSS'
                 @use "fw" as f;
                 .a { b: f.s-("abc"); }
-                SCSS))->toThrow(UndefinedSymbolException::class, 'Undefined function: f.s-');
+                SCSS))->toThrow(
+                    UndefinedSymbolException::class,
+                    'Undefined function: f.s-',
+                );
             } finally {
                 unlink($modulePath);
                 rmdir($tmpDir);
@@ -152,33 +165,51 @@ describe('Compiler', function () {
                 ->toThrow(UndefinedSymbolException::class);
         });
 
-        it('serializes rgb constructor results with unresolved channels to css functions', function () {
-            $cases = [
-                ['.a { color: rgb(none 0 0 / 50%); }',       'color: rgb(none 0 0 / 0.5)'],
-                ['.a { color: hsl(120, 50%, 50%, 0.5); }', 'color: hsla(120, 50%, 50%, 0.5)'],
-                ['.a { color: rgba(env(safe) 0 0); }',       'color: rgba(env(safe), 0, 0)'],
-            ];
+        it(
+            'serializes rgb constructor results with unresolved channels to css functions',
+            function () {
+                $cases = [
+                    ['.a { color: rgb(none 0 0 / 50%); }', 'color: rgb(none 0 0 / 0.5)'],
+                    [
+                        '.a { color: hsl(120, 50%, 50%, 0.5); }',
+                        'color: hsla(120, 50%, 50%, 0.5)',
+                    ],
+                    ['.a { color: rgba(env(safe) 0 0); }', 'color: rgba(env(safe), 0, 0)'],
+                ];
 
-            foreach ($cases as $case) {
-                expect($this->compiler->compileString($case[0]))->toContain($case[1]);
-            }
-        });
+                foreach ($cases as $case) {
+                    expect($this->compiler->compileString($case[0]))->toContain($case[1]);
+                }
+            },
+        );
 
-        it('preserves unresolved rgb channels when the resolved color function differs from the input', function () {
-            $cases = [
-                ['.a { color: hsl(120, 50%, 50%, var(--a)); }', 'color: hsl(120, 50%, 50%, var(--a))'],
-                ['.a { color: rgb(1 2 3 / var(--a)); }',        'color: rgb(1, 2, 3, var(--a))'],
-                ['.a { color: rgb(none 1 2); }',               'color: rgb(none 1 2)'],
-                ['.a { color: rgba(1, 2, 3, var(--a)); }',      'color: rgba(1, 2, 3, var(--a))'],
-            ];
+        it(
+            'preserves unresolved rgb channels when the resolved color function differs from the input',
+            function () {
+                $cases = [
+                    [
+                        '.a { color: hsl(120, 50%, 50%, var(--a)); }',
+                        'color: hsl(120, 50%, 50%, var(--a))',
+                    ],
+                    [
+                        '.a { color: rgb(1 2 3 / var(--a)); }',
+                        'color: rgb(1, 2, 3, var(--a))',
+                    ],
+                    ['.a { color: rgb(none 1 2); }', 'color: rgb(none 1 2)'],
+                    [
+                        '.a { color: rgba(1, 2, 3, var(--a)); }',
+                        'color: rgba(1, 2, 3, var(--a))',
+                    ],
+                ];
 
-            foreach ($cases as $case) {
-                expect($this->compiler->compileString($case[0]))->toEqualCss(
-                    /** @lang text */
-                    ".a {\n  $case[1];\n}",
-                );
-            }
-        });
+                foreach ($cases as $case) {
+                    expect($this->compiler->compileString($case[0]))->toEqualCss(
+                        /** @lang text */
+                        ".a {\n  $case[1];\n}",
+                    );
+                }
+            },
+        );
 
         it('dispatches Sass functions by their exact case', function () {
             $source = <<<'SCSS'
@@ -197,19 +228,24 @@ describe('Compiler', function () {
             }
             SCSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
-            .calls {
-              known: 128;
-              plain: MIX(red, blue, 50%);
-              user-function: 5px;
-              plain-user-function: tone();
-              module-function: 2;
-            }
-            CSS);
+            expect($this->compiler->compileString($source))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                .calls {
+                  known: 128;
+                  plain: MIX(red, blue, 50%);
+                  user-function: 5px;
+                  plain-user-function: tone();
+                  module-function: 2;
+                }
+                CSS,
+            );
         });
 
         it('resolves CSS calculation functions case-insensitively', function () {
-            $css = $this->compiler->compileString('.a { abs: AbS(-2); min: MiN(1px, 2px); deferred: MIN(var(--a), var(--b)); }');
+            $css = $this->compiler->compileString(
+                '.a { abs: AbS(-2); min: MiN(1px, 2px); deferred: MIN(var(--a), var(--b)); }',
+            );
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
             .a {
@@ -220,18 +256,31 @@ describe('Compiler', function () {
             CSS);
         });
 
-        it('reports calls through unknown module namespaces', function (string $source, string $namespace) {
-            expect(fn() => $this->compiler->compileString($source))
-                ->toThrow(ModuleResolutionException::class, "Unknown module namespace '$namespace'.");
-        })->with([
+        it(
+            'reports calls through unknown module namespaces',
+            function (string $source, string $namespace) {
+                expect(fn() => $this->compiler->compileString($source))
+                    ->toThrow(
+                        ModuleResolutionException::class,
+                        "Unknown module namespace '$namespace'.",
+                    );
+            },
+        )->with([
             ['.a { b: MATH.max(1, 2); }', 'MATH'],
             ['.a { b: модуль.fn(1); }', 'модуль'],
             ["@use 'sass:math' as m; .a { b: M.abs(-2); }", 'M'],
         ]);
 
         it('reports unknown members of known builtin modules', function () {
-            expect(fn() => $this->compiler->compileString("@use 'sass:math' as m; .a { b: m.AbS(-2); }"))
-                ->toThrow(UnknownSassFunctionException::class, "Unknown sass:math function 'AbS'.");
+            expect(
+                fn() => $this->compiler->compileString(
+                    "@use 'sass:math' as m; .a { b: m.AbS(-2); }",
+                ),
+            )
+                ->toThrow(
+                    UnknownSassFunctionException::class,
+                    "Unknown sass:math function 'AbS'.",
+                );
         });
 
         it('preserves CSS calls and known color members that defer to CSS', function () {
@@ -244,12 +293,15 @@ describe('Compiler', function () {
             }
             SCSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
-            .a {
-              filter: progid:DXImageTransform.Microsoft.gradient(a=1);
-              deferred: alpha(c=d);
-            }
-            CSS);
+            expect($this->compiler->compileString($source))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                .a {
+                  filter: progid:DXImageTransform.Microsoft.gradient(a=1);
+                  deferred: alpha(c=d);
+                }
+                CSS,
+            );
         });
 
         it('compares two insensitive function refs', function () {
@@ -264,62 +316,80 @@ describe('Compiler', function () {
             CSS);
         });
 
-        it('compares a missing missing function ref against another css function ref', function () {
-            $css = $this->compiler->compileString(
-                "@use 'sass:meta'; .a { content: meta.get-function('quote', \$css: true) == meta.get-function('unquote', \$css: true); }",
-            );
-
-            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-            .a {
-              content: false;
-            }
-            CSS);
-        });
-
-        it('preserves lab constructor results with missing channels in css output', function () {
-            $cases = [
-                ['.a { color: lab(50% 20 30); }',           'color: lab(50% 20 30)'],
-                ['.a { color: hsl(120deg 50% 50% / none); }', 'color: hsl(120deg 50% 50% / none)'],
-                ['.a { color: rgb(1 2 3 / var(--a)); }',    'color: rgb(1, 2, 3, var(--a))'],
-                ['.a { color: rgb(none 1 2); }',            'color: rgb(none 1 2)'],
-            ];
-
-            foreach ($cases as $case) {
-                expect($this->compiler->compileString($case[0]))->toEqualCss(
-                    /** @lang text */
-                    ".a {\n  $case[1];\n}",
+        it(
+            'compares a missing missing function ref against another css function ref',
+            function () {
+                $css = $this->compiler->compileString(
+                    "@use 'sass:meta'; .a { content: meta.get-function('quote', \$css: true) == meta.get-function('unquote', \$css: true); }",
                 );
-            }
-        });
 
-        it('serializes uppercase rgb constructors with top-level none channels as css functions', function () {
-            $css = $this->compiler->compileString('.a { color: RGBA(none, 0, 0); }');
+                expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+                .a {
+                  content: false;
+                }
+                CSS);
+            },
+        );
 
-            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-            .a {
-              color: RGBA(none, 0, 0);
-            }
-            CSS);
-        });
+        it(
+            'preserves lab constructor results with missing channels in css output',
+            function () {
+                $cases = [
+                    ['.a { color: lab(50% 20 30); }', 'color: lab(50% 20 30)'],
+                    [
+                        '.a { color: hsl(120deg 50% 50% / none); }',
+                        'color: hsl(120deg 50% 50% / none)',
+                    ],
+                    ['.a { color: rgb(1 2 3 / var(--a)); }', 'color: rgb(1, 2, 3, var(--a))'],
+                    ['.a { color: rgb(none 1 2); }', 'color: rgb(none 1 2)'],
+                ];
 
-        it('serializes uppercase rgb constructors with a non-none top-level string channel as css functions', function () {
-            $css = $this->compiler->compileString('.a { color: RGBA(foo, 0, 0); }');
+                foreach ($cases as $case) {
+                    expect($this->compiler->compileString($case[0]))->toEqualCss(
+                        /** @lang text */
+                        ".a {\n  $case[1];\n}",
+                    );
+                }
+            },
+        );
 
-            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-            .a {
-              color: RGBA(foo, 0, 0);
-            }
-            CSS);
-        });
+        it(
+            'serializes uppercase rgb constructors with top-level none channels as css functions',
+            function () {
+                $css = $this->compiler->compileString('.a { color: RGBA(none, 0, 0); }');
 
-        it('serializes uppercase rgb constructors with unresolved top-level channels as css functions', function () {
-            $css = $this->compiler->compileString('.a { color: RGBA(var(--r), 0, 0); }');
+                expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+                .a {
+                  color: RGBA(none, 0, 0);
+                }
+                CSS);
+            },
+        );
 
-            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-            .a {
-              color: RGBA(var(--r), 0, 0);
-            }
-            CSS);
-        });
+        it(
+            'serializes uppercase rgb constructors with a non-none top-level string channel as css functions',
+            function () {
+                $css = $this->compiler->compileString('.a { color: RGBA(foo, 0, 0); }');
+
+                expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+                .a {
+                  color: RGBA(foo, 0, 0);
+                }
+                CSS);
+            },
+        );
+
+        it(
+            'serializes uppercase rgb constructors with unresolved top-level channels as css functions',
+            function () {
+                $css = $this->compiler->compileString('.a { color: RGBA(var(--r), 0, 0); }');
+
+                expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+                .a {
+                  color: RGBA(var(--r), 0, 0);
+                }
+                CSS);
+            },
+        );
     });
 });

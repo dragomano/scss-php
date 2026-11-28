@@ -10,54 +10,80 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassString;
 
 describe('Scope', function () {
-    it('checks global defaults against the root entry while preserving a local shadow', function () {
-        $root   = new Scope();
-        $child  = new Scope($root);
-        $global = new SassString('global');
-        $local  = new SassString('local');
+    it(
+        'checks global defaults against the root entry while preserving a local shadow',
+        function () {
+            $root   = new Scope();
+            $child  = new Scope($root);
+            $global = new SassString('global');
+            $local  = new SassString('local');
 
-        $root->setVariable('value', $global, line: 2);
-        $child->setVariableLocal('value', $local, line: 3);
+            $root->setVariable(
+                'value',
+                $global,
+                line: 2,
+            );
+            $child->setVariableLocal(
+                'value',
+                $local,
+                line: 3,
+            );
 
-        $entry = $root->findVariableEntry('value');
+            $entry = $root->findVariableEntry('value');
 
-        $child->setVariable('value', new SassString('default'), global: true, default: true, line: 9);
+            $child->setVariable(
+                'value',
+                new SassString('default'),
+                global: true,
+                default: true,
+                line: 9,
+            );
 
-        expect($root->findVariableEntry('value'))->toBe($entry)
-            ->and($root->getVariable('value'))->toBe($global)
-            ->and($child->getVariable('value'))->toBe($local);
+            expect($root->findVariableEntry('value'))->toBe($entry)
+                ->and($root->getVariable('value'))->toBe($global)
+                ->and($child->getVariable('value'))->toBe($local);
 
-        $root->setVariable('value', SassNull::instance());
+            $root->setVariable('value', SassNull::instance());
 
-        $configured = new SassString('configured');
+            $configured = new SassString('configured');
 
-        $root->setConfiguredVariables(['value' => new VariableEntry($configured)]);
-        $child->setVariable('value', new SassString('default'), global: true, default: true, line: 9);
+            $root->setConfiguredVariables(['value' => new VariableEntry($configured)]);
+            $child->setVariable(
+                'value',
+                new SassString('default'),
+                global: true,
+                default: true,
+                line: 9,
+            );
 
-        expect($root->getVariable('value'))->toBe($configured)
-            ->and($root->findVariableEntry('value')?->line)->toBe(9)
-            ->and($child->getVariable('value'))->toBe($local);
-    });
+            expect($root->getVariable('value'))->toBe($configured)
+                ->and($root->findVariableEntry('value')?->line)->toBe(9)
+                ->and($child->getVariable('value'))->toBe($local);
+        },
+    );
 
-    it('applies the same write-through rules to every Sass variable name', function (string $name) {
-        $root  = new Scope();
-        $flow  = new Scope($root);
-        $value = new SassString('updated');
+    it(
+        'applies the same write-through rules to every Sass variable name',
+        function (string $name) {
+            $root  = new Scope();
+            $flow  = new Scope($root);
+            $value = new SassString('updated');
 
-        $root->setVariableLocal($name, new SassString('initial'));
-        $flow->markAsFlowControlScope();
-        $flow->setVariableLocal($name, $value);
+            $root->setVariableLocal($name, new SassString('initial'));
+            $flow->markAsFlowControlScope();
+            $flow->setVariableLocal($name, $value);
 
-        expect($root->getVariable($name))->toBe($value)
-            ->and($flow->getVariables())->toBe([]);
+            expect($root->getVariable($name))->toBe($value)
+                ->and($flow->getVariables())->toBe([]);
 
-        $call = new Scope($root);
-        $call->markAsCallableBody();
-        $call->setVariableLocal($name, new SassString('local'));
+            $call = new Scope($root);
+            $call->markAsCallableBody();
+            $call->setVariableLocal($name, new SassString('local'));
 
-        expect($root->getVariable($name))->toBe($value)
-            ->and($call->getVariable($name))->toEqual(new SassString('local'));
-    })->with(['count', '_count', '__count', '--count']);
+            expect($root->getVariable($name))->toBe($value)
+                ->and($call->getVariable($name))->toEqual(new SassString('local'));
+        },
+    )->with(['count', '_count', '__count', '--count']);
 
     it('inherits the module global target independently of Sass variables', function () {
         $root   = new Scope();
@@ -149,7 +175,11 @@ describe('Scope', function () {
         $child = new Scope($root);
         $node  = new SassString('global-value');
 
-        $child->setVariable('gvar', $node, global: true);
+        $child->setVariable(
+            'gvar',
+            $node,
+            global: true,
+        );
 
         expect($root->getVariable('gvar'))->toBe($node);
     });
@@ -168,7 +198,11 @@ describe('Scope', function () {
         $original = new SassString('original');
 
         $scope->setVariable('x', $original);
-        $scope->setVariable('x', new SassString('new'), default: true);
+        $scope->setVariable(
+            'x',
+            new SassString('new'),
+            default: true,
+        );
 
         expect($scope->getVariable('x'))->toBe($original);
     });
@@ -187,7 +221,11 @@ describe('Scope', function () {
         $original = new SassString('value');
 
         $scope->setVariableLocal('v', $original);
-        $scope->setVariableLocal('v', new SassString('new-value'), default: true);
+        $scope->setVariableLocal(
+            'v',
+            new SassString('new-value'),
+            default: true,
+        );
 
         expect($scope->getVariable('v'))->toBe($original);
     });
@@ -195,7 +233,11 @@ describe('Scope', function () {
     it('setVariableLocal with default replaces null local values', function () {
         $scope = new Scope();
         $scope->setVariableLocal('v', SassNull::instance());
-        $scope->setVariableLocal('v', new SassString('new-value'), default: true);
+        $scope->setVariableLocal(
+            'v',
+            new SassString('new-value'),
+            default: true,
+        );
 
         expect($scope->getVariable('v'))->toEqual(new SassString('new-value'));
     });
@@ -210,72 +252,103 @@ describe('Scope', function () {
             ->and($vars)->toHaveKey('b');
     });
 
-    it('findVariableEntry() distinguishes missing variables from Sass null values', function () {
-        $scope = new Scope();
-        $null  = SassNull::instance();
-        $scope->setVariableLocal('empty', $null);
+    it(
+        'findVariableEntry() distinguishes missing variables from Sass null values',
+        function () {
+            $scope = new Scope();
+            $null  = SassNull::instance();
+            $scope->setVariableLocal('empty', $null);
 
-        expect($scope->findVariableEntry('missing'))->toBeNull()
-            ->and($scope->findVariableEntry('empty'))->toBeInstanceOf(VariableEntry::class)
-            ->and($scope->findVariableEntry('empty')?->value)->toBe($null)
-            ->and($scope->hasVariable('empty'))->toBeTrue();
-    });
+            expect($scope->findVariableEntry('missing'))->toBeNull()
+                ->and($scope->findVariableEntry('empty'))->toBeInstanceOf(VariableEntry::class)
+                ->and($scope->findVariableEntry('empty')?->value)->toBe($null)
+                ->and($scope->hasVariable('empty'))->toBeTrue();
+        },
+    );
 
-    it('returns the owning lexical entry with its declaration line and canonical name', function () {
-        $root = new Scope();
-        $child = new Scope($root);
-        $value = new SassString('root');
+    it(
+        'returns the owning lexical entry with its declaration line and canonical name',
+        function () {
+            $root = new Scope();
+            $child = new Scope($root);
+            $value = new SassString('root');
 
-        $root->setVariableLocal('line_height', $value, line: 12);
+            $root->setVariableLocal(
+                'line_height',
+                $value,
+                line: 12,
+            );
 
-        $entry = $root->findVariableEntry('line-height');
+            $entry = $root->findVariableEntry('line-height');
 
-        expect($child->findVariableEntry('line_height'))->toBe($entry)
-            ->and($entry?->value)->toBe($value)
-            ->and($entry?->line)->toBe(12)
-            ->and($child->findVariableDefinition('line-height')?->scope)->toBe($root)
-            ->and($child->findVariableDefinition('line-height')?->line)->toBe(12)
-            ->and($child->getVariables())->toBe([]);
+            expect($child->findVariableEntry('line_height'))->toBe($entry)
+                ->and($entry?->value)->toBe($value)
+                ->and($entry?->line)->toBe(12)
+                ->and($child->findVariableDefinition('line-height')?->scope)->toBe($root)
+                ->and($child->findVariableDefinition('line-height')?->line)->toBe(12)
+                ->and($child->getVariables())->toBe([]);
 
-        $null = SassNull::instance();
+            $null = SassNull::instance();
 
-        $child->setVariableLocal('line-height', $null, line: 20);
+            $child->setVariableLocal(
+                'line-height',
+                $null,
+                line: 20,
+            );
 
-        expect($child->findVariableEntry('line_height'))->not->toBe($entry)
-            ->and($child->findVariableEntry('line-height')?->value)->toBe($null)
-            ->and($child->findVariableEntry('line-height')?->line)->toBe(20)
-            ->and($root->findVariableEntry('line_height'))->toBe($entry)
-            ->and($child->findVariableDefinition('line_height')?->scope)->toBe($child)
-            ->and($child->findVariableDefinition('line_height')?->line)->toBe(20)
-            ->and($child->getVariables())->toBe(['line-height' => $null]);
-    });
+            expect($child->findVariableEntry('line_height'))->not->toBe($entry)
+                ->and($child->findVariableEntry('line-height')?->value)->toBe($null)
+                ->and($child->findVariableEntry('line-height')?->line)->toBe(20)
+                ->and($root->findVariableEntry('line_height'))->toBe($entry)
+                ->and($child->findVariableDefinition('line_height')?->scope)->toBe($child)
+                ->and($child->findVariableDefinition('line_height')?->line)->toBe(20)
+                ->and($child->getVariables())->toBe(['line-height' => $null]);
+        },
+    );
 
-    it('replaces the entry in its flow control owner without changing previous lookups', function () {
-        $root = new Scope();
+    it(
+        'replaces the entry in its flow control owner without changing previous lookups',
+        function () {
+            $root = new Scope();
 
-        $flow = new Scope($root);
-        $flow->markAsFlowControlScope();
+            $flow = new Scope($root);
+            $flow->markAsFlowControlScope();
 
-        $first = new SassString('first');
+            $first = new SassString('first');
 
-        $root->setVariableLocal('value', $first, line: 2);
+            $root->setVariableLocal(
+                'value',
+                $first,
+                line: 2,
+            );
 
-        $entry  = $flow->findVariableEntry('value');
-        $second = new SassString('second');
+            $entry  = $flow->findVariableEntry('value');
+            $second = new SassString('second');
 
-        $flow->setVariableLocal('value', $second, line: 8);
+            $flow->setVariableLocal(
+                'value',
+                $second,
+                line: 8,
+            );
 
-        expect($entry?->value)->toBe($first)
-            ->and($entry?->line)->toBe(2)
-            ->and($flow->findVariableEntry('value'))->toBe($root->findVariableEntry('value'))
-            ->and($flow->findVariableEntry('value')?->value)->toBe($second)
-            ->and($flow->findVariableEntry('value')?->line)->toBe(8)
-            ->and($flow->getVariables())->toBe([]);
-    });
+            expect($entry?->value)->toBe($first)
+                ->and($entry?->line)->toBe(2)
+                ->and($flow->findVariableEntry('value'))->toBe(
+                    $root->findVariableEntry('value'),
+                )
+                ->and($flow->findVariableEntry('value')?->value)->toBe($second)
+                ->and($flow->findVariableEntry('value')?->line)->toBe(8)
+                ->and($flow->getVariables())->toBe([]);
+        },
+    );
 
     it('setMixin and getMixin work', function () {
         $scope = new Scope();
-        $scope->defineMixin('my-mixin', [], []);
+        $scope->defineMixin(
+            'my-mixin',
+            [],
+            [],
+        );
 
         expect($scope->hasMixin('my-mixin'))->toBeTrue();
 
@@ -295,9 +368,18 @@ describe('Scope', function () {
     it('setMixin with global flag stores mixin in the root scope', function () {
         $root       = new Scope();
         $child      = new Scope($root);
-        $definition = new CallableDefinition([], [], $child, 3);
+        $definition = new CallableDefinition(
+            [],
+            [],
+            $child,
+            3,
+        );
 
-        $child->setMixin('global-mixin', $definition, global: true);
+        $child->setMixin(
+            'global-mixin',
+            $definition,
+            global: true,
+        );
 
         expect($root->hasMixin('global-mixin'))->toBeTrue()
             ->and($root->getMixin('global-mixin'))->toBe($definition);
@@ -305,7 +387,11 @@ describe('Scope', function () {
 
     it('setFunction and getFunction work', function () {
         $scope = new Scope();
-        $scope->defineFunction('my-fn', [], []);
+        $scope->defineFunction(
+            'my-fn',
+            [],
+            [],
+        );
 
         expect($scope->hasFunction('my-fn'))->toBeTrue();
 
@@ -316,7 +402,11 @@ describe('Scope', function () {
 
     it('getFunction() resolves definitions from parent scopes', function () {
         $parent = new Scope();
-        $parent->defineFunction('shared-fn', [], []);
+        $parent->defineFunction(
+            'shared-fn',
+            [],
+            [],
+        );
 
         $child = new Scope($parent);
 
@@ -326,9 +416,18 @@ describe('Scope', function () {
     it('setFunction with global flag stores function in the root scope', function () {
         $root       = new Scope();
         $child      = new Scope($root);
-        $definition = new CallableDefinition([], [], $child, 4);
+        $definition = new CallableDefinition(
+            [],
+            [],
+            $child,
+            4,
+        );
 
-        $child->setFunction('global-fn', $definition, global: true);
+        $child->setFunction(
+            'global-fn',
+            $definition,
+            global: true,
+        );
 
         expect($root->hasFunction('global-fn'))->toBeTrue()
             ->and($root->getFunction('global-fn'))->toBe($definition);
@@ -371,18 +470,30 @@ describe('Scope', function () {
 
         $root->setVariable('v', $original);
 
-        $child->setVariable('v', new SassString('new'), global: true, default: true);
+        $child->setVariable(
+            'v',
+            new SassString('new'),
+            global: true,
+            default: true,
+        );
 
         expect($root->getVariable('v'))->toBe($original);
     });
 
-    it('default flag applies the configured value when the variable is not defined yet', function () {
-        $scope      = new Scope();
-        $configured = new SassString('configured');
+    it(
+        'default flag applies the configured value when the variable is not defined yet',
+        function () {
+            $scope      = new Scope();
+            $configured = new SassString('configured');
 
-        $scope->setConfiguredVariables(['x' => new VariableEntry($configured)]);
-        $scope->setVariable('x', new SassString('new'), default: true);
+            $scope->setConfiguredVariables(['x' => new VariableEntry($configured)]);
+            $scope->setVariable(
+                'x',
+                new SassString('new'),
+                default: true,
+            );
 
-        expect($scope->getVariable('x'))->toBe($configured);
-    });
+            expect($scope->getVariable('x'))->toBe($configured);
+        },
+    );
 });

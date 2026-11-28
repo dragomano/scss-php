@@ -34,7 +34,9 @@ function createFunctionCallParser(array $tokens, array $overrides = []): array
 {
     $stream = new TokenStream($tokens, $overrides['source'] ?? '');
 
-    $parseInlineValue = $overrides['parseInlineValue'] ?? static fn(string $expression): AstNode => new StringNode($expression);
+    $parseInlineValue = $overrides['parseInlineValue'] ?? static fn(string $expression): AstNode => new StringNode(
+        $expression,
+    );
 
     $parseSingleValue = $overrides['parseSingleValue'] ?? function () use ($stream): ?AstNode {
         $token = $stream->current();
@@ -54,7 +56,10 @@ function createFunctionCallParser(array $tokens, array $overrides = []): array
         if ($token->type === TokenType::NUMBER) {
             $stream->advance();
 
-            $value = str_contains($token->value, '.') ? (float) $token->value : (int) $token->value;
+            $value = str_contains(
+                $token->value,
+                '.',
+            ) ? (float) $token->value : (int) $token->value;
 
             return new NumberNode($value);
         }
@@ -75,7 +80,9 @@ function createFunctionCallParser(array $tokens, array $overrides = []): array
         return null;
     };
 
-    $parseValueUntil = $overrides['parseValueUntil'] ?? function (array $stopTypes) use ($stream): ?AstNode {
+    $parseValueUntil = $overrides['parseValueUntil'] ?? function (array $stopTypes) use (
+        $stream
+    ): ?AstNode {
         $buffer = '';
 
         while (! $stream->isEof()) {
@@ -97,7 +104,9 @@ function createFunctionCallParser(array $tokens, array $overrides = []): array
         return $buffer === '' ? null : new StringNode($buffer);
     };
 
-    $parseVariableReference = $overrides['parseVariableReference'] ?? function () use ($stream): VariableReferenceNode {
+    $parseVariableReference = $overrides['parseVariableReference'] ?? function () use (
+        $stream
+    ): VariableReferenceNode {
         $stream->consume(TokenType::DOLLAR);
 
         $name = TokenStreamHelper::consumeIdentifier($stream);
@@ -105,13 +114,19 @@ function createFunctionCallParser(array $tokens, array $overrides = []): array
         return new VariableReferenceNode($name);
     };
 
-    $parseCommaSeparatedValue = $overrides['parseCommaSeparatedValue'] ?? function () use ($stream): ?AstNode {
+    $parseCommaSeparatedValue = $overrides['parseCommaSeparatedValue'] ?? function () use (
+        $stream
+    ): ?AstNode {
         $buffer = '';
 
         while (! $stream->isEof()) {
             $token = $stream->current();
 
-            if (in_array($token->type, [TokenType::COMMA, TokenType::RPAREN], true)) {
+            if (in_array(
+                $token->type,
+                [TokenType::COMMA, TokenType::RPAREN],
+                true,
+            )) {
                 break;
             }
 
@@ -138,8 +153,10 @@ function createFunctionCallParser(array $tokens, array $overrides = []): array
     $inlineValueParser = new class ($parseInlineValue) implements InlineValueParserInterface {
         public function __construct(private readonly Closure $parseInlineValue) {}
 
-        public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
-        {
+        public function parseInlineValue(
+            string $expression,
+            ?SourceSpan $source = null,
+        ): AstNode {
             return ($this->parseInlineValue)($expression);
         }
     };
@@ -294,42 +311,47 @@ describe('FunctionCallParser', function () {
             ->and($interpolatedUrl->arguments[0]->value)->toBe('#{asset}');
     });
 
-    it('keeps dynamic right-hand sides of name=value arguments for runtime evaluation', function () {
-        $stream = null;
+    it(
+        'keeps dynamic right-hand sides of name=value arguments for runtime evaluation',
+        function () {
+            $stream = null;
 
-        [$parser, $stream] = createFunctionCallParser([
-            functionCallToken(TokenType::LPAREN, '('),
-            functionCallToken(TokenType::IDENTIFIER, 'left'),
-            functionCallToken(TokenType::ASSIGN, '='),
-            functionCallToken(TokenType::IDENTIFIER, 'right'),
-            functionCallToken(TokenType::RPAREN, ')'),
-            functionCallToken(TokenType::EOF),
-        ], [
-            'parseSingleValue' => function () use (&$stream): ?AstNode {
-                $stream?->advance();
+            [$parser, $stream] = createFunctionCallParser([
+                functionCallToken(TokenType::LPAREN, '('),
+                functionCallToken(TokenType::IDENTIFIER, 'left'),
+                functionCallToken(TokenType::ASSIGN, '='),
+                functionCallToken(TokenType::IDENTIFIER, 'right'),
+                functionCallToken(TokenType::RPAREN, ')'),
+                functionCallToken(TokenType::EOF),
+            ], [
+                'parseSingleValue' => function () use (&$stream): ?AstNode {
+                    $stream?->advance();
 
-                return new ListNode([
-                    new VariableReferenceNode('theme.color'),
-                    new StringNode('solid'),
-                ]);
-            },
-            'parseCommaSeparatedValue' => function () use (&$stream): ?AstNode {
-                $stream?->advance();
+                    return new ListNode([
+                        new VariableReferenceNode('theme.color'),
+                        new StringNode('solid'),
+                    ]);
+                },
+                'parseCommaSeparatedValue' => function () use (&$stream): ?AstNode {
+                    $stream?->advance();
 
-                return new VariableReferenceNode('fallback');
-            },
-        ]);
+                    return new VariableReferenceNode('fallback');
+                },
+            ]);
 
-        $node = $parser->parseFunctionFromName('legacy');
+            $node = $parser->parseFunctionFromName('legacy');
 
-        expect($node)->toBeInstanceOf(FunctionNode::class)
-            ->and($node->arguments)->toHaveCount(1)
-            ->and($node->arguments[0])->toBeInstanceOf(ListNode::class)
-            ->and($node->arguments[0]->items)->toHaveCount(3)
-            ->and($node->arguments[0]->items[0])->toBeInstanceOf(StringNode::class)
-            ->and($node->arguments[0]->items[0]->value)->toBe('$theme.color solid=')
-            ->and($node->arguments[0]->items[2])->toBeInstanceOf(VariableReferenceNode::class);
-    });
+            expect($node)->toBeInstanceOf(FunctionNode::class)
+                ->and($node->arguments)->toHaveCount(1)
+                ->and($node->arguments[0])->toBeInstanceOf(ListNode::class)
+                ->and($node->arguments[0]->items)->toHaveCount(3)
+                ->and($node->arguments[0]->items[0])->toBeInstanceOf(StringNode::class)
+                ->and($node->arguments[0]->items[0]->value)->toBe('$theme.color solid=')
+                ->and($node->arguments[0]->items[2])->toBeInstanceOf(
+                    VariableReferenceNode::class,
+                );
+        },
+    );
 
     it('returns an empty string for unsupported node types', function () {
         $stream = null;
@@ -362,45 +384,51 @@ describe('FunctionCallParser', function () {
             ->and($node->arguments[0]->value)->toBe('=fallback');
     });
 
-    it('stops immediately if argument lookahead succeeds but the argument parser makes no progress', function () {
-        $attempts = 0;
-        [$parser, $stream] = createFunctionCallParser([
-            functionCallToken(TokenType::LPAREN, '('),
-            functionCallToken(TokenType::IDENTIFIER, 'stuck'),
-            functionCallToken(TokenType::EOF),
-        ], [
-            'parseSingleValue' => static fn(): AstNode => new StringNode('stuck'),
-            'parseCommaSeparatedValue' => static function () use (&$attempts): ?AstNode {
-                $attempts++;
+    it(
+        'stops immediately if argument lookahead succeeds but the argument parser makes no progress',
+        function () {
+            $attempts = 0;
+            [$parser, $stream] = createFunctionCallParser([
+                functionCallToken(TokenType::LPAREN, '('),
+                functionCallToken(TokenType::IDENTIFIER, 'stuck'),
+                functionCallToken(TokenType::EOF),
+            ], [
+                'parseSingleValue' => static fn(): AstNode => new StringNode('stuck'),
+                'parseCommaSeparatedValue' => static function () use (&$attempts): ?AstNode {
+                    $attempts++;
 
-                return null;
-            },
-        ]);
+                    return null;
+                },
+            ]);
 
-        $node = $parser->parseFunctionFromName('loop');
+            $node = $parser->parseFunctionFromName('loop');
 
-        expect($attempts)->toBe(1);
+            expect($attempts)->toBe(1);
 
-        expect($node)->toBeInstanceOf(FunctionNode::class)
-            ->and($node->arguments)->toBe([])
-            ->and($stream->current()->type)->toBe(TokenType::IDENTIFIER);
-    });
+            expect($node)->toBeInstanceOf(FunctionNode::class)
+                ->and($node->arguments)->toBe([])
+                ->and($stream->current()->type)->toBe(TokenType::IDENTIFIER);
+        },
+    );
 
-    it('stops parsing function arguments when no parser can consume the current token', function () {
-        [$parser, $stream] = createFunctionCallParser([
-            functionCallToken(TokenType::LPAREN, '('),
-            functionCallToken(TokenType::AT, '@'),
-            functionCallToken(TokenType::EOF),
-        ], [
-            'parseCommaSeparatedValue' => static fn(): ?AstNode => null,
-        ]);
+    it(
+        'stops parsing function arguments when no parser can consume the current token',
+        function () {
+            [$parser, $stream] = createFunctionCallParser([
+                functionCallToken(TokenType::LPAREN, '('),
+                functionCallToken(TokenType::AT, '@'),
+                functionCallToken(TokenType::EOF),
+            ], [
+                'parseCommaSeparatedValue' => static fn(): ?AstNode => null,
+            ]);
 
-        $node = $parser->parseFunctionFromName('broken');
+            $node = $parser->parseFunctionFromName('broken');
 
-        expect($node)->toBeInstanceOf(FunctionNode::class)
-            ->and($node->arguments)->toBe([])
-            ->and($stream->current()->type)->toBe(TokenType::AT);
-    });
+            expect($node)->toBeInstanceOf(FunctionNode::class)
+                ->and($node->arguments)->toBe([])
+                ->and($stream->current()->type)->toBe(TokenType::AT);
+        },
+    );
 });
 
 describe('FunctionCallParser edge cases', function () {
@@ -427,71 +455,87 @@ describe('FunctionCallParser edge cases', function () {
             ->and($stream->isEof())->toBeTrue();
     });
 
-    it('rejects a successful argument parse that leaves the token cursor in place', function (string $name) {
-        [$parser, $stream] = createFunctionCallParser([
-            functionCallToken(TokenType::LPAREN, '('),
-            functionCallToken(TokenType::IDENTIFIER, 'stuck', 4, 7),
-            functionCallToken(TokenType::RPAREN, ')'),
-            functionCallToken(TokenType::EOF),
-        ], [
-            'parseCommaSeparatedValue' => static fn(): AstNode => new StringNode('stuck'),
-        ]);
+    it(
+        'rejects a successful argument parse that leaves the token cursor in place',
+        function (string $name) {
+            [$parser, $stream] = createFunctionCallParser([
+                functionCallToken(TokenType::LPAREN, '('),
+                functionCallToken(
+                    TokenType::IDENTIFIER,
+                    'stuck',
+                    4,
+                    7,
+                ),
+                functionCallToken(TokenType::RPAREN, ')'),
+                functionCallToken(TokenType::EOF),
+            ], [
+                'parseCommaSeparatedValue' => static fn(): AstNode => new StringNode('stuck'),
+            ]);
 
-        try {
-            $name === 'var' ? $parser->parseVarFunction() : $parser->parseFunctionFromName($name);
-            test()->fail('Expected a syntax error for a non-advancing argument parser.');
-        } catch (SassSyntaxException $exception) {
-            expect($exception->getMessage())->toContain('argument')
-                ->and($exception->sourceLine)->toBe(4)
-                ->and($exception->sourceColumn)->toBe(7)
-                ->and($stream->current()->value)->toBe('stuck');
-        }
-    })->with(['var', 'sample']);
+            try {
+                $name === 'var' ? $parser->parseVarFunction() : $parser->parseFunctionFromName(
+                    $name,
+                );
+                test()->fail('Expected a syntax error for a non-advancing argument parser.');
+            } catch (SassSyntaxException $exception) {
+                expect($exception->getMessage())->toContain('argument')
+                    ->and($exception->sourceLine)->toBe(4)
+                    ->and($exception->sourceColumn)->toBe(7)
+                    ->and($stream->current()->value)->toBe('stuck');
+            }
+        },
+    )->with(['var', 'sample']);
 
-    it('retries the whole var argument when the variable reference ends before the probed colon', function () {
-        $stream = null;
-        [$parser, $stream] = createFunctionCallParser([
-            functionCallToken(TokenType::LPAREN, '('),
-            functionCallToken(TokenType::DOLLAR, '$'),
-            functionCallToken(TokenType::IDENTIFIER, 'value'),
-            functionCallToken(TokenType::WHITESPACE, ' '),
-            functionCallToken(TokenType::IDENTIFIER, 'suffix'),
-            functionCallToken(TokenType::COLON, ':'),
-            functionCallToken(TokenType::WHITESPACE, ' '),
-            functionCallToken(TokenType::NUMBER, '1'),
-            functionCallToken(TokenType::RPAREN, ')'),
-            functionCallToken(TokenType::EOF),
-        ], [
-            'parseSingleValue' => function () use (&$stream): AstNode {
-                $stream?->advance(4);
+    it(
+        'retries the whole var argument when the variable reference ends before the probed colon',
+        function () {
+            $stream = null;
+            [$parser, $stream] = createFunctionCallParser([
+                functionCallToken(TokenType::LPAREN, '('),
+                functionCallToken(TokenType::DOLLAR, '$'),
+                functionCallToken(TokenType::IDENTIFIER, 'value'),
+                functionCallToken(TokenType::WHITESPACE, ' '),
+                functionCallToken(TokenType::IDENTIFIER, 'suffix'),
+                functionCallToken(TokenType::COLON, ':'),
+                functionCallToken(TokenType::WHITESPACE, ' '),
+                functionCallToken(TokenType::NUMBER, '1'),
+                functionCallToken(TokenType::RPAREN, ')'),
+                functionCallToken(TokenType::EOF),
+            ], [
+                'parseSingleValue' => function () use (&$stream): AstNode {
+                    $stream?->advance(4);
 
-                return new StringNode('$value suffix');
-            },
-        ]);
+                    return new StringNode('$value suffix');
+                },
+            ]);
 
-        $node = $parser->parseVarFunction();
+            $node = $parser->parseVarFunction();
 
-        expect($node->arguments)->toEqual([new StringNode('$value suffix: 1')])
-            ->and($stream->isEof())->toBeTrue();
-    });
+            expect($node->arguments)->toEqual([new StringNode('$value suffix: 1')])
+                ->and($stream->isEof())->toBeTrue();
+        },
+    );
 
-    it('stops reading var arguments when a parsed value cannot be consumed as an argument', function () {
-        [$parser, $stream] = createFunctionCallParser([
-            functionCallToken(TokenType::LPAREN, '('),
-            functionCallToken(TokenType::IDENTIFIER, 'a'),
-            functionCallToken(TokenType::COMMA, ','),
-            functionCallToken(TokenType::RPAREN, ')'),
-            functionCallToken(TokenType::EOF),
-        ], [
-            'parseCommaSeparatedValue' => static fn(): ?AstNode => null,
-        ]);
+    it(
+        'stops reading var arguments when a parsed value cannot be consumed as an argument',
+        function () {
+            [$parser, $stream] = createFunctionCallParser([
+                functionCallToken(TokenType::LPAREN, '('),
+                functionCallToken(TokenType::IDENTIFIER, 'a'),
+                functionCallToken(TokenType::COMMA, ','),
+                functionCallToken(TokenType::RPAREN, ')'),
+                functionCallToken(TokenType::EOF),
+            ], [
+                'parseCommaSeparatedValue' => static fn(): ?AstNode => null,
+            ]);
 
-        $node = $parser->parseVarFunction('var');
+            $node = $parser->parseVarFunction('var');
 
-        expect($node)->toBeInstanceOf(FunctionNode::class)
-            ->and($node->arguments)->toBe([])
-            ->and($stream->current()->type)->toBe(TokenType::IDENTIFIER);
-    });
+            expect($node)->toBeInstanceOf(FunctionNode::class)
+                ->and($node->arguments)->toBe([])
+                ->and($stream->current()->type)->toBe(TokenType::IDENTIFIER);
+        },
+    );
 
     it('collects var arguments when single value parsing yields nothing', function () {
         [$parser] = createFunctionCallParser([
@@ -545,23 +589,26 @@ describe('FunctionCallParser edge cases', function () {
             ->and($node->arguments[0]->value)->toBe('foo');
     });
 
-    it('returns an empty raw argument for unclosed css functions without a closing parenthesis', function () {
-        [$parser] = createFunctionCallParser([
-            functionCallToken(TokenType::LPAREN, '('),
-            functionCallToken(TokenType::IDENTIFIER, 'x'),
-            functionCallToken(TokenType::EOF),
-        ], [
-            'source' => 'css(x',
-        ]);
+    it(
+        'returns an empty raw argument for unclosed css functions without a closing parenthesis',
+        function () {
+            [$parser] = createFunctionCallParser([
+                functionCallToken(TokenType::LPAREN, '('),
+                functionCallToken(TokenType::IDENTIFIER, 'x'),
+                functionCallToken(TokenType::EOF),
+            ], [
+                'source' => 'css(x',
+            ]);
 
-        $node = $parser->parseFunctionFromName('css');
+            $node = $parser->parseFunctionFromName('css');
 
-        expect($node)->toBeInstanceOf(FunctionNode::class)
-            ->and($node->name)->toBe('css')
-            ->and($node->arguments)->toHaveCount(1)
-            ->and($node->arguments[0])->toBeInstanceOf(StringNode::class)
-            ->and($node->arguments[0]->value)->toBe('');
-    });
+            expect($node)->toBeInstanceOf(FunctionNode::class)
+                ->and($node->name)->toBe('css')
+                ->and($node->arguments)->toHaveCount(1)
+                ->and($node->arguments[0])->toBeInstanceOf(StringNode::class)
+                ->and($node->arguments[0]->value)->toBe('');
+        },
+    );
 
     it('returns an empty url node for unclosed urls at eof', function () {
         [$parser] = createFunctionCallParser([
@@ -658,40 +705,45 @@ describe('FunctionCallParser edge cases', function () {
             ->and($value->arguments)->toHaveCount(2);
     });
 
-    it('preserves condition function arguments with nested colons in modern if', function (string $name, array $arguments) {
-        $condition = $name . '(' . implode(', ', $arguments) . ')';
-        $ast       = (new Parser())->parse('.a { color: if(' . $condition . ': red; else: blue); margin: 0; }')->ast;
+    it(
+        'preserves condition function arguments with nested colons in modern if',
+        function (string $name, array $arguments) {
+            $condition = $name . '(' . implode(', ', $arguments) . ')';
+            $ast       = (new Parser())->parse(
+                '.a { color: if(' . $condition . ': red; else: blue); margin: 0; }',
+            )->ast;
 
-        /** @var RuleNode $rule */
-        $rule = $ast->children[0];
+            /** @var RuleNode $rule */
+            $rule = $ast->children[0];
 
-        /** @var DeclarationNode $declaration */
-        $declaration = $rule->children[0];
+            /** @var DeclarationNode $declaration */
+            $declaration = $rule->children[0];
 
-        /** @var FunctionNode $value */
-        $value = $declaration->value;
-        expect($value)->toBeInstanceOf(FunctionNode::class)
-            ->and($value->name)->toBe('if')
-            ->and($value->modernSyntax)->toBeTrue()
-            ->and($value->arguments)->toHaveCount(4)
-            ->and($rule->children)->toHaveCount(2);
+            /** @var FunctionNode $value */
+            $value = $declaration->value;
+            expect($value)->toBeInstanceOf(FunctionNode::class)
+                ->and($value->name)->toBe('if')
+                ->and($value->modernSyntax)->toBeTrue()
+                ->and($value->arguments)->toHaveCount(4)
+                ->and($rule->children)->toHaveCount(2);
 
-        /** @var DeclarationNode $nextDeclaration */
-        $nextDeclaration = $rule->children[1];
-        expect($nextDeclaration->property)->toBe('margin');
+            /** @var DeclarationNode $nextDeclaration */
+            $nextDeclaration = $rule->children[1];
+            expect($nextDeclaration->property)->toBe('margin');
 
-        /** @var FunctionNode $test */
-        $test = $value->arguments[0];
-        expect($test)->toBeInstanceOf(FunctionNode::class)
-            ->and($test->name)->toBe($name)
-            ->and($test->arguments)->toHaveCount(count($arguments));
+            /** @var FunctionNode $test */
+            $test = $value->arguments[0];
+            expect($test)->toBeInstanceOf(FunctionNode::class)
+                ->and($test->name)->toBe($name)
+                ->and($test->arguments)->toHaveCount(count($arguments));
 
-        foreach ($test->arguments as $index => $argument) {
-            /** @var StringNode $argument */
-            expect($argument)->toBeInstanceOf(StringNode::class)
-                ->and($argument->value)->toBe($arguments[$index]);
-        }
-    })->with([
+            foreach ($test->arguments as $index => $argument) {
+                /** @var StringNode $argument */
+                expect($argument)->toBeInstanceOf(StringNode::class)
+                    ->and($argument->value)->toBe($arguments[$index]);
+            }
+        },
+    )->with([
         'media feature' => ['media', ['min-width: 100px']],
         'style declarations' => ['style', ['display: flex; display: grid']],
         'nested delimiters' => ['unknown', ['a: f((x[1, 2]))', 'b: #{lookup((x: 1, y: 2))}']],

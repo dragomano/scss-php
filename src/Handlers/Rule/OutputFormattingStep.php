@@ -122,7 +122,10 @@ final readonly class OutputFormattingStep implements CompilationStepInterface
 
             $parentIndex = count($outputState->deferral->atRootStack) - 1;
 
-            $outputState->deferral->atRootStack[$parentIndex][] = new GroupStartChunk($chunk->inner(), true);
+            $outputState->deferral->atRootStack[$parentIndex][] = new GroupStartChunk(
+                $chunk->inner(),
+                true,
+            );
         }
 
         return array_values($chunks);

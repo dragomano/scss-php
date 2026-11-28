@@ -31,25 +31,36 @@ final readonly class CompilerFrontend implements ExpressionParserInterface
         private SourceMapBuilder $mapping = new SourceMapBuilder(),
     ) {}
 
-    public function parse(string $source, Syntax $syntax = Syntax::SCSS, ?string $file = null): ParsedStylesheet
-    {
+    public function parse(
+        string $source,
+        Syntax $syntax = Syntax::SCSS,
+        ?string $file = null,
+    ): ParsedStylesheet {
         $tracking = $file === null || $this->sourceMaps === null
             ? null
             : new SourceTracking($file, ($this->sourceMaps)()->recordSpan(...));
 
         try {
-            return $this->parser->parse($source, new ParseOptions(syntax: $syntax, sourceTracking: $tracking));
+            return $this->parser->parse(
+                $source,
+                new ParseOptions(syntax: $syntax, sourceTracking: $tracking),
+            );
         } catch (SyntaxException $syntaxException) {
             throw new CompilationSyntaxException($syntaxException, $file);
         }
     }
 
-    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-    {
+    public function parseInlineExpression(
+        string $expr,
+        ParseOptions $options = new ParseOptions(),
+    ): AstNode {
         try {
             return $this->parser->parseInlineExpression($expr, $options);
         } catch (SyntaxException $syntaxException) {
-            throw new CompilationSyntaxException($syntaxException, $options->sourceTracking?->file);
+            throw new CompilationSyntaxException(
+                $syntaxException,
+                $options->sourceTracking?->file,
+            );
         }
     }
 
@@ -76,7 +87,14 @@ final readonly class CompilerFrontend implements ExpressionParserInterface
 
         $offsets = $this->mapping->buildOldToNewOffsetMap($text, $source->text);
 
-        return new SourceSpan($text, $source->file, static fn(int $offset): SourcePosition => $source->position($offsets[$offset] ?? 0), $source->reparsed);
+        return new SourceSpan(
+            $text,
+            $source->file,
+            static fn(int $offset): SourcePosition => $source->position(
+                $offsets[$offset] ?? 0,
+            ),
+            $source->reparsed,
+        );
     }
 
     public function nextSpan(string $text, ?SourceSpan $source, int &$offset): ?SourceSpan
@@ -104,8 +122,15 @@ final readonly class CompilerFrontend implements ExpressionParserInterface
             return $this->parseInlineExpression($expression);
         }
 
-        $tracking = new SourceTracking($source->file, ($this->sourceMaps)()->recordSpan(...), $source->position(...));
+        $tracking = new SourceTracking(
+            $source->file,
+            ($this->sourceMaps)()->recordSpan(...),
+            $source->position(...),
+        );
 
-        return $this->parseInlineExpression($expression, new ParseOptions(sourceTracking: $tracking));
+        return $this->parseInlineExpression(
+            $expression,
+            new ParseOptions(sourceTracking: $tracking),
+        );
     }
 }

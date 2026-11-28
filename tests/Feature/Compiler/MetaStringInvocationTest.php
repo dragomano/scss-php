@@ -8,18 +8,24 @@ use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Style;
 
 describe('Meta string invocation', function () {
-    it('invokes a string name with evaluated arguments', function (string $source, Style $style, ?string $expectedCss) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'invokes a string name with evaluated arguments',
+        function (string $source, Style $style, ?string $expectedCss) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        if ($expectedCss === null) {
-            expect(fn() => $compiler->compileString($source))
-                ->toThrow(InvalidCssValueException::class, "Plain CSS functions don't support keyword arguments.");
+            if ($expectedCss === null) {
+                expect(fn() => $compiler->compileString($source))
+                    ->toThrow(
+                        InvalidCssValueException::class,
+                        "Plain CSS functions don't support keyword arguments.",
+                    );
 
-            return;
-        }
+                return;
+            }
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'user-before-global-expanded' => [
             /** @lang text */
             <<<'SCSS'

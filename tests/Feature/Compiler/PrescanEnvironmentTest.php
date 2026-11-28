@@ -9,26 +9,36 @@ use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
 describe('Prescan environment isolation', function () {
-    it('keeps execution variables independent of the extends scan and preserves reuse', function (
-        string $source,
-        array $files,
-        Style $style,
-        ?string $error,
-        string $expected,
-    ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader($files, '/'));
+    it(
+        'keeps execution variables independent of the extends scan and preserves reuse',
+        function (
+            string $source,
+            array $files,
+            Style $style,
+            ?string $error,
+            string $expected,
+        ) {
+            $compiler = new Compiler(new CompilerOptions(
+                style: $style,
+            ), loader: new MemoryLoader(
+                $files,
+                '/',
+            ));
 
-        if ($error !== null) {
-            expect(fn() => $compiler->compileString($source))->toThrow($error, $expected);
-            expect($compiler->compileString('.recovered { value: 2; }'))
-                ->toEqualCss($style === Style::EXPANDED ? ".recovered {\n  value: 2;\n}" : '.recovered{value:2}');
+            if ($error !== null) {
+                expect(fn() => $compiler->compileString($source))->toThrow($error, $expected);
+                expect($compiler->compileString('.recovered { value: 2; }'))
+                    ->toEqualCss(
+                        $style === Style::EXPANDED ? ".recovered {\n  value: 2;\n}" : '.recovered{value:2}',
+                    );
 
-            return;
-        }
+                return;
+            }
 
-        expect($compiler->compileString($source))->toEqualCss($expected);
-        expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expected);
+            expect($compiler->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
         'prescan-environment-false-expanded' => [
             '@use "sass:meta"; $value:false !default; .early{v:meta.inspect($value);@extend %base;} $value:later; %base{p:1;} .late{v:$value;}',
             [],

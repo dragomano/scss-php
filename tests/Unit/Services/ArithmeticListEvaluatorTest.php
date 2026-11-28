@@ -17,7 +17,11 @@ use Bugo\SCSS\Values\SassString;
 
 function createArithmeticListEvaluator(): ArithmeticListEvaluator
 {
-    return new ArithmeticListEvaluator(new ArithmeticEvaluator(), new ValueSerializer(), Style::EXPANDED);
+    return new ArithmeticListEvaluator(
+        new ArithmeticEvaluator(),
+        new ValueSerializer(),
+        Style::EXPANDED,
+    );
 }
 
 describe('ArithmeticListEvaluator', function () {
@@ -47,45 +51,69 @@ describe('ArithmeticListEvaluator', function () {
             [new SassNumber(1), new SassNumber(2), new SassNumber(3)],
         );
 
-        expect($evaluator->detectUnsupportedOperation([$nestedNamed, new SassString('+'), new SassNumber(1)], $this->env))
+        expect($evaluator->detectUnsupportedOperation([
+            $nestedNamed,
+            new SassString('+'),
+            new SassNumber(1),
+        ], $this->env), )
             ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedList, new SassString('+'), new SassNumber(1)], $this->env))
+            ->and($evaluator->detectUnsupportedOperation([
+                $nestedList,
+                new SassString('+'),
+                new SassNumber(1),
+            ], $this->env), )
             ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedArgumentList, new SassString('+'), new SassNumber(1)], $this->env))
+            ->and($evaluator->detectUnsupportedOperation([
+                $nestedArgumentList,
+                new SassString('+'),
+                new SassNumber(1),
+            ], $this->env), )
             ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$plainFunction, new SassString('+'), new SassNumber(1)], $this->env))
+            ->and($evaluator->detectUnsupportedOperation([
+                $plainFunction,
+                new SassString('+'),
+                new SassNumber(1),
+            ], $this->env), )
             ->toBeNull();
     });
 
-    it('evaluates arithmetic and reports unsupported calculation operations in non-strict mode', function () {
-        $evaluator = createArithmeticListEvaluator();
+    it(
+        'evaluates arithmetic and reports unsupported calculation operations in non-strict mode',
+        function () {
+            $evaluator = createArithmeticListEvaluator();
 
-        $addition = new SassList(
-            [
-                new SassNumber(1),
-                new SassString('+'),
-                new SassNumber(2),
-            ],
-            'space',
-        );
+            $addition = new SassList(
+                [new SassNumber(1), new SassString('+'), new SassNumber(2)],
+                'space',
+            );
 
-        $unsupported = new SassList(
-            [
-                new SassCalculation('calc', [new SassNumber(1, 'px')]),
-                new SassString('+'),
-                new SassNumber(2),
-            ],
-            'space',
-        );
+            $unsupported = new SassList(
+                [
+                    new SassCalculation('calc', [new SassNumber(1, 'px')]),
+                    new SassString('+'),
+                    new SassNumber(2),
+                ],
+                'space',
+            );
 
-        expect($evaluator->evaluate($addition, true, $this->env))->toEqual(new SassNumber(3, isLiteral: false))
-            ->and(fn() => $evaluator->evaluate($unsupported, false, $this->env))->toThrow(UndefinedOperationException::class);
-    });
+            expect($evaluator->evaluate($addition, true, $this->env))->toEqual(
+                new SassNumber(3, isLiteral: false),
+            )
+                ->and(fn() => $evaluator->evaluate($unsupported, false, $this->env))->toThrow(
+                    UndefinedOperationException::class,
+                );
+        },
+    );
 
     it('leaves slash division around a calculation for slash handling', function () {
-        $items = [new SassCalculation('calc', [new SassNumber(1, 'px')]), new SassString('/'), new SassNumber(2)];
+        $items = [
+            new SassCalculation('calc', [new SassNumber(1, 'px')]),
+            new SassString('/'),
+            new SassNumber(2),
+        ];
 
-        expect(createArithmeticListEvaluator()->detectUnsupportedOperation($items, $this->env))->toBeNull();
+        expect(
+            createArithmeticListEvaluator()->detectUnsupportedOperation($items, $this->env),
+        )->toBeNull();
     });
-
 });

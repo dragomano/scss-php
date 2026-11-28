@@ -15,21 +15,28 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('Map overload argument binding', function () {
-    it('binds named values to the short signature without changing ready inputs', function (Closure $create) {
-        $module = new SassMapModule();
-        $map    = new SassMap([]);
-        $key    = new SassString('key');
-        $value  = $create();
-        $named  = ['value' => $value, 'key' => $key];
-        $result = $module->call('set', [$map], $named);
+    it(
+        'binds named values to the short signature without changing ready inputs',
+        function (Closure $create) {
+            $module = new SassMapModule();
+            $map    = new SassMap([]);
+            $key    = new SassString('key');
+            $value  = $create();
+            $named  = ['value' => $value, 'key' => $key];
+            $result = $module->call(
+                'set',
+                [$map],
+                $named,
+            );
 
-        expect($result)->toBeInstanceOf(SassMap::class);
-        /** @var SassMap $result */
-        expect($result->pairs[0]['key'])->toBe($key);
-        expect($result->pairs[0]['value'])->toBe($value);
-        expect($named)->toBe(['value' => $value, 'key' => $key]);
-        expect($map->pairs)->toBe([]);
-    })->with([
+            expect($result)->toBeInstanceOf(SassMap::class);
+            /** @var SassMap $result */
+            expect($result->pairs[0]['key'])->toBe($key);
+            expect($result->pairs[0]['value'])->toBe($value);
+            expect($named)->toBe(['value' => $value, 'key' => $key]);
+            expect($map->pairs)->toBe([]);
+        },
+    )->with([
         [fn(): SassValue => SassNull::instance()],
         [fn(): SassValue => SassBoolean::fromBool(false)],
         [fn(): SassValue => new SassNumber(0)],
@@ -70,7 +77,10 @@ describe('Map overload argument binding', function () {
         $snapshot   = $positional;
 
         expect(fn() => $module->call($name, $positional, $named))
-            ->toThrow(BuiltinArgumentException::class, 'Expected $args to contain a ' . $tail . '.');
+            ->toThrow(
+                BuiltinArgumentException::class,
+                'Expected $args to contain a ' . $tail . '.',
+            );
         expect($positional)->toBe($snapshot);
     })->with([
         ['merge', 'key', false],
@@ -79,15 +89,21 @@ describe('Map overload argument binding', function () {
         ['set', 'value', true],
     ]);
 
-    it('keeps fixed head errors ahead of variadic operand errors', function (string $name, string $head) {
-        $module = new SassMapModule();
-        $map    = new SassMap([]);
+    it(
+        'keeps fixed head errors ahead of variadic operand errors',
+        function (string $name, string $head) {
+            $module = new SassMapModule();
+            $map    = new SassMap([]);
 
-        expect(fn() => $module->call($name, [], ['extra' => SassNull::instance()]))
-            ->toThrow(MissingArgumentException::class, 'Missing argument $' . $head . '.');
-        expect(fn() => $module->call($name, [$map, new SassString('key')], [$head => $map]))
-            ->toThrow(DuplicateArgumentException::class, 'Argument $' . $head . ' was passed both by position and by name.');
-    })->with([['merge', 'map1'], ['set', 'map']]);
+            expect(fn() => $module->call($name, [], ['extra' => SassNull::instance()]))
+                ->toThrow(MissingArgumentException::class, 'Missing argument $' . $head . '.');
+            expect(fn() => $module->call($name, [$map, new SassString('key')], [$head => $map]))
+                ->toThrow(
+                    DuplicateArgumentException::class,
+                    'Argument $' . $head . ' was passed both by position and by name.',
+                );
+        },
+    )->with([['merge', 'map1'], ['set', 'map']]);
 
     it('stores the final positional value at a nested path', function () {
         $map        = new SassMap([]);
@@ -95,7 +111,11 @@ describe('Map overload argument binding', function () {
         $second     = new SassString('second');
         $value      = SassBoolean::fromBool(false);
         $positional = [$map, $first, $second, $value];
-        $result     = (new SassMapModule())->call('set', $positional, []);
+        $result     = (new SassMapModule())->call(
+            'set',
+            $positional,
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class);
         /** @var SassMap $result */

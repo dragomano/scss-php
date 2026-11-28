@@ -26,7 +26,9 @@ describe('StringEscapeDecoder', function () {
         it('preserves UTF-8 characters beside escapes', function () {
             expect(StringEscapeDecoder::decodeLiteral('\41é'))->toBe('Aé')
                 ->and(StringEscapeDecoder::decodeLiteral('\é'))->toBe('é')
-                ->and(StringEscapeDecoder::decodeLiteral('\41' . "\u{00A0}"))->toBe('A' . "\u{00A0}");
+                ->and(StringEscapeDecoder::decodeLiteral('\41' . "\u{00A0}"))->toBe(
+                    'A' . "\u{00A0}",
+                );
         });
 
         it('keeps extra whitespace after the terminator', function () {
@@ -96,11 +98,14 @@ describe('StringEscapeDecoder', function () {
             expect(StringEscapeDecoder::protectHashes('#{x}'))->toBe('#{x}');
         });
 
-        it('treats an even backslash run as escaped backslash before a live region', function () {
-            $raw = str_repeat('\\', 2) . '#{x}';
+        it(
+            'treats an even backslash run as escaped backslash before a live region',
+            function () {
+                $raw = str_repeat('\\', 2) . '#{x}';
 
-            expect(StringEscapeDecoder::protectHashes($raw))->toBe($raw);
-        });
+                expect(StringEscapeDecoder::protectHashes($raw))->toBe($raw);
+            },
+        );
 
         it('protects a hash after an odd backslash run longer than one', function () {
             $raw     = str_repeat('\\', 3) . '#{x}';
@@ -142,7 +147,10 @@ describe('StringEscapeDecoder', function () {
 
     describe('encodeQuotedContent()', function () {
         it('passes the protected hash through verbatim', function () {
-            expect(StringEscapeDecoder::encodeQuotedContent(StringEscapeDecoder::PROTECTED_HASH . 'x', '"'))
+            expect(StringEscapeDecoder::encodeQuotedContent(
+                StringEscapeDecoder::PROTECTED_HASH . 'x',
+                '"',
+            ), )
                 ->toBe(StringEscapeDecoder::PROTECTED_HASH . 'x');
         });
     });
@@ -173,7 +181,9 @@ describe('StringEscapeDecoder', function () {
 
         it('separates hex escapes from a following hex digit', function () {
             expect(StringEscapeDecoder::encodeUnquotedContent("\u{E000}1"))->toBe('\\e000 1')
-                ->and(StringEscapeDecoder::encodeUnquotedContent("\u{100000}1"))->toBe('\\100000 1');
+                ->and(StringEscapeDecoder::encodeUnquotedContent("\u{100000}1"))->toBe(
+                    '\\100000 1',
+                );
         });
 
         it('omits the separator when the next character is not a hex digit', function () {
@@ -182,7 +192,9 @@ describe('StringEscapeDecoder', function () {
         });
 
         it('escapes supplementary private-use code points', function () {
-            expect(StringEscapeDecoder::encodeUnquotedContent("\u{100000}q"))->toBe('\\100000q');
+            expect(StringEscapeDecoder::encodeUnquotedContent("\u{100000}q"))->toBe(
+                '\\100000q',
+            );
         });
 
         it('leaves non-private astral code points unescaped', function () {
@@ -197,7 +209,9 @@ describe('StringEscapeDecoder', function () {
         });
 
         it('passes the protected hash through verbatim', function () {
-            expect(StringEscapeDecoder::encodeUnquotedContent(StringEscapeDecoder::PROTECTED_HASH))
+            expect(
+                StringEscapeDecoder::encodeUnquotedContent(StringEscapeDecoder::PROTECTED_HASH),
+            )
                 ->toBe(StringEscapeDecoder::PROTECTED_HASH);
         });
     });

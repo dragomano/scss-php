@@ -12,5 +12,9 @@ interface ValueSerializerInterface
 {
     public function serialize(SassValue $value, Style $style = Style::EXPANDED): string;
 
-    public function serializeCalculationOperand(SassNumber $number, Style $style = Style::EXPANDED, bool $canonicalArgument = false): string;
+    public function serializeCalculationOperand(
+        SassNumber $number,
+        Style $style = Style::EXPANDED,
+        bool $canonicalArgument = false,
+    ): string;
 }

@@ -33,7 +33,9 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
         $env   = $ruleCtx->outerCtx->env;
         $scope = $env->getCurrentScope();
 
-        $protectedNthIndices = $this->selector->findFullyInterpolatedNthIndices($node->selector);
+        $protectedNthIndices = $this->selector->findFullyInterpolatedNthIndices(
+            $node->selector,
+        );
 
         $selector = str_contains($node->selector, '#{')
             ? $this->interpolation->interpolateText($node->selector, $env, $node)
@@ -59,7 +61,10 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
             // Normalize scientific notation in keyframe selectors (13E+1% → 13e+1%)
             if ($insideKeyframes) {
                 $selector = $this->normalizeScientificNotation($selector);
-                $selector = implode(', ', $this->selector->splitTopLevelSelectorList($selector));
+                $selector = implode(
+                    ', ',
+                    $this->selector->splitTopLevelSelectorList($selector),
+                );
             }
 
             $scopeParentSelector = $scope->ruleExecutionState()->parentSelector();
@@ -71,17 +76,24 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
                 && str_contains($selector, '&')
                 && ! str_contains($scopeParentSelector, '%')
             ) {
-                $selector = $this->selector->resolveNestedSelector($selector, $scopeParentSelector);
+                $selector = $this->selector->resolveNestedSelector(
+                    $selector,
+                    $scopeParentSelector,
+                );
             }
 
             $ruleCtx->parentSelector = $selector;
             $ruleCtx->selector       = $this->selector->normalizeSelectorList(
-                $insideKeyframes ? $selector : $this->selector->applyExtendsToSelector($selector),
+                $insideKeyframes ? $selector : $this->selector->applyExtendsToSelector(
+                    $selector,
+                ),
             );
 
             $trimmedSelector = trim($ruleCtx->selector);
 
-            $ruleCtx->omitOwnRuleOutput = $this->selector->hasBogusTopLevelCombinatorSequence($ruleCtx->selector)
+            $ruleCtx->omitOwnRuleOutput = $this->selector->hasBogusTopLevelCombinatorSequence(
+                $ruleCtx->selector,
+            )
                 || $this->selector->hasBogusSelectorPseudoCombinator($ruleCtx->selector)
                 || str_ends_with($trimmedSelector, '>')
                 || str_ends_with($trimmedSelector, '+')

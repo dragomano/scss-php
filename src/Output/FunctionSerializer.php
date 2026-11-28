@@ -25,7 +25,11 @@ final readonly class FunctionSerializer
 
         $space = ColorChannelSchema::spaceForFunction($normalizedName, caseSensitive: true);
 
-        if (! in_array($space, [null, 'rgb', 'hsl'], true)) {
+        if (! in_array(
+            $space,
+            [null, 'rgb', 'hsl'],
+            true,
+        )) {
             $channels = $space === 'color' ? 4 : 3;
 
             $alpha = $arguments !== [] && count($arguments) > $channels

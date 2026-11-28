@@ -33,39 +33,45 @@ describe('Parser package integration', function () {
         }
     });
 
-    it('lets a Composer consumer substitute both contracts without the concrete parser', function () {
-        $process = new Process([
-            PHP_BINARY,
-            '-d', 'auto_prepend_file=',
-            '-d', 'auto_append_file=',
-            'tests/Support/ParserContractConsumer.php',
-        ], dirname(__DIR__, 2));
-        $process->mustRun();
+    it(
+        'lets a Composer consumer substitute both contracts without the concrete parser',
+        function () {
+            $process = new Process([
+                PHP_BINARY,
+                '-d', 'auto_prepend_file=',
+                '-d', 'auto_append_file=',
+                'tests/Support/ParserContractConsumer.php',
+            ], dirname(__DIR__, 2));
+            $process->mustRun();
 
-        expect(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR))->toBe([
-            'sharedAst'            => true,
-            'expressionContract'   => true,
-            'plainCss'             => true,
-            'sassContract'         => true,
-            'syntaxBridge'         => true,
-            'recovery'             => true,
-            'concreteParserLoaded' => false,
-        ]);
-    });
+            expect(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR))->toBe([
+                'sharedAst'            => true,
+                'expressionContract'   => true,
+                'plainCss'             => true,
+                'sassContract'         => true,
+                'syntaxBridge'         => true,
+                'recovery'             => true,
+                'concreteParserLoaded' => false,
+            ]);
+        },
+    );
 
-    it('keeps removed compiler protocols and former runtime reference locations absent', function () {
-        $root = dirname(__DIR__, 2) . '/src/';
+    it(
+        'keeps removed compiler protocols and former runtime reference locations absent',
+        function () {
+            $root = dirname(__DIR__, 2) . '/src/';
 
-        foreach ([
-            'Syntax.php', 'Services/ParsedStylesheet.php',
-            'Normalizers/SourceNormalizer.php', 'Normalizers/NoOpNormalizer.php',
-            'Normalizers/NormalizerPipeline.php', 'Normalizers/SassNormalizer.php',
-            'ParserInterface.php', 'Visitor.php', 'Nodes/Visitable.php',
-            'Nodes/FunctionReference.php', 'Nodes/MixinReference.php', 'Nodes/ModuleReference.php', 'Nodes/FunctionInvocation.php',
-            'Utils/NameHelper.php', 'Utils/StringHelper.php', 'Utils/StringEscapeDecoder.php',
-            'Exceptions/UnexpectedTokenException.php', 'Exceptions/DirectiveOrderException.php',
-        ] as $file) {
-            expect(is_file($root . $file))->toBeFalse();
-        }
-    });
+            foreach ([
+                'Syntax.php', 'Services/ParsedStylesheet.php',
+                'Normalizers/SourceNormalizer.php', 'Normalizers/NoOpNormalizer.php',
+                'Normalizers/NormalizerPipeline.php', 'Normalizers/SassNormalizer.php',
+                'ParserInterface.php', 'Visitor.php', 'Nodes/Visitable.php',
+                'Nodes/FunctionReference.php', 'Nodes/MixinReference.php', 'Nodes/ModuleReference.php', 'Nodes/FunctionInvocation.php',
+                'Utils/NameHelper.php', 'Utils/StringHelper.php', 'Utils/StringEscapeDecoder.php',
+                'Exceptions/UnexpectedTokenException.php', 'Exceptions/DirectiveOrderException.php',
+            ] as $file) {
+                expect(is_file($root . $file))->toBeFalse();
+            }
+        },
+    );
 });

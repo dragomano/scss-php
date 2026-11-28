@@ -93,38 +93,41 @@ describe('Compiler', function () {
         expect($css)->toEqualCss($expected);
     });
 
-    it('appends to an accumulated empty list as a space-separated list by default', function () {
-        $source = <<<'SCSS'
-        @use "sass:list";
-        @use "sass:map";
+    it(
+        'appends to an accumulated empty list as a space-separated list by default',
+        function () {
+            $source = <<<'SCSS'
+            @use "sass:list";
+            @use "sass:map";
 
-        $prefixes-by-browser: ("firefox": moz, "safari": webkit, "ie": ms);
+            $prefixes-by-browser: ("firefox": moz, "safari": webkit, "ie": ms);
 
-        @function prefixes-for-browsers($browsers) {
-          $prefixes: ();
+            @function prefixes-for-browsers($browsers) {
+              $prefixes: ();
 
-          @each $browser in $browsers {
-            $prefixes: list.append($prefixes, map.get($prefixes-by-browser, $browser));
-          }
+              @each $browser in $browsers {
+                $prefixes: list.append($prefixes, map.get($prefixes-by-browser, $browser));
+              }
 
-          @return $prefixes;
-        }
+              @return $prefixes;
+            }
 
-        .test {
-          value: prefixes-for-browsers("firefox" "ie");
-        }
-        SCSS;
+            .test {
+              value: prefixes-for-browsers("firefox" "ie");
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .test {
-          value: moz ms;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              value: moz ms;
+            }
+            CSS;
 
-        $css = $this->compiler->compileString($source);
+            $css = $this->compiler->compileString($source);
 
-        expect($css)->toEqualCss($expected);
-    });
+            expect($css)->toEqualCss($expected);
+        },
+    );
 
     it('supports rest arguments in user-defined functions', function () {
         $source = <<<'SCSS'
@@ -289,29 +292,32 @@ describe('Compiler', function () {
         expect($css)->toEqualCss($expected);
     });
 
-    it('treats hyphens and underscores as equivalent in user-defined function names', function () {
-        $source = <<<'SCSS'
-        @function double-value($n) {
-          @return $n * 2;
-        }
+    it(
+        'treats hyphens and underscores as equivalent in user-defined function names',
+        function () {
+            $source = <<<'SCSS'
+            @function double-value($n) {
+              @return $n * 2;
+            }
 
-        .test {
-          a: double_value(2);
-          b: double-value(3);
-        }
-        SCSS;
+            .test {
+              a: double_value(2);
+              b: double-value(3);
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .test {
-          a: 4;
-          b: 6;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              a: 4;
+              b: 6;
+            }
+            CSS;
 
-        $css = $this->compiler->compileString($source);
+            $css = $this->compiler->compileString($source);
 
-        expect($css)->toEqualCss($expected);
-    });
+            expect($css)->toEqualCss($expected);
+        },
+    );
 
     it('treats hyphens and underscores as equivalent in built-in function names', function () {
         $source = <<<'SCSS'
@@ -382,45 +388,54 @@ describe('Compiler', function () {
             ->and($this->logger->records[0]['message'])->toContain('Invalid function name');
     });
 
-    it('emits a deprecation warning for reserved function names regardless of letter case', function () {
-        $source = <<<'SCSS'
-        @function URL() { @return "a"; }
-        @function Expression($v) { @return $v; }
-        @function ELEMENT($v) { @return $v; }
-        SCSS;
+    it(
+        'emits a deprecation warning for reserved function names regardless of letter case',
+        function () {
+            $source = <<<'SCSS'
+            @function URL() { @return "a"; }
+            @function Expression($v) { @return $v; }
+            @function ELEMENT($v) { @return $v; }
+            SCSS;
 
-        $this->compiler->compileString($source);
+            $this->compiler->compileString($source);
 
-        expect($this->logger->records)->toHaveCount(3)
-            ->and($this->logger->records[0]['level'])->toBe('warning')
-            ->and($this->logger->records[0]['message'])->toContain('Invalid function name')
-            ->and($this->logger->records[1]['level'])->toBe('warning')
-            ->and($this->logger->records[1]['message'])->toContain('Invalid function name')
-            ->and($this->logger->records[2]['level'])->toBe('warning')
-            ->and($this->logger->records[2]['message'])->toContain('Invalid function name');
-    });
+            expect($this->logger->records)->toHaveCount(3)
+                ->and($this->logger->records[0]['level'])->toBe('warning')
+                ->and($this->logger->records[0]['message'])->toContain('Invalid function name')
+                ->and($this->logger->records[1]['level'])->toBe('warning')
+                ->and($this->logger->records[1]['message'])->toContain('Invalid function name')
+                ->and($this->logger->records[2]['level'])->toBe('warning')
+                ->and($this->logger->records[2]['message'])->toContain('Invalid function name');
+        },
+    );
 
-    it('does not emit a deprecation warning for vendor-prefixed function names ending in -url', function () {
-        $source = <<<'SCSS'
-        @function -webkit-url($v) { @return $v; }
-        .test { value: -webkit-url(1px); }
-        SCSS;
+    it(
+        'does not emit a deprecation warning for vendor-prefixed function names ending in -url',
+        function () {
+            $source = <<<'SCSS'
+            @function -webkit-url($v) { @return $v; }
+            .test { value: -webkit-url(1px); }
+            SCSS;
 
-        $this->compiler->compileString($source);
+            $this->compiler->compileString($source);
 
-        expect($this->logger->records)->toBeEmpty();
-    });
+            expect($this->logger->records)->toBeEmpty();
+        },
+    );
 
-    it('does not emit a deprecation warning for vendor-prefixed function names ending in -expression', function () {
-        $source = <<<'SCSS'
-        @function -ms-expression($v) { @return $v; }
-        .test { value: -ms-expression(1px); }
-        SCSS;
+    it(
+        'does not emit a deprecation warning for vendor-prefixed function names ending in -expression',
+        function () {
+            $source = <<<'SCSS'
+            @function -ms-expression($v) { @return $v; }
+            .test { value: -ms-expression(1px); }
+            SCSS;
 
-        $this->compiler->compileString($source);
+            $this->compiler->compileString($source);
 
-        expect($this->logger->records)->toBeEmpty();
-    });
+            expect($this->logger->records)->toBeEmpty();
+        },
+    );
 
     it('rejects function declarations whose names begin with double hyphens', function () {
         $source = <<<'SCSS'

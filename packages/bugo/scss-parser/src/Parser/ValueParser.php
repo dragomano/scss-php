@@ -56,11 +56,7 @@ final readonly class ValueParser implements
         private TokenStream $stream,
         InlineValueParserInterface $inlineValueParser,
     ) {
-        $this->functions = new FunctionCallParser(
-            $this->stream,
-            $inlineValueParser,
-            $this,
-        );
+        $this->functions = new FunctionCallParser($this->stream, $inlineValueParser, $this);
     }
 
     public function parseValue(): AstNode
@@ -88,7 +84,9 @@ final readonly class ValueParser implements
 
             $this->stream->skipWhitespace();
 
-            while ($this->stream->is(TokenType::COMMENT_LOUD) || $this->stream->is(TokenType::COMMENT_PRESERVED)) {
+            while ($this->stream->is(TokenType::COMMENT_LOUD) || $this->stream->is(
+                TokenType::COMMENT_PRESERVED,
+            )) {
                 $this->stream->advance();
                 $this->stream->skipWhitespace();
             }
@@ -132,7 +130,8 @@ final readonly class ValueParser implements
 
                 if ($word !== '') {
                     if (
-                        ($word === '-' || $word === '+')
+                        ($word === '-'
+                            || $word === '+')
                         && $hasLeadingWhitespace
                         && ! $this->stream->is(TokenType::WHITESPACE)
                         && ! empty($currentGroup)
@@ -184,7 +183,11 @@ final readonly class ValueParser implements
 
         if (
             $this->stream->is(TokenType::IDENTIFIER)
-            && in_array($this->stream->current()->value, ['and', 'or', 'not'], true)
+            && in_array(
+                $this->stream->current()->value,
+                ['and', 'or', 'not'],
+                true,
+            )
         ) {
             $value = $this->stream->current()->value;
 
@@ -244,7 +247,9 @@ final readonly class ValueParser implements
 
         if ($interpolatedIdentifier !== null) {
             if ($this->stream->is(TokenType::LPAREN)) {
-                return $this->functions->parseFunctionFromInterpolatedName($interpolatedIdentifier);
+                return $this->functions->parseFunctionFromInterpolatedName(
+                    $interpolatedIdentifier,
+                );
             }
 
             return $interpolatedIdentifier;
@@ -375,9 +380,16 @@ final readonly class ValueParser implements
             $unit = $this->decodeEscapedUnit($unitPart);
         }
 
-        if (in_array($numberPart, ['', '-', '+'], true)) {
+        if (in_array(
+            $numberPart,
+            ['', '-', '+'],
+            true,
+        )) {
             $number = 0;
-        } elseif (str_contains($numberPart, '.') || str_contains($numberPart, 'e') || str_contains($numberPart, 'E')) {
+        } elseif (str_contains($numberPart, '.') || str_contains(
+            $numberPart,
+            'e',
+        ) || str_contains($numberPart, 'E')) {
             $number = (float) $numberPart;
         } else {
             $intValue = (int) $numberPart;
@@ -465,7 +477,12 @@ final readonly class ValueParser implements
         }
 
         if (count($items) === 1 && $sawComma) {
-            return new ListNode([$items[0]], 'comma', false, 1);
+            return new ListNode(
+                [$items[0]],
+                'comma',
+                false,
+                1,
+            );
         }
 
         if (count($items) === 1) {
@@ -499,7 +516,12 @@ final readonly class ValueParser implements
                 ) {
                     $singleItem->parenthesized++;
                 } else {
-                    return new ListNode([$singleItem], 'space', false, 1);
+                    return new ListNode(
+                        [$singleItem],
+                        'space',
+                        false,
+                        1,
+                    );
                 }
 
                 return $singleItem;
@@ -757,7 +779,11 @@ final readonly class ValueParser implements
         }
 
         $atEnd = $stop === null
-            || ($stop->type === TokenType::SEMICOLON && substr($source, $stop->start, 1) !== ';');
+            || ($stop->type === TokenType::SEMICOLON && substr(
+                $source,
+                $stop->start,
+                1,
+            ) !== ';');
 
         return $this->normalizeCustomPropertyRaw($raw, $atEnd);
     }
@@ -823,7 +849,9 @@ final readonly class ValueParser implements
                     $position++;
                 }
 
-                if ($position < $length && $unit[$position] < "\x80" && ctype_space($unit[$position])) {
+                if ($position < $length && $unit[$position] < "\x80" && ctype_space(
+                    $unit[$position],
+                )) {
                     $position++;
                 }
 
@@ -882,12 +910,20 @@ final readonly class ValueParser implements
         while ($index < $length) {
             $char = $value[$index];
 
-            if (in_array($char, [' ', "\t", "\r", "\n"], true)) {
+            if (in_array(
+                $char,
+                [' ', "\t", "\r", "\n"],
+                true,
+            )) {
                 $runEnd = $index + 1;
 
                 while (
                     $runEnd < $length
-                    && in_array($value[$runEnd], [' ', "\t", "\r", "\n"], true)
+                    && in_array(
+                        $value[$runEnd],
+                        [' ', "\t", "\r", "\n"],
+                        true,
+                    )
                 ) {
                     $runEnd++;
                 }
@@ -928,7 +964,11 @@ final readonly class ValueParser implements
         $length = strlen($value);
         $end    = $length;
 
-        while ($end > 0 && in_array($value[$end - 1], [' ', "\t", "\r", "\n"], true)) {
+        while ($end > 0 && in_array(
+            $value[$end - 1],
+            [' ', "\t", "\r", "\n"],
+            true,
+        )) {
             $end--;
         }
 
@@ -1092,7 +1132,16 @@ final readonly class ValueParser implements
             $nextType = $this->stream->peek()->type;
 
             if (
-                ! in_array($nextType, [TokenType::HASH, TokenType::IDENTIFIER, TokenType::MINUS, TokenType::CSS_VARIABLE], true)
+                ! in_array(
+                    $nextType,
+                    [
+                        TokenType::HASH,
+                        TokenType::IDENTIFIER,
+                        TokenType::MINUS,
+                        TokenType::CSS_VARIABLE,
+                    ],
+                    true,
+                )
             ) {
                 return null;
             }
@@ -1128,7 +1177,10 @@ final readonly class ValueParser implements
                 continue;
             }
 
-            if ($token->type === TokenType::HASH && $this->stream->peek()->type === TokenType::LBRACE) {
+            if (
+                $token->type === TokenType::HASH
+                && $this->stream->peek()->type === TokenType::LBRACE
+            ) {
                 $result .= $this->parseHashInterpolationString()->value;
 
                 $sawInterpolation = true;
@@ -1238,7 +1290,16 @@ final readonly class ValueParser implements
             $next     = $value[$i + 1] ?? '';
             $nextNext = $value[$i + 2] ?? '';
 
-            if (ctype_digit($next) || (($next === '+' || $next === '-') && ctype_digit($nextNext))) {
+            if (
+                ctype_digit($next)
+                || (
+                    (
+                        $next === '+'
+                        || $next === '-'
+                    )
+                    && ctype_digit($nextNext)
+                )
+            ) {
                 $i++;
 
                 if ($i < $length && ($value[$i] === '+' || $value[$i] === '-')) {

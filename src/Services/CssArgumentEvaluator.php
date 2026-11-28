@@ -115,8 +115,12 @@ final readonly class CssArgumentEvaluator
         if ($node instanceof ListNode && $this->isSlashTriple($node)) {
             [$first, , $last] = $node->items;
 
-            if ($node->parenthesized === 0 && $first instanceof NumberNode && $first->isLiteral
-                && $last instanceof NumberNode && $last->isLiteral
+            if (
+                $node->parenthesized === 0
+                && $first instanceof NumberNode
+                && $first->isLiteral
+                && $last instanceof NumberNode
+                && $last->isLiteral
             ) {
                 return $this->values->fromAst($node);
             }
@@ -165,11 +169,15 @@ final readonly class CssArgumentEvaluator
             try {
                 return $evaluator->evaluate($node, $env);
             } catch (SassThrowable) {
-                return new SassCssFunction($node->name, $this->expandCssCallArguments(
-                    $node->arguments,
-                    $env,
-                    $evaluator === $this->skipConcatenationEvaluator,
-                ), $node->parenthesized);
+                return new SassCssFunction(
+                    $node->name,
+                    $this->expandCssCallArguments(
+                        $node->arguments,
+                        $env,
+                        $evaluator === $this->skipConcatenationEvaluator,
+                    ),
+                    $node->parenthesized,
+                );
             }
         }
 
@@ -179,14 +187,22 @@ final readonly class CssArgumentEvaluator
     private function isSlashTriple(ListNode $node): bool
     {
         return count($node->items) === 3
-            && in_array($node->separator, ['space', '/'], true)
+            && in_array(
+                $node->separator,
+                ['space', '/'],
+                true,
+            )
             && $node->items[1] instanceof StringNode
             && $node->items[1]->value === '/';
     }
 
-    private function shouldPreserveCssArgument(AstNode $node, bool $reuseEvaluatedFunctions = false): bool
-    {
-        if ($node instanceof FunctionNode && ($reuseEvaluatedFunctions || strtolower($node->name) === 'calc')) {
+    private function shouldPreserveCssArgument(
+        AstNode $node,
+        bool $reuseEvaluatedFunctions = false,
+    ): bool {
+        if ($node instanceof FunctionNode && ($reuseEvaluatedFunctions || strtolower(
+            $node->name,
+        ) === 'calc')) {
             return false;
         }
 
@@ -197,7 +213,11 @@ final readonly class CssArgumentEvaluator
 
             foreach ($node->items as $item) {
                 if (($item instanceof StringNode
-                    && in_array(trim(strtolower($item->value)), self::OPERATORS, true))
+                    && in_array(
+                        trim(strtolower($item->value)),
+                        self::OPERATORS,
+                        true,
+                    ))
                     || $this->shouldPreserveCssArgument($item, $reuseEvaluatedFunctions)
                 ) {
                     return true;

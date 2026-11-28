@@ -61,6 +61,8 @@ describe('ComparisonListEvaluator', function () {
             'space',
         );
 
-        expect($this->comparisons->evaluate($list, $this->env))->toEqual(SassBoolean::fromBool(true));
+        expect($this->comparisons->evaluate($list, $this->env))->toEqual(
+            SassBoolean::fromBool(true),
+        );
     });
 });

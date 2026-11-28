@@ -14,12 +14,24 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('NamedColorCompressor', function () {
-    it('compresses only unquoted named colors', function (SassValue $value, SassValue $expected) {
-        expect((new NamedColorCompressor())->compress($value))->toEqual($expected);
-    })->with([
-        'named color node' => [(new ColorValueConverter())->fromLiteral('RED'), (new ColorValueConverter())->fromLiteral('#f00')],
-        'hex color node'   => [(new ColorValueConverter())->fromLiteral('#123456'), (new ColorValueConverter())->fromLiteral('#123456')],
-        'unquoted name'    => [new SassString('Blue'), (new ColorValueConverter())->fromLiteral('#00f')],
+    it(
+        'compresses only unquoted named colors',
+        function (SassValue $value, SassValue $expected) {
+            expect((new NamedColorCompressor())->compress($value))->toEqual($expected);
+        },
+    )->with([
+        'named color node' => [
+            (new ColorValueConverter())->fromLiteral('RED'),
+            (new ColorValueConverter())->fromLiteral('#f00'),
+        ],
+        'hex color node'   => [
+            (new ColorValueConverter())->fromLiteral('#123456'),
+            (new ColorValueConverter())->fromLiteral('#123456'),
+        ],
+        'unquoted name'    => [
+            new SassString('Blue'),
+            (new ColorValueConverter())->fromLiteral('#00f'),
+        ],
         'quoted name'      => [new SassString('red', true), new SassString('red', true)],
         'interpolation'    => [new SassString('red#{1}'), new SassString('red#{1}')],
         'unknown name'     => [new SassString('unknown'), new SassString('unknown')],

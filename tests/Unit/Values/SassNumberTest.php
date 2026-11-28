@@ -59,7 +59,9 @@ describe(SassNumber::class, function () {
     it('keeps only first ten digits after decimal point when compressed', function () {
         $number = new SassNumber(0.012345678912345);
 
-        expect((new ValueSerializer())->serialize($number, Style::COMPRESSED))->toBe('.0123456789');
+        expect((new ValueSerializer())->serialize($number, Style::COMPRESSED))->toBe(
+            '.0123456789',
+        );
     });
 
     it('does not coerce near-integer values to integer in css output', function () {
@@ -90,9 +92,13 @@ describe(SassNumber::class, function () {
 
     it('preserves the sign of negative zero', function () {
         expect((new ValueSerializer())->serialize((new SassNumber(-0.0))))->toBe('-0')
-            ->and((new ValueSerializer())->serialize((new SassNumber(-0.0, 'px'))))->toBe('-0px')
+            ->and((new ValueSerializer())->serialize((new SassNumber(-0.0, 'px'))))->toBe(
+                '-0px',
+            )
             ->and((new ValueSerializer())->serialize((new SassNumber(-0.0, '%'))))->toBe('-0%')
-            ->and((new ValueSerializer())->serialize((new SassNumber(-0.0, 'px/s'))))->toBe('calc(-0px / 1s)');
+            ->and((new ValueSerializer())->serialize((new SassNumber(-0.0, 'px/s'))))->toBe(
+                'calc(-0px / 1s)',
+            );
     });
 
     it('does not add a sign to positive zero', function () {

@@ -61,12 +61,15 @@ final readonly class VariableResolver
         }
 
         if (
-            ($expression instanceof StringNode || $expression instanceof ColorNode)
+            ($expression instanceof StringNode
+                || $expression instanceof ColorNode)
             && $expression->line > 0
         ) {
             return new SourceMapOrigin(
                 $expression->sourcePosition(),
-                $this->sourceMaps === null ? 0 : ($this->sourceMaps)()->sourceIndex($expression),
+                $this->sourceMaps === null ? 0 : ($this->sourceMaps)()->sourceIndex(
+                    $expression,
+                ),
             );
         }
 

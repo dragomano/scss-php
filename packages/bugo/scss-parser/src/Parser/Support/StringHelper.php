@@ -115,7 +115,12 @@ final class StringHelper
         $index  = $length;
         $hex    = 0;
 
-        while ($index > 0 && $hex < 6 && $trimmed[$index - 1] < "\x80" && ctype_xdigit($trimmed[$index - 1])) {
+        while (
+            $index > 0
+            && $hex < 6
+            && $trimmed[$index - 1] < "\x80"
+            && ctype_xdigit($trimmed[$index - 1])
+        ) {
             $index--;
 
             $hex++;

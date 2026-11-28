@@ -52,7 +52,11 @@ final class Tokenizer
 
     public static function normalizeLineEndings(string $source): string
     {
-        return str_replace(["\r\n", "\r"], "\n", $source);
+        return str_replace(
+            ["\r\n", "\r"],
+            "\n",
+            $source,
+        );
     }
 
     /**
@@ -94,7 +98,14 @@ final class Tokenizer
         $char = $this->source[$this->position];
 
         if ($char <= ' ') {
-            if ($char === ' ' || $char === "\t" || $char === "\n" || $char === "\r" || $char === "\f" || $char === "\v") {
+            if (
+                $char === ' '
+                || $char === "\t"
+                || $char === "\n"
+                || $char === "\r"
+                || $char === "\f"
+                || $char === "\v"
+            ) {
                 return $this->tokenizeWhitespace();
             }
         }
@@ -258,7 +269,11 @@ final class Tokenizer
 
         return new Token(
             TokenType::WHITESPACE,
-            substr($this->source, $start, $len),
+            substr(
+                $this->source,
+                $start,
+                $len,
+            ),
             $line,
             $column,
             $start,
@@ -327,7 +342,11 @@ final class Tokenizer
 
         return new Token(
             $type,
-            str_replace(["\r\n", "\r", "\f"], "\n", $value),
+            str_replace(
+                ["\r\n", "\r", "\f"],
+                "\n",
+                $value,
+            ),
             $line,
             $column,
             $start,
@@ -346,7 +365,9 @@ final class Tokenizer
         $start = $this->position;
 
         // Try hex chars first
-        while ($this->position < $this->length && $this->isHexDigit($this->source[$this->position])) {
+        while ($this->position < $this->length && $this->isHexDigit(
+            $this->source[$this->position],
+        )) {
             $this->position++;
         }
 
@@ -403,7 +424,11 @@ final class Tokenizer
 
             return new Token(
                 TokenType::HASH,
-                substr($this->source, $start, $count),
+                substr(
+                    $this->source,
+                    $start,
+                    $count,
+                ),
                 $line,
                 $column,
                 $tokenStart,
@@ -428,7 +453,11 @@ final class Tokenizer
 
         return new Token(
             TokenType::HASH,
-            substr($this->source, $start, $count),
+            substr(
+                $this->source,
+                $start,
+                $count,
+            ),
             $line,
             $column,
             $tokenStart,
@@ -474,7 +503,9 @@ final class Tokenizer
 
             $this->advance();
 
-            while ($this->position < $this->length && $this->isDigit($this->source[$this->position])) {
+            while ($this->position < $this->length && $this->isDigit(
+                $this->source[$this->position],
+            )) {
                 $value .= $this->source[$this->position];
 
                 $this->advance();
@@ -483,7 +514,9 @@ final class Tokenizer
 
         if ($sawWildcard && (
             $this->isAlpha($this->source[$this->position] ?? '')
-            || (($this->source[$this->position] ?? '') === '-' && $this->isAlpha($this->peekChar()))
+            || (($this->source[$this->position] ?? '') === '-' && $this->isAlpha(
+                $this->peekChar(),
+            ))
         )) {
             $value .= ' ';
         }
@@ -780,14 +813,20 @@ final class Tokenizer
                     break;
                 }
 
-                if ($next === '.' && $this->position + 2 < $this->length
-                    && $this->isDigit($this->source[$this->position + 2])) {
+                if (
+                    $next === '.'
+                    && $this->position + 2 < $this->length
+                    && $this->isDigit($this->source[$this->position + 2])
+                ) {
                     break;
                 }
 
                 if (
                     ! $hasUnitChars
-                    && ($next === '-' || ! $this->isNameStartCodePoint($next))
+                    && (
+                        $next === '-'
+                        || ! $this->isNameStartCodePoint($next)
+                    )
                 ) {
                     break;
                 }
@@ -804,7 +843,11 @@ final class Tokenizer
 
         return new Token(
             TokenType::NUMBER,
-            substr($this->source, $start, $count),
+            substr(
+                $this->source,
+                $start,
+                $count,
+            ),
             $line,
             $column,
             $start,
@@ -835,7 +878,8 @@ final class Tokenizer
         }
 
         if (
-            ($next === '+' || $next === '-')
+            ($next === '+'
+                || $next === '-')
             && $this->position + 2 < $this->length
             && $this->isDigit($this->source[$this->position + 2])
         ) {
@@ -999,7 +1043,10 @@ final class Tokenizer
                     ! $this->isNameStartCodePoint($next)
                     && ! $this->isDigit($next)
                     && $next !== '\\'
-                    && ($next !== '#' || $this->peekChar() !== '{')
+                    && (
+                        $next !== '#'
+                        || $this->peekChar() !== '{'
+                    )
                 ) {
                     return '\0 ';
                 }
@@ -1093,7 +1140,9 @@ final class Tokenizer
 
     private function normalizeIdentifierEscapedCodePoint(int $codePoint): string
     {
-        if ($codePoint === 0 || $codePoint > 0x10FFFF || $this->isIdentifierCodePoint($codePoint)) {
+        if ($codePoint === 0 || $codePoint > 0x10FFFF || $this->isIdentifierCodePoint(
+            $codePoint,
+        )) {
             return StringEscapeDecoder::codePointToUtf8($codePoint);
         }
 
@@ -1133,7 +1182,11 @@ final class Tokenizer
         while ($this->position < $this->length) {
             $char = $this->source[$this->position];
 
-            if ($char === '\\' && in_array($this->peekChar(), ['\\', ':'], true)) {
+            if ($char === '\\' && in_array(
+                $this->peekChar(),
+                ['\\', ':'],
+                true,
+            )) {
                 $this->position += 2;
 
                 continue;
@@ -1164,7 +1217,11 @@ final class Tokenizer
 
         return new Token(
             TokenType::CSS_VARIABLE,
-            substr($this->source, $start, $count),
+            substr(
+                $this->source,
+                $start,
+                $count,
+            ),
             $line,
             $column,
             $start,
@@ -1295,13 +1352,27 @@ final class Tokenizer
         while ($i >= 0) {
             $ch = $this->source[$i];
 
-            if ($ch === ' ' || $ch === "\t" || $ch === "\n" || $ch === "\r" || $ch === "\f" || $ch === "\v") {
+            if (
+                $ch === ' '
+                || $ch === "\t"
+                || $ch === "\n"
+                || $ch === "\r"
+                || $ch === "\f"
+                || $ch === "\v"
+            ) {
                 --$i;
 
                 continue;
             }
 
-            if ($this->isAlnum($ch) || $ch === '_' || $ch === ')' || $ch === ']' || $ch === '%' || $ch === '}') {
+            if (
+                $this->isAlnum($ch)
+                || $ch === '_'
+                || $ch === ')'
+                || $ch === ']'
+                || $ch === '%'
+                || $ch === '}'
+            ) {
                 return false;
             }
 
@@ -1334,7 +1405,14 @@ final class Tokenizer
         if ($this->position >= 2) {
             $beforeColon = $this->source[$this->position - 2];
 
-            if ($this->isAlnum($beforeColon) || in_array($beforeColon, ['}', '"', "'"], true)) {
+            if (
+                $this->isAlnum($beforeColon)
+                || in_array(
+                    $beforeColon,
+                    ['}', '"', "'"],
+                    true,
+                )
+            ) {
                 return false;
             }
         }

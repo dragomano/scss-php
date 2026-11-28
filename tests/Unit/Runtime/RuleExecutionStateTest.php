@@ -24,7 +24,9 @@ describe('Rule execution state', function () {
         $parent->ruleExecutionState()->setExtendDirectiveContext('@supports (display: grid)');
 
         expect((new Scope($child))->ruleExecutionState()->extendDirectiveContext())->toBe('')
-            ->and($parent->ruleExecutionState()->extendDirectiveContext())->toBe('@supports (display: grid)')
+            ->and($parent->ruleExecutionState()->extendDirectiveContext())->toBe(
+                '@supports (display: grid)',
+            )
             ->and((new Scope())->ruleExecutionState()->extendDirectiveContext())->toBe('');
     });
 
@@ -120,28 +122,31 @@ describe('Rule execution state', function () {
             ->and($child->getVariables())->toBe([]);
     });
 
-    it('preserves raw selector text and inherits later parent changes', function (string $selector) {
-        $parent = new RuleExecutionState();
-        $child  = new RuleExecutionState(new RuleExecutionState($parent));
-        $other  = new RuleExecutionState();
+    it(
+        'preserves raw selector text and inherits later parent changes',
+        function (string $selector) {
+            $parent = new RuleExecutionState();
+            $child  = new RuleExecutionState(new RuleExecutionState($parent));
+            $other  = new RuleExecutionState();
 
-        $parent->setParentSelector($selector);
-        $snapshot = $child->parentSelector();
+            $parent->setParentSelector($selector);
+            $snapshot = $child->parentSelector();
 
-        expect($snapshot)->toBe($selector)
-            ->and($other->parentSelector())->toBeNull();
+            expect($snapshot)->toBe($selector)
+                ->and($other->parentSelector())->toBeNull();
 
-        $parent->setParentSelector('.next');
+            $parent->setParentSelector('.next');
 
-        expect($child->parentSelector())->toBe('.next')
-            ->and($snapshot)->toBe($selector);
+            expect($child->parentSelector())->toBe('.next')
+                ->and($snapshot)->toBe($selector);
 
-        $child->setParentSelector('');
-        $parent->setParentSelector('.later');
+            $child->setParentSelector('');
+            $parent->setParentSelector('.later');
 
-        expect($child->parentSelector())->toBe('')
-            ->and($parent->parentSelector())->toBe('.later');
-    })->with([
+            expect($child->parentSelector())->toBe('')
+                ->and($parent->parentSelector())->toBe('.later');
+        },
+    )->with([
         '',
         '0',
         '  .parent  ',
@@ -166,103 +171,124 @@ describe('Rule execution state', function () {
 
         expect($rule->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeFalse();
 
-        $root->ruleExecutionState()->setAtRuleStack([AtRuleContextEntry::directive('media', 'screen')]);
+        $root->ruleExecutionState()->setAtRuleStack(
+            [AtRuleContextEntry::directive('media', 'screen')],
+        );
 
         expect($rule->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeTrue();
 
-        $directive->ruleExecutionState()->setAtRuleStack([AtRuleContextEntry::supports('(display: grid)')]);
+        $directive->ruleExecutionState()->setAtRuleStack(
+            [AtRuleContextEntry::supports('(display: grid)')],
+        );
 
-        expect($directive->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeFalse();
+        expect(
+            $directive->ruleExecutionState()->isEnclosingRuleCloserThanAtRule(),
+        )->toBeFalse();
 
         $innerRule->ruleExecutionState()->setParentSelector('.rule .inner');
 
-        expect((new Scope($innerRule))->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeTrue();
+        expect(
+            (new Scope($innerRule))->ruleExecutionState()->isEnclosingRuleCloserThanAtRule(),
+        )->toBeTrue();
 
         $rule->ruleExecutionState()->setAtRuleStack([]);
 
         expect($rule->ruleExecutionState()->isEnclosingRuleCloserThanAtRule())->toBeTrue();
     });
 
-    it('stops direct at-root context at a new rule while retaining the enclosing exclusion', function () {
-        $root      = new Scope();
-        $atRoot    = new Scope($root);
-        $innerRule = new Scope($atRoot);
+    it(
+        'stops direct at-root context at a new rule while retaining the enclosing exclusion',
+        function () {
+            $root      = new Scope();
+            $atRoot    = new Scope($root);
+            $innerRule = new Scope($atRoot);
 
-        expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeFalse()
-            ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeFalse();
+            expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeFalse()
+                ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeFalse();
 
-        $root->ruleExecutionState()->setParentSelector('.outer');
+            $root->ruleExecutionState()->setParentSelector('.outer');
 
-        $atRoot->ruleExecutionState()->markAtRootWithoutRule();
+            $atRoot->ruleExecutionState()->markAtRootWithoutRule();
 
-        expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeTrue()
-            ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeTrue();
+            expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeTrue()
+                ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeTrue();
 
-        $innerRule->ruleExecutionState()->setParentSelector('');
+            $innerRule->ruleExecutionState()->setParentSelector('');
 
-        expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeFalse()
-            ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeTrue();
+            expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeFalse()
+                ->and($innerRule->ruleExecutionState()->atRootExcludesRule())->toBeTrue();
 
-        $innerRule->ruleExecutionState()->markAtRootWithoutRule();
+            $innerRule->ruleExecutionState()->markAtRootWithoutRule();
 
-        expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeTrue();
-    });
+            expect($innerRule->ruleExecutionState()->isInsideAtRootWithoutRule())->toBeTrue();
+        },
+    );
 
-    it('detects inherited vendor keyframes and allows an empty stack to shadow them', function () {
-        $parent = new Scope();
-        $child  = new Scope($parent);
-        $state  = $parent->ruleExecutionState();
+    it(
+        'detects inherited vendor keyframes and allows an empty stack to shadow them',
+        function () {
+            $parent = new Scope();
+            $child  = new Scope($parent);
+            $state  = $parent->ruleExecutionState();
 
-        expect($child->ruleExecutionState()->isInsideKeyframes())->toBeFalse();
-        $state->setAtRuleStack([
-            AtRuleContextEntry::supports('(display: grid)'),
-            AtRuleContextEntry::directive('media', 'screen'),
-        ]);
+            expect($child->ruleExecutionState()->isInsideKeyframes())->toBeFalse();
+            $state->setAtRuleStack([
+                AtRuleContextEntry::supports('(display: grid)'),
+                AtRuleContextEntry::directive('media', 'screen'),
+            ]);
 
-        expect($child->ruleExecutionState()->isInsideKeyframes())->toBeFalse();
+            expect($child->ruleExecutionState()->isInsideKeyframes())->toBeFalse();
 
-        $state->setAtRuleStack([AtRuleContextEntry::directive('-webkit-keyframes', 'pulse')]);
-        expect($child->ruleExecutionState()->isInsideKeyframes())->toBeTrue();
+            $state->setAtRuleStack(
+                [AtRuleContextEntry::directive('-webkit-keyframes', 'pulse')],
+            );
+            expect($child->ruleExecutionState()->isInsideKeyframes())->toBeTrue();
 
-        $child->ruleExecutionState()->setAtRuleStack([]);
-        expect($child->ruleExecutionState()->isInsideKeyframes())->toBeFalse()
-            ->and($state->isInsideKeyframes())->toBeTrue();
-    });
+            $child->ruleExecutionState()->setAtRuleStack([]);
+            expect($child->ruleExecutionState()->isInsideKeyframes())->toBeFalse()
+                ->and($state->isInsideKeyframes())->toBeTrue();
+        },
+    );
 
-    it('inherits at-root flags dynamically and lets local false override the parent', function () {
-        $parent      = new Scope();
-        $child       = new Scope(new Scope($parent));
-        $parentState = $parent->ruleExecutionState();
-        $childState  = $child->ruleExecutionState();
+    it(
+        'inherits at-root flags dynamically and lets local false override the parent',
+        function () {
+            $parent      = new Scope();
+            $child       = new Scope(new Scope($parent));
+            $parentState = $parent->ruleExecutionState();
+            $childState  = $child->ruleExecutionState();
 
-        expect($childState->atRootContext())->toBeNull()
-            ->and($childState->stripsIncludedRuleParent())->toBeFalse();
+            expect($childState->atRootContext())->toBeNull()
+                ->and($childState->stripsIncludedRuleParent())->toBeFalse();
 
-        $parentState->setAtRootContext(true);
-        $parentState->setStripIncludedRuleParent(true);
+            $parentState->setAtRootContext(true);
+            $parentState->setStripIncludedRuleParent(true);
 
-        expect($childState->atRootContext())->toBeTrue()
-            ->and($childState->stripsIncludedRuleParent())->toBeTrue();
+            expect($childState->atRootContext())->toBeTrue()
+                ->and($childState->stripsIncludedRuleParent())->toBeTrue();
 
-        $parentState->setAtRootContext(false);
-        $parentState->setStripIncludedRuleParent(false);
+            $parentState->setAtRootContext(false);
+            $parentState->setStripIncludedRuleParent(false);
 
-        expect($childState->atRootContext())->toBeFalse()
-            ->and($childState->stripsIncludedRuleParent())->toBeFalse();
+            expect($childState->atRootContext())->toBeFalse()
+                ->and($childState->stripsIncludedRuleParent())->toBeFalse();
 
-        $childState->setAtRootContext(false);
-        $childState->setStripIncludedRuleParent(false);
+            $childState->setAtRootContext(false);
+            $childState->setStripIncludedRuleParent(false);
 
-        $parentState->setAtRootContext(true);
-        $parentState->setStripIncludedRuleParent(true);
+            $parentState->setAtRootContext(true);
+            $parentState->setStripIncludedRuleParent(true);
 
-        expect($childState->atRootContext())->toBeFalse()
-            ->and($childState->stripsIncludedRuleParent())->toBeFalse()
-            ->and($parentState->atRootContext())->toBeTrue()
-            ->and($parentState->stripsIncludedRuleParent())->toBeTrue()
-            ->and((new Scope())->ruleExecutionState()->atRootContext())->toBeNull()
-            ->and((new Scope())->ruleExecutionState()->stripsIncludedRuleParent())->toBeFalse()
-            ->and($parent->getVariables())->toBe([])
-            ->and($child->getVariables())->toBe([]);
-    });
+            expect($childState->atRootContext())->toBeFalse()
+                ->and($childState->stripsIncludedRuleParent())->toBeFalse()
+                ->and($parentState->atRootContext())->toBeTrue()
+                ->and($parentState->stripsIncludedRuleParent())->toBeTrue()
+                ->and((new Scope())->ruleExecutionState()->atRootContext())->toBeNull()
+                ->and(
+                    (new Scope())->ruleExecutionState()->stripsIncludedRuleParent(),
+                )->toBeFalse()
+                ->and($parent->getVariables())->toBe([])
+                ->and($child->getVariables())->toBe([]);
+        },
+    );
 });

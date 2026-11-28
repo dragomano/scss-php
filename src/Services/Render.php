@@ -410,7 +410,11 @@ final readonly class Render
             $result,
             1,
             0,
-            $this->sourceMapping->remapMappingsAfterOptimization($chunk->mappings, $chunk->content(), $result),
+            $this->sourceMapping->remapMappingsAfterOptimization(
+                $chunk->mappings,
+                $chunk->content(),
+                $result,
+            ),
         );
     }
 

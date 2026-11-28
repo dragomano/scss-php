@@ -17,16 +17,19 @@ final readonly class ImportedCallable
     ) {}
 
     /** @return self<T> */
-    public function withStarUse(CallableDefinition|BuiltinFunctionBinding|BuiltinMixinBinding $callable): self
-    {
+    public function withStarUse(
+        CallableDefinition|BuiltinFunctionBinding|BuiltinMixinBinding $callable,
+    ): self {
         return ! $this->isStarUse || $this->callable === $callable || $this->isAmbiguous
             ? $this
             : new self($this->callable, true, true);
     }
 
     /** @return T */
-    public function resolve(string $name, ModuleMemberKind $kind): CallableDefinition|BuiltinFunctionBinding|BuiltinMixinBinding
-    {
+    public function resolve(
+        string $name,
+        ModuleMemberKind $kind,
+    ): CallableDefinition|BuiltinFunctionBinding|BuiltinMixinBinding {
         if ($this->isAmbiguous) {
             throw ModuleResolutionException::ambiguousMember($name, $kind);
         }

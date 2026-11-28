@@ -93,7 +93,10 @@ final readonly class ValueComparator
                 && $this->itemsEqual($left->arguments, $right->arguments));
         }
 
-        if ($left instanceof SassCalculationOperation || $right instanceof SassCalculationOperation) {
+        if (
+            $left instanceof SassCalculationOperation
+            || $right instanceof SassCalculationOperation
+        ) {
             return $left instanceof SassCalculationOperation
                 && $right instanceof SassCalculationOperation
                 && $left->operator === $right->operator
@@ -101,7 +104,10 @@ final readonly class ValueComparator
                 && $this->valuesEqual($left->right, $right->right);
         }
 
-        if ($left instanceof SassCalculationSequence || $right instanceof SassCalculationSequence) {
+        if (
+            $left instanceof SassCalculationSequence
+            || $right instanceof SassCalculationSequence
+        ) {
             return $left instanceof SassCalculationSequence
                 && $right instanceof SassCalculationSequence
                 && $left->separator === $right->separator
@@ -131,8 +137,15 @@ final readonly class ValueComparator
             return $this->mapsEqual($left, $right);
         }
 
-        if (($left instanceof SassList && $left->bracketed && $right instanceof SassMap)
-            || ($right instanceof SassList && $right->bracketed && $left instanceof SassMap)
+        if (
+            ($left instanceof SassList
+                && $left->bracketed
+                && $right instanceof SassMap)
+            || (
+                $right instanceof SassList
+                && $right->bracketed
+                && $left instanceof SassMap
+            )
         ) {
             return false;
         }

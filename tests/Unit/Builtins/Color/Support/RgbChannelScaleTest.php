@@ -7,7 +7,12 @@ use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
 
 describe('RgbChannelScale', function (): void {
     it('converts byte channels to the normalized range', function (): void {
-        $normalized = RgbChannelScale::toNormalized(new RgbColor(r: 51.0, g: 102.0, b: 153.0, a: 0.5));
+        $normalized = RgbChannelScale::toNormalized(new RgbColor(
+            r: 51.0,
+            g: 102.0,
+            b: 153.0,
+            a: 0.5,
+        ), );
 
         expect($normalized->rValue())->toBeCloseTo(0.2, 10)
             ->and($normalized->gValue())->toBeCloseTo(0.4, 10)
@@ -25,7 +30,12 @@ describe('RgbChannelScale', function (): void {
     });
 
     it('round-trips byte channels without loss', function (): void {
-        $rgb = new RgbColor(r: 200.0, g: 10.0, b: 45.0, a: 1.0);
+        $rgb = new RgbColor(
+            r: 200.0,
+            g: 10.0,
+            b: 45.0,
+            a: 1.0,
+        );
 
         $roundTrip = RgbChannelScale::toByte(RgbChannelScale::toNormalized($rgb));
 

@@ -20,7 +20,9 @@ final readonly class ColorChannelList
     {
         $space = ColorChannelSchema::spaceForFunction($function);
 
-        return $space !== null && ($argumentCount === 1 || ! ColorChannelSchema::isLegacySpace($space));
+        return $space !== null && ($argumentCount === 1 || ! ColorChannelSchema::isLegacySpace(
+            $space,
+        ));
     }
 
     public static function preserveAlpha(AstNode $input): AstNode
@@ -50,10 +52,15 @@ final readonly class ColorChannelList
                 return $input;
             }
 
-            return new ListNode([
-                new ListNode(array_slice($items, 0, $index), 'space'),
-                $items[$index + 1],
-            ], 'slash', parenthesized: $input->parenthesized, isComputed: $input->isComputed);
+            return new ListNode(
+                [
+                    new ListNode(array_slice($items, 0, $index), 'space'),
+                    $items[$index + 1],
+                ],
+                'slash',
+                parenthesized: $input->parenthesized,
+                isComputed: $input->isComputed,
+            );
         }
 
         return $input;

@@ -22,7 +22,10 @@ describe('Meta call keyword forwarding', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
@@ -32,7 +35,11 @@ describe('Meta call keyword forwarding', function () {
               value: ok;
             }
             CSS;
-            expect($compiler->compileString('@use "sass:meta"; @function f($x) { @return $x; } .recovered { value:meta.call(meta.get-function("f"),ok); }'))
+            expect(
+                $compiler->compileString(
+                    '@use "sass:meta"; @function f($x) { @return $x; } .recovered { value:meta.call(meta.get-function("f"),ok); }',
+                ),
+            )
                 ->toEqualCss($style === Style::EXPANDED ? $recovered : '.recovered{value:ok}');
 
             return;

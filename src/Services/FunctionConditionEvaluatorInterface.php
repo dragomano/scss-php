@@ -9,5 +9,10 @@ use Bugo\SCSS\Runtime\Environment;
 
 interface FunctionConditionEvaluatorInterface
 {
-    public function evaluate(string $condition, Environment $env, ?int $line = null, ?AstNode $origin = null): bool;
+    public function evaluate(
+        string $condition,
+        Environment $env,
+        ?int $line = null,
+        ?AstNode $origin = null,
+    ): bool;
 }

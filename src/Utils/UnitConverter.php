@@ -156,8 +156,11 @@ final class UnitConverter
         [$leftNumerator, $leftDenominator]   = self::parseParts($left);
         [$rightNumerator, $rightDenominator] = self::parseParts($right);
 
-        if (count($leftNumerator) !== 1 || $leftDenominator !== []
-            || count($rightNumerator) !== 1 || $rightDenominator !== []
+        if (
+            count($leftNumerator) !== 1
+            || $leftDenominator !== []
+            || count($rightNumerator) !== 1
+            || $rightDenominator !== []
         ) {
             return false;
         }
@@ -190,8 +193,11 @@ final class UnitConverter
         return $baseValue / (float) $to['factor'];
     }
 
-    private static function convertCompound(float $value, string $fromUnit, string $toUnit): float
-    {
+    private static function convertCompound(
+        float $value,
+        string $fromUnit,
+        string $toUnit,
+    ): float {
         [$fromNumerator, $fromDenominator] = self::parseParts($fromUnit);
         [$toNumerator, $toDenominator]     = self::parseParts($toUnit);
 
@@ -204,8 +210,12 @@ final class UnitConverter
      * @param array<int, string> $fromParts
      * @param array<int, string> $toParts
      */
-    private static function convertParts(float $value, array $fromParts, array $toParts, bool $numerator): float
-    {
+    private static function convertParts(
+        float $value,
+        array $fromParts,
+        array $toParts,
+        bool $numerator,
+    ): float {
         $used = [];
 
         foreach ($fromParts as $fromPart) {
@@ -225,8 +235,12 @@ final class UnitConverter
         return $value;
     }
 
-    private static function convertKnownPart(float $value, string $fromUnit, string $toUnit, bool $numerator): float
-    {
+    private static function convertKnownPart(
+        float $value,
+        string $fromUnit,
+        string $toUnit,
+        bool $numerator,
+    ): float {
         $from = self::CONVERSIONS[$fromUnit] ?? null;
         $to   = self::CONVERSIONS[$toUnit] ?? null;
 

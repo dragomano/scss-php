@@ -101,7 +101,9 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                 continue;
             }
 
-            if (BubblingNodeNormalizer::isBubbling($child) && ! $scope->ruleExecutionState()->isInsideKeyframes()) {
+            if (BubblingNodeNormalizer::isBubbling(
+                $child,
+            ) && ! $scope->ruleExecutionState()->isInsideKeyframes()) {
                 if ($ruleCtx->hasRenderedChildren) {
                     $ruleCtx->output = $this->render->trimTrailingNewlines($ruleCtx->output);
 
@@ -119,7 +121,10 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
 
                     if ($interleavedChunk !== null) {
                         if ($ruleCtx->output !== '') {
-                            $this->render->appendChunk($ruleCtx->output, "\n" . Render::CONTINUATION_MARK);
+                            $this->render->appendChunk(
+                                $ruleCtx->output,
+                                "\n" . Render::CONTINUATION_MARK,
+                            );
                         }
 
                         $this->chunks->appendResolvedChunk($ruleCtx->output, $interleavedChunk);
@@ -166,14 +171,19 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
             }
 
             if ($atRootStackIndex >= 0) {
-                $deferredAtRootCount = count($outputState->deferral->atRootStack[$atRootStackIndex]);
+                $deferredAtRootCount = count(
+                    $outputState->deferral->atRootStack[$atRootStackIndex],
+                );
             }
 
             $this->assertCompilableRuleChild($child);
 
             $savedPosition = null;
 
-            if ($this->render->collectSourceMappings() && ! $child instanceof DeclarationNode) {
+            if (
+                $this->render->collectSourceMappings()
+                && ! $child instanceof DeclarationNode
+            ) {
                 $savedPosition = $this->render->savePosition();
             }
 
@@ -182,7 +192,10 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
             );
 
             if ($compiled !== '' && ! $ruleCtx->omitOwnRuleOutput) {
-                if ($child instanceof CommentNode && $child->layoutLine() === $lastRenderedLine) {
+                if (
+                    $child instanceof CommentNode
+                    && $child->layoutLine() === $lastRenderedLine
+                ) {
                     $this->renderRuleOpeningIfNeeded($ruleCtx);
 
                     if ($savedPosition !== null) {
@@ -203,7 +216,10 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                     $lastRenderedLine = $child->layoutLine();
                 } else {
                     if ($savedPosition !== null) {
-                        $deferredChunk = $this->render->createDeferredChunk($compiled, $savedPosition);
+                        $deferredChunk = $this->render->createDeferredChunk(
+                            $compiled,
+                            $savedPosition,
+                        );
 
                         $this->render->restorePosition($savedPosition);
 

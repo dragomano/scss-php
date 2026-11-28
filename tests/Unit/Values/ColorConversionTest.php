@@ -10,17 +10,24 @@ use const INF as FLOAT_INF;
 use const NAN as FLOAT_NAN;
 
 describe('Color conversion', function () {
-    it('converts numeric channels to every supported space', function (string $space, array $expected) {
-        $source = new SassColor('rgb', [51.0, 102.0, 153.0], 0.7);
-        $result = $source->toSpace($space);
+    it(
+        'converts numeric channels to every supported space',
+        function (string $space, array $expected) {
+            $source = new SassColor(
+                'rgb',
+                [51.0, 102.0, 153.0],
+                0.7,
+            );
+            $result = $source->toSpace($space);
 
-        expect($result->space)->toBe($space === 'xyz-d65' ? 'xyz' : $space)
-            ->and($result->alpha)->toBe(0.7);
+            expect($result->space)->toBe($space === 'xyz-d65' ? 'xyz' : $space)
+                ->and($result->alpha)->toBe(0.7);
 
-        foreach ($expected as $index => $channel) {
-            expect($result->channels[$index])->toBeCloseTo($channel, 1e-8);
-        }
-    })->with([
+            foreach ($expected as $index => $channel) {
+                expect($result->channels[$index])->toBeCloseTo($channel, 1e-8);
+            }
+        },
+    )->with([
         ['rgb', [51.0, 102.0, 153.0]],
         ['hsl', [210.0, 50.0, 40.0]],
         ['hwb', [210.0, 20.0, 40.0]],
@@ -40,20 +47,27 @@ describe('Color conversion', function () {
         ['xyz-d65', [0.1186553058, 0.1250592561, 0.3192661072]],
     ]);
 
-    it('normalizes NaN at the destination construction boundary without changing raw RGB conversion', function () {
-        $input    = new SassColor('hsl', [30.0, FLOAT_INF, FLOAT_INF], 0.0);
-        $snapshot = serialize($input);
-        $rgb      = $input->toSpace('rgb');
-        $srgb     = $input->toSpace('srgb');
+    it(
+        'normalizes NaN at the destination construction boundary without changing raw RGB conversion',
+        function () {
+            $input    = new SassColor(
+                'hsl',
+                [30.0, FLOAT_INF, FLOAT_INF],
+                0.0,
+            );
+            $snapshot = serialize($input);
+            $rgb      = $input->toSpace('rgb');
+            $srgb     = $input->toSpace('srgb');
 
-        foreach ($rgb->channels as $channel) {
-            expect($channel)->toBeNan();
-        }
+            foreach ($rgb->channels as $channel) {
+                expect($channel)->toBeNan();
+            }
 
-        expect($srgb->channels)->toBe([0.0, 0.0, 0.0])
-            ->and($srgb->alpha)->toBe(0.0)
-            ->and(serialize($input))->toBe($snapshot);
-    });
+            expect($srgb->channels)->toBe([0.0, 0.0, 0.0])
+                ->and($srgb->alpha)->toBe(0.0)
+                ->and(serialize($input))->toBe($snapshot);
+        },
+    );
 
     it('distinguishes a normalized NaN chroma from an originally powerless hue', function () {
         $nan   = (new SassColor('oklab', [FLOAT_NAN, FLOAT_NAN, FLOAT_NAN]))->toSpace('oklch');
@@ -65,22 +79,29 @@ describe('Color conversion', function () {
             ->and($black->isMissing('hue'))->toBeTrue();
     });
 
-    it('carries missing components through conversion without changing the source', function (string $space, array $channels, string $target, array $expected) {
-        $source = new SassColor($space, $channels, 0.7);
-        $result = $source->toSpace($target);
+    it(
+        'carries missing components through conversion without changing the source',
+        function (string $space, array $channels, string $target, array $expected) {
+            $source = new SassColor(
+                $space,
+                $channels,
+                0.7,
+            );
+            $result = $source->toSpace($target);
 
-        foreach ($expected as $index => $channel) {
-            if ($channel === null) {
-                expect($result->channels[$index])->toBeNull();
-            } else {
-                expect($result->channels[$index])->toBeCloseTo($channel, 1e-8);
+            foreach ($expected as $index => $channel) {
+                if ($channel === null) {
+                    expect($result->channels[$index])->toBeNull();
+                } else {
+                    expect($result->channels[$index])->toBeCloseTo($channel, 1e-8);
+                }
             }
-        }
 
-        expect($source->channels)->toBe($channels)
-            ->and($source->space)->toBe($space)
-            ->and($result->alpha)->toBe(0.7);
-    })->with([
+            expect($source->channels)->toBe($channels)
+                ->and($source->space)->toBe($space)
+                ->and($result->alpha)->toBe(0.7);
+        },
+    )->with([
         ['rgb', [null, 102.0, 153.0], 'display-p3', [null, 0.3936449151, 0.5835319538]],
         ['srgb', [0.2, null, 0.6], 'xyz-d50', [0.0600130245, null, 0.2279349975]],
         ['srgb', [null, null, null], 'hwb', [0.0, 0.0, 0.0]],
@@ -107,7 +128,14 @@ describe('Color conversion', function () {
 
     it('preserves missing channels and output hints when the space is unchanged', function () {
         $hint  = new SassCssFunction('hsl', []);
-        $color = new SassColor('hsl', [30.0, null, 50.0], null, 'hsl', [0.5, 0.5, 0.5], $hint);
+        $color = new SassColor(
+            'hsl',
+            [30.0, null, 50.0],
+            null,
+            'hsl',
+            [0.5, 0.5, 0.5],
+            $hint,
+        );
 
         expect($color->toSpace('hsl'))->toBe($color)
             ->and($color->toSpace('HSL'))->toBe($color)
@@ -118,7 +146,18 @@ describe('Color conversion', function () {
     });
 
     it('canonicalizes xyz aliases without performing a conversion', function () {
-        $color  = new SassColor('xyz-d65', [0.1, null, 0.3], null, 'xyz-d65', [0.1, 0.2, 0.3], 'hint');
+        $color  = new SassColor(
+            'xyz-d65',
+            [0.1, null, 0.3],
+            null,
+            'xyz-d65',
+            [
+                0.1,
+                0.2,
+                0.3,
+            ],
+            'hint',
+        );
         $result = $color->toSpace('XYZ');
 
         expect($result->space)->toBe('xyz')
@@ -131,18 +170,36 @@ describe('Color conversion', function () {
             ->and($color->space)->toBe('xyz-d65');
     });
 
-    it('fills missing alpha only when converting to a different space', function (string $space) {
-        $source = new SassColor('oklch', [0.5, 0.1, null], null);
-        $result = $source->toSpace($space);
+    it(
+        'fills missing alpha only when converting to a different space',
+        function (string $space) {
+            $source = new SassColor(
+                'oklch',
+                [0.5, 0.1, null],
+                null,
+            );
+            $result = $source->toSpace($space);
 
-        expect($result->alpha)->toBe(0.0)
-            ->and($result->isMissing('alpha'))->toBeFalse()
-            ->and($source->alpha)->toBeNull()
-            ->and($source->toSpace('oklch'))->toBe($source);
-    })->with(['rgb', 'hsl', 'hwb', 'srgb', 'lab', 'lch', 'oklab', 'xyz']);
+            expect($result->alpha)->toBe(0.0)
+                ->and($result->isMissing('alpha'))->toBeFalse()
+                ->and($source->alpha)->toBeNull()
+                ->and($source->toSpace('oklch'))->toBe($source);
+        },
+    )->with(['rgb', 'hsl', 'hwb', 'srgb', 'lab', 'lch', 'oklab', 'xyz']);
 
     it('uses precise srgb origins and drops stale metadata after conversion', function () {
-        $source = new SassColor('hwb', [210.0, 20.0, 40.0], 0.3, 'hwb', [1.2, -0.1, 0.5], '#369');
+        $source = new SassColor(
+            'hwb',
+            [210.0, 20.0, 40.0],
+            0.3,
+            'hwb',
+            [
+                1.2,
+                -0.1,
+                0.5,
+            ],
+            '#369',
+        );
         $result = $source->toSpace('rgb');
 
         expect($result->channels)->toBe([306.0, -25.5, 127.5])
@@ -155,7 +212,11 @@ describe('Color conversion', function () {
     });
 
     it('retains out of gamut channels through round trips', function () {
-        $source    = new SassColor('display-p3', [1.2, -0.1, 0.5], 0.1234567890123);
+        $source    = new SassColor(
+            'display-p3',
+            [1.2, -0.1, 0.5],
+            0.1234567890123,
+        );
         $converted = $source->toSpace('srgb');
         $restored  = $converted->toSpace('display-p3');
 
@@ -171,14 +232,25 @@ describe('Color conversion', function () {
     it('rejects unsupported source and target spaces', function () {
         $color = new SassColor('rgb', [1.0, 2.0, 3.0]);
 
-        expect(fn() => $color->toSpace('unknown'))->toThrow(UnsupportedColorSpaceException::class)
-            ->and(fn() => (new SassColor('unknown', [1.0, 2.0, 3.0]))->toSpace('rgb'))->toThrow(UnsupportedColorSpaceException::class);
+        expect(fn() => $color->toSpace('unknown'))->toThrow(
+            UnsupportedColorSpaceException::class,
+        )
+            ->and(fn() => (new SassColor('unknown', [1.0, 2.0, 3.0]))->toSpace('rgb'))->toThrow(
+                UnsupportedColorSpaceException::class,
+            );
     });
 
-    it('preserves missing components and alpha in a same-space component conversion', function () {
-        $result = \Bugo\SCSS\Values\ColorConversion::convertComponents('xyz-d65', [null, 0.25, 0.75], null, 'xyz');
+    it(
+        'preserves missing components and alpha in a same-space component conversion',
+        function () {
+            $result = \Bugo\SCSS\Values\ColorConversion::convertComponents(
+                'xyz-d65',
+                [null, 0.25, 0.75],
+                null,
+                'xyz',
+            );
 
-        expect($result)->toBe([[null, 0.25, 0.75], null]);
-    });
-
+            expect($result)->toBe([[null, 0.25, 0.75], null]);
+        },
+    );
 });

@@ -19,35 +19,40 @@ describe('OutputState', function () {
             ->and($state->extends->pendingExtends)->toBe([]);
     });
 
-    it('starts clean output collections and restores them after a nested compilation', function () {
-        $state = new OutputState();
+    it(
+        'starts clean output collections and restores them after a nested compilation',
+        function () {
+            $state = new OutputState();
 
-        $state->extends->extendMap['selector'] = ['replaced'];
-        $state->extends->pendingExtends[] = ['target' => 'a', 'source' => 'b', 'context' => 'c'];
-        $state->deferral->atRootStack[] = ['chunk'];
-        $state->deferral->bubblingStack[] = ['chunk'];
-        $state->deferral->atRuleStack[] = [new DeferredAtRuleChunk(1, 'x')];
-        $state->extends->selectorContexts['sel'] = ['ctx' => true];
+            $state->extends->extendMap['selector'] = ['replaced'];
+            $state->extends->pendingExtends[] = ['target' => 'a', 'source' => 'b', 'context' => 'c'];
+            $state->deferral->atRootStack[] = ['chunk'];
+            $state->deferral->bubblingStack[] = ['chunk'];
+            $state->deferral->atRuleStack[] = [new DeferredAtRuleChunk(1, 'x')];
+            $state->extends->selectorContexts['sel'] = ['ctx' => true];
 
-        $ctx = new CompilerContext(
-            currentSession: new CompilationSession(outputState: $state),
-        );
+            $ctx = new CompilerContext(currentSession: new CompilationSession(
+                outputState: $state,
+            ), );
 
-        $previous = $ctx->enterCompilation('next.scss');
-        $state    = $ctx->session()->outputState;
+            $previous = $ctx->enterCompilation('next.scss');
+            $state    = $ctx->session()->outputState;
 
-        expect($state->extends->extendMap)->toBe([])
-            ->and($state->deferral->atRootStack)->toBe([])
-            ->and($state->deferral->bubblingStack)->toBe([])
-            ->and($state->deferral->atRuleStack)->toBe([])
-            ->and($state->extends->selectorContexts)->toBe([])
-            ->and($state->extends->pendingExtends)->toBe([]);
+            expect($state->extends->extendMap)->toBe([])
+                ->and($state->deferral->atRootStack)->toBe([])
+                ->and($state->deferral->bubblingStack)->toBe([])
+                ->and($state->deferral->atRuleStack)->toBe([])
+                ->and($state->extends->selectorContexts)->toBe([])
+                ->and($state->extends->pendingExtends)->toBe([]);
 
-        $ctx->leaveCompilation($previous);
+            $ctx->leaveCompilation($previous);
 
-        expect($ctx->session()->outputState)->toBe($previous->outputState)
-            ->and($ctx->session()->outputState->extends->extendMap)->toBe(['selector' => ['replaced']]);
-    });
+            expect($ctx->session()->outputState)->toBe($previous->outputState)
+                ->and($ctx->session()->outputState->extends->extendMap)->toBe(
+                    ['selector' => ['replaced']],
+                );
+        },
+    );
 
     it('can store and retrieve extend map entries', function () {
         $state = new OutputState();

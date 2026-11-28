@@ -16,8 +16,11 @@ final class SlashList
 {
     public static function divisionLeftOperand(AstNode $input): ?AstNode
     {
-        if (! $input instanceof ListNode || ! $input->isUnbracketedSpaceSeparated()
-            || count($input->items) < 3 || count($input->items) % 2 === 0
+        if (
+            ! $input instanceof ListNode
+            || ! $input->isUnbracketedSpaceSeparated()
+            || count($input->items) < 3
+            || count($input->items) % 2 === 0
         ) {
             return null;
         }
@@ -27,7 +30,11 @@ final class SlashList
         for ($index = 1; $index < count($items); $index += 2) {
             $operator = $items[$index];
 
-            if (! $operator instanceof StringNode || $operator->quoted || $operator->value !== '/') {
+            if (
+                ! $operator instanceof StringNode
+                || $operator->quoted
+                || $operator->value !== '/'
+            ) {
                 return null;
             }
         }
@@ -44,7 +51,9 @@ final class SlashList
     public static function isValueToken(SassValue $value): bool
     {
         return $value instanceof SassSlashOperator
-            || ($value instanceof SassString && ! $value->quoted && trim($value->value) === '/');
+            || ($value instanceof SassString && ! $value->quoted && trim(
+                $value->value,
+            ) === '/');
     }
 
     public static function containsToken(ListNode $value, bool $topLevelOnly = false): bool

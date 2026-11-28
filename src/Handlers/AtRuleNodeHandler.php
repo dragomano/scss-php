@@ -138,10 +138,7 @@ final readonly class AtRuleNodeHandler
         $isDirectAtRootContent  = $executionRuleState->isInsideAtRootWithoutRule();
         $ruleIsCloserThanAtRule = $executionRuleState->isEnclosingRuleCloserThanAtRule();
 
-        $resolved = $this->callArguments->resolveCallArguments(
-            $node->arguments,
-            $ctx->env,
-        );
+        $resolved = $this->callArguments->resolveCallArguments($node->arguments, $ctx->env);
 
         $ctx->env->enterScope($contentScope);
 
@@ -174,7 +171,10 @@ final readonly class AtRuleNodeHandler
                 $resolved->positional,
                 $resolved->named,
                 $childScope,
-                fn(AstNode $defaultValue): \Bugo\SCSS\Values\SassValue => $this->defaultValues->evaluate($defaultValue, $ctx->env),
+                fn(AstNode $defaultValue): \Bugo\SCSS\Values\SassValue => $this->defaultValues->evaluate(
+                    $defaultValue,
+                    $ctx->env,
+                ),
             );
 
             if ($contentBlock === []) {
@@ -202,10 +202,7 @@ final readonly class AtRuleNodeHandler
             ) {
                 $wrappedContent = new RuleNode($mixinParentSelector, $contentBlock);
 
-                $compiled = $this->dispatcher->compileWithContext(
-                    $wrappedContent,
-                    $contentCtx,
-                );
+                $compiled = $this->dispatcher->compileWithContext($wrappedContent, $contentCtx);
 
                 if ($compiled !== '') {
                     $this->render->appendChunk($output, $compiled, $wrappedContent);
@@ -218,7 +215,10 @@ final readonly class AtRuleNodeHandler
 
             if (
                 $atRuleStack === []
-                || ($ruleIsCloserThanAtRule && ! $executionRuleState->isInsideKeyframes())
+                || (
+                    $ruleIsCloserThanAtRule
+                    && ! $executionRuleState->isInsideKeyframes()
+                )
             ) {
                 $childScope->ruleExecutionState()->setParentRuleHasRenderedChildren(
                     $this->render->outputState()->deferral->currentRuleHasOutput,
@@ -304,7 +304,11 @@ final readonly class AtRuleNodeHandler
                 if ($lowerName === 'media') {
                     $resolvedPrelude = $this->text->normalizeMediaQueryPrelude(
                         $this->text->evaluateMediaFeatureOperands(
-                            $this->text->resolveDirectivePrelude($node->prelude, $ctx->env, $node),
+                            $this->text->resolveDirectivePrelude(
+                                $node->prelude,
+                                $ctx->env,
+                                $node,
+                            ),
                             $ctx->env,
                             $node,
                         ),
@@ -317,7 +321,9 @@ final readonly class AtRuleNodeHandler
                     $resolvedPrelude = $this->interpolatePreludeOnly($node, $ctx->env);
 
                     if ($node->hasBlock) {
-                        $resolvedPrelude = CssCommentRemover::stripExceptTrailing($resolvedPrelude);
+                        $resolvedPrelude = CssCommentRemover::stripExceptTrailing(
+                            $resolvedPrelude,
+                        );
                     } else {
                         $resolvedPrelude = CssCommentRemover::stripLeading($resolvedPrelude);
                     }
@@ -532,7 +538,10 @@ final readonly class AtRuleNodeHandler
                 $inlineComment = $child instanceof CommentNode
                     && ! $hasParentContent
                     && ! $collectMappings
-                    && $child->layoutLine() === $node->layoutLine() + substr_count($node->prelude, "\n");
+                    && $child->layoutLine() === $node->layoutLine() + substr_count(
+                        $node->prelude,
+                        "\n",
+                    );
 
                 if (! $collectMappings) {
                     $this->render->appendChunk($output, $inlineComment ? ' ' : "\n");
@@ -562,7 +571,11 @@ final readonly class AtRuleNodeHandler
 
             $this->render->restorePosition($parentSegmentSaved);
         } elseif (
-            ! in_array(strtolower($node->name), ['media', 'supports'], true)
+            ! in_array(
+                strtolower($node->name),
+                ['media', 'supports'],
+                true,
+            )
             && ! $this->escapedChunksReopenDirective($outsideChunks, $directiveName)
         ) {
             $emptyOutput = $prefix . '@' . $directiveName . $prelude . ' {}';

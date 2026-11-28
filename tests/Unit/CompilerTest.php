@@ -29,23 +29,30 @@ describe('Compiler', function () {
                     ->and($error->getPrevious())->toBeInstanceOf(SassSyntaxException::class);
             });
 
-        expect($compiler->compileString(".ok\n  width: 2px", Syntax::SASS))->toEqualCss(".ok {\n  width: 2px;\n}");
+        expect($compiler->compileString(".ok\n  width: 2px", Syntax::SASS))->toEqualCss(
+            ".ok {\n  width: 2px;\n}",
+        );
     });
 
-    it('converts syntax errors in loaded modules and preserves their source positions', function () {
-        $loader = new MemoryLoader([
-            'broken.scss' => ".rule { color: red; }\n  @use \"sass:math\";",
-        ]);
+    it(
+        'converts syntax errors in loaded modules and preserves their source positions',
+        function () {
+            $loader = new MemoryLoader([
+                'broken.scss' => ".rule { color: red; }\n  @use \"sass:math\";",
+            ]);
 
-        $compiler = new Compiler(loader: $loader);
+            $compiler = new Compiler(loader: $loader);
 
-        expect(fn() => $compiler->compileString('@use "broken";'))
-            ->toThrow(function (CompilationSyntaxException $exception) {
-                expect($exception->sourceLine)->toBe(2)
-                    ->and($exception->sourceColumn)->toBe(3)
-                    ->and($exception->getPrevious())->toBeInstanceOf(DirectiveOrderException::class);
-            });
-    });
+            expect(fn() => $compiler->compileString('@use "broken";'))
+                ->toThrow(function (CompilationSyntaxException $exception) {
+                    expect($exception->sourceLine)->toBe(2)
+                        ->and($exception->sourceColumn)->toBe(3)
+                        ->and($exception->getPrevious())->toBeInstanceOf(
+                            DirectiveOrderException::class,
+                        );
+                });
+        },
+    );
 
     it('can compile SCSS after a syntax failure in plain CSS mode', function () {
         $compiler = new Compiler();
@@ -58,7 +65,10 @@ describe('Compiler', function () {
     });
 
     it('compiles basic color to hex in compressed style', function () {
-        $compiler = new Compiler(options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+        $compiler = new Compiler(options: new CompilerOptions(
+            style: Style::COMPRESSED,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ));
         $css      = $compiler->compileString('.test { color: rgb(255, 0, 0); }');
 
         expect($css)->toContain('#f00');
@@ -83,36 +93,61 @@ describe('Compiler', function () {
     });
 
     it('compiles an empty bracketed list in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: []", Syntax::SASS))->toEqualCss("a {\n  b: [];\n}");
+        expect((new Compiler())->compileString("a\n  b: []", Syntax::SASS))->toEqualCss(
+            "a {\n  b: [];\n}",
+        );
     });
 
     it('compiles a bracketed list after an opening line break in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [\n    c]", Syntax::SASS))->toEqualCss("a {\n  b: [c];\n}");
+        expect((new Compiler())->compileString("a\n  b: [\n    c]", Syntax::SASS))->toEqualCss(
+            "a {\n  b: [c];\n}",
+        );
     });
 
     it('compiles a bracketed list before a closing line break in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [c\n    ]", Syntax::SASS))->toEqualCss("a {\n  b: [c];\n}");
+        expect((new Compiler())->compileString("a\n  b: [c\n    ]", Syntax::SASS))->toEqualCss(
+            "a {\n  b: [c];\n}",
+        );
     });
 
-    it('compiles a multiline bracketed list after an opening line break in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [\n    c d]", Syntax::SASS))->toEqualCss("a {\n  b: [c d];\n}");
-    });
+    it(
+        'compiles a multiline bracketed list after an opening line break in indented sass',
+        function () {
+            expect(
+                (new Compiler())->compileString("a\n  b: [\n    c d]", Syntax::SASS),
+            )->toEqualCss(
+                "a {\n  b: [c d];\n}",
+            );
+        },
+    );
 
     it('compiles a multiline bracketed list between values in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [c\n    d]", Syntax::SASS))->toEqualCss("a {\n  b: [c d];\n}");
+        expect((new Compiler())->compileString("a\n  b: [c\n    d]", Syntax::SASS))->toEqualCss(
+            "a {\n  b: [c d];\n}",
+        );
     });
 
-    it('compiles a multiline bracketed list before a closing line break in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [c d\n    ]", Syntax::SASS))->toEqualCss("a {\n  b: [c d];\n}");
-    });
+    it(
+        'compiles a multiline bracketed list before a closing line break in indented sass',
+        function () {
+            expect(
+                (new Compiler())->compileString("a\n  b: [c d\n    ]", Syntax::SASS),
+            )->toEqualCss(
+                "a {\n  b: [c d];\n}",
+            );
+        },
+    );
 
-    it('throws for unexpected closing parentheses in indented sass before compilation', function () {
-        $compiler = new Compiler();
-        $source   = ".grid\n  color: red)\n";
+    it(
+        'throws for unexpected closing parentheses in indented sass before compilation',
+        function () {
+            $compiler = new Compiler();
+            $source   = ".grid\n  color: red)\n";
 
-        expect(fn() => $compiler->compileString($source, Syntax::SASS))
-            ->toThrow(CompilationSyntaxException::class, "Unexpected ')' at line 2.");
-    });
+            expect(fn() => $compiler->compileString($source, Syntax::SASS))
+                ->toThrow(CompilationSyntaxException::class, "Unexpected ')' at line 2.");
+        },
+    );
 
     it('throws for unterminated strings in indented sass before compilation', function () {
         $compiler = new Compiler();
@@ -125,24 +160,30 @@ describe('Compiler', function () {
             );
     });
 
-    it('auto-closes unterminated multiline comments in indented sass before compilation', function () {
-        $compiler = new Compiler();
-        $source   = ".grid\n  /* comment\n";
+    it(
+        'auto-closes unterminated multiline comments in indented sass before compilation',
+        function () {
+            $compiler = new Compiler();
+            $source   = ".grid\n  /* comment\n";
 
-        expect(fn() => $compiler->compileString($source, Syntax::SASS))
-            ->not->toThrow(CompilationSyntaxException::class);
-    });
+            expect(fn() => $compiler->compileString($source, Syntax::SASS))
+                ->not->toThrow(CompilationSyntaxException::class);
+        },
+    );
 
-    it('throws for incomplete directive headers in indented sass before compilation', function () {
-        $compiler = new Compiler();
-        $source   = "@for\n\ntext\n  color: red\n";
+    it(
+        'throws for incomplete directive headers in indented sass before compilation',
+        function () {
+            $compiler = new Compiler();
+            $source   = "@for\n\ntext\n  color: red\n";
 
-        expect(fn() => $compiler->compileString($source, Syntax::SASS))
-            ->toThrow(
-                CompilationSyntaxException::class,
-                "Incomplete directive header for '@for' at line 1.",
-            );
-    });
+            expect(fn() => $compiler->compileString($source, Syntax::SASS))
+                ->toThrow(
+                    CompilationSyntaxException::class,
+                    "Incomplete directive header for '@for' at line 1.",
+                );
+        },
+    );
 
     it('throws for directive header continuations separated by an empty line', function () {
         $compiler = new Compiler();
@@ -171,7 +212,10 @@ describe('Compiler', function () {
         $compiler = new Compiler();
 
         expect(fn() => $compiler->compileString('@extend b;'))
-            ->toThrow(ExtendOutsideStyleRuleException::class, '@extend may only be used within style rules.');
+            ->toThrow(
+                ExtendOutsideStyleRuleException::class,
+                '@extend may only be used within style rules.',
+            );
     });
 
     it('throws a domain exception for a root-level @extend in indented sass', function () {
@@ -179,7 +223,10 @@ describe('Compiler', function () {
         $source   = "@extend b\n  !optional\n";
 
         expect(fn() => $compiler->compileString($source, Syntax::SASS))
-            ->toThrow(ExtendOutsideStyleRuleException::class, '@extend may only be used within style rules.');
+            ->toThrow(
+                ExtendOutsideStyleRuleException::class,
+                '@extend may only be used within style rules.',
+            );
     });
 
     it('still compiles @extend nested inside a style rule', function () {

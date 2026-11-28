@@ -6,28 +6,31 @@ use Bugo\SCSS\Compiler;
 use Tests\Support\MemoryLoader;
 
 describe('Runtime references', function () {
-    it('preserves a function closure after leaving its scope and redefining the same name', function () {
-        $css = (new Compiler())->compileString(<<<'SCSS'
-        @use "sass:meta";
-        $saved: null;
+    it(
+        'preserves a function closure after leaving its scope and redefining the same name',
+        function () {
+            $css = (new Compiler())->compileString(<<<'SCSS'
+            @use "sass:meta";
+            $saved: null;
 
-        .capture {
-          $offset: 7;
-          @function local($value) { @return $offset + $value; }
-          $saved: meta.get-function("local") !global;
-        }
+            .capture {
+              $offset: 7;
+              @function local($value) { @return $offset + $value; }
+              $saved: meta.get-function("local") !global;
+            }
 
-        @function local($value) { @return 100 + $value; }
-        .result { captured: meta.call($saved, 2); current: local(2); }
-        SCSS);
+            @function local($value) { @return 100 + $value; }
+            .result { captured: meta.call($saved, 2); current: local(2); }
+            SCSS);
 
-        expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-        .result {
-          captured: 9;
-          current: 102;
-        }
-        CSS);
-    });
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .result {
+              captured: 9;
+              current: 102;
+            }
+            CSS);
+        },
+    );
 
     it('compares captured definitions separately after a function is redefined', function () {
         $css = (new Compiler())->compileString(<<<'SCSS'
@@ -71,25 +74,28 @@ describe('Runtime references', function () {
         CSS);
     });
 
-    it('preserves the source color space when a computed color is reused and interpolated', function () {
-        $css = (new Compiler())->compileString(<<<'SCSS'
-        @use "sass:color";
-        $saved: hwb(201deg 13% 7% / 0.321);
-        .result {
-          space: color.space($saved);
-          repeated: color.space($saved);
-          equal: $saved == $saved;
-          content: "#{color.space($saved)}";
-        }
-        SCSS);
+    it(
+        'preserves the source color space when a computed color is reused and interpolated',
+        function () {
+            $css = (new Compiler())->compileString(<<<'SCSS'
+            @use "sass:color";
+            $saved: hwb(201deg 13% 7% / 0.321);
+            .result {
+              space: color.space($saved);
+              repeated: color.space($saved);
+              equal: $saved == $saved;
+              content: "#{color.space($saved)}";
+            }
+            SCSS);
 
-        expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-        .result {
-          space: hwb;
-          repeated: hwb;
-          equal: true;
-          content: "hwb";
-        }
-        CSS);
-    });
+            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+            .result {
+              space: hwb;
+              repeated: hwb;
+              equal: true;
+              content: "hwb";
+            }
+            CSS);
+        },
+    );
 });

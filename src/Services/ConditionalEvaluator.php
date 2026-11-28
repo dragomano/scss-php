@@ -241,7 +241,8 @@ final readonly class ConditionalEvaluator
 
         foreach ($arguments as $argument) {
             if (
-                ($argument instanceof StringNode || $argument instanceof SassString)
+                ($argument instanceof StringNode
+                    || $argument instanceof SassString)
                 && $argument->value === '__else__'
             ) {
                 $hasSentinel = true;
@@ -266,7 +267,8 @@ final readonly class ConditionalEvaluator
             $argument = $arguments[$index];
 
             if (
-                ($argument instanceof StringNode || $argument instanceof SassString)
+                ($argument instanceof StringNode
+                    || $argument instanceof SassString)
                 && $argument->value === '__else__'
             ) {
                 $else ??= $arguments[$index + 1] ?? null;
@@ -308,9 +310,10 @@ final readonly class ConditionalEvaluator
             );
 
             if ($result instanceof CssConditionResult) {
-                $result = new CssConditionResult(
-                    $this->wrapParensIfNeeded($isParenthesized, $result->expression),
-                );
+                $result = new CssConditionResult($this->wrapParensIfNeeded(
+                    $isParenthesized,
+                    $result->expression,
+                ), );
             }
 
             return $result;
@@ -326,7 +329,13 @@ final readonly class ConditionalEvaluator
 
         $value = $this->valueEvaluator->evaluate($condition, $env);
 
-        return $this->evaluateConditionValue($value, $env, $forceBoolean, $isParenthesized, $condition);
+        return $this->evaluateConditionValue(
+            $value,
+            $env,
+            $forceBoolean,
+            $isParenthesized,
+            $condition,
+        );
     }
 
     private function evaluateConditionValue(
@@ -356,21 +365,24 @@ final readonly class ConditionalEvaluator
             $expression = trim($value->value);
 
             if ($this->isLikelySassBooleanCondition($expression)) {
-                return new BoolConditionResult($this->condition->evaluate($expression, $env, origin: $origin));
+                return new BoolConditionResult($this->condition->evaluate(
+                    $expression,
+                    $env,
+                    origin: $origin,
+                ));
             }
 
-            return new CssConditionResult(
-                $this->wrapParensIfNeeded($isParenthesized, $value->value),
-            );
+            return new CssConditionResult($this->wrapParensIfNeeded(
+                $isParenthesized,
+                $value->value,
+            ), );
         }
 
         if ($value instanceof SassCssFunction && ! $forceBoolean) {
-            return new CssConditionResult(
-                $this->wrapParensIfNeeded(
-                    $isParenthesized,
-                    $this->serializer->serialize($value),
-                ),
-            );
+            return new CssConditionResult($this->wrapParensIfNeeded(
+                $isParenthesized,
+                $this->serializer->serialize($value),
+            ), );
         }
 
         return new BoolConditionResult(Truthiness::isTruthy($value));
@@ -429,14 +441,22 @@ final readonly class ConditionalEvaluator
             if (count($decoded['clauses']) === 0 && $decoded['else'] !== null) {
                 return new StringNode(
                     'if(else: '
-                    . $this->serializer->serialize($this->resolveOperand($decoded['else'], $env))
+                    . $this->serializer->serialize(
+                        $this->resolveOperand($decoded['else'], $env),
+                    )
                     . ')',
                 );
             }
 
             return new FunctionNode(
                 $node->name,
-                array_map(fn(AstNode $argument): AstNode => $this->normalizeRawConnectorIfs($argument, $env), $node->arguments),
+                array_map(
+                    fn(AstNode $argument): AstNode => $this->normalizeRawConnectorIfs(
+                        $argument,
+                        $env,
+                    ),
+                    $node->arguments,
+                ),
             );
         }
 
@@ -492,7 +512,9 @@ final readonly class ConditionalEvaluator
                 $previous instanceof StringNode
                 && ! $previous->quoted
                 && (
-                    ($item instanceof ListNode && $item->parenthesized && count($item->items) === 0)
+                    ($item instanceof ListNode && $item->parenthesized && count(
+                        $item->items,
+                    ) === 0)
                     || ($item instanceof MapNode && count($item->pairs) === 0)
                 )
             ) {
@@ -516,14 +538,22 @@ final readonly class ConditionalEvaluator
             if (
                 $item instanceof StringNode
                 && ! $item->quoted
-                && in_array(strtolower(trim($item->value)), ['and', 'or', 'not'], true)
+                && in_array(
+                    strtolower(trim($item->value)),
+                    ['and', 'or', 'not'],
+                    true,
+                )
             ) {
                 return true;
             }
 
             if (
                 $item instanceof FunctionNode
-                && in_array(strtolower($item->name), ['and', 'or', 'not'], true)
+                && in_array(
+                    strtolower($item->name),
+                    ['and', 'or', 'not'],
+                    true,
+                )
                 && count($item->arguments) >= 1
             ) {
                 return true;
@@ -707,7 +737,8 @@ final readonly class ConditionalEvaluator
         $first = $items[0] ?? null;
 
         if (
-            ($first instanceof StringNode || $first instanceof SassString)
+            ($first instanceof StringNode
+                || $first instanceof SassString)
             && ! $first->quoted
             && strtolower(trim($first->value)) === 'not'
         ) {
@@ -748,14 +779,12 @@ final readonly class ConditionalEvaluator
             return new BoolConditionResult(true);
         }
 
-        return new CssConditionResult(
-            implode(' ', array_map(
-                fn(AstNode|SassValue $item): string => $item instanceof SassValue
+        return new CssConditionResult(implode(' ', array_map(
+            fn(AstNode|SassValue $item): string => $item instanceof SassValue
                     ? $this->serializer->serialize($item)
                     : $this->valueFormatter->format($item, $env),
-                $items,
-            )),
-        );
+            $items,
+        )), );
     }
 
     /**
@@ -769,7 +798,8 @@ final readonly class ConditionalEvaluator
 
         foreach ($items as $item) {
             if (
-                ($item instanceof StringNode || $item instanceof SassString)
+                ($item instanceof StringNode
+                    || $item instanceof SassString)
                 && ! $item->quoted
                 && strtolower(trim($item->value)) === $operator
             ) {
@@ -799,14 +829,21 @@ final readonly class ConditionalEvaluator
     {
         if (
             count($items) !== 3
-            || ! ($items[1] instanceof StringNode || $items[1] instanceof SassString)
+            || ! (
+                $items[1] instanceof StringNode
+                || $items[1] instanceof SassString
+            )
         ) {
             return null;
         }
 
         $operator = trim($items[1]->value);
 
-        if (! in_array($operator, ['==', '!=', '>=', '<=', '>', '<'], true)) {
+        if (! in_array(
+            $operator,
+            ['==', '!=', '>=', '<=', '>', '<'],
+            true,
+        )) {
             return null;
         }
 
@@ -870,7 +907,8 @@ final readonly class ConditionalEvaluator
         $first = $items[0] ?? null;
 
         if (
-            ($first instanceof StringNode || $first instanceof SassString)
+            ($first instanceof StringNode
+                || $first instanceof SassString)
             && ! $first->quoted
             && strtolower(trim($first->value)) === 'not'
         ) {
@@ -880,7 +918,11 @@ final readonly class ConditionalEvaluator
                 return SassBoolean::fromBool(false);
             }
 
-            $operand  = $this->evaluateSingleLogicalOperand($rest[0], $env, count($rest) === 1);
+            $operand  = $this->evaluateSingleLogicalOperand(
+                $rest[0],
+                $env,
+                count($rest) === 1,
+            );
             $inverted = SassBoolean::fromBool(! Truthiness::isTruthy($operand));
 
             if (count($rest) === 1) {
@@ -918,12 +960,10 @@ final readonly class ConditionalEvaluator
             return null;
         }
 
-        $syntax = array_values(
-            array_filter(
-                $items,
-                static fn(AstNode|SassValue $item): bool => $item instanceof AstNode,
-            ),
-        );
+        $syntax = array_values(array_filter(
+            $items,
+            static fn(AstNode|SassValue $item): bool => $item instanceof AstNode,
+        ), );
 
         if (count($syntax) === count($items)) {
             return $this->valueEvaluator->evaluate(new ListNode($syntax, 'space'), $env);
@@ -983,7 +1023,11 @@ final readonly class ConditionalEvaluator
 
             $name = strtolower($item->name);
 
-            if (! in_array($name, ['and', 'or', 'not'], true)) {
+            if (! in_array(
+                $name,
+                ['and', 'or', 'not'],
+                true,
+            )) {
                 $normalized[] = $item;
 
                 continue;

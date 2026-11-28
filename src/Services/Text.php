@@ -187,7 +187,11 @@ final readonly class Text
             }
 
             return $source
-                . ($query === '' ? '' : $this->normalizeImportQueryMedia($query, $env, $origin));
+                . ($query === '' ? '' : $this->normalizeImportQueryMedia(
+                    $query,
+                    $env,
+                    $origin,
+                ));
         }
 
         if ($query === '') {
@@ -269,13 +273,21 @@ final readonly class Text
         for ($i = 0; $i < $length; $i++) {
             $char = $condition[$i];
 
-            if (in_array($char, ['(', '[', '{'], true)) {
+            if (in_array(
+                $char,
+                ['(', '[', '{'],
+                true,
+            )) {
                 $depth++;
 
                 continue;
             }
 
-            if (in_array($char, [')', ']', '}'], true)) {
+            if (in_array(
+                $char,
+                [')', ']', '}'],
+                true,
+            )) {
                 $depth--;
 
                 continue;
@@ -399,9 +411,11 @@ final readonly class Text
                 continue;
             }
 
-            $inner = $this->unwrapRedundantSupportsParentheses(
-                substr($condition, $index + 1, $closePos - $index - 1),
-            );
+            $inner = $this->unwrapRedundantSupportsParentheses(substr(
+                $condition,
+                $index + 1,
+                $closePos - $index - 1,
+            ), );
 
             $result .= $this->isWrappedBySingleOuterParentheses(trim($inner))
                 ? trim($inner)
@@ -493,9 +507,17 @@ final readonly class Text
             $word = substr($prelude, $start, $i - $start);
 
             if (
-                ! in_array(strtolower($word), ['and', 'or', 'not'], true)
+                ! in_array(
+                    strtolower($word),
+                    ['and', 'or', 'not'],
+                    true,
+                )
                 || $start === 0
-                || in_array($prelude[$start - 1], [')', ']'], true) === false
+                || in_array(
+                    $prelude[$start - 1],
+                    [')', ']'],
+                    true,
+                ) === false
             ) {
                 $result .= $word;
 
@@ -586,13 +608,15 @@ final readonly class Text
             $index   = $close + 1;
         }
 
-        $normalized = $this->normalizeMediaQueryPrelude(
-            $this->evaluateMediaFeatureOperands(
-                $this->resolveDirectivePrelude($result, $env, $origin),
+        $normalized = $this->normalizeMediaQueryPrelude($this->evaluateMediaFeatureOperands(
+            $this->resolveDirectivePrelude(
+                $result,
                 $env,
                 $origin,
             ),
-        );
+            $env,
+            $origin,
+        ), );
 
         foreach ($protected as $sentinel => $text) {
             $normalized = str_replace('(' . $sentinel . ')', '(' . $text . ')', $normalized);
@@ -946,7 +970,11 @@ final readonly class Text
                 && isset($text[$i + 1])
                 && $text[$i - 1] === ' '
                 && $text[$i + 1] === ' '
-                && in_array($char, ['+', '-', '*', '/', '%'], true)
+                && in_array(
+                    $char,
+                    ['+', '-', '*', '/', '%'],
+                    true,
+                )
             ) {
                 return true;
             }
@@ -1033,7 +1061,12 @@ final readonly class Text
         for ($i = 1; $i < $nameLength; $i++) {
             $char = $name[$i];
 
-            if (! ctype_alpha($char) && ! ctype_digit($char) && $char !== '_' && $char !== '-') {
+            if (
+                ! ctype_alpha($char)
+                && ! ctype_digit($char)
+                && $char !== '_'
+                && $char !== '-'
+            ) {
                 return false;
             }
         }
@@ -1094,9 +1127,7 @@ final readonly class Text
             $node = $this->parseSupportsExpression($part);
 
             if (($node['type'] ?? null) === $operator) {
-                $typedChildren = $this->extractStringKeyedArrayItems(
-                    $node['children'] ?? null,
-                );
+                $typedChildren = $this->extractStringKeyedArrayItems($node['children'] ?? null);
 
                 foreach ($typedChildren as $child) {
                     $children[] = $child;
@@ -1171,8 +1202,14 @@ final readonly class Text
 
             if (
                 $childType === 'not'
-                || ($type === 'or' && $childType === 'and')
-                || ($type === 'and' && $childType === 'or')
+                || (
+                    $type === 'or'
+                    && $childType === 'and'
+                )
+                || (
+                    $type === 'and'
+                    && $childType === 'or'
+                )
             ) {
                 $needsParentheses = true;
             }
@@ -1215,7 +1252,11 @@ final readonly class Text
             $result = $this->evaluateFeatureOperand(
                 $parts[0],
                 $env,
-                $this->parser->nextSpan($parts[0], $source, $offset),
+                $this->parser->nextSpan(
+                    $parts[0],
+                    $source,
+                    $offset,
+                ),
             );
 
             for ($i = 1, $n = count($parts); $i < $n; $i++) {
@@ -1225,7 +1266,11 @@ final readonly class Text
                     . $this->evaluateFeatureOperand(
                         $parts[$i],
                         $env,
-                        $this->parser->nextSpan($parts[$i], $source, $offset),
+                        $this->parser->nextSpan(
+                            $parts[$i],
+                            $source,
+                            $offset,
+                        ),
                     );
             }
 
@@ -1288,7 +1333,9 @@ final readonly class Text
                 return true;
             }
 
-            if (($char === '-' || $char === '/')
+            if (
+                ($char === '-'
+                    || $char === '/')
                 && $i > 0
                 && $i + 1 < $length
                 && in_array($operand[$i - 1], $whitespace, true)
@@ -1345,7 +1392,11 @@ final readonly class Text
                 continue;
             }
 
-            if ($depth !== 0 || $brackets !== 0 || ! in_array($char, ['<', '>', '='], true)) {
+            if ($depth !== 0 || $brackets !== 0 || ! in_array(
+                $char,
+                ['<', '>', '='],
+                true,
+            )) {
                 continue;
             }
 
@@ -1353,8 +1404,16 @@ final readonly class Text
             $before   = $i > 0 ? $text[$i - 1] : ' ';
             $after    = $text[$i + $opLength] ?? '';
 
-            if ($before < "\x80" && (ctype_space($before) || $before === '(')
-                && ($after === ' ' || $after === '(')
+            if (
+                $before < "\x80"
+                && (
+                    ctype_space($before)
+                    || $before === '('
+                )
+                && (
+                    $after === ' '
+                    || $after === '('
+                )
             ) {
                 $parts[] = trim(substr($text, $start, $i - $start));
                 $ops[]   = substr($text, $i, $opLength);
@@ -1519,7 +1578,13 @@ final readonly class Text
 
             if (
                 $char === '{'
-                && ($interpolationDepth > 0 || ($index > 0 && $value[$index - 1] === '#'))
+                && (
+                    $interpolationDepth > 0
+                    || (
+                        $index > 0
+                        && $value[$index - 1] === '#'
+                    )
+                )
             ) {
                 $interpolationDepth++;
             } elseif ($char === '}' && $interpolationDepth > 0) {
@@ -1550,7 +1615,11 @@ final readonly class Text
 
             $word = substr($value, $start, $index - $start);
 
-            $result .= in_array(strtolower($word), ['and', 'or', 'not'], true)
+            $result .= in_array(
+                strtolower($word),
+                ['and', 'or', 'not'],
+                true,
+            )
                 ? strtolower($word)
                 : $word;
         }
@@ -1587,9 +1656,11 @@ final readonly class Text
                 $close = $this->findMatchingParenthesis($prelude, $index);
 
                 if ($close !== null) {
-                    $inner = $this->collapseNegatedGeneralQueries(
-                        substr($prelude, $index + 1, $close - $index - 1),
-                    );
+                    $inner = $this->collapseNegatedGeneralQueries(substr(
+                        $prelude,
+                        $index + 1,
+                        $close - $index - 1,
+                    ), );
 
                     $collapsed = $this->collapseNegatedGroupContent($inner);
 

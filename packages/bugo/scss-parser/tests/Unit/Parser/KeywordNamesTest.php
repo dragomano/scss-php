@@ -12,32 +12,38 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Parser;
 
 describe('Keyword name syntax', function () {
-    it('canonicalizes explicit function identifiers without changing the function name', function (string $source, string $name) {
-        $node = (new Parser())->parseInlineExpression($source);
+    it(
+        'canonicalizes explicit function identifiers without changing the function name',
+        function (string $source, string $name) {
+            $node = (new Parser())->parseInlineExpression($source);
 
-        expect($node)->toBeInstanceOf(FunctionNode::class);
-        /** @var FunctionNode $node */
-        expect($node->name)->toBe($name);
-        expect($node->arguments[0])->toBeInstanceOf(NamedArgumentNode::class);
-        /** @var NamedArgumentNode $argument */
-        $argument = $node->arguments[0];
-        expect($argument->name)->toBe('some-name');
-    })->with([
+            expect($node)->toBeInstanceOf(FunctionNode::class);
+            /** @var FunctionNode $node */
+            expect($node->name)->toBe($name);
+            expect($node->arguments[0])->toBeInstanceOf(NamedArgumentNode::class);
+            /** @var NamedArgumentNode $argument */
+            $argument = $node->arguments[0];
+            expect($argument->name)->toBe('some-name');
+        },
+    )->with([
         ['f($some_name: 1)', 'f'],
         ['var($some_name: 1)', 'var'],
         ['#{"f"}($some_name: 1)', ''],
     ]);
 
-    it('canonicalizes include and content keyword identifiers', function (string $source, string $type) {
-        $node = (new Parser())->parse($source)->ast->children[0];
+    it(
+        'canonicalizes include and content keyword identifiers',
+        function (string $source, string $type) {
+            $node = (new Parser())->parse($source)->ast->children[0];
 
-        expect($node)->toBeInstanceOf($type);
-        /** @var ContentNode|IncludeNode $node */
-        expect($node->arguments[0])->toBeInstanceOf(NamedArgumentNode::class);
-        /** @var NamedArgumentNode $argument */
-        $argument = $node->arguments[0];
-        expect($argument->name)->toBe('some-name');
-    })->with([
+            expect($node)->toBeInstanceOf($type);
+            /** @var ContentNode|IncludeNode $node */
+            expect($node->arguments[0])->toBeInstanceOf(NamedArgumentNode::class);
+            /** @var NamedArgumentNode $argument */
+            $argument = $node->arguments[0];
+            expect($argument->name)->toBe('some-name');
+        },
+    )->with([
         ['@include m($some_name: 1);', IncludeNode::class],
         ['@content($some_name: 1);', ContentNode::class],
     ]);

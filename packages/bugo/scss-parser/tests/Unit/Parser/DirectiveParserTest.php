@@ -50,7 +50,9 @@ function createDirectiveParserForTest(array $tokens, array $overrides = []): Dir
 {
     $stream = new TokenStream($tokens);
 
-    $consumeIdentifier = $overrides['consumeIdentifier'] ?? static function () use ($stream): string {
+    $consumeIdentifier = $overrides['consumeIdentifier'] ?? static function () use (
+        $stream
+    ): string {
         return TokenStreamHelper::consumeIdentifier($stream);
     };
 
@@ -59,7 +61,12 @@ function createDirectiveParserForTest(array $tokens, array $overrides = []): Dir
     $parseValueUntil = $overrides['parseValueUntil'] ?? static fn(array $stopTypes): ?AstNode => null;
 
     $parseRuleFromSelector = $overrides['parseRuleFromSelector']
-        ?? static fn(string $selector, int $line, int $column): RuleNode => new RuleNode($selector, [], $line, $column);
+        ?? static fn(string $selector, int $line, int $column): RuleNode => new RuleNode(
+            $selector,
+            [],
+            $line,
+            $column,
+        );
 
     $parsingContext = new class (
         $parseBlock,
@@ -89,8 +96,11 @@ function createDirectiveParserForTest(array $tokens, array $overrides = []): Dir
             return ($this->consumeIdentifier)();
         }
 
-        public function parseRuleFromSelector(string $selector, int $line = 1, int $column = 1): RuleNode
-        {
+        public function parseRuleFromSelector(
+            string $selector,
+            int $line = 1,
+            int $column = 1,
+        ): RuleNode {
             return ($this->parseRuleFromSelector)($selector, $line, $column);
         }
 
@@ -100,13 +110,17 @@ function createDirectiveParserForTest(array $tokens, array $overrides = []): Dir
     };
 
     $inlineValueParser = new class implements InlineValueParserInterface {
-        public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
-        {
+        public function parseInlineValue(
+            string $expression,
+            ?SourceSpan $source = null,
+        ): AstNode {
             return new StringNode($expression);
         }
     };
 
-    $callableValueContext = new class ($parseValueUntil) implements CallableDirectiveValueContextInterface {
+    $callableValueContext = new class (
+        $parseValueUntil,
+    ) implements CallableDirectiveValueContextInterface {
         public function __construct(private readonly Closure $parseValueUntil) {}
 
         public function parseValue(): AstNode
@@ -125,7 +139,10 @@ function createDirectiveParserForTest(array $tokens, array $overrides = []): Dir
         }
     };
 
-    $moduleValueContext = new class ($consumeIdentifier, $parseValueUntil) implements ModuleDirectiveContextInterface {
+    $moduleValueContext = new class (
+        $consumeIdentifier,
+        $parseValueUntil,
+    ) implements ModuleDirectiveContextInterface {
         public function __construct(
             private readonly Closure $consumeIdentifier,
             private readonly Closure $parseValueUntil,
@@ -155,7 +172,13 @@ function createDirectiveParserForTest(array $tokens, array $overrides = []): Dir
         }
     };
 
-    return new DirectiveParser($stream, $parsingContext, $inlineValueParser, $callableValueContext, $moduleValueContext);
+    return new DirectiveParser(
+        $stream,
+        $parsingContext,
+        $inlineValueParser,
+        $callableValueContext,
+        $moduleValueContext,
+    );
 }
 
 describe('DirectiveParser', function () {
@@ -323,7 +346,9 @@ describe('DirectiveParser', function () {
         });
 
         it('parses extend before a sibling rule without trailing semicolon', function () {
-            $ast  = $this->parser->parse('.error { @extend .alert } .alert { color: red; }')->ast;
+            $ast  = $this->parser->parse(
+                '.error { @extend .alert } .alert { color: red; }',
+            )->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(ExtendNode::class)
@@ -359,7 +384,9 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @at-root with without query', function () {
-            $ast  = $this->parser->parse('.a { @at-root (without: media) { color: red; } }')->ast;
+            $ast  = $this->parser->parse(
+                '.a { @at-root (without: media) { color: red; } }',
+            )->ast;
             $node = $ast->children[0]->children[0];
 
             expect($node)->toBeInstanceOf(AtRootNode::class)
@@ -375,26 +402,34 @@ describe('DirectiveParser', function () {
                 ->and($node->queryMode)->toBe('with');
         });
 
-        it('parses @at-root query with multiple rules separated by commas and whitespace', function () {
-            $ast  = $this->parser->parse('.a { @at-root (with: rule, media tabs_and_spaces) { color: red; } }')->ast;
-            $node = $ast->children[0]->children[0];
+        it(
+            'parses @at-root query with multiple rules separated by commas and whitespace',
+            function () {
+                $ast  = $this->parser->parse(
+                    '.a { @at-root (with: rule, media tabs_and_spaces) { color: red; } }',
+                )->ast;
+                $node = $ast->children[0]->children[0];
 
-            expect($node)->toBeInstanceOf(AtRootNode::class)
-                ->and($node->queryMode)->toBe('with')
-                ->and($node->queryRules)->toBe(['rule', 'media', 'tabs_and_spaces']);
-        });
+                expect($node)->toBeInstanceOf(AtRootNode::class)
+                    ->and($node->queryMode)->toBe('with')
+                    ->and($node->queryRules)->toBe(['rule', 'media', 'tabs_and_spaces']);
+            },
+        );
 
-        it('falls back to selector form for invalid queries', function (string $source, string $selector) {
-            $ast  = $this->parser->parse($source)->ast;
-            $node = $ast->children[0]->children[0];
+        it(
+            'falls back to selector form for invalid queries',
+            function (string $source, string $selector) {
+                $ast  = $this->parser->parse($source)->ast;
+                $node = $ast->children[0]->children[0];
 
-            expect($node)->toBeInstanceOf(AtRootNode::class)
-                ->and($node->queryMode)->toBeNull()
-                ->and($node->queryRules)->toBe([])
-                ->and($node->body)->toHaveCount(1)
-                ->and($node->body[0])->toBeInstanceOf(RuleNode::class)
-                ->and($node->body[0]->selector)->toBe($selector);
-        })->with([
+                expect($node)->toBeInstanceOf(AtRootNode::class)
+                    ->and($node->queryMode)->toBeNull()
+                    ->and($node->queryRules)->toBe([])
+                    ->and($node->body)->toHaveCount(1)
+                    ->and($node->body[0])->toBeInstanceOf(RuleNode::class)
+                    ->and($node->body[0]->selector)->toBe($selector);
+            },
+        )->with([
             ['.a { @at-root () { color: red; } }', '()'],
             ['.a { @at-root (media) { color: red; } }', '(media)'],
             ['.a { @at-root (inside: media) { color: red; } }', '(inside: media)'],
@@ -493,15 +528,18 @@ describe('DirectiveParser', function () {
                 ->and($node->variables)->toBe(['key', 'value']);
         });
 
-        it('falls back to a generic directive for invalid @each syntax', function (string $source, string $prelude) {
-            $ast  = $this->parser->parse($source)->ast;
-            $node = $ast->children[0];
+        it(
+            'falls back to a generic directive for invalid @each syntax',
+            function (string $source, string $prelude) {
+                $ast  = $this->parser->parse($source)->ast;
+                $node = $ast->children[0];
 
-            expect($node)->toBeInstanceOf(DirectiveNode::class)
-                ->and($node->name)->toBe('each')
-                ->and($node->prelude)->toBe($prelude)
-                ->and($node->hasBlock)->toBeTrue();
-        })->with([
+                expect($node)->toBeInstanceOf(DirectiveNode::class)
+                    ->and($node->name)->toBe('each')
+                    ->and($node->prelude)->toBe($prelude)
+                    ->and($node->hasBlock)->toBeTrue();
+            },
+        )->with([
             ['@each color in red, green { }', 'color in red, green'],
             ['@each $key, value in $map { }', ', value in $map'],
             ['@each $color red, green { }', 'red, green'],
@@ -546,7 +584,9 @@ describe('DirectiveParser', function () {
 
     describe('@supports', function () {
         it('parses @supports with simple condition', function () {
-            $ast  = $this->parser->parse('@supports (display: grid) { .a { display: grid; } }')->ast;
+            $ast  = $this->parser->parse(
+                '@supports (display: grid) { .a { display: grid; } }',
+            )->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(SupportsNode::class)
@@ -563,7 +603,9 @@ describe('DirectiveParser', function () {
 
         it('keeps the entire supports condition and its body', function () {
             $condition = str_repeat('(display: grid) and ', 150) . '(color: red)';
-            $ast = $this->parser->parse("@supports $condition { .grid { display: grid; } }")->ast;
+            $ast = $this->parser->parse(
+                "@supports $condition { .grid { display: grid; } }",
+            )->ast;
             $node = $ast->children[0];
 
             expect($ast->children)->toHaveCount(1)
@@ -583,7 +625,9 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @keyframes as DirectiveNode', function () {
-            $ast  = $this->parser->parse('@keyframes slide { from { opacity: 0; } to { opacity: 1; } }')->ast;
+            $ast  = $this->parser->parse(
+                '@keyframes slide { from { opacity: 0; } to { opacity: 1; } }',
+            )->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)
@@ -592,7 +636,9 @@ describe('DirectiveParser', function () {
         });
 
         it('parses @media as DirectiveNode', function () {
-            $ast  = $this->parser->parse('@media (max-width: 768px) { .a { display: none; } }')->ast;
+            $ast  = $this->parser->parse(
+                '@media (max-width: 768px) { .a { display: none; } }',
+            )->ast;
             $node = $ast->children[0];
 
             expect($node)->toBeInstanceOf(DirectiveNode::class)

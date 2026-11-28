@@ -112,7 +112,11 @@ final class SassListModule extends AbstractModule
                 $positional,
                 $named,
                 $parameters,
-                variadic: in_array($name, ['slash', 'zip'], true),
+                variadic: in_array(
+                    $name,
+                    ['slash', 'zip'],
+                    true,
+                ),
             )->validatedPositional();
 
             return match ($name) {

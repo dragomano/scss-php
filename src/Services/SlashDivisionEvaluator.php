@@ -27,16 +27,21 @@ final readonly class SlashDivisionEvaluator implements AstValueEvaluatorInterfac
 
     public function evaluate(AstNode $node, Environment $env): SassValue
     {
-        return $this->applySlashArithmetic(
-            $this->evaluation->evaluate($node, $env, $this->options ?? EvaluationOptions::default()),
-        );
+        return $this->applySlashArithmetic($this->evaluation->evaluate(
+            $node,
+            $env,
+            $this->options ?? EvaluationOptions::default(),
+        ), );
     }
 
     public function applySlashArithmetic(SassValue $evaluated): SassValue
     {
         if (
             ! $evaluated instanceof SassList
-            || ($evaluated->separator !== 'space' && $evaluated->separator !== '/')
+            || (
+                $evaluated->separator !== 'space'
+                && $evaluated->separator !== '/'
+            )
             || count($evaluated->items) !== 3
         ) {
             return $evaluated;

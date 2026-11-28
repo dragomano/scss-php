@@ -31,18 +31,17 @@ describe('ValueParser', function () {
         $this->parser = new Parser();
 
         $this->inlineParser = new class implements InlineValueParserInterface {
-            public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
-            {
+            public function parseInlineValue(
+                string $expression,
+                ?SourceSpan $source = null,
+            ): AstNode {
                 return new StringNode($expression);
             }
         };
 
         $this->createValueParser = function (string $source): array {
             $stream = new TokenStream((new Tokenizer())->tokenize($source));
-            $parser = new ValueParser(
-                $stream,
-                $this->inlineParser,
-            );
+            $parser = new ValueParser($stream, $this->inlineParser);
 
             return [$parser, $stream];
         };
@@ -75,19 +74,22 @@ describe('ValueParser', function () {
                 ->and($decl->value->unit)->toBe('px');
         });
 
-        it('parses numbers with various units', function (string $declaration, int|float $expectedValue, string $expectedUnit) {
-            $ast   = $this->parser->parse(".a { $declaration }")->ast;
-            $value = $ast->children[0]->children[0]->value;
+        it(
+            'parses numbers with various units',
+            function (string $declaration, int|float $expectedValue, string $expectedUnit) {
+                $ast   = $this->parser->parse(".a { $declaration }")->ast;
+                $value = $ast->children[0]->children[0]->value;
 
-            expect($value)->toBeInstanceOf(NumberNode::class)
-                ->and($value->value)->toBe($expectedValue)
-                ->and($value->unit)->toBe($expectedUnit);
-        })->with([
-            ['width: 100%;',  100,  '%'],
-            ['height: 2em;',    2,  'em'],
-            ['font: 1.5rem;', 1.5,  'rem'],
-            ['angle: 90deg;',  90,  'deg'],
-            ['time: 200ms;',  200,  'ms'],
+                expect($value)->toBeInstanceOf(NumberNode::class)
+                    ->and($value->value)->toBe($expectedValue)
+                    ->and($value->unit)->toBe($expectedUnit);
+            },
+        )->with([
+            ['width: 100%;', 100, '%'],
+            ['height: 2em;', 2, 'em'],
+            ['font: 1.5rem;', 1.5, 'rem'],
+            ['angle: 90deg;', 90, 'deg'],
+            ['time: 200ms;', 200, 'ms'],
         ]);
     });
 
@@ -136,21 +138,63 @@ describe('ValueParser', function () {
 
         it('parses nested hash interpolation preserving inner braces', function () {
             $stream = new TokenStream([
-                new Token(TokenType::HASH, '#', 1, 1),
-                new Token(TokenType::LBRACE, '{', 1, 2),
-                new Token(TokenType::IDENTIFIER, 'a', 1, 3),
-                new Token(TokenType::LBRACE, '{', 1, 4),
-                new Token(TokenType::IDENTIFIER, 'b', 1, 5),
-                new Token(TokenType::RBRACE, '}', 1, 6),
-                new Token(TokenType::RBRACE, '}', 1, 7),
-                new Token(TokenType::EOF, '', 1, 8),
+                new Token(
+                    TokenType::HASH,
+                    '#',
+                    1,
+                    1,
+                ),
+                new Token(
+                    TokenType::LBRACE,
+                    '{',
+                    1,
+                    2,
+                ),
+                new Token(
+                    TokenType::IDENTIFIER,
+                    'a',
+                    1,
+                    3,
+                ),
+                new Token(
+                    TokenType::LBRACE,
+                    '{',
+                    1,
+                    4,
+                ),
+                new Token(
+                    TokenType::IDENTIFIER,
+                    'b',
+                    1,
+                    5,
+                ),
+                new Token(
+                    TokenType::RBRACE,
+                    '}',
+                    1,
+                    6,
+                ),
+                new Token(
+                    TokenType::RBRACE,
+                    '}',
+                    1,
+                    7,
+                ),
+                new Token(
+                    TokenType::EOF,
+                    '',
+                    1,
+                    8,
+                ),
             ]);
 
             $valueParser = new ValueParser(
                 $stream,
                 new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
-                    {
+                    public function parseInlineValue(
+                        string $expression,
+                        ?SourceSpan $source = null,
+                    ): AstNode {
                         return new StringNode($expression);
                     }
                 },
@@ -225,14 +269,17 @@ describe('ValueParser', function () {
                 ->and($decl->value->name)->toBe('colors.primary');
         });
 
-        it('re-parses dotted identifiers as namespaced functions when no dollar follows the dot', function () {
-            $ast  = $this->parser->parse('.a { color: color.adjust(10px); }')->ast;
-            $decl = $ast->children[0]->children[0];
+        it(
+            're-parses dotted identifiers as namespaced functions when no dollar follows the dot',
+            function () {
+                $ast  = $this->parser->parse('.a { color: color.adjust(10px); }')->ast;
+                $decl = $ast->children[0]->children[0];
 
-            expect($decl->value)->toBeInstanceOf(FunctionNode::class)
-                ->and($decl->value->name)->toBe('color.adjust')
-                ->and(count($decl->value->arguments))->toBe(1);
-        });
+                expect($decl->value)->toBeInstanceOf(FunctionNode::class)
+                    ->and($decl->value->name)->toBe('color.adjust')
+                    ->and(count($decl->value->arguments))->toBe(1);
+            },
+        );
     });
 
     describe('lists', function () {
@@ -263,43 +310,52 @@ describe('ValueParser', function () {
                 ->and(count($decl->value->items))->toBe(3);
         });
 
-        it('returns an empty comma list for a parenthesized value with no parseable entries', function () {
-            [$valueParser] = ($this->createValueParser)('(,');
+        it(
+            'returns an empty comma list for a parenthesized value with no parseable entries',
+            function () {
+                [$valueParser] = ($this->createValueParser)('(,');
 
-            $value = $valueParser->parseParenthesizedValue();
+                $value = $valueParser->parseParenthesizedValue();
 
-            expect($value)->toBeInstanceOf(ListNode::class)
-                ->and($value->separator)->toBe('comma')
-                ->and($value->items)->toBe([]);
-        });
+                expect($value)->toBeInstanceOf(ListNode::class)
+                    ->and($value->separator)->toBe('comma')
+                    ->and($value->items)->toBe([]);
+            },
+        );
 
-        it('stops parsing a parenthesized value when the first entry is not parseable', function () {
-            [$valueParser] = ($this->createValueParser)('(@)');
+        it(
+            'stops parsing a parenthesized value when the first entry is not parseable',
+            function () {
+                [$valueParser] = ($this->createValueParser)('(@)');
 
-            $value = $valueParser->parseParenthesizedValue();
+                $value = $valueParser->parseParenthesizedValue();
 
-            expect($value)->toBeInstanceOf(ListNode::class)
-                ->and($value->separator)->toBe('comma')
-                ->and($value->items)->toBe([]);
-        });
+                expect($value)->toBeInstanceOf(ListNode::class)
+                    ->and($value->separator)->toBe('comma')
+                    ->and($value->items)->toBe([]);
+            },
+        );
     });
 
     describe('escaped units', function () {
-        it('decodes hex escape sequences in units', function (string $source, string $expectedUnit) {
-            [$valueParser] = ($this->createValueParser)($source);
+        it(
+            'decodes hex escape sequences in units',
+            function (string $source, string $expectedUnit) {
+                [$valueParser] = ($this->createValueParser)($source);
 
-            $number = $valueParser->parseSingleValue();
+                $number = $valueParser->parseSingleValue();
 
-            expect($number)->toBeInstanceOf(NumberNode::class)
-                ->and($number->unit)->toBe($expectedUnit);
-        })->with([
-            ['5\px',         'px'],
-            ['5\\',          '\\'],
-            ['5\ab',         "\u{ab}"],
-            ['5\4e2d',       "\u{4e2d}"],
-            ['5\1f600',      "\u{1f600}"],
-            ['5' . '\\' . "\u{e9}",    "\u{e9}"],
-            ['5' . '\\' . "\u{4e2d}",  "\u{4e2d}"],
+                expect($number)->toBeInstanceOf(NumberNode::class)
+                    ->and($number->unit)->toBe($expectedUnit);
+            },
+        )->with([
+            ['5\px', 'px'],
+            ['5\\', '\\'],
+            ['5\ab', "\u{ab}"],
+            ['5\4e2d', "\u{4e2d}"],
+            ['5\1f600', "\u{1f600}"],
+            ['5' . '\\' . "\u{e9}", "\u{e9}"],
+            ['5' . '\\' . "\u{4e2d}", "\u{4e2d}"],
             ['5' . '\\' . "\u{1f600}", "\u{1f600}"],
         ]);
     });
@@ -312,25 +368,28 @@ describe('ValueParser', function () {
                 ->and(count($decl->value->pairs))->toBe(2);
         });
 
-        it('parses unquoted dashed map keys with a separate colon', function (string $literal, string $key) {
-            $ast = $this->parser->parse('$tokens: ' . $literal . ';')->ast;
+        it(
+            'parses unquoted dashed map keys with a separate colon',
+            function (string $literal, string $key) {
+                $ast = $this->parser->parse('$tokens: ' . $literal . ';')->ast;
 
-            /** @var VariableDeclarationNode $declaration */
-            $declaration = $ast->children[0];
+                /** @var VariableDeclarationNode $declaration */
+                $declaration = $ast->children[0];
 
-            /** @var MapNode $value */
-            $value = $declaration->value;
-            expect($value)->toBeInstanceOf(MapNode::class)
-                ->and($value->pairs)->toHaveCount(1);
+                /** @var MapNode $value */
+                $value = $declaration->value;
+                expect($value)->toBeInstanceOf(MapNode::class)
+                    ->and($value->pairs)->toHaveCount(1);
 
-            $pair = $value->pairs[0];
-            expect($pair->key)->toBeInstanceOf(StringNode::class)
-                ->and($pair->key->value)->toBe($key)
-                ->and($pair->key->quoted)->toBeFalse()
-                ->and($pair->value)->toBeInstanceOf(NumberNode::class)
-                ->and($pair->value->value)->toBe(1)
-                ->and($pair->value->unit)->toBe('px');
-        })->with([
+                $pair = $value->pairs[0];
+                expect($pair->key)->toBeInstanceOf(StringNode::class)
+                    ->and($pair->key->value)->toBe($key)
+                    ->and($pair->key->quoted)->toBeFalse()
+                    ->and($pair->value)->toBeInstanceOf(NumberNode::class)
+                    ->and($pair->value->value)->toBe(1)
+                    ->and($pair->value->unit)->toBe('px');
+            },
+        )->with([
             ['(--token:1px)', '--token'],
             ['(--token: 1px)', '--token'],
             ['(--token : 1px)', '--token'],
@@ -362,7 +421,9 @@ describe('ValueParser', function () {
         });
 
         it('parses function call with named arguments', function () {
-            $ast  = $this->parser->parse('@use "sass:color"; .a { color: color.adjust($c, $red: 10); }')->ast;
+            $ast  = $this->parser->parse(
+                '@use "sass:color"; .a { color: color.adjust($c, $red: 10); }',
+            )->ast;
             $decl = $ast->children[1]->children[0];
 
             expect($decl->value)->toBeInstanceOf(FunctionNode::class);
@@ -468,15 +529,27 @@ describe('ValueParser', function () {
 
         it('parses sign-only number tokens as zero', function () {
             $stream = new TokenStream([
-                new Token(TokenType::NUMBER, '+', 1, 1),
-                new Token(TokenType::EOF, '', 1, 2),
+                new Token(
+                    TokenType::NUMBER,
+                    '+',
+                    1,
+                    1,
+                ),
+                new Token(
+                    TokenType::EOF,
+                    '',
+                    1,
+                    2,
+                ),
             ]);
 
             $valueParser = new ValueParser(
                 $stream,
                 new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
-                    {
+                    public function parseInlineValue(
+                        string $expression,
+                        ?SourceSpan $source = null,
+                    ): AstNode {
                         return new StringNode($expression);
                     }
                 },
@@ -489,26 +562,29 @@ describe('ValueParser', function () {
                 ->and($number->unit)->toBeNull();
         });
 
-        it('parses argument lists with leading commas positional variables and spread arguments', function () {
-            [$valueParser] = ($this->createValueParser)('(, $first, items ...)');
+        it(
+            'parses argument lists with leading commas positional variables and spread arguments',
+            function () {
+                [$valueParser] = ($this->createValueParser)('(, $first, items ...)');
 
-            $arguments = $valueParser->parseArgumentList();
+                $arguments = $valueParser->parseArgumentList();
 
-            expect($arguments)->toHaveCount(2)
-                ->and($arguments[0])->toBeInstanceOf(VariableReferenceNode::class)
-                ->and($arguments[0]->name)->toBe('first')
-                ->and($arguments[1])->toBeInstanceOf(SpreadArgumentNode::class);
+                expect($arguments)->toHaveCount(2)
+                    ->and($arguments[0])->toBeInstanceOf(VariableReferenceNode::class)
+                    ->and($arguments[0]->name)->toBe('first')
+                    ->and($arguments[1])->toBeInstanceOf(SpreadArgumentNode::class);
 
-            /** @var SpreadArgumentNode $spread */
-            $spread = $arguments[1];
+                /** @var SpreadArgumentNode $spread */
+                $spread = $arguments[1];
 
-            expect($spread->value)->toBeInstanceOf(StringNode::class);
+                expect($spread->value)->toBeInstanceOf(StringNode::class);
 
-            /** @var StringNode $spreadValue */
-            $spreadValue = $spread->value;
+                /** @var StringNode $spreadValue */
+                $spreadValue = $spread->value;
 
-            expect($spreadValue->value)->toBe('items');
-        });
+                expect($spreadValue->value)->toBe('items');
+            },
+        );
 
         it('restores the stream position for positional variable arguments', function () {
             [$valueParser] = ($this->createValueParser)('($first)');
@@ -520,71 +596,117 @@ describe('ValueParser', function () {
                 ->and($arguments[0]->name)->toBe('first');
         });
 
-        it('stops parsing arguments when no token was consumed for the current entry', function () {
-            [$valueParser] = ($this->createValueParser)('(@)');
+        it(
+            'stops parsing arguments when no token was consumed for the current entry',
+            function () {
+                [$valueParser] = ($this->createValueParser)('(@)');
 
-            $arguments = $valueParser->parseArgumentList();
+                $arguments = $valueParser->parseArgumentList();
 
-            expect($arguments)->toHaveCount(1)
-                ->and($arguments[0])->toBeInstanceOf(ListNode::class);
+                expect($arguments)->toHaveCount(1)
+                    ->and($arguments[0])->toBeInstanceOf(ListNode::class);
 
-            /** @var ListNode $argument */
-            $argument = $arguments[0];
+                /** @var ListNode $argument */
+                $argument = $arguments[0];
 
-            expect($argument->items)->toBe([]);
-        });
+                expect($argument->items)->toBe([]);
+            },
+        );
 
-        it('returns an empty string when consumeIdentifier is called away from identifiers', function () {
-            [$valueParser] = ($this->createValueParser)('42');
+        it(
+            'returns an empty string when consumeIdentifier is called away from identifiers',
+            function () {
+                [$valueParser] = ($this->createValueParser)('42');
 
-            expect($valueParser->consumeIdentifier())->toBe('');
-        });
+                expect($valueParser->consumeIdentifier())->toBe('');
+            },
+        );
 
-        it('returns null when parseValueUntil reaches eof without consuming values', function () {
-            [$valueParser] = ($this->createValueParser)('');
+        it(
+            'returns null when parseValueUntil reaches eof without consuming values',
+            function () {
+                [$valueParser] = ($this->createValueParser)('');
 
-            $result = $valueParser->parseValueUntil([TokenType::EOF]);
+                $result = $valueParser->parseValueUntil([TokenType::EOF]);
 
-            expect($result)->toBeNull();
-        });
+                expect($result)->toBeNull();
+            },
+        );
 
-        it('restores the parse position when a module variable is missing its member name', function () {
-            $stream = new TokenStream([
-                new Token(TokenType::IDENTIFIER, 'theme', 1, 1),
-                new Token(TokenType::DOT, '.', 1, 6),
-                new Token(TokenType::DOLLAR, '$', 1, 7),
-                new Token(TokenType::EOF, '', 1, 8),
-            ]);
-            $valueParser = new ValueParser(
-                $stream,
-                new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
-                    {
-                        return new StringNode($expression);
-                    }
-                },
-            );
+        it(
+            'restores the parse position when a module variable is missing its member name',
+            function () {
+                $stream = new TokenStream([
+                    new Token(
+                        TokenType::IDENTIFIER,
+                        'theme',
+                        1,
+                        1,
+                    ),
+                    new Token(
+                        TokenType::DOT,
+                        '.',
+                        1,
+                        6,
+                    ),
+                    new Token(
+                        TokenType::DOLLAR,
+                        '$',
+                        1,
+                        7,
+                    ),
+                    new Token(
+                        TokenType::EOF,
+                        '',
+                        1,
+                        8,
+                    ),
+                ]);
+                $valueParser = new ValueParser(
+                    $stream,
+                    new class implements InlineValueParserInterface {
+                        public function parseInlineValue(
+                            string $expression,
+                            ?SourceSpan $source = null,
+                        ): AstNode {
+                            return new StringNode($expression);
+                        }
+                    },
+                );
 
-            $result = $valueParser->parseValueUntil([TokenType::EOF]);
+                $result = $valueParser->parseValueUntil([TokenType::EOF]);
 
-            expect($result)->toBeInstanceOf(ListNode::class)
-                ->and($result->items)->toHaveCount(2)
-                ->and($result->items[0])->toBeInstanceOf(StringNode::class)
-                ->and($result->items[0]->value)->toBe('theme.')
-                ->and($result->items[1])->toBeInstanceOf(VariableReferenceNode::class)
-                ->and($result->items[1]->name)->toBe('');
-        });
+                expect($result)->toBeInstanceOf(ListNode::class)
+                    ->and($result->items)->toHaveCount(2)
+                    ->and($result->items[0])->toBeInstanceOf(StringNode::class)
+                    ->and($result->items[0]->value)->toBe('theme.')
+                    ->and($result->items[1])->toBeInstanceOf(VariableReferenceNode::class)
+                    ->and($result->items[1]->name)->toBe('');
+            },
+        );
 
         it('parses empty number tokens as zero', function () {
             $stream = new TokenStream([
-                new Token(TokenType::NUMBER, '', 1, 1),
-                new Token(TokenType::EOF, '', 1, 1),
+                new Token(
+                    TokenType::NUMBER,
+                    '',
+                    1,
+                    1,
+                ),
+                new Token(
+                    TokenType::EOF,
+                    '',
+                    1,
+                    1,
+                ),
             ]);
             $valueParser = new ValueParser(
                 $stream,
                 new class implements InlineValueParserInterface {
-                    public function parseInlineValue(string $expression, ?SourceSpan $source = null): AstNode
-                    {
+                    public function parseInlineValue(
+                        string $expression,
+                        ?SourceSpan $source = null,
+                    ): AstNode {
                         return new StringNode($expression);
                     }
                 },
@@ -597,27 +719,32 @@ describe('ValueParser', function () {
                 ->and($number->unit)->toBeNull();
         });
 
-        it('wraps ambiguous strict unary expressions in a deprecated expression node', function () {
-            [$valueParser] = ($this->createValueParser)('$a -$b');
+        it(
+            'wraps ambiguous strict unary expressions in a deprecated expression node',
+            function () {
+                [$valueParser] = ($this->createValueParser)('$a -$b');
 
-            /** @var DeprecatedExpressionNode $result */
-            $result = $valueParser->parseValueUntil([TokenType::EOF]);
+                /** @var DeprecatedExpressionNode $result */
+                $result = $valueParser->parseValueUntil([TokenType::EOF]);
 
-            expect($result)->toBeInstanceOf(DeprecatedExpressionNode::class)
-                ->and($result->message)->toContain('This expression will be parsed differently in a future release.')
-                ->and($result->line)->toBe(1)
-                ->and($result->column)->toBe(4)
-                ->and($result->expression)->toBeInstanceOf(ListNode::class);
+                expect($result)->toBeInstanceOf(DeprecatedExpressionNode::class)
+                    ->and($result->message)->toContain(
+                        'This expression will be parsed differently in a future release.',
+                    )
+                    ->and($result->line)->toBe(1)
+                    ->and($result->column)->toBe(4)
+                    ->and($result->expression)->toBeInstanceOf(ListNode::class);
 
-            /** @var ListNode $expression */
-            $expression = $result->expression;
+                /** @var ListNode $expression */
+                $expression = $result->expression;
 
-            expect($expression->separator)->toBe('space')
-                ->and($expression->items)->toHaveCount(3)
-                ->and($expression->items[0])->toBeInstanceOf(VariableReferenceNode::class)
-                ->and($expression->items[1])->toBeInstanceOf(StringNode::class)
-                ->and($expression->items[2])->toBeInstanceOf(VariableReferenceNode::class);
-        });
+                expect($expression->separator)->toBe('space')
+                    ->and($expression->items)->toHaveCount(3)
+                    ->and($expression->items[0])->toBeInstanceOf(VariableReferenceNode::class)
+                    ->and($expression->items[1])->toBeInstanceOf(StringNode::class)
+                    ->and($expression->items[2])->toBeInstanceOf(VariableReferenceNode::class);
+            },
+        );
     });
 
     describe('custom properties', function () {
@@ -645,20 +772,26 @@ describe('ValueParser', function () {
             expect($valueParser->parseCustomPropertyValue())->toBe('1 2 3');
         });
 
-        it('collapses trailing whitespace of a custom property at the end of input', function () {
-            $tokenizer   = new Tokenizer();
-            $stream      = new TokenStream($tokenizer->tokenize('red   '), 'red   ');
-            $valueParser = new ValueParser($stream, $this->inlineParser);
+        it(
+            'collapses trailing whitespace of a custom property at the end of input',
+            function () {
+                $tokenizer   = new Tokenizer();
+                $stream      = new TokenStream($tokenizer->tokenize('red   '), 'red   ');
+                $valueParser = new ValueParser($stream, $this->inlineParser);
 
-            expect($valueParser->parseCustomPropertyValue())->toBe('red');
-        });
+                expect($valueParser->parseCustomPropertyValue())->toBe('red');
+            },
+        );
 
-        it('collapses trailing whitespace of a custom property before a semicolon', function () {
-            $tokenizer   = new Tokenizer();
-            $stream      = new TokenStream($tokenizer->tokenize('red   ;'), 'red   ;');
-            $valueParser = new ValueParser($stream, $this->inlineParser);
+        it(
+            'collapses trailing whitespace of a custom property before a semicolon',
+            function () {
+                $tokenizer   = new Tokenizer();
+                $stream      = new TokenStream($tokenizer->tokenize('red   ;'), 'red   ;');
+                $valueParser = new ValueParser($stream, $this->inlineParser);
 
-            expect($valueParser->parseCustomPropertyValue())->toBe('red ');
-        });
+                expect($valueParser->parseCustomPropertyValue())->toBe('red ');
+            },
+        );
     });
 });

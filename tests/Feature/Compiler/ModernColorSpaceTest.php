@@ -5,42 +5,60 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 
 describe('Modern color space results', function () {
-    it('reads missing modern constructor channels and slash alpha before any conversion', function (string $space) {
-        $isLab     = $space    === 'lab' || $space === 'oklab';
-        $isPolar   = $space    === 'lch' || $space === 'oklch';
-        $function  = $isLab || $isPolar ? $space : 'color';
-        $prefix    = $function === 'color' ? $space . ' ' : '';
-        $channel   = $isLab ? 'a' : ($isPolar ? 'chroma' : ($space === 'xyz' || $space === 'xyz-d50' || $space === 'xyz-d65' ? 'y' : 'green'));
-        $missing   = $function === 'color' ? ($space === 'xyz' || $space === 'xyz-d50' || $space === 'xyz-d65' ? 'x' : 'red') : 'lightness';
-        $canonical = $space    === 'xyz-d65' ? 'xyz' : $space;
+    it(
+        'reads missing modern constructor channels and slash alpha before any conversion',
+        function (string $space) {
+            $isLab     = $space    === 'lab' || $space === 'oklab';
+            $isPolar   = $space    === 'lch' || $space === 'oklch';
+            $function  = $isLab || $isPolar ? $space : 'color';
+            $prefix    = $function === 'color' ? $space . ' ' : '';
+            $channel   = $isLab ? 'a' : ($isPolar ? 'chroma' : ($space === 'xyz' || $space === 'xyz-d50' || $space === 'xyz-d65' ? 'y' : 'green'));
+            $missing   = $function === 'color' ? ($space === 'xyz' || $space === 'xyz-d50' || $space === 'xyz-d65' ? 'x' : 'red') : 'lightness';
+            $canonical = $space    === 'xyz-d65' ? 'xyz' : $space;
 
-        $source = <<<SCSS
-        @use "sass:color";
-        \$color: {$function}({$prefix}none 10 20 / .7);
-        \$missing: {$function}({$prefix}none 10 20 / none);
-        .result {
-          space: color.space(\$color);
-          channel: color.channel(\$color, "{$channel}");
-          missing: color.is-missing(\$color, "{$missing}");
-          alpha: color.channel(\$color, "alpha");
-          missing-alpha: color.is-missing(\$missing, "alpha");
-          scaled-alpha: color.channel(color.scale(\$color, \$alpha: -50%), "alpha");
-        }
-        SCSS;
+            $source = <<<SCSS
+            @use "sass:color";
+            \$color: {$function}({$prefix}none 10 20 / .7);
+            \$missing: {$function}({$prefix}none 10 20 / none);
+            .result {
+              space: color.space(\$color);
+              channel: color.channel(\$color, "{$channel}");
+              missing: color.is-missing(\$color, "{$missing}");
+              alpha: color.channel(\$color, "alpha");
+              missing-alpha: color.is-missing(\$missing, "alpha");
+              scaled-alpha: color.channel(color.scale(\$color, \$alpha: -50%), "alpha");
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<CSS
-        .result {
-          space: {$canonical};
-          channel: 10;
-          missing: true;
-          alpha: 0.7;
-          missing-alpha: true;
-          scaled-alpha: 0.35;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<CSS
+            .result {
+              space: {$canonical};
+              channel: 10;
+              missing: true;
+              alpha: 0.7;
+              missing-alpha: true;
+              scaled-alpha: 0.35;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    })->with(['lab', 'lch', 'oklab', 'oklch', 'srgb', 'srgb-linear', 'display-p3', 'display-p3-linear', 'a98-rgb', 'prophoto-rgb', 'rec2020', 'xyz', 'xyz-d50', 'xyz-d65']);
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
+        'lab',
+        'lch',
+        'oklab',
+        'oklch',
+        'srgb',
+        'srgb-linear',
+        'display-p3',
+        'display-p3-linear',
+        'a98-rgb',
+        'prophoto-rgb',
+        'rec2020',
+        'xyz',
+        'xyz-d50',
+        'xyz-d65',
+    ], );
 
     it('normalizes constructor bounds while keeping missing channels', function () {
         $source = <<<'SCSS'
@@ -73,51 +91,72 @@ describe('Modern color space results', function () {
         expect((new Compiler())->compileString($source))->toEqualCss($expected);
     });
 
-    it('uses numeric missing channels in color same and leaves unbounded xyz gamut unchanged', function () {
-        $source = <<<'SCSS'
-        @use "sass:color";
-        .result {
-          same: color.same(color(display-p3 .1 .3 none), color(display-p3 .1 .3 0));
-          converted-same: color.same(color(rec2020 .5 none .2), oklab(39.853163697274695% .20545316630805804 .044516505430218456));
-          xyz: color.to-gamut(color(xyz 123 -456 999999), $method: clip);
-          xyz-d50: color.to-gamut(color(xyz-d50 123 -456 999999), $method: local-minde);
-        }
-        SCSS;
+    it(
+        'uses numeric missing channels in color same and leaves unbounded xyz gamut unchanged',
+        function () {
+            $source = <<<'SCSS'
+            @use "sass:color";
+            .result {
+              same: color.same(color(display-p3 .1 .3 none), color(display-p3 .1 .3 0));
+              converted-same: color.same(color(rec2020 .5 none .2), oklab(39.853163697274695% .20545316630805804 .044516505430218456));
+              xyz: color.to-gamut(color(xyz 123 -456 999999), $method: clip);
+              xyz-d50: color.to-gamut(color(xyz-d50 123 -456 999999), $method: local-minde);
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .result {
-          same: true;
-          converted-same: true;
-          xyz: color(xyz 123 -456 999999);
-          xyz-d50: color(xyz-d50 123 -456 999999);
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .result {
+              same: true;
+              converted-same: true;
+              xyz: color(xyz 123 -456 999999);
+              xyz-d50: color(xyz-d50 123 -456 999999);
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    });
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    );
 
-    it('preserves alpha through conversion and a following operation', function (string $space) {
-        $source = <<<SCSS
-        @use "sass:color";
-        \$result: color.to-space(color(srgb 0.2 0.4 0.6 / 0.9999995), {$space});
-        .result {
-          space: color.space(\$result);
-          alpha: color.channel(\$result, "alpha");
-          scaled: color.channel(color.scale(\$result, \$alpha: -50%), "alpha") * 10000000000000;
-        }
-        SCSS;
+    it(
+        'preserves alpha through conversion and a following operation',
+        function (string $space) {
+            $source = <<<SCSS
+            @use "sass:color";
+            \$result: color.to-space(color(srgb 0.2 0.4 0.6 / 0.9999995), {$space});
+            .result {
+              space: color.space(\$result);
+              alpha: color.channel(\$result, "alpha");
+              scaled: color.channel(color.scale(\$result, \$alpha: -50%), "alpha") * 10000000000000;
+            }
+            SCSS;
 
-        $canonical = $space === 'xyz-d65' ? 'xyz' : $space;
-        $expected = /** @lang text */ <<<CSS
-        .result {
-          space: {$canonical};
-          alpha: 0.9999995;
-          scaled: 4999997500000;
-        }
-        CSS;
+            $canonical = $space === 'xyz-d65' ? 'xyz' : $space;
+            $expected = /** @lang text */ <<<CSS
+            .result {
+              space: {$canonical};
+              alpha: 0.9999995;
+              scaled: 4999997500000;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    })->with(['lab', 'lch', 'oklab', 'oklch', 'srgb', 'srgb-linear', 'display-p3', 'display-p3-linear', 'a98-rgb', 'prophoto-rgb', 'rec2020', 'xyz', 'xyz-d50', 'xyz-d65']);
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
+        'lab',
+        'lch',
+        'oklab',
+        'oklch',
+        'srgb',
+        'srgb-linear',
+        'display-p3',
+        'display-p3-linear',
+        'a98-rgb',
+        'prophoto-rgb',
+        'rec2020',
+        'xyz',
+        'xyz-d50',
+        'xyz-d65',
+    ], );
 
     it('preserves native data when same-space output uses color mix', function () {
         $source = <<<'SCSS'

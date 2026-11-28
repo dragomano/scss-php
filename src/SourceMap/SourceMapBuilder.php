@@ -61,10 +61,7 @@ final class SourceMapBuilder
     ): void {
         $mappings[] = new SourceMapMapping(
             new SourceMapPosition($generatedLine, $generatedColumn),
-            new SourceMapPosition(
-                max(1, $original->line),
-                max(0, $original->column - 1),
-            ),
+            new SourceMapPosition(max(1, $original->line), max(0, $original->column - 1)),
             $sourceIndex,
         );
     }
@@ -104,7 +101,9 @@ final class SourceMapBuilder
 
         $lineShift   = substr_count($prefix, "\n");
         $lastNewline = strrpos($prefix, "\n");
-        $columnShift = $lastNewline === false ? strlen($prefix) : strlen($prefix) - $lastNewline - 1;
+        $columnShift = $lastNewline === false ? strlen($prefix) : strlen(
+            $prefix,
+        ) - $lastNewline - 1;
 
         foreach ($mappings as $index => $mapping) {
             $line   = $mapping->generated->line;

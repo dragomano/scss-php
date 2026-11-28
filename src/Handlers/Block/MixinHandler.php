@@ -164,7 +164,11 @@ final readonly class MixinHandler
         if ($mixin instanceof BuiltinMixinBinding) {
             return $this->invokeBuiltinMixin(
                 $mixin,
-                new ResolvedCallArguments($restPositional, $restNamed, $resolved->separator),
+                new ResolvedCallArguments(
+                    $restPositional,
+                    $restNamed,
+                    $resolved->separator,
+                ),
                 $node,
                 $ctx,
             );
@@ -195,7 +199,11 @@ final readonly class MixinHandler
             $this->dartSassCompatibility ? 'meta.load-css()' : null,
         );
 
-        $css = $this->module->loadIncludedCss($urlNode->value, $configuration, $ctx->env->getCurrentScope()->callableDirectory());
+        $css = $this->module->loadIncludedCss(
+            $urlNode->value,
+            $configuration,
+            $ctx->env->getCurrentScope()->callableDirectory(),
+        );
 
         return $this->emitModuleCss($css, $ctx);
     }
@@ -323,7 +331,10 @@ final readonly class MixinHandler
                     $resolvedPositional,
                     $resolvedNamed,
                     $executionScope,
-                    fn(AstNode $defaultValue): SassValue => $this->defaultValues->evaluate($defaultValue, $ctx->env),
+                    fn(AstNode $defaultValue): SassValue => $this->defaultValues->evaluate(
+                        $defaultValue,
+                        $ctx->env,
+                    ),
                     $restSeparator,
                 );
 

@@ -20,26 +20,32 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('Argument binding conflicts', function () {
-    it('rejects positional and named assignment even when the values are identical or falsy', function (Closure $create) {
-        $value    = $create();
-        $scope    = new Scope();
-        $defaults = 0;
-        $binder   = new CallableParameterBinder();
+    it(
+        'rejects positional and named assignment even when the values are identical or falsy',
+        function (Closure $create) {
+            $value    = $create();
+            $scope    = new Scope();
+            $defaults = 0;
+            $binder   = new CallableParameterBinder();
 
-        expect(fn() => $binder->bind(
-            [new ArgumentNode('foo_bar')],
-            [$value],
-            ['foo-bar' => $value],
-            $scope,
-            function (AstNode $default) use (&$defaults): SassValue {
-                $defaults++;
+            expect(fn() => $binder->bind(
+                [new ArgumentNode('foo_bar')],
+                [$value],
+                ['foo-bar' => $value],
+                $scope,
+                function (AstNode $default) use (&$defaults): SassValue {
+                    $defaults++;
 
-                return SassNull::instance();
-            },
-        ))->toThrow(DuplicateArgumentException::class, 'Argument $foo_bar was passed both by position and by name.')
-            ->and($defaults)->toBe(0)
-            ->and($scope->hasVariable('foo-bar'))->toBeFalse();
-    })->with([
+                    return SassNull::instance();
+                },
+            ))->toThrow(
+                DuplicateArgumentException::class,
+                'Argument $foo_bar was passed both by position and by name.',
+            )
+                ->and($defaults)->toBe(0)
+                ->and($scope->hasVariable('foo-bar'))->toBeFalse();
+        },
+    )->with([
         'null'         => [fn(): SassValue => SassNull::instance()],
         'false'        => [fn(): SassValue => SassBoolean::fromBool(false)],
         'zero'         => [fn(): SassValue => new SassNumber(0)],
@@ -47,18 +53,35 @@ describe('Argument binding conflicts', function () {
     ]);
 
     it('keeps the exception in the Sass argument hierarchy', function () {
-        expect(new DuplicateArgumentException('name'))->toBeInstanceOf(SassArgumentException::class);
+        expect(new DuplicateArgumentException('name'))->toBeInstanceOf(
+            SassArgumentException::class,
+        );
     });
 
-    it('rejects conflicts before invoking a builtin operation', function (string $module, string $name, string $parameter) {
-        $registry = new FunctionRegistry();
-        $registry->registerUse('sass:' . $module, $module);
+    it(
+        'rejects conflicts before invoking a builtin operation',
+        function (string $module, string $name, string $parameter) {
+            $registry = new FunctionRegistry();
+            $registry->registerUse('sass:' . $module, $module);
 
-        $value = new SassString('not valid for the operation');
+            $value = new SassString('not valid for the operation');
 
-        expect(fn() => $registry->tryCall($module . '.' . $name, new ResolvedCallArguments([$value], [$parameter => $value]), new BuiltinCallContext(new Environment(), $registry)))
-            ->toThrow(DuplicateArgumentException::class, 'Argument $' . $parameter . ' was passed both by position and by name.');
-    })->with([
+            expect(fn() => $registry->tryCall(
+                $module . '.' . $name,
+                new ResolvedCallArguments([
+                    $value,
+                ], [$parameter => $value]),
+                new BuiltinCallContext(
+                    new Environment(),
+                    $registry,
+                ),
+            ), )
+                ->toThrow(
+                    DuplicateArgumentException::class,
+                    'Argument $' . $parameter . ' was passed both by position and by name.',
+                );
+        },
+    )->with([
         ['math', 'round', 'number'],
         ['string', 'length', 'string'],
         ['list', 'length', 'list'],
@@ -67,9 +90,12 @@ describe('Argument binding conflicts', function () {
         ['meta', 'inspect', 'value'],
     ]);
 
-    it('describes only fixed leading intrinsic mixin parameters', function (BuiltinMixinBinding $binding, array $names) {
-        expect($binding->parameterNames())->toBe($names);
-    })->with([
+    it(
+        'describes only fixed leading intrinsic mixin parameters',
+        function (BuiltinMixinBinding $binding, array $names) {
+            expect($binding->parameterNames())->toBe($names);
+        },
+    )->with([
         [BuiltinMixinBinding::Apply, ['mixin']],
         [BuiltinMixinBinding::Css, ['module']],
         [BuiltinMixinBinding::LoadCss, ['url', 'with']],

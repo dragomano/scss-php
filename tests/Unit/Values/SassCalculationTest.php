@@ -48,7 +48,11 @@ describe('SassCalculation', function () {
         });
 
         it('renders string arguments joined by comma', function () {
-            $calc = new SassCalculation('calc', [new SassString('100%'), new SassString('+'), new SassString('20px')]);
+            $calc = new SassCalculation('calc', [
+                new SassString('100%'),
+                new SassString('+'),
+                new SassString('20px'),
+            ]);
 
             expect((new ValueSerializer())->serialize($calc))->toBe('calc(100%, +, 20px)');
         });
@@ -59,7 +63,6 @@ describe('SassCalculation', function () {
 
             expect((new ValueSerializer())->serialize($calc))->toBe('min(10px, 20px)');
         });
-
     });
 
     it('serializes its data through the output serializer', function () {
@@ -69,6 +72,9 @@ describe('SassCalculation', function () {
     });
 
     it('rejects ordinary css calls and colors as calculations', function (string $name) {
-        expect(fn() => new SassCalculation($name))->toThrow(InvalidArgumentException::class, 'Unknown calculation function: ' . $name);
+        expect(fn() => new SassCalculation($name))->toThrow(
+            InvalidArgumentException::class,
+            'Unknown calculation function: ' . $name,
+        );
     })->with(['custom', 'hwb', 'color', '']);
 });

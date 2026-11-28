@@ -14,7 +14,11 @@ describe('VariableRegistry', function () {
     it('stores and retrieves values', function () {
         $value = new SassString('red');
 
-        $this->registry->set('color', $value, 3);
+        $this->registry->set(
+            'color',
+            $value,
+            3,
+        );
 
         expect($this->registry->has('color'))->toBeTrue()
             ->and($this->registry->get('color')->value)->toBe($value)
@@ -25,7 +29,11 @@ describe('VariableRegistry', function () {
     it('preserves null values as defined entries', function () {
         $null = SassNull::instance();
 
-        $this->registry->set('empty', $null, 5);
+        $this->registry->set(
+            'empty',
+            $null,
+            5,
+        );
 
         expect($this->registry->has('empty'))->toBeTrue()
             ->and($this->registry->get('empty')->value)->toBe($null)
@@ -42,8 +50,16 @@ describe('VariableRegistry', function () {
         $first  = new SassString('a');
         $second = new SassString('b');
 
-        $this->registry->set('first', $first, 1);
-        $this->registry->set('second', $second, 2);
+        $this->registry->set(
+            'first',
+            $first,
+            1,
+        );
+        $this->registry->set(
+            'second',
+            $second,
+            2,
+        );
 
         expect($this->registry->all())->toBe([
             'first'  => $this->registry->get('first'),
@@ -54,11 +70,19 @@ describe('VariableRegistry', function () {
     it('replaces a binding without changing a previously returned entry', function () {
         $first = new SassString('first');
         $second = SassNull::instance();
-        $this->registry->set('value', $first, 4);
+        $this->registry->set(
+            'value',
+            $first,
+            4,
+        );
         $entry = $this->registry->get('value');
         $export = $this->registry->all();
 
-        $this->registry->set('value', $second, 9);
+        $this->registry->set(
+            'value',
+            $second,
+            9,
+        );
 
         expect($entry->value)->toBe($first)
             ->and($entry->line)->toBe(4)

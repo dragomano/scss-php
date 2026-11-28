@@ -9,5 +9,8 @@ use Bugo\SCSS\Parser\ParseOptions;
 
 interface ExpressionParserInterface
 {
-    public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode;
+    public function parseInlineExpression(
+        string $expr,
+        ParseOptions $options = new ParseOptions(),
+    ): AstNode;
 }

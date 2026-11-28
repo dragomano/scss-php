@@ -62,7 +62,11 @@ it('concatenates strings', function () {
     $runtime = RuntimeFactory::createRuntime();
 
     $concatenated = $runtime->evaluation()->evaluate(
-        new ListNode([new StringNode('foo'), new StringNode('+'), new StringNode('bar')], 'space'),
+        new ListNode([
+            new StringNode('foo'),
+            new StringNode('+'),
+            new StringNode('bar'),
+        ], 'space'),
         new Environment(),
     );
 
@@ -186,9 +190,17 @@ it('preserves literal slash sublists while still evaluating changed list items',
     $env->getCurrentScope()->setVariable('value', new SassString('resolved'));
 
     $slashList = new ListNode([
-        new NumberNode(1.0, null, true),
+        new NumberNode(
+            1.0,
+            null,
+            true,
+        ),
         new StringNode('/'),
-        new NumberNode(2.0, null, true),
+        new NumberNode(
+            2.0,
+            null,
+            true,
+        ),
     ], 'space');
 
     $result = $runtime->evaluation()->evaluate(new ListNode([
@@ -313,26 +325,39 @@ it('evaluates map keys and values lazily', function () {
         ->and($firstValue->value)->toBe('resolved-value');
 });
 
-it('rejects argument syntax at value boundaries without evaluating its payload', function (Closure $wrap) {
-    $runtime  = RuntimeFactory::createRuntime();
-    $env      = new Environment();
-    $argument = new NamedArgumentNode('tone', new VariableReferenceNode('missing'));
+it(
+    'rejects argument syntax at value boundaries without evaluating its payload',
+    function (Closure $wrap) {
+        $runtime  = RuntimeFactory::createRuntime();
+        $env      = new Environment();
+        $argument = new NamedArgumentNode('tone', new VariableReferenceNode('missing'));
 
-    expect(fn() => $runtime->evaluation()->evaluate($wrap($argument), $env))
-        ->toThrow(LogicException::class, 'No evaluation strategy registered for ' . NamedArgumentNode::class . '.');
+        expect(fn() => $runtime->evaluation()->evaluate($wrap($argument), $env))
+            ->toThrow(
+                LogicException::class,
+                'No evaluation strategy registered for ' . NamedArgumentNode::class . '.',
+            );
 
-    $value = new NumberNode(3);
+        $value = new NumberNode(3);
 
-    expect($runtime->evaluation()->evaluate($value, $env))->toEqual(new SassNumber(3))
-        ->and($argument->value)->toBeInstanceOf(VariableReferenceNode::class)
-        ->and($env->getCurrentScope()->hasVariable('tone'))->toBeFalse();
-})->with([
+        expect($runtime->evaluation()->evaluate($value, $env))->toEqual(new SassNumber(3))
+            ->and($argument->value)->toBeInstanceOf(VariableReferenceNode::class)
+            ->and($env->getCurrentScope()->hasVariable('tone'))->toBeFalse();
+    },
+)->with([
     'standalone'       => [fn(AstNode $node): AstNode => $node],
     'list item'        => [fn(AstNode $node): AstNode => new ListNode([$node])],
     'arglist item'     => [fn(AstNode $node): AstNode => new ArgumentListNode([$node])],
-    'arglist keyword'  => [fn(AstNode $node): AstNode => new ArgumentListNode([], keywords: ['tone' => $node])],
-    'map key'          => [fn(AstNode $node): AstNode => new MapNode([new MapPair($node, new NumberNode(1))])],
-    'map value'        => [fn(AstNode $node): AstNode => new MapNode([new MapPair(new StringNode('tone'), $node)])],
+    'arglist keyword'  => [fn(AstNode $node): AstNode => new ArgumentListNode(
+        [],
+        keywords: ['tone' => $node],
+    )],
+    'map key'          => [fn(AstNode $node): AstNode => new MapNode([
+        new MapPair($node, new NumberNode(1)),
+    ])],
+    'map value'        => [fn(AstNode $node): AstNode => new MapNode([
+        new MapPair(new StringNode('tone'), $node),
+    ])],
 ]);
 
 it('throws when user function recursion exceeds the evaluator limit', function () {
@@ -376,8 +401,12 @@ it('returns simplified max() calls when builtins defer to css', function () {
                     return ['max' => 'defer-max'];
                 }
 
-                public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context): SassValue
-                {
+                public function call(
+                    string $name,
+                    array $positional,
+                    array $named,
+                    ?BuiltinCallContext $context,
+                ): SassValue {
                     throw new DeferToCssFunctionException();
                 }
             },
@@ -423,15 +452,21 @@ it('compresses fallback hsl() functions to hex colors in compressed mode', funct
                 return ['hsl' => 'defer-hsl'];
             }
 
-            public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context): SassValue
-            {
+            public function call(
+                string $name,
+                array $positional,
+                array $named,
+                ?BuiltinCallContext $context,
+            ): SassValue {
                 throw new DeferToCssFunctionException();
             }
         },
     ]));
 
     $runtime = RuntimeFactory::createRuntime(
-        options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())),
+        options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
+            compressed: new CustomOutputProfile(),
+        )),
         context: $ctx,
     );
 
@@ -459,24 +494,35 @@ it('projects color literals into native channel values', function () {
         ->and($runtime->render()->formatValue($value))->toBe('#abc');
 });
 
-it('rejects nodes without an evaluation strategy and can evaluate after the error', function () {
-    $runtime = RuntimeFactory::createRuntime();
-    $env     = new Environment();
-    $node    = new class extends AstNode {};
+it(
+    'rejects nodes without an evaluation strategy and can evaluate after the error',
+    function () {
+        $runtime = RuntimeFactory::createRuntime();
+        $env     = new Environment();
+        $node    = new class extends AstNode {};
 
-    expect(fn() => $runtime->evaluation()->evaluate($node, $env))
-        ->toThrow(LogicException::class, 'No evaluation strategy registered for ' . $node::class . '.');
-    $number = new NumberNode(1);
-    expect($runtime->evaluation()->evaluate($number, $env))->toEqual(new SassNumber(1));
-});
+        expect(fn() => $runtime->evaluation()->evaluate($node, $env))
+            ->toThrow(
+                LogicException::class,
+                'No evaluation strategy registered for ' . $node::class . '.',
+            );
+        $number = new NumberNode(1);
+        expect($runtime->evaluation()->evaluate($number, $env))->toEqual(new SassNumber(1));
+    },
+);
 
 it('throws when resolving malformed or missing namespaced variables', function () {
     $runtime  = RuntimeFactory::createRuntime();
     $env      = new Environment();
 
-    expect(fn() => $runtime->evaluation()->evaluate(new VariableReferenceNode('theme.color'), $env))
+    expect(fn() => $runtime->evaluation()->evaluate(
+        new VariableReferenceNode('theme.color'),
+        $env,
+    ), )
         ->toThrow(ModuleResolutionException::class)
-        ->and(fn() => $runtime->evaluation()->evaluate(new VariableReferenceNode('theme.'), $env))
+        ->and(
+            fn() => $runtime->evaluation()->evaluate(new VariableReferenceNode('theme.'), $env),
+        )
         ->toThrow(
             LogicException::class,
             'Qualified variable reference must include a member name.',

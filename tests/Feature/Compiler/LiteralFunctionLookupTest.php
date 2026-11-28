@@ -9,17 +9,25 @@ use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Style;
 
 describe('Literal function reference lookup', function () {
-    it('distinguishes string names from explicit module references', function (string $source, Style $style, ?string $expectedCss, ?string $expectedException) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'distinguishes string names from explicit module references',
+        function (
+            string $source,
+            Style $style,
+            ?string $expectedCss,
+            ?string $expectedException,
+        ) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        if ($expectedException !== null) {
-            expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
+            if ($expectedException !== null) {
+                expect(fn() => $compiler->compileString($source))->toThrow($expectedException);
 
-            return;
-        }
+                return;
+            }
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'math-alias-string-expanded' => [
             /** @lang text */
             <<<'SCSS'

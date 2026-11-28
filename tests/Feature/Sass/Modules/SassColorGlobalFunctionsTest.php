@@ -160,7 +160,9 @@ describe('Sass Color Module Feature', function () {
 
         describe('color()', function () {
             it('passes through with css variable', function () {
-                $css = $this->compiler->compileString('.a { color: color(display-p3 var(--peach)); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: color(display-p3 var(--peach)); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -184,7 +186,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('outputs percentage channels as 0-1 values with alpha', function () {
-                $css = $this->compiler->compileString('.a { color: color(xyz 30% 0% 90% / 50%); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: color(xyz 30% 0% 90% / 50%); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -196,7 +200,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('preserves out-of-gamut channel values without clamping', function () {
-                $css = $this->compiler->compileString('.a { color: color(srgb 1.2 -0.1 0.5); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: color(srgb 1.2 -0.1 0.5); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -208,7 +214,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('omits alpha when explicitly set to 1', function () {
-                $css = $this->compiler->compileString('.a { color: color(srgb 0.5 0.5 0.5 / 1); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: color(srgb 0.5 0.5 0.5 / 1); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -234,7 +242,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts turn angle to degrees with alpha', function () {
-                $css = $this->compiler->compileString('.a { color: lch(80% 75 0.2turn / 0.5); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: lch(80% 75 0.2turn / 0.5); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -446,7 +456,10 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+                $compiler = new Compiler(new CompilerOptions(
+                    style: Style::COMPRESSED,
+                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+                ));
                 $css = $compiler->compileString('.a { color: hwb(210 20% 30%); }');
 
                 expect($css)->toBe('.a{color:#3373b3}');
@@ -479,7 +492,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('preserves legacy comma format with full saturation', function () {
-                $css = $this->compiler->compileString('.color-hsl { value: hsl(120, 100%, 50%); }');
+                $css = $this->compiler->compileString(
+                    '.color-hsl { value: hsl(120, 100%, 50%); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .color-hsl {
@@ -527,7 +542,10 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+                $compiler = new Compiler(new CompilerOptions(
+                    style: Style::COMPRESSED,
+                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+                ));
                 $css = $compiler->compileString('.a { color: hsl(210deg 40% 50%); }');
 
                 expect($css)->toBe('.a{color:#4d80b3}');
@@ -536,7 +554,9 @@ describe('Sass Color Module Feature', function () {
 
         describe('hsla()', function () {
             it('preserves comma-separated syntax with alpha', function () {
-                $css = $this->compiler->compileString('.a { color: hsla(210, 100%, 20%, 0.5); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: hsla(210, 100%, 20%, 0.5); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -548,7 +568,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('preserves comma format with different hue', function () {
-                $css = $this->compiler->compileString('.color-hsla { value: hsla(240, 100%, 50%, 0.5); }');
+                $css = $this->compiler->compileString(
+                    '.color-hsla { value: hsla(240, 100%, 50%, 0.5); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .color-hsla {
@@ -574,7 +596,10 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+                $compiler = new Compiler(new CompilerOptions(
+                    style: Style::COMPRESSED,
+                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+                ));
                 $css = $compiler->compileString('.a { color: rgb(255, 0, 0); }');
 
                 expect($css)->toBe('.a{color:#f00}');
@@ -619,14 +644,21 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('converts to hex in compressed style', function () {
-                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
-                $css = $compiler->compileString('.a { color: rgba(17, 34, 51, 0.7019607843); }');
+                $compiler = new Compiler(new CompilerOptions(
+                    style: Style::COMPRESSED,
+                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+                ));
+                $css = $compiler->compileString(
+                    '.a { color: rgba(17, 34, 51, 0.7019607843); }',
+                );
 
                 expect($css)->toBe('.a{color:#112233b3}');
             });
 
             it('scales percentage channels to absolute values', function () {
-                $css = $this->compiler->compileString('.a { color: rgba(95%, 92.5%, 89.5%, 0.2); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: rgba(95%, 92.5%, 89.5%, 0.2); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -638,7 +670,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('resolves nested color to hex when outer alpha is 1', function () {
-                $css = $this->compiler->compileString('.a { color: rgba(rgba(0, 51, 102, 0.5), 1); }');
+                $css = $this->compiler->compileString(
+                    '.a { color: rgba(rgba(0, 51, 102, 0.5), 1); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .a {
@@ -650,7 +684,9 @@ describe('Sass Color Module Feature', function () {
             });
 
             it('applies decimal alpha with color constructor', function () {
-                $css = $this->compiler->compileString('.color-rgba { value: rgba(#ff0000, 0.5); }');
+                $css = $this->compiler->compileString(
+                    '.color-rgba { value: rgba(#ff0000, 0.5); }',
+                );
 
                 $expected = /** @lang text */ <<<'CSS'
                 .color-rgba {
@@ -733,43 +769,101 @@ describe('Sass Color Module Feature', function () {
         $messages = implode("\n", array_column($this->logger->records, 'message'));
 
         expect($this->logger->records)->toHaveCount(71)
-            ->and($messages)->toContain('adjust-hue() is deprecated. Suggestion: color.adjust(#036, $hue: 45deg)')
+            ->and($messages)->toContain(
+                'adjust-hue() is deprecated. Suggestion: color.adjust(#036, $hue: 45deg)',
+            )
             ->and($messages)->toContain('rgb(10%, 0%, 40%)')
             ->and($messages)->toContain('alpha(opacity=20)')
-            ->and($messages)->toContain('alpha() is deprecated. Suggestion: color.channel(#e1d7d2, "alpha")')
-            ->and($messages)->toContain('color.blackness() is deprecated. Suggestion: color.channel(#e1d7d2, "blackness", $space: hwb)')
-            ->and($messages)->toContain('blackness() is deprecated. Suggestion: color.channel(black, "blackness", $space: hwb)')
-            ->and($messages)->toContain('color.blue() is deprecated. Suggestion: color.channel(#e1d7d2, "blue", $space: rgb)')
-            ->and($messages)->toContain('blue() is deprecated. Suggestion: color.channel(black, "blue", $space: rgb)')
-            ->and($messages)->toContain('desaturate() is deprecated. Suggestions: color.scale(#d2e1dd, $saturation: -100%), or color.adjust(#d2e1dd, $saturation: -30%)')
+            ->and($messages)->toContain(
+                'alpha() is deprecated. Suggestion: color.channel(#e1d7d2, "alpha")',
+            )
+            ->and($messages)->toContain(
+                'color.blackness() is deprecated. Suggestion: color.channel(#e1d7d2, "blackness", $space: hwb)',
+            )
+            ->and($messages)->toContain(
+                'blackness() is deprecated. Suggestion: color.channel(black, "blackness", $space: hwb)',
+            )
+            ->and($messages)->toContain(
+                'color.blue() is deprecated. Suggestion: color.channel(#e1d7d2, "blue", $space: rgb)',
+            )
+            ->and($messages)->toContain(
+                'blue() is deprecated. Suggestion: color.channel(black, "blue", $space: rgb)',
+            )
+            ->and($messages)->toContain(
+                'desaturate() is deprecated. Suggestions: color.scale(#d2e1dd, $saturation: -100%), or color.adjust(#d2e1dd, $saturation: -30%)',
+            )
             ->and($messages)->toContain('rgb(85.2941176471%, 85.2941176471%, 85.2941176471%)')
-            ->and($messages)->toContain('color.green() is deprecated. Suggestion: color.channel(#e1d7d2, "green", $space: rgb)')
-            ->and($messages)->toContain('green() is deprecated. Suggestion: color.channel(black, "green", $space: rgb)')
-            ->and($messages)->toContain('color.hue() is deprecated. Suggestion: color.channel(#e1d7d2, "hue", $space: hsl)')
-            ->and($messages)->toContain('hue() is deprecated. Suggestion: color.channel(#dadbdf, "hue", $space: hsl)')
+            ->and($messages)->toContain(
+                'color.green() is deprecated. Suggestion: color.channel(#e1d7d2, "green", $space: rgb)',
+            )
+            ->and($messages)->toContain(
+                'green() is deprecated. Suggestion: color.channel(black, "green", $space: rgb)',
+            )
+            ->and($messages)->toContain(
+                'color.hue() is deprecated. Suggestion: color.channel(#e1d7d2, "hue", $space: hsl)',
+            )
+            ->and($messages)->toContain(
+                'hue() is deprecated. Suggestion: color.channel(#dadbdf, "hue", $space: hsl)',
+            )
             ->and($messages)->toContain('34.2857142857deg')
-            ->and($messages)->toContain('lighten() is deprecated. Suggestions: color.scale(#e1d7d2, $lightness: 100%), or color.adjust(#e1d7d2, $lightness: 30%)')
-            ->and($messages)->toContain('lighten() is deprecated. Suggestions: color.scale(#6b717f, $lightness: 36.9565217793%), or color.adjust(#6b717f, $lightness: 20%)')
-            ->and($messages)->toContain('lighten() is deprecated. Suggestions: color.scale(#036, $lightness: 75%), or color.adjust(#036, $lightness: 60%)')
+            ->and($messages)->toContain(
+                'lighten() is deprecated. Suggestions: color.scale(#e1d7d2, $lightness: 100%), or color.adjust(#e1d7d2, $lightness: 30%)',
+            )
+            ->and($messages)->toContain(
+                'lighten() is deprecated. Suggestions: color.scale(#6b717f, $lightness: 36.9565217793%), or color.adjust(#6b717f, $lightness: 20%)',
+            )
+            ->and($messages)->toContain(
+                'lighten() is deprecated. Suggestions: color.scale(#036, $lightness: 75%), or color.adjust(#036, $lightness: 60%)',
+            )
             ->and($messages)->toContain('#99ccff')
-            ->and($messages)->toContain('darken() is deprecated. Suggestions: color.scale(#036, $lightness: -100%), or color.adjust(#036, $lightness: -30%)')
+            ->and($messages)->toContain(
+                'darken() is deprecated. Suggestions: color.scale(#036, $lightness: -100%), or color.adjust(#036, $lightness: -30%)',
+            )
             ->and($messages)->toContain('black')
-            ->and($messages)->toContain('color.lightness() is deprecated. Suggestion: color.channel(#e1d7d2, "lightness", $space: hsl)')
-            ->and($messages)->toContain('lightness() is deprecated. Suggestion: color.channel(#dadbdf, "lightness", $space: hsl)')
-            ->and($messages)->toContain('opacify() is deprecated. Suggestions: color.scale(rgba(0, 51, 102, 0.7), $alpha: 100%), or color.adjust(rgba(0, 51, 102, 0.7), $alpha: 0.3)')
-            ->and($messages)->toContain('fade-in() is deprecated. Suggestions: color.scale(rgba(225, 215, 210, 0.5), $alpha: 80%), or color.adjust(rgba(225, 215, 210, 0.5), $alpha: 0.4)')
+            ->and($messages)->toContain(
+                'color.lightness() is deprecated. Suggestion: color.channel(#e1d7d2, "lightness", $space: hsl)',
+            )
+            ->and($messages)->toContain(
+                'lightness() is deprecated. Suggestion: color.channel(#dadbdf, "lightness", $space: hsl)',
+            )
+            ->and($messages)->toContain(
+                'opacify() is deprecated. Suggestions: color.scale(rgba(0, 51, 102, 0.7), $alpha: 100%), or color.adjust(rgba(0, 51, 102, 0.7), $alpha: 0.3)',
+            )
+            ->and($messages)->toContain(
+                'fade-in() is deprecated. Suggestions: color.scale(rgba(225, 215, 210, 0.5), $alpha: 80%), or color.adjust(rgba(225, 215, 210, 0.5), $alpha: 0.4)',
+            )
             ->and($messages)->toContain('rgba(225, 215, 210, 0.9)')
-            ->and($messages)->toContain('color.red() is deprecated. Suggestion: color.channel(#e1d7d2, "red", $space: rgb)')
-            ->and($messages)->toContain('red() is deprecated. Suggestion: color.channel(black, "red", $space: rgb)')
-            ->and($messages)->toContain('saturate() is deprecated. Suggestions: color.scale(#0e4982, $saturation: 100%), or color.adjust(#0e4982, $saturation: 30%)')
-            ->and($messages)->toContain('saturate() is deprecated. Suggestions: color.scale(#c69, $saturation: 40%), or color.adjust(#c69, $saturation: 20%)')
+            ->and($messages)->toContain(
+                'color.red() is deprecated. Suggestion: color.channel(#e1d7d2, "red", $space: rgb)',
+            )
+            ->and($messages)->toContain(
+                'red() is deprecated. Suggestion: color.channel(black, "red", $space: rgb)',
+            )
+            ->and($messages)->toContain(
+                'saturate() is deprecated. Suggestions: color.scale(#0e4982, $saturation: 100%), or color.adjust(#0e4982, $saturation: 30%)',
+            )
+            ->and($messages)->toContain(
+                'saturate() is deprecated. Suggestions: color.scale(#c69, $saturation: 40%), or color.adjust(#c69, $saturation: 20%)',
+            )
             ->and($messages)->toContain('rgb(88%, 32%, 60%)')
-            ->and($messages)->toContain('color.saturation() is deprecated. Suggestion: color.channel(#e1d7d2, "saturation", $space: hsl)')
-            ->and($messages)->toContain('saturation() is deprecated. Suggestion: color.channel(#dadbdf, "saturation", $space: hsl)')
-            ->and($messages)->toContain('transparentize() is deprecated. Suggestions: color.scale(rgba(0, 51, 102, 0.3), $alpha: -100%), or color.adjust(rgba(0, 51, 102, 0.3), $alpha: -0.3)')
-            ->and($messages)->toContain('fade-out() is deprecated. Suggestions: color.scale(rgba(225, 215, 210, 0.5), $alpha: -80%), or color.adjust(rgba(225, 215, 210, 0.5), $alpha: -0.4)')
+            ->and($messages)->toContain(
+                'color.saturation() is deprecated. Suggestion: color.channel(#e1d7d2, "saturation", $space: hsl)',
+            )
+            ->and($messages)->toContain(
+                'saturation() is deprecated. Suggestion: color.channel(#dadbdf, "saturation", $space: hsl)',
+            )
+            ->and($messages)->toContain(
+                'transparentize() is deprecated. Suggestions: color.scale(rgba(0, 51, 102, 0.3), $alpha: -100%), or color.adjust(rgba(0, 51, 102, 0.3), $alpha: -0.3)',
+            )
+            ->and($messages)->toContain(
+                'fade-out() is deprecated. Suggestions: color.scale(rgba(225, 215, 210, 0.5), $alpha: -80%), or color.adjust(rgba(225, 215, 210, 0.5), $alpha: -0.4)',
+            )
             ->and($messages)->toContain('rgba(225, 215, 210, 0.1)')
-            ->and($messages)->toContain('color.whiteness() is deprecated. Suggestion: color.channel(#e1d7d2, "whiteness", $space: hwb)')
-            ->and($messages)->toContain('whiteness() is deprecated. Suggestion: color.channel(black, "whiteness", $space: hwb)');
+            ->and($messages)->toContain(
+                'color.whiteness() is deprecated. Suggestion: color.channel(#e1d7d2, "whiteness", $space: hwb)',
+            )
+            ->and($messages)->toContain(
+                'whiteness() is deprecated. Suggestion: color.channel(black, "whiteness", $space: hwb)',
+            );
     });
 });

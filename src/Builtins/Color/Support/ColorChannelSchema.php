@@ -77,7 +77,11 @@ final readonly class ColorChannelSchema
 
     public static function isLegacySpace(string $space): bool
     {
-        return in_array($space, ['rgb', 'hsl', 'hwb'], true);
+        return in_array(
+            $space,
+            ['rgb', 'hsl', 'hwb'],
+            true,
+        );
     }
 
     public static function isGenericSpace(string $space): bool
@@ -87,7 +91,11 @@ final readonly class ColorChannelSchema
 
     public static function isPerceptualSpace(string $space): bool
     {
-        return in_array($space, ['lab', 'lch', 'oklab', 'oklch'], true);
+        return in_array(
+            $space,
+            ['lab', 'lch', 'oklab', 'oklch'],
+            true,
+        );
     }
 
     public static function canonicalSpace(string $space): string
@@ -107,7 +115,11 @@ final readonly class ColorChannelSchema
     public function channelNamesForSpace(string $space): array
     {
         if (isset(self::FUNCTION_CHANNELS[$space])) {
-            $names = array_slice(array_keys(self::FUNCTION_CHANNELS[$space]), 0, 3);
+            $names = array_slice(
+                array_keys(self::FUNCTION_CHANNELS[$space]),
+                0,
+                3,
+            );
 
             return [$names[0], $names[1], $names[2]];
         }

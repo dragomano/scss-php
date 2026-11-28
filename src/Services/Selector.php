@@ -50,8 +50,10 @@ final readonly class Selector
     /**
      * @param list<int> $protectedIndices
      */
-    public function normalizeNthArguments(string $selector, array $protectedIndices = []): string
-    {
+    public function normalizeNthArguments(
+        string $selector,
+        array $protectedIndices = [],
+    ): string {
         return $this->tokenizer->normalizeNthArguments($selector, $protectedIndices);
     }
 
@@ -84,7 +86,12 @@ final readonly class Selector
      */
     public function splitTopLevelSelectorList(string $selector, bool $trim = true): array
     {
-        return $this->tokenizer->splitAtTopLevel($selector, [','], handleQuotes: true, trim: $trim);
+        return $this->tokenizer->splitAtTopLevel(
+            $selector,
+            [','],
+            handleQuotes: true,
+            trim: $trim,
+        );
     }
 
     public function resolveNestedSelector(string $selector, string $parentSelector): string
@@ -161,12 +168,17 @@ final readonly class Selector
 
     public function optimizeRuleBlock(string $ruleBlock): string
     {
-        return $this->optimizer->optimizeRuleBlock($ruleBlock, $this->style === Style::COMPRESSED && $this->reduceDeclarations);
+        return $this->optimizer->optimizeRuleBlock(
+            $ruleBlock,
+            $this->style === Style::COMPRESSED && $this->reduceDeclarations,
+        );
     }
 
     public function optimizeAdjacentSiblingRuleBlocks(string $block): string
     {
-        return $this->canonicalCompressedSyntax ? $block : $this->optimizer->optimizeAdjacentSiblingRuleBlocks($block);
+        return $this->canonicalCompressedSyntax ? $block : $this->optimizer->optimizeAdjacentSiblingRuleBlocks(
+            $block,
+        );
     }
 
     public function hasBogusTopLevelCombinatorSequence(string $selector): bool
@@ -183,5 +195,4 @@ final readonly class Selector
     {
         return $this->tokenizer->hasBogusSelectorPseudoCombinator($selector);
     }
-
 }

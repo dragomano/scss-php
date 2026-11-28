@@ -332,15 +332,18 @@ describe('Sass Meta module-value argument Feature', function () {
     });
 
     describe('invalid module argument', function () {
-        it('throws when the module argument is neither a string nor a module value', function () {
-            $scss = <<<'SCSS'
-            @use "sass:meta";
-            @use "sass:color";
-            .a { value: meta.function-exists("red", 1); }
-            SCSS;
+        it(
+            'throws when the module argument is neither a string nor a module value',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:meta";
+                @use "sass:color";
+                .a { value: meta.function-exists("red", 1); }
+                SCSS;
 
-            expect(fn() => (new Compiler())->compileString($scss))
-                ->toThrow(InvalidArgumentTypeException::class);
-        });
+                expect(fn() => (new Compiler())->compileString($scss))
+                    ->toThrow(InvalidArgumentTypeException::class);
+            },
+        );
     });
 });

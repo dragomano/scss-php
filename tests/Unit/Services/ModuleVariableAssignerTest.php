@@ -40,26 +40,37 @@ describe('ModuleVariableAssigner', function () {
         $this->env->getCurrentScope()->addModule('theme', $this->moduleScope);
     });
 
-    it('evaluates the value in the caller environment and assigns it to the module', function () {
-        $this->moduleScope->setVariableLocal('gap', new SassNumber(0));
+    it(
+        'evaluates the value in the caller environment and assigns it to the module',
+        function () {
+            $this->moduleScope->setVariableLocal('gap', new SassNumber(0));
 
-        $node = new ModuleVarDeclarationNode('theme', 'gap', new StringNode('expression'));
+            $node = new ModuleVarDeclarationNode(
+                'theme',
+                'gap',
+                new StringNode('expression'),
+            );
 
-        $this->assigner->assign($node, $this->env);
+            $this->assigner->assign($node, $this->env);
 
-        $value = $this->moduleScope->findVariableEntry('gap')?->value;
+            $value = $this->moduleScope->findVariableEntry('gap')?->value;
 
-        expect($value)->toBeInstanceOf(SassNumber::class);
-        /** @var SassNumber $value */
-        expect($value->value)->toBe(7)
-            ->and($value->unit)->toBe('px')
-            ->and($this->evaluation->calls)->toBe([[$node->value, $this->env]])
-            ->and($this->env->getCurrentScope()->hasVariable('gap'))->toBeFalse();
-    });
+            expect($value)->toBeInstanceOf(SassNumber::class);
+            /** @var SassNumber $value */
+            expect($value->value)->toBe(7)
+                ->and($value->unit)->toBe('px')
+                ->and($this->evaluation->calls)->toBe([[$node->value, $this->env]])
+                ->and($this->env->getCurrentScope()->hasVariable('gap'))->toBeFalse();
+        },
+    );
 
     it('rejects unknown modules before evaluating the expression', function () {
         expect(fn() => $this->assigner->assign(
-            new ModuleVarDeclarationNode('missing', 'gap', new StringNode('expression')),
+            new ModuleVarDeclarationNode(
+                'missing',
+                'gap',
+                new StringNode('expression'),
+            ),
             $this->env,
         ))->toThrow(ModuleResolutionException::class, "Module 'missing' not found.");
 
@@ -68,70 +79,115 @@ describe('ModuleVariableAssigner', function () {
 
     it('rejects private variables before evaluating the expression', function () {
         expect(fn() => $this->assigner->assign(
-            new ModuleVarDeclarationNode('theme', '-secret', new StringNode('expression')),
+            new ModuleVarDeclarationNode(
+                'theme',
+                '-secret',
+                new StringNode('expression'),
+            ),
             $this->env,
         ))->toThrow(UndefinedSymbolException::class);
 
         expect($this->evaluation->calls)->toBe([]);
     });
 
-    it('rejects absent or imported-only variables before evaluating the expression', function (bool $imported) {
-        if ($imported) {
-            $this->moduleScope->setVariableLocal('hidden', new SassNumber(3));
-            $this->moduleScope->markImportedMember('hidden', ModuleMemberKind::Variable);
-        }
+    it(
+        'rejects absent or imported-only variables before evaluating the expression',
+        function (bool $imported) {
+            if ($imported) {
+                $this->moduleScope->setVariableLocal('hidden', new SassNumber(3));
+                $this->moduleScope->markImportedMember('hidden', ModuleMemberKind::Variable);
+            }
 
-        expect(fn() => $this->assigner->assign(
-            new ModuleVarDeclarationNode('theme', 'hidden', new StringNode('expression')),
-            $this->env,
-        ))->toThrow(UndefinedSymbolException::class, "Undefined variable \$hidden in module 'theme'.");
+            expect(fn() => $this->assigner->assign(
+                new ModuleVarDeclarationNode(
+                    'theme',
+                    'hidden',
+                    new StringNode('expression'),
+                ),
+                $this->env,
+            ))->toThrow(
+                UndefinedSymbolException::class,
+                "Undefined variable \$hidden in module 'theme'.",
+            );
 
-        expect($this->evaluation->calls)->toBe([]);
-    })->with([false, true]);
+            expect($this->evaluation->calls)->toBe([]);
+        },
+    )->with([false, true]);
 
-    it('uses current builtin aliases and rejects writes before evaluating the expression', function () {
-        $this->registry->registerUse('sass:math', 'numbers');
+    it(
+        'uses current builtin aliases and rejects writes before evaluating the expression',
+        function () {
+            $this->registry->registerUse('sass:math', 'numbers');
 
-        expect(fn() => $this->assigner->assign(
-            new ModuleVarDeclarationNode('numbers', 'pi', new StringNode('expression')),
-            $this->env,
-        ))->toThrow(CannotModifyBuiltInVariableException::class);
+            expect(fn() => $this->assigner->assign(
+                new ModuleVarDeclarationNode(
+                    'numbers',
+                    'pi',
+                    new StringNode('expression'),
+                ),
+                $this->env,
+            ))->toThrow(CannotModifyBuiltInVariableException::class);
 
-        expect($this->evaluation->calls)->toBe([]);
-    });
+            expect($this->evaluation->calls)->toBe([]);
+        },
+    );
 
-    it('preserves builtin origin through forwards and only skips a supplied default', function (bool $default) {
-        $origin = new Scope();
-        $value = new SassNumber(3);
-        $origin->setVariableLocal('pi', $value);
-        $origin->markAsBuiltinModuleScope();
-        $this->moduleScope->trackForwardedVariable('x-pi', $origin, 'pi');
-        $node = new ModuleVarDeclarationNode('theme', 'x-pi', new StringNode('expression'), $default);
+    it(
+        'preserves builtin origin through forwards and only skips a supplied default',
+        function (bool $default) {
+            $origin = new Scope();
+            $value = new SassNumber(3);
+            $origin->setVariableLocal('pi', $value);
+            $origin->markAsBuiltinModuleScope();
+            $this->moduleScope->trackForwardedVariable(
+                'x-pi',
+                $origin,
+                'pi',
+            );
+            $node = new ModuleVarDeclarationNode(
+                'theme',
+                'x-pi',
+                new StringNode('expression'),
+                $default,
+            );
 
-        if ($default) {
-            $this->assigner->assign($node, $this->env);
-        } else {
+            if ($default) {
+                $this->assigner->assign($node, $this->env);
+            } else {
+                expect(fn() => $this->assigner->assign($node, $this->env))
+                    ->toThrow(CannotModifyBuiltInVariableException::class);
+            }
+
+            expect($this->evaluation->calls)->toBe($default ? [] : [[$node->value, $this->env]])
+                ->and($origin->findVariableEntry('pi')?->value)->toBe($value);
+        },
+    )->with([false, true]);
+
+    it(
+        'rejects initialization of a null builtin binding after evaluating the default',
+        function () {
+            $origin = new Scope();
+            $value = SassNull::instance();
+            $origin->setVariableLocal('pi', $value);
+            $origin->markAsBuiltinModuleScope();
+            $this->moduleScope->trackForwardedVariable(
+                'x-pi',
+                $origin,
+                'pi',
+            );
+            $node = new ModuleVarDeclarationNode(
+                'theme',
+                'x-pi',
+                new StringNode('expression'),
+                true,
+            );
+
             expect(fn() => $this->assigner->assign($node, $this->env))
                 ->toThrow(CannotModifyBuiltInVariableException::class);
-        }
-
-        expect($this->evaluation->calls)->toBe($default ? [] : [[$node->value, $this->env]])
-            ->and($origin->findVariableEntry('pi')?->value)->toBe($value);
-    })->with([false, true]);
-
-    it('rejects initialization of a null builtin binding after evaluating the default', function () {
-        $origin = new Scope();
-        $value = SassNull::instance();
-        $origin->setVariableLocal('pi', $value);
-        $origin->markAsBuiltinModuleScope();
-        $this->moduleScope->trackForwardedVariable('x-pi', $origin, 'pi');
-        $node = new ModuleVarDeclarationNode('theme', 'x-pi', new StringNode('expression'), true);
-
-        expect(fn() => $this->assigner->assign($node, $this->env))
-            ->toThrow(CannotModifyBuiltInVariableException::class);
-        expect($this->evaluation->calls)->toBe([[$node->value, $this->env]])
-            ->and($origin->findVariableEntry('pi')?->value)->toBe($value);
-    });
+            expect($this->evaluation->calls)->toBe([[$node->value, $this->env]])
+                ->and($origin->findVariableEntry('pi')?->value)->toBe($value);
+        },
+    );
 
     it('preserves an existing value when assigning a default', function () {
         $original = new SassNumber(3, 'px');
@@ -139,7 +195,12 @@ describe('ModuleVariableAssigner', function () {
         $this->moduleScope->setVariableLocal('gap', $original);
 
         $this->assigner->assign(
-            new ModuleVarDeclarationNode('theme', 'gap', new StringNode('expression'), true),
+            new ModuleVarDeclarationNode(
+                'theme',
+                'gap',
+                new StringNode('expression'),
+                true,
+            ),
             $this->env,
         );
 
@@ -154,14 +215,24 @@ describe('ModuleVariableAssigner', function () {
 
         $this->moduleScope->setVariableLocal('gap', $original);
 
-        $this->moduleScope->trackImportedVariable('gap', $origin, 'gap');
+        $this->moduleScope->trackImportedVariable(
+            'gap',
+            $origin,
+            'gap',
+        );
 
         $this->assigner->assign(
-            new ModuleVarDeclarationNode('theme', 'gap', new StringNode('expression')),
+            new ModuleVarDeclarationNode(
+                'theme',
+                'gap',
+                new StringNode('expression'),
+            ),
             $this->env,
         );
 
-        expect($this->moduleScope->findVariableEntry('gap')?->value)->toBeInstanceOf(SassNumber::class)
+        expect($this->moduleScope->findVariableEntry('gap')?->value)->toBeInstanceOf(
+            SassNumber::class,
+        )
             ->and($this->moduleScope->findVariableEntry('gap')?->value)->not->toBe($original)
             ->and($origin->findVariableEntry('gap')?->value)->toBe($original);
     });
@@ -171,17 +242,31 @@ describe('ModuleVariableAssigner', function () {
         $origin = new Scope();
         $origin->setVariableLocal('size', new SassNumber(3));
 
-        $this->moduleScope->trackForwardedVariable('gap', $middle, 'spacing');
+        $this->moduleScope->trackForwardedVariable(
+            'gap',
+            $middle,
+            'spacing',
+        );
 
-        $middle->trackForwardedVariable('spacing', $origin, 'size');
+        $middle->trackForwardedVariable(
+            'spacing',
+            $origin,
+            'size',
+        );
 
         $this->assigner->assign(
-            new ModuleVarDeclarationNode('theme', 'gap', new StringNode('expression')),
+            new ModuleVarDeclarationNode(
+                'theme',
+                'gap',
+                new StringNode('expression'),
+            ),
             $this->env,
         );
 
         expect($origin->findVariableEntry('size')?->value)->toBeInstanceOf(SassNumber::class)
-            ->and($middle->findModuleVariableEntry('spacing')?->value)->toBe($origin->findVariableEntry('size')?->value)
+            ->and($middle->findModuleVariableEntry('spacing')?->value)->toBe(
+                $origin->findVariableEntry('size')?->value,
+            )
             ->and($this->moduleScope->hasVariable('gap'))->toBeFalse()
             ->and($this->evaluation->calls)->toHaveCount(1);
     });

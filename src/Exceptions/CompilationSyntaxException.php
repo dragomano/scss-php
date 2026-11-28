@@ -19,6 +19,10 @@ final class CompilationSyntaxException extends SassException
         $this->sourceLine   = $previous->sourceLine;
         $this->sourceColumn = $previous->sourceColumn;
 
-        parent::__construct($previous->getMessage(), 0, $previous);
+        parent::__construct(
+            $previous->getMessage(),
+            0,
+            $previous,
+        );
     }
 }

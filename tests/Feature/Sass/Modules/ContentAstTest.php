@@ -18,54 +18,75 @@ use Bugo\SCSS\Style;
 use Bugo\SCSS\StylesheetParserInterface;
 
 describe('Content AST execution', function () {
-    it('executes repeated content calls without returning to the expression parser', function () {
-        $parser = new class implements StylesheetParserInterface, ExpressionParserInterface {
-            public int $stylesheets = 0;
+    it(
+        'executes repeated content calls without returning to the expression parser',
+        function () {
+            $parser = new class implements
+                StylesheetParserInterface,
+                ExpressionParserInterface {
+                public int $stylesheets = 0;
 
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
-            {
-                $this->stylesheets++;
+                public function parse(
+                    string $source,
+                    ParseOptions $options = new ParseOptions(),
+                ): ParsedStylesheet {
+                    $this->stylesheets++;
 
-                return (new Parser())->parse($source, $options);
+                    return (new Parser())->parse($source, $options);
+                }
+
+                public function parseInlineExpression(
+                    string $expr,
+                    ParseOptions $options = new ParseOptions(),
+                ): AstNode {
+                    throw new LogicException('Content arguments were parsed during execution.');
+                }
+            };
+
+            $compiler = new Compiler(parser: $parser);
+
+            $source = <<<'SCSS'
+            @mixin m { @for $i from 1 through 3 { @content($i); } }
+            .audit { @include m using($value) { value: $value; } }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .audit {
+              value: 1;
+              value: 2;
+              value: 3;
             }
+            CSS;
 
-            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-            {
-                throw new LogicException('Content arguments were parsed during execution.');
-            }
-        };
+            expect($compiler->compileString($source))->toEqualCss($expected)
+                ->and($compiler->compileString($source))->toEqualCss($expected)
+                ->and($parser->stylesheets)->toBe(2);
+        },
+    );
 
-        $compiler = new Compiler(parser: $parser);
+    it(
+        'rejects duplicates before missing or empty content can suppress syntax checks',
+        function (string $source, Style $style) {
+            $compiler = new Compiler(new CompilerOptions(
+                style: $style,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+            ));
 
-        $source = <<<'SCSS'
-        @mixin m { @for $i from 1 through 3 { @content($i); } }
-        .audit { @include m using($value) { value: $value; } }
-        SCSS;
-
-        $expected = /** @lang text */ <<<'CSS'
-        .audit {
-          value: 1;
-          value: 2;
-          value: 3;
-        }
-        CSS;
-
-        expect($compiler->compileString($source))->toEqualCss($expected)
-            ->and($compiler->compileString($source))->toEqualCss($expected)
-            ->and($parser->stylesheets)->toBe(2);
-    });
-
-    it('rejects duplicates before missing or empty content can suppress syntax checks', function (string $source, Style $style) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
-
-        expect(fn() => $compiler->compileString($source))->toThrow(function (CompilationSyntaxException $error) {
-            expect($error->getMessage())->toBe('Duplicate argument.')
-                ->and($error->getPrevious())->toBeInstanceOf(SassSyntaxException::class);
-        });
-        expect($compiler->compileString('.recovered { value: ok; }'))->toContain('ok');
-    })->with([
+            expect(fn() => $compiler->compileString($source))->toThrow(
+                function (CompilationSyntaxException $error) {
+                    expect($error->getMessage())->toBe('Duplicate argument.')
+                        ->and($error->getPrevious())->toBeInstanceOf(
+                            SassSyntaxException::class,
+                        );
+                },
+            );
+            expect($compiler->compileString('.recovered { value: ok; }'))->toContain('ok');
+        },
+    )->with([
         'unused mixin' => ['@mixin unused { @content($a: 1, $a: 2); }'],
-        'unexecuted branch' => ['@mixin m { @if false { @content($a: 1, $a: 2); } } .audit { @include m; }'],
+        'unexecuted branch' => [
+            '@mixin m { @if false { @content($a: 1, $a: 2); } } .audit { @include m; }',
+        ],
         'missing block' => ['@mixin m { @content($a: 1, $a: 2); } .audit { @include m; }'],
         'empty block' => ['@mixin m { @content($a: 1, $a: 2); } .audit { @include m {} }'],
     ])->with([
@@ -79,9 +100,14 @@ describe('Content AST execution', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ));
 
-        expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
+        expect($compiler->compileString($source))->toEqualCss(
+            $style === Style::EXPANDED ? $expanded : $compressed,
+        );
     })->with([
         'content-positional' => [
             <<<'SCSS'
@@ -299,12 +325,22 @@ describe('Content AST execution', function () {
         'compressed' => Style::COMPRESSED,
     ]);
 
-    it('evaluates arguments for an explicitly supplied empty content body', function (Style $style) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+    it(
+        'evaluates arguments for an explicitly supplied empty content body',
+        function (Style $style) {
+            $compiler = new Compiler(new CompilerOptions(
+                style: $style,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+            ));
 
-        expect(fn() => $compiler->compileString('@function fail() { @error "evaluated"; } @mixin m { @content(fail()); } .audit { @include m {} value:ok; }'))
-            ->toThrow(SassErrorException::class, '@error: evaluated');
-    })->with([
+            expect(
+                fn() => $compiler->compileString(
+                    '@function fail() { @error "evaluated"; } @mixin m { @content(fail()); } .audit { @include m {} value:ok; }',
+                ),
+            )
+                ->toThrow(SassErrorException::class, '@error: evaluated');
+        },
+    )->with([
         'expanded'   => Style::EXPANDED,
         'compressed' => Style::COMPRESSED,
     ]);

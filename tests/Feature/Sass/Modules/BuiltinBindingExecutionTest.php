@@ -15,7 +15,9 @@ describe('Saved builtin function execution', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
+        expect($compiler->compileString($source))->toEqualCss(
+            $style === Style::EXPANDED ? $expanded : $compressed,
+        );
     })->with([
         'aliased-builtin-module-reference' => [
             <<<'SCSS'

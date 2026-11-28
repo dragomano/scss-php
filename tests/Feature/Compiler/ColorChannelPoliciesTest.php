@@ -77,7 +77,11 @@ describe('Native color channel policies', function () {
     });
 
     it('requires an explicit matching space for non-native channel names', function () {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; .a { value: color.is-powerless(#808080, hue); }'))
+        expect(
+            fn() => (new Compiler())->compileString(
+                '@use "sass:color"; .a { value: color.is-powerless(#808080, hue); }',
+            ),
+        )
             ->toThrow(UnknownColorChannelException::class);
     });
 });

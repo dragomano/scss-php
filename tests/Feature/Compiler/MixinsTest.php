@@ -84,48 +84,51 @@ describe('Compiler', function () {
         expect($css)->toEqualCss($expected);
     });
 
-    it('bubbles keyframes from mixin content and keeps interpolated names without extra spaces', function () {
-        $source = <<<'SCSS'
-        @mixin inline-animation($duration) {
-          $name: inline-#{unique-id()};
+    it(
+        'bubbles keyframes from mixin content and keeps interpolated names without extra spaces',
+        function () {
+            $source = <<<'SCSS'
+            @mixin inline-animation($duration) {
+              $name: inline-#{unique-id()};
 
-          @keyframes #{$name} {
-            @content;
-          }
+              @keyframes #{$name} {
+                @content;
+              }
 
-          animation-name: $name;
-          animation-duration: $duration;
-          animation-iteration-count: infinite;
-        }
+              animation-name: $name;
+              animation-duration: $duration;
+              animation-iteration-count: infinite;
+            }
 
-        .pulse {
-          @include inline-animation(2s) {
-            from { background-color: yellow }
-            to { background-color: red }
-          }
-        }
-        SCSS;
+            .pulse {
+              @include inline-animation(2s) {
+                from { background-color: yellow }
+                to { background-color: red }
+              }
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        @keyframes inline-u1 {
-          from {
-            background-color: yellow;
-          }
-          to {
-            background-color: red;
-          }
-        }
-        .pulse {
-          animation-name: inline-u1;
-          animation-duration: 2s;
-          animation-iteration-count: infinite;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            @keyframes inline-u1 {
+              from {
+                background-color: yellow;
+              }
+              to {
+                background-color: red;
+              }
+            }
+            .pulse {
+              animation-name: inline-u1;
+              animation-duration: 2s;
+              animation-iteration-count: infinite;
+            }
+            CSS;
 
-        $css = $this->compiler->compileString($source);
+            $css = $this->compiler->compileString($source);
 
-        expect($css)->toEqualCss($expected);
-    });
+            expect($css)->toEqualCss($expected);
+        },
+    );
 
     it('keeps @content lexical scope and does not expose mixin-local variables', function () {
         $source = <<<'SCSS'
@@ -150,7 +153,10 @@ describe('Compiler', function () {
         SCSS;
 
         expect(fn() => $this->compiler->compileString($source))
-            ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $inner-border-width');
+            ->toThrow(
+                UndefinedSymbolException::class,
+                'Undefined variable: $inner-border-width',
+            );
     });
 
     it('passes @content arguments into @include using parameters', function () {
@@ -278,33 +284,36 @@ describe('Compiler', function () {
         expect($this->compiler->compileString($source))->toEqualCss($expected);
     });
 
-    it('keeps declarations outside and inside mixin-created media blocks separated correctly', function () {
-        $source = <<<'SCSS'
-        @mixin test {
-          border: 1px solid black;
-          @media (min-width: 600px) {
-            color: red;
-          }
-        }
+    it(
+        'keeps declarations outside and inside mixin-created media blocks separated correctly',
+        function () {
+            $source = <<<'SCSS'
+            @mixin test {
+              border: 1px solid black;
+              @media (min-width: 600px) {
+                color: red;
+              }
+            }
 
-        .rule {
-          @include test;
-        }
-        SCSS;
+            .rule {
+              @include test;
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .rule {
-          border: 1px solid black;
-        }
-        @media (min-width: 600px) {
-          .rule {
-            color: red;
-          }
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .rule {
+              border: 1px solid black;
+            }
+            @media (min-width: 600px) {
+              .rule {
+                color: red;
+              }
+            }
+            CSS;
 
-        expect($this->compiler->compileString($source))->toEqualCss($expected);
-    });
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        },
+    );
 
     it('keeps a caller-overriding declaration alongside the mixin-created one', function () {
         $source = <<<'SCSS'
@@ -430,38 +439,41 @@ describe('Compiler', function () {
         expect($css)->toEqualCss($expected);
     });
 
-    it('keeps include-generated nested selector order before following nested rules', function () {
-        $source = <<<'SCSS'
-        @mixin variations($color) {
-          .light { color: lighten($color, 20%); }
-          .dark { color: darken($color, 20%); }
-        }
+    it(
+        'keeps include-generated nested selector order before following nested rules',
+        function () {
+            $source = <<<'SCSS'
+            @mixin variations($color) {
+              .light { color: lighten($color, 20%); }
+              .dark { color: darken($color, 20%); }
+            }
 
-        .class-0 {
-          @include variations(#3399ff);
+            .class-0 {
+              @include variations(#3399ff);
 
-          &.nested-1 {
-            color: red;
-          }
-        }
-        SCSS;
+              &.nested-1 {
+                color: red;
+              }
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .class-0 .light {
-          color: #99ccff;
-        }
-        .class-0 .dark {
-          color: #0066cc;
-        }
-        .class-0.nested-1 {
-          color: red;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .class-0 .light {
+              color: #99ccff;
+            }
+            .class-0 .dark {
+              color: #0066cc;
+            }
+            .class-0.nested-1 {
+              color: red;
+            }
+            CSS;
 
-        $css = $this->compiler->compileString($source);
+            $css = $this->compiler->compileString($source);
 
-        expect($css)->toEqualCss($expected);
-    });
+            expect($css)->toEqualCss($expected);
+        },
+    );
 
     it('treats hyphens and underscores as equivalent in mixin names', function () {
         $source = <<<'SCSS'
@@ -500,214 +512,229 @@ describe('Compiler', function () {
             ->toThrow(UndefinedSymbolException::class, 'Undefined mixin: my-mixin');
     });
 
-    it('makes @content block variable reassignments visible in the mixin and calling scope', function () {
-        $source = <<<'SCSS'
-        @mixin a($param: param) {
-          $in-mixin: in-mixin;
-          @content;
-          param: $param;
-          in-mixin: $in-mixin;
-        }
-
-        $global: global;
-
-        a {
-          $in-style-rule: in-style-rule;
-          @include a {
-            $param: in-include;
-            $in-mixin: in-include;
-            $global: in-include;
-            $in-style-rule: in-include;
-          }
-          global: $global;
-          in-style-rule: $in-style-rule;
-        }
-        SCSS;
-
-        $expected = /** @lang text */ <<<'CSS'
-        a {
-          param: param;
-          in-mixin: in-mixin;
-          global: global;
-          in-style-rule: in-include;
-        }
-        CSS;
-
-        $css = $this->compiler->compileString($source);
-
-        expect($css)->toEqualCss($expected);
-    });
-
-    it('keeps declarations after @include with nested rule inside the parent rule block', function () {
-        $source = <<<'SCSS'
-        @mixin button-style($color) {
-          background-color: $color;
-          &:hover {
-            opacity: 0.9;
-          }
-        }
-
-        .btn {
-          width: 100px;
-          @include button-style(#007bff);
-          border-radius: 4px;
-          font-size: 14px;
-        }
-        SCSS;
-
-        $expected = /** @lang text */ <<<'CSS'
-        .btn {
-          width: 100px;
-          background-color: #007bff;
-        }
-        .btn:hover {
-          opacity: 0.9;
-        }
-        .btn {
-          border-radius: 4px;
-          font-size: 14px;
-        }
-        CSS;
-
-        expect($this->compiler->compileString($source))->toEqualCss($expected);
-    });
-
-    it('keeps rules after a content mixin inside another mixin ordered and balanced', function () {
-        $source = <<<'SCSS'
-        @mixin hover {
-          &:hover {
-            @content;
-          }
-        }
-
-        @mixin button-variant($background, $border) {
-          color: #fff;
-          border-color: $border;
-
-          @include hover() {
-            color: #fff;
-          }
-
-          &:focus,
-          &.focus {
-            box-shadow: none;
-          }
-
-          &.disabled,
-          &:disabled {
-            color: #fff;
-          }
-        }
-
-        .btn-primary {
-          @include button-variant(#007bff, #007bff);
-        }
-        SCSS;
-
-        $expected = /** @lang text */ <<<'CSS'
-        .btn-primary {
-          color: #fff;
-          border-color: #007bff;
-        }
-        .btn-primary:hover {
-          color: #fff;
-        }
-        .btn-primary:focus, .btn-primary.focus {
-          box-shadow: none;
-        }
-        .btn-primary.disabled, .btn-primary:disabled {
-          color: #fff;
-        }
-        CSS;
-
-        expect($this->compiler->compileString($source))->toEqualCss($expected);
-    });
-
-    it('does not emit stray block closings when a content mixin is followed by nested rules', function () {
-        $source = <<<'SCSS'
-        @mixin hover {
-          &:hover {
-            @content;
-          }
-        }
-
-        @mixin v {
-          color: #fff;
-
-          @include hover() {
-            color: #fff;
-          }
-
-          &:focus {
-            box-shadow: none;
-          }
-
-          &.disabled {
-            color: #fff;
-          }
-        }
-
-        .btn-primary {
-          @include v;
-        }
-        SCSS;
-
-        $expected = /** @lang text */ <<<'CSS'
-        .btn-primary {
-          color: #fff;
-        }
-        .btn-primary:hover {
-          color: #fff;
-        }
-        .btn-primary:focus {
-          box-shadow: none;
-        }
-        .btn-primary.disabled {
-          color: #fff;
-        }
-        CSS;
-
-        expect($this->compiler->compileString($source))->toEqualCss($expected);
-    });
-
-    it('closes and reopens the parent rule around bubbling media inside included mixins', function () {
-        $source = <<<'SCSS'
-        @mixin with-media {
-          background: linear-gradient(red, blue);
-
-          @media (min-width: 100px) {
-            .btn .inner {
-              color: blue;
+    it(
+        'makes @content block variable reassignments visible in the mixin and calling scope',
+        function () {
+            $source = <<<'SCSS'
+            @mixin a($param: param) {
+              $in-mixin: in-mixin;
+              @content;
+              param: $param;
+              in-mixin: $in-mixin;
             }
-          }
 
-          color: purple;
-        }
+            $global: global;
 
-        .btn {
-          border: 1px solid black;
+            a {
+              $in-style-rule: in-style-rule;
+              @include a {
+                $param: in-include;
+                $in-mixin: in-include;
+                $global: in-include;
+                $in-style-rule: in-include;
+              }
+              global: $global;
+              in-style-rule: $in-style-rule;
+            }
+            SCSS;
 
-          @include with-media;
-        }
-        SCSS;
+            $expected = /** @lang text */ <<<'CSS'
+            a {
+              param: param;
+              in-mixin: in-mixin;
+              global: global;
+              in-style-rule: in-include;
+            }
+            CSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .btn {
-          border: 1px solid black;
-          background: linear-gradient(red, blue);
-        }
-        @media (min-width: 100px) {
-          .btn .btn .inner {
-            color: blue;
-          }
-        }
-        .btn {
-          color: purple;
-        }
-        CSS;
+            $css = $this->compiler->compileString($source);
 
-        expect($this->compiler->compileString($source))->toEqualCss($expected);
-    });
+            expect($css)->toEqualCss($expected);
+        },
+    );
+
+    it(
+        'keeps declarations after @include with nested rule inside the parent rule block',
+        function () {
+            $source = <<<'SCSS'
+            @mixin button-style($color) {
+              background-color: $color;
+              &:hover {
+                opacity: 0.9;
+              }
+            }
+
+            .btn {
+              width: 100px;
+              @include button-style(#007bff);
+              border-radius: 4px;
+              font-size: 14px;
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .btn {
+              width: 100px;
+              background-color: #007bff;
+            }
+            .btn:hover {
+              opacity: 0.9;
+            }
+            .btn {
+              border-radius: 4px;
+              font-size: 14px;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        },
+    );
+
+    it(
+        'keeps rules after a content mixin inside another mixin ordered and balanced',
+        function () {
+            $source = <<<'SCSS'
+            @mixin hover {
+              &:hover {
+                @content;
+              }
+            }
+
+            @mixin button-variant($background, $border) {
+              color: #fff;
+              border-color: $border;
+
+              @include hover() {
+                color: #fff;
+              }
+
+              &:focus,
+              &.focus {
+                box-shadow: none;
+              }
+
+              &.disabled,
+              &:disabled {
+                color: #fff;
+              }
+            }
+
+            .btn-primary {
+              @include button-variant(#007bff, #007bff);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .btn-primary {
+              color: #fff;
+              border-color: #007bff;
+            }
+            .btn-primary:hover {
+              color: #fff;
+            }
+            .btn-primary:focus, .btn-primary.focus {
+              box-shadow: none;
+            }
+            .btn-primary.disabled, .btn-primary:disabled {
+              color: #fff;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        },
+    );
+
+    it(
+        'does not emit stray block closings when a content mixin is followed by nested rules',
+        function () {
+            $source = <<<'SCSS'
+            @mixin hover {
+              &:hover {
+                @content;
+              }
+            }
+
+            @mixin v {
+              color: #fff;
+
+              @include hover() {
+                color: #fff;
+              }
+
+              &:focus {
+                box-shadow: none;
+              }
+
+              &.disabled {
+                color: #fff;
+              }
+            }
+
+            .btn-primary {
+              @include v;
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .btn-primary {
+              color: #fff;
+            }
+            .btn-primary:hover {
+              color: #fff;
+            }
+            .btn-primary:focus {
+              box-shadow: none;
+            }
+            .btn-primary.disabled {
+              color: #fff;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        },
+    );
+
+    it(
+        'closes and reopens the parent rule around bubbling media inside included mixins',
+        function () {
+            $source = <<<'SCSS'
+            @mixin with-media {
+              background: linear-gradient(red, blue);
+
+              @media (min-width: 100px) {
+                .btn .inner {
+                  color: blue;
+                }
+              }
+
+              color: purple;
+            }
+
+            .btn {
+              border: 1px solid black;
+
+              @include with-media;
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .btn {
+              border: 1px solid black;
+              background: linear-gradient(red, blue);
+            }
+            @media (min-width: 100px) {
+              .btn .btn .inner {
+                color: blue;
+              }
+            }
+            .btn {
+              color: purple;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        },
+    );
 
     it('parses attribute selectors as rules inside mixin @if / @else branches', function () {
         $source = <<<'SCSS'

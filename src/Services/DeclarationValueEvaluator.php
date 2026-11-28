@@ -31,8 +31,11 @@ final readonly class DeclarationValueEvaluator
         private bool $compressNamedColors = true,
     ) {}
 
-    public function evaluateDeclarationValue(AstNode $value, string $property, Environment $env): SassValue
-    {
+    public function evaluateDeclarationValue(
+        AstNode $value,
+        string $property,
+        Environment $env,
+    ): SassValue {
         if ($this->shouldUseCompactSlashSpacing($property)) {
             return $this->evaluation->evaluate($value, $env);
         }
@@ -44,10 +47,14 @@ final readonly class DeclarationValueEvaluator
             return $this->slashDivision->evaluate($value, $env);
         }
 
-        if ($value instanceof ListNode
+        if (
+            $value instanceof ListNode
             && $value->separator === 'space'
             && $this->isMultiSlashChain($value)
-            && ($value->parenthesized > 0 || $this->containsVariableReference($value->items))
+            && (
+                $value->parenthesized > 0
+                || $this->containsVariableReference($value->items)
+            )
         ) {
             $evaluatedChain = $this->evaluateMultiSlashChain($value, $env);
 
@@ -133,7 +140,10 @@ final readonly class DeclarationValueEvaluator
 
         foreach ($items as $index => $item) {
             if ($index % 2 === 0) {
-                if (! $item instanceof NumberNode && ! $item instanceof VariableReferenceNode) {
+                if (
+                    ! $item instanceof NumberNode
+                    && ! $item instanceof VariableReferenceNode
+                ) {
                     return false;
                 }
             } elseif (! $item instanceof StringNode || $item->value !== '/') {
@@ -177,7 +187,12 @@ final readonly class DeclarationValueEvaluator
         $result = $operands[0];
 
         for ($i = 1, $count = count($operands); $i < $count; $i++) {
-            $result = NumberArithmetic::applyOperator($result, '/', $operands[$i], isLiteral: false);
+            $result = NumberArithmetic::applyOperator(
+                $result,
+                '/',
+                $operands[$i],
+                isLiteral: false,
+            );
         }
 
         return $result;

@@ -28,7 +28,11 @@ final class CssColorLiteral
     {
         $length = strlen($digits);
 
-        return in_array($length, [3, 4, 6, 8], true)
+        return in_array(
+            $length,
+            [3, 4, 6, 8],
+            true,
+        )
             && strspn($digits, '0123456789abcdefABCDEF') === $length;
     }
 }

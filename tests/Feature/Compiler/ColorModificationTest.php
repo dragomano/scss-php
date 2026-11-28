@@ -6,15 +6,21 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\InvalidColorChannelsException;
 
 describe('Compiler color modification', function () {
-    it('keeps implicit legacy complement conversion for achromatic colors', function (string $color, int $red) {
-        $source = '@use "sass:color"; $v: complement(grayscale(' . $color . ')); a {v: color.channel($v, "red");}';
+    it(
+        'keeps implicit legacy complement conversion for achromatic colors',
+        function (string $color, int $red) {
+            $source = '@use "sass:color"; $v: complement(grayscale(' . $color . ')); a {v: color.channel($v, "red");}';
 
-        expect((new Compiler())->compileString($source))->toEqualCss("a {\n  v: $red;\n}");
-    })->with([['gray', 128], ['white', 255], ['black', 0]]);
+            expect((new Compiler())->compileString($source))->toEqualCss("a {\n  v: $red;\n}");
+        },
+    )->with([['gray', 128], ['white', 255], ['black', 0]]);
 
-    it('matches Dart native fields and missing values through modification', function (string $source, string $expected) {
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    })->with([
+    it(
+        'matches Dart native fields and missing values through modification',
+        function (string $source, string $expected) {
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
         [
             <<<'SCSS'
             @use "sass:color";
@@ -278,8 +284,15 @@ describe('Compiler color modification', function () {
         ],
     ]);
 
-    it('rejects modification of missing native components', function (string $mode, string $channel) {
-        expect(fn() => (new Compiler())->compileString('@use "sass:color"; a {v: color.' . $mode . '(rgb(none 20 30 / none), $' . $channel . ': 0%, $space: rgb);}'))
-            ->toThrow(InvalidColorChannelsException::class);
-    })->with(['adjust', 'scale'])->with(['red', 'alpha']);
+    it(
+        'rejects modification of missing native components',
+        function (string $mode, string $channel) {
+            expect(
+                fn() => (new Compiler())->compileString(
+                    '@use "sass:color"; a {v: color.' . $mode . '(rgb(none 20 30 / none), $' . $channel . ': 0%, $space: rgb);}',
+                ),
+            )
+                ->toThrow(InvalidColorChannelsException::class);
+        },
+    )->with(['adjust', 'scale'])->with(['red', 'alpha']);
 });

@@ -65,25 +65,33 @@ describe('SassColor', function () {
     it('expands four-digit hex with letters to rgba', function () {
         $color = (new ValueFactory())->fromAst(new ColorNode('#AbCd'));
 
-        expect((new ValueSerializer())->serialize($color))->toBe('rgba(170, 187, 204, 0.8666666667)');
+        expect((new ValueSerializer())->serialize($color))->toBe(
+            'rgba(170, 187, 204, 0.8666666667)',
+        );
     });
 
     it('expands eight-digit hex to rgba', function () {
         $color = (new ValueFactory())->fromAst(new ColorNode('#98765432'));
 
-        expect((new ValueSerializer())->serialize($color))->toBe('rgba(152, 118, 84, 0.1960784314)');
+        expect((new ValueSerializer())->serialize($color))->toBe(
+            'rgba(152, 118, 84, 0.1960784314)',
+        );
     });
 
     it('expands eight-digit hex with mixed case to rgba', function () {
         $color = (new ValueFactory())->fromAst(new ColorNode('#aBcDeF12'));
 
-        expect((new ValueSerializer())->serialize($color))->toBe('rgba(171, 205, 239, 0.0705882353)');
+        expect((new ValueSerializer())->serialize($color))->toBe(
+            'rgba(171, 205, 239, 0.0705882353)',
+        );
     });
 
     it('removes leading zero from alpha when compressed', function () {
         $color = (new ValueFactory())->fromAst(new ColorNode('#0123'));
 
-        expect((new ValueSerializer())->serialize($color, Style::COMPRESSED))->toBe('rgba(0, 17, 34, .2)');
+        expect((new ValueSerializer())->serialize($color, Style::COMPRESSED))->toBe(
+            'rgba(0, 17, 34, .2)',
+        );
     });
 
     it('preserves four-digit hex with full alpha as rgba', function () {

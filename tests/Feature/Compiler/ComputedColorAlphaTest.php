@@ -5,31 +5,34 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 
 describe('Computed color alpha', function () {
-    it('preserves legacy constructor alpha through queries and a following operation', function (string $constructor, string $space) {
-        $source = <<<SCSS
-        @use "sass:color";
-        \$value: {$constructor};
-        .alpha {
-          space: color.space(\$value);
-          alpha: color.channel(\$value, "alpha");
-          delta: (1 - color.channel(\$value, "alpha")) * 10000000;
-          legacy: color.alpha(\$value);
-          scaled: color.channel(color.scale(\$value, \$alpha: -50%), "alpha") * 10000000000000;
-        }
-        SCSS;
+    it(
+        'preserves legacy constructor alpha through queries and a following operation',
+        function (string $constructor, string $space) {
+            $source = <<<SCSS
+            @use "sass:color";
+            \$value: {$constructor};
+            .alpha {
+              space: color.space(\$value);
+              alpha: color.channel(\$value, "alpha");
+              delta: (1 - color.channel(\$value, "alpha")) * 10000000;
+              legacy: color.alpha(\$value);
+              scaled: color.channel(color.scale(\$value, \$alpha: -50%), "alpha") * 10000000000000;
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<CSS
-        .alpha {
-          space: {$space};
-          alpha: 0.9999995;
-          delta: 4.9999999996;
-          legacy: 0.9999995;
-          scaled: 4999997500000;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<CSS
+            .alpha {
+              space: {$space};
+              alpha: 0.9999995;
+              delta: 4.9999999996;
+              legacy: 0.9999995;
+              scaled: 4999997500000;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    })->with([
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
         ['rgb(1, 2, 3, 0.9999995)', 'rgb'],
         ['rgba(1, 2, 3, 0.9999995)', 'rgb'],
         ['rgb(1 2 3 / 0.9999995)', 'rgb'],
@@ -107,24 +110,27 @@ describe('Computed color alpha', function () {
         expect((new Compiler())->compileString($source))->toEqualCss($expected);
     });
 
-    it('normalizes tiny alpha and nearly opaque alpha consistently with Sass construction', function () {
-        $source = <<<'SCSS'
-        @use "sass:color";
-        .alpha {
-          tiny: color.channel(color(srgb 0.1 0.2 0.3 / 0.000000000001), "alpha") * 10000000000000;
-          boundary: color.channel(color(srgb 0.1 0.2 0.3 / 0.000000000009), "alpha") * 10000000000000;
-          opaque: (1 - color.channel(hwb(200 10% 20% / 0.9999999999999), "alpha")) * 10000000000000;
-        }
-        SCSS;
+    it(
+        'normalizes tiny alpha and nearly opaque alpha consistently with Sass construction',
+        function () {
+            $source = <<<'SCSS'
+            @use "sass:color";
+            .alpha {
+              tiny: color.channel(color(srgb 0.1 0.2 0.3 / 0.000000000001), "alpha") * 10000000000000;
+              boundary: color.channel(color(srgb 0.1 0.2 0.3 / 0.000000000009), "alpha") * 10000000000000;
+              opaque: (1 - color.channel(hwb(200 10% 20% / 0.9999999999999), "alpha")) * 10000000000000;
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<'CSS'
-        .alpha {
-          tiny: 0;
-          boundary: 90;
-          opaque: 0;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<'CSS'
+            .alpha {
+              tiny: 0;
+              boundary: 90;
+              opaque: 0;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    });
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    );
 });

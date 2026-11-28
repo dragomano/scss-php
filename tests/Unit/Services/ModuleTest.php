@@ -38,13 +38,17 @@ describe('Module service', function () {
         };
 
         $this->parser = new class implements ExpressionParserInterface, StylesheetParserInterface {
-            public function parse(string $source, ParseOptions $options = new ParseOptions()): ParsedStylesheet
-            {
+            public function parse(
+                string $source,
+                ParseOptions $options = new ParseOptions(),
+            ): ParsedStylesheet {
                 return new ParsedStylesheet(new RootNode([]), $source);
             }
 
-            public function parseInlineExpression(string $expr, ParseOptions $options = new ParseOptions()): AstNode
-            {
+            public function parseInlineExpression(
+                string $expr,
+                ParseOptions $options = new ParseOptions(),
+            ): AstNode {
                 return new StringNode($expr);
             }
         };
@@ -80,7 +84,11 @@ describe('Module service', function () {
         $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
 
         expect(fn() => $this->module->handleUse(
-            new UseNode('theme', 'theme', ['color' => new StringNode('red')]),
+            new UseNode(
+                'theme',
+                'theme',
+                ['color' => new StringNode('red')],
+            ),
             $env,
         ))->toThrow(
             ModuleResolutionException::class,
@@ -91,7 +99,11 @@ describe('Module service', function () {
     it('handleUse() reuses already loaded modules by file id', function () {
         $env    = new Environment();
         $scope  = new Scope();
-        $module = new LoadedModule('/tmp/_theme.scss', $scope, new RawChunk(''));
+        $module = new LoadedModule(
+            '/tmp/_theme.scss',
+            $scope,
+            new RawChunk(''),
+        );
 
         $this->state->addByNamespace('/tmp/_theme.scss', $module);
         $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
@@ -107,7 +119,9 @@ describe('Module service', function () {
         $scope = new Scope();
 
         $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
-        $this->state->forwardedModules['theme'] = ['scope' => $scope, 'css' => new RawChunk('')];
+        $this->state->forwardedModules['theme'] = ['scope' => $scope, 'css' => new RawChunk(
+            '',
+        )];
 
         $this->module->handleUse(new UseNode('theme', 'theme'), $env);
 
@@ -116,15 +130,22 @@ describe('Module service', function () {
             ->and($this->state->emittedUseCss['/tmp/_theme.scss'])->toBeTrue();
     });
 
-    it('handleUse() skips re-emitting wildcard module css that was already emitted', function () {
-        $env = new Environment();
+    it(
+        'handleUse() skips re-emitting wildcard module css that was already emitted',
+        function () {
+            $env = new Environment();
 
-        $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
-        $this->state->emittedUseCss['/tmp/_theme.scss'] = true;
+            $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
+            $this->state->emittedUseCss['/tmp/_theme.scss'] = true;
 
-        expect($this->module->handleUse(new UseNode('theme', '*'), $env)->content())->toBe('')
-            ->and($this->state->anonymousUseModules['/tmp/_theme.scss'])->toBeInstanceOf(LoadedModule::class);
-    });
+            expect($this->module->handleUse(new UseNode('theme', '*'), $env)->content())->toBe(
+                '',
+            )
+                ->and($this->state->anonymousUseModules['/tmp/_theme.scss'])->toBeInstanceOf(
+                    LoadedModule::class,
+                );
+        },
+    );
 
     it('handleUse() throws for circular module dependencies', function () {
         $env = new Environment();
@@ -136,18 +157,25 @@ describe('Module service', function () {
             ->toThrow(ModuleResolutionException::class);
     });
 
-    it('loadAndEvaluateModule() throws for circular dependencies during import evaluation', function () {
-        $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
-        $this->state->loadingFiles['/tmp/_theme.scss'] = true;
+    it(
+        'loadAndEvaluateModule() throws for circular dependencies during import evaluation',
+        function () {
+            $this->loader->files['theme'] = new LoadedFile('/tmp/_theme.scss', '');
+            $this->state->loadingFiles['/tmp/_theme.scss'] = true;
 
-        expect(fn() => $this->module->loadAndEvaluateModule('theme', fromImport: true))
-            ->toThrow(ModuleResolutionException::class);
-    });
+            expect(fn() => $this->module->loadAndEvaluateModule('theme', fromImport: true))
+                ->toThrow(ModuleResolutionException::class);
+        },
+    );
 
     it('moduleCssInBranch() returns empty css for already compiling modules', function () {
         $this->state->branchCompileFiles['/session']['/tmp/_theme.scss'] = true;
 
-        expect($this->module->moduleCssInBranch('/tmp/_theme.scss', '/session')->content())->toBe('');
+        expect(
+            $this->module->moduleCssInBranch('/tmp/_theme.scss', '/session')->content(),
+        )->toBe(
+            '',
+        );
     });
 
     it('loadAndEvaluateModule() returns empty css when compilation is disabled', function () {
@@ -157,5 +185,4 @@ describe('Module service', function () {
 
         expect($result['css']->content())->toBe('');
     });
-
 });

@@ -19,7 +19,10 @@ describe('Meta apply reference validation', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
@@ -29,7 +32,11 @@ describe('Meta apply reference validation', function () {
               value: ok;
             }
             CSS;
-            expect($compiler->compileString('@use "sass:meta"; @mixin m { value: ok; } .recovered { @include meta.apply(meta.get-mixin("m")); }'))
+            expect(
+                $compiler->compileString(
+                    '@use "sass:meta"; @mixin m { value: ok; } .recovered { @include meta.apply(meta.get-mixin("m")); }',
+                ),
+            )
                 ->toEqualCss($style === Style::EXPANDED ? $recovered : '.recovered{value:ok}');
 
             return;

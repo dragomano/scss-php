@@ -36,7 +36,11 @@ final class ColorComparison
             $leftSpace === 'rgb' ? $left->alpha : ($left->alpha ?? 0.0),
             $rightSpace === 'rgb' ? $right->alpha : ($right->alpha ?? 0.0),
         )
-            && self::channelsEqual(self::rgbChannels($left), self::rgbChannels($right), 'rgb');
+            && self::channelsEqual(
+                self::rgbChannels($left),
+                self::rgbChannels($right),
+                'rgb',
+            );
     }
 
     public static function same(SassColor $left, SassColor $right): bool
@@ -106,7 +110,11 @@ final class ColorComparison
         }
 
         if ($color->originSrgbChannels !== null) {
-            return [$color->originSrgbChannels[0] * 255.0, $color->originSrgbChannels[1] * 255.0, $color->originSrgbChannels[2] * 255.0];
+            return [
+                $color->originSrgbChannels[0] * 255.0,
+                $color->originSrgbChannels[1] * 255.0,
+                $color->originSrgbChannels[2] * 255.0,
+            ];
         }
 
         $channels = (new DartColorMath())->convert($space, 'rgb', $color->channels);

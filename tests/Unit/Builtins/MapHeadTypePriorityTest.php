@@ -42,13 +42,23 @@ describe('Map head type priority', function () {
         [fn(): SassValue => new SassString('#{$not_evaluated}', true)],
     ]);
 
-    it('keeps structural head errors before type validation', function (string $name, string $head) {
-        $module = new SassMapModule();
-        $value  = SassBoolean::fromBool(false);
+    it(
+        'keeps structural head errors before type validation',
+        function (string $name, string $head) {
+            $module = new SassMapModule();
+            $value  = SassBoolean::fromBool(false);
 
-        expect(fn() => $module->call($name, [], ['extra' => $value]))
-            ->toThrow(MissingArgumentException::class, 'Missing argument $' . $head . '.');
-        expect(fn() => $module->call($name, [$value, new SassString('key')], [$head => $value]))
-            ->toThrow(DuplicateArgumentException::class, 'Argument $' . $head . ' was passed both by position and by name.');
-    })->with([['merge', 'map1'], ['set', 'map']]);
+            expect(fn() => $module->call($name, [], ['extra' => $value]))
+                ->toThrow(MissingArgumentException::class, 'Missing argument $' . $head . '.');
+            expect(fn() => $module->call(
+                $name,
+                [$value, new SassString('key')],
+                [$head => $value],
+            ), )
+                ->toThrow(
+                    DuplicateArgumentException::class,
+                    'Argument $' . $head . ' was passed both by position and by name.',
+                );
+        },
+    )->with([['merge', 'map1'], ['set', 'map']]);
 });

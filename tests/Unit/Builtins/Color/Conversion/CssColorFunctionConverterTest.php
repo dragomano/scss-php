@@ -79,20 +79,28 @@ describe('CssColorFunctionConverter', function () {
     });
 
     it('returns null for unsupported channel layout', function () {
-        expect($this->converter->tryConvertToRgba(new FunctionNode('rgb', [new StringNode('oops')])))
+        expect($this->converter->tryConvertToRgba(new FunctionNode('rgb', [
+            new StringNode('oops'),
+        ])), )
             ->toBeNull();
     });
 
     it('returns null for invalid xyz conversion inputs', function () {
-        expect($this->converter->tryConvertToXyzD65(new FunctionNode('lab', [new StringNode('oops')])))
+        expect($this->converter->tryConvertToXyzD65(new FunctionNode('lab', [
+            new StringNode('oops'),
+        ])), )
             ->toBeNull()
-            ->and($this->converter->tryConvertToXyzD65(new FunctionNode('rgb', [new StringNode('oops')])))
+            ->and($this->converter->tryConvertToXyzD65(new FunctionNode('rgb', [
+                new StringNode('oops'),
+            ])), )
             ->toBeNull()
             ->and($this->converter->tryConvertToXyzD65(new FunctionNode('color', [
                 new StringNode('srgb'),
                 new NumberNode(0.1),
             ])))->toBeNull()
-            ->and($this->converter->tryConvertToXyzD50(new FunctionNode('rgb', [new StringNode('oops')])))
+            ->and($this->converter->tryConvertToXyzD50(new FunctionNode('rgb', [
+                new StringNode('oops'),
+            ])), )
             ->toBeNull();
     });
 
@@ -256,49 +264,60 @@ describe('CssColorFunctionConverter', function () {
             ->and($rad?->b)->toBeCloseTo(1.0);
     });
 
-    it('snaps opaque xyz-d50 colors near short hex values but preserves translucent ones', function () {
-        $snapped = $this->converter->tryConvertToRgba(new FunctionNode('color', [
-            new StringNode('xyz-d50'),
-            new NumberNode(0.116),
-            new NumberNode(0.073),
-            new NumberNode(0.233),
-        ]));
+    it(
+        'snaps opaque xyz-d50 colors near short hex values but preserves translucent ones',
+        function () {
+            $snapped = $this->converter->tryConvertToRgba(new FunctionNode('color', [
+                new StringNode('xyz-d50'),
+                new NumberNode(0.116),
+                new NumberNode(0.073),
+                new NumberNode(0.233),
+            ]));
 
-        $unsnapped = $this->converter->tryConvertToRgba(new FunctionNode('color', [
-            new StringNode('xyz-d50'),
-            new NumberNode(0.12),
-            new NumberNode(0.07),
-            new NumberNode(0.23),
-        ]));
+            $unsnapped = $this->converter->tryConvertToRgba(new FunctionNode('color', [
+                new StringNode('xyz-d50'),
+                new NumberNode(0.12),
+                new NumberNode(0.07),
+                new NumberNode(0.23),
+            ]));
 
-        $translucent = $this->converter->tryConvertToRgba(new FunctionNode('color', [new ListNode([
-            new StringNode('xyz-d50'),
-            new NumberNode(0.116),
-            new NumberNode(0.073),
-            new NumberNode(0.233),
-            new StringNode('/'),
-            new NumberNode(0.5),
-        ], 'space')]));
+            $translucent = $this->converter->tryConvertToRgba(
+                new FunctionNode('color', [new ListNode([
+                    new StringNode('xyz-d50'),
+                    new NumberNode(0.116),
+                    new NumberNode(0.073),
+                    new NumberNode(0.233),
+                    new StringNode('/'),
+                    new NumberNode(0.5),
+                ], 'space')]),
+            );
 
-        expect($snapped)->toBeInstanceOf(RgbColor::class)
-            ->and($snapped?->r)->toBe(0.4)
-            ->and($snapped?->g)->toBe(0.2)
-            ->and($snapped?->b)->toBe(0.6)
-            ->and($snapped?->a)->toBe(1.0)
-            ->and($unsnapped)->toBeInstanceOf(RgbColor::class)
-            ->and($unsnapped?->a)->toBe(1.0)
-            ->and($unsnapped?->r)->not->toBe(0.4)
-            ->and($translucent)->toBeInstanceOf(RgbColor::class)
-            ->and($translucent?->a)->toBe(0.5)
-            ->and($translucent?->r)->not->toBe(0.4);
-    });
+            expect($snapped)->toBeInstanceOf(RgbColor::class)
+                ->and($snapped?->r)->toBe(0.4)
+                ->and($snapped?->g)->toBe(0.2)
+                ->and($snapped?->b)->toBe(0.6)
+                ->and($snapped?->a)->toBe(1.0)
+                ->and($unsnapped)->toBeInstanceOf(RgbColor::class)
+                ->and($unsnapped?->a)->toBe(1.0)
+                ->and($unsnapped?->r)->not->toBe(0.4)
+                ->and($translucent)->toBeInstanceOf(RgbColor::class)
+                ->and($translucent?->a)->toBe(0.5)
+                ->and($translucent?->r)->not->toBe(0.4);
+        },
+    );
 
     it('decodes raw HWB and oklab color functions with their alpha', function () {
         $hwb = $this->converter->tryConvertToRgba(new FunctionNode('hwb', [
-            new NumberNode(0, 'deg'), new NumberNode(0, '%'), new NumberNode(0, '%'), new NumberNode(0.5),
+            new NumberNode(0, 'deg'), new NumberNode(0, '%'), new NumberNode(
+                0,
+                '%',
+            ), new NumberNode(0.5),
         ]));
         $oklab = $this->converter->tryConvertToRgba(new FunctionNode('oklab', [
-            new NumberNode(0, '%'), new StringNode('none'), new NumberNode(0, '%'), new NumberNode(0.25),
+            new NumberNode(0, '%'), new StringNode('none'), new NumberNode(
+                0,
+                '%',
+            ), new NumberNode(0.25),
         ]));
 
         expect($hwb)->toBeInstanceOf(RgbColor::class)
@@ -329,5 +348,4 @@ describe('CssColorFunctionConverter', function () {
             ->and($d50[1])->toBe(0.5)
             ->and($d65[1])->toBe(0.5);
     });
-
 });

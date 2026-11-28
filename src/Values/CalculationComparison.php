@@ -17,8 +17,10 @@ final class CalculationComparison
         return self::calculationsEqual($left, $right);
     }
 
-    private static function calculationsEqual(SassCalculation $left, SassCalculation $right): bool
-    {
+    private static function calculationsEqual(
+        SassCalculation $left,
+        SassCalculation $right,
+    ): bool {
         if ($left === $right) {
             return true;
         }
@@ -55,7 +57,10 @@ final class CalculationComparison
             return self::calculationsEqual($left, $right);
         }
 
-        if ($left instanceof SassCalculationOperation && $right instanceof SassCalculationOperation) {
+        if (
+            $left instanceof SassCalculationOperation
+            && $right instanceof SassCalculationOperation
+        ) {
             return $left->operator === $right->operator
                 && self::operandsEqual($left->left, $right->left)
                 && self::operandsEqual($left->right, $right->right);
@@ -65,7 +70,10 @@ final class CalculationComparison
             return ValueEquality::equals($left, $right, EqualityProfile::Comparison);
         }
 
-        if ($left instanceof SassCalculationSequence && $right instanceof SassCalculationSequence) {
+        if (
+            $left instanceof SassCalculationSequence
+            && $right instanceof SassCalculationSequence
+        ) {
             if (
                 $left->separator !== $right->separator
                 || $left->bracketed !== $right->bracketed
@@ -77,7 +85,10 @@ final class CalculationComparison
             foreach ($left->items as $index => $item) {
                 $other = $right->items[$index];
 
-                if ($item instanceof CalculationOperator ? $item !== $other : ! self::operandsEqual($item, $other)) {
+                if ($item instanceof CalculationOperator ? $item !== $other : ! self::operandsEqual(
+                    $item,
+                    $other,
+                )) {
                     return false;
                 }
             }

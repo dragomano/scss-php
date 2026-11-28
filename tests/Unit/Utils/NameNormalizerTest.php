@@ -32,9 +32,12 @@ describe('NameNormalizer', function () {
     });
 
     describe('isPrivate()', function () {
-        it('only considers a leading Sass privacy marker', function (string $name, bool $expected) {
-            expect(NameNormalizer::isPrivate($name))->toBe($expected);
-        })->with([
+        it(
+            'only considers a leading Sass privacy marker',
+            function (string $name, bool $expected) {
+                expect(NameNormalizer::isPrivate($name))->toBe($expected);
+            },
+        )->with([
             ['_', true],
             ['-', true],
             ['__', true],
@@ -54,9 +57,12 @@ describe('NameNormalizer', function () {
             expect(NameNormalizer::isPrivate('-private'))->toBeTrue();
         });
 
-        it('returns true for names starting with underscore (normalized to hyphen)', function () {
-            expect(NameNormalizer::isPrivate('_private'))->toBeTrue();
-        });
+        it(
+            'returns true for names starting with underscore (normalized to hyphen)',
+            function () {
+                expect(NameNormalizer::isPrivate('_private'))->toBeTrue();
+            },
+        );
 
         it('returns false for regular names', function () {
             expect(NameNormalizer::isPrivate('public'))->toBeFalse();

@@ -13,7 +13,9 @@ final class ModuleResolutionException extends SassException
 {
     public static function ambiguousMember(string $name, ModuleMemberKind $kind): self
     {
-        return new self(ucfirst($kind->value) . " '$name' is available from multiple global modules.");
+        return new self(
+            ucfirst($kind->value) . " '$name' is available from multiple global modules.",
+        );
     }
 
     public static function forwardedMemberConflict(string $name, ModuleMemberKind $kind): self
@@ -25,7 +27,9 @@ final class ModuleResolutionException extends SassException
 
     public static function importedVariableConflict(string $name): self
     {
-        return new self('This module and the new module both define a variable named "$' . $name . '".');
+        return new self(
+            'This module and the new module both define a variable named "$' . $name . '".',
+        );
     }
 
     public static function importNotFound(string $path): self
@@ -43,8 +47,11 @@ final class ModuleResolutionException extends SassException
         return new self("Unknown module namespace '$value'.");
     }
 
-    public static function callableNotFound(string $metaFunction, string $name, ?string $module = null): self
-    {
+    public static function callableNotFound(
+        string $metaFunction,
+        string $name,
+        ?string $module = null,
+    ): self {
         $message = $metaFunction . "() could not find '$name'";
 
         if ($module !== null) {

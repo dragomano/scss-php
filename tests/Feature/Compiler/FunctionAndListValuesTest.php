@@ -12,7 +12,6 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
-
         it('compiles hsl function', function () {
             $source = <<<'SCSS'
             .test { color: hsl(120, 100%, 50%); }
@@ -81,34 +80,37 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('preserves non-color css declarations like order and explicit !important values', function () {
-            $source = <<<'SCSS'
-            .card-header {
-              overflow: hidden;
-              z-index: 0;
-              position: relative;
-              order: 1;
-            }
+        it(
+            'preserves non-color css declarations like order and explicit !important values',
+            function () {
+                $source = <<<'SCSS'
+                .card-header {
+                  overflow: hidden;
+                  z-index: 0;
+                  position: relative;
+                  order: 1;
+                }
 
-            .article {
-              grid-column: span 1 !important;
-            }
-            SCSS;
+                .article {
+                  grid-column: span 1 !important;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .card-header {
-              overflow: hidden;
-              z-index: 0;
-              position: relative;
-              order: 1;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                .card-header {
+                  overflow: hidden;
+                  z-index: 0;
+                  position: relative;
+                  order: 1;
+                }
 
-            .article {
-              grid-column: span 1 !important;
-            }
-            CSS;
+                .article {
+                  grid-column: span 1 !important;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
     });
 });

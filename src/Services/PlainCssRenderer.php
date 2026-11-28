@@ -90,7 +90,11 @@ final readonly class PlainCssRenderer
 
         $compiled = $this->dispatcher->compileWithContext(
             $child,
-            new TraversalContext($env, $indent, true),
+            new TraversalContext(
+                $env,
+                $indent,
+                true,
+            ),
         );
 
         if (! $child instanceof DeclarationNode) {
@@ -116,9 +120,12 @@ final readonly class PlainCssRenderer
         $out = '';
 
         foreach ($children as $child) {
-            $compiled = $this->render->captureOutput(
-                fn(): string => $this->renderChild($child, $env, $indent, $isTopLevel),
-            );
+            $compiled = $this->render->captureOutput(fn(): string => $this->renderChild(
+                $child,
+                $env,
+                $indent,
+                $isTopLevel,
+            ), );
 
             if ($compiled->content() === '') {
                 continue;
@@ -237,9 +244,11 @@ final readonly class PlainCssRenderer
         Environment $env,
         int $indent,
     ): OutputChunk {
-        return $this->render->captureOutput(
-            fn(): string => $this->renderChildren($children, $env, $indent),
-        );
+        return $this->render->captureOutput(fn(): string => $this->renderChildren(
+            $children,
+            $env,
+            $indent,
+        ), );
     }
 
     private function isBubblingAtRule(AstNode $node): SupportsNode|DirectiveNode|null
@@ -252,12 +261,16 @@ final readonly class PlainCssRenderer
             return null;
         }
 
-        if (in_array(strtolower($node->name), [
-            'keyframes',
-            'font-face',
-            'layer',
-            'charset',
-        ], true)) {
+        if (in_array(
+            strtolower($node->name),
+            [
+                'keyframes',
+                'font-face',
+                'layer',
+                'charset',
+            ],
+            true,
+        )) {
             return null;
         }
 

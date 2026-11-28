@@ -35,29 +35,32 @@ describe('Legacy color modification results', function () {
         expect((new Compiler())->compileString($source))->toEqualCss($expected);
     });
 
-    it('fills missing alpha before applying a legacy alpha alias', function (string $function, string $alpha) {
-        $source = <<<SCSS
-        @use "sass:color";
-        \$result: {$function}(hwb(210 20% 40% / none), 0.2);
-        .result {
-          space: color.space(\$result);
-          alpha: color.channel(\$result, "alpha");
-          missing-alpha: color.is-missing(\$result, "alpha");
-          white: color.channel(\$result, "whiteness");
-        }
-        SCSS;
+    it(
+        'fills missing alpha before applying a legacy alpha alias',
+        function (string $function, string $alpha) {
+            $source = <<<SCSS
+            @use "sass:color";
+            \$result: {$function}(hwb(210 20% 40% / none), 0.2);
+            .result {
+              space: color.space(\$result);
+              alpha: color.channel(\$result, "alpha");
+              missing-alpha: color.is-missing(\$result, "alpha");
+              white: color.channel(\$result, "whiteness");
+            }
+            SCSS;
 
-        $expected = /** @lang text */ <<<CSS
-        .result {
-          space: hwb;
-          alpha: {$alpha};
-          missing-alpha: false;
-          white: 20%;
-        }
-        CSS;
+            $expected = /** @lang text */ <<<CSS
+            .result {
+              space: hwb;
+              alpha: {$alpha};
+              missing-alpha: false;
+              white: 20%;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    })->with([
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
         ['opacify', '0.2'],
         ['fade-in', '0.2'],
         ['transparentize', '0'],

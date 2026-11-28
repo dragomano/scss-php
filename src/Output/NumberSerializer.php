@@ -47,14 +47,20 @@ final readonly class NumberSerializer
         return $this->formatCompoundUnitAsCalc($formatted, $number->unit ?? '');
     }
 
-    public function serializeCalculationOperand(SassNumber $number, Style $style = Style::EXPANDED, bool $canonicalArgument = false): string
-    {
+    public function serializeCalculationOperand(
+        SassNumber $number,
+        Style $style = Style::EXPANDED,
+        bool $canonicalArgument = false,
+    ): string {
         if ($this->isNonFinite($number->value)) {
             return $this->formatNonFiniteExpression($number);
         }
 
         if ($canonicalArgument && $this->isCompoundUnit($number->unit)) {
-            return $this->formatNumberValue($number->value, $style) . $this->formatCompoundUnitSuffix($number->unit ?? '');
+            return $this->formatNumberValue(
+                $number->value,
+                $style,
+            ) . $this->formatCompoundUnitSuffix($number->unit ?? '');
         }
 
         return $this->serialize($number, $style);
@@ -119,7 +125,10 @@ final readonly class NumberSerializer
             return ($negative ? '-' : '') . '0.' . str_repeat('0', -$decimalIndex) . $digits;
         }
 
-        return ($negative ? '-' : '') . $digits . str_repeat('0', $decimalIndex - strlen($digits));
+        return ($negative ? '-' : '') . $digits . str_repeat(
+            '0',
+            $decimalIndex - strlen($digits),
+        );
     }
 
     private function roundDecimalString(string $text): string
@@ -213,7 +222,10 @@ final readonly class NumberSerializer
         if (
             $unit !== null
             && strlen($unit) > 1
-            && ($unit[0] === 'e' || $unit[0] === 'E')
+            && (
+                $unit[0] === 'e'
+                || $unit[0] === 'E'
+            )
             && $unit[1] >= '0'
             && $unit[1] <= '9'
         ) {
@@ -225,7 +237,10 @@ final readonly class NumberSerializer
 
     private function isCompoundUnit(?string $unit): bool
     {
-        return $unit !== null && $unit !== '' && (str_contains($unit, '*') || str_contains($unit, '/'));
+        return $unit !== null && $unit !== '' && (str_contains($unit, '*') || str_contains(
+            $unit,
+            '/',
+        ));
     }
 
     private function formatCompoundUnitAsCalc(string $number, string $unit): string
@@ -235,7 +250,9 @@ final readonly class NumberSerializer
 
     private function formatUnitFactor(string $unit): string
     {
-        return '1' . ($this->isCompoundUnit($unit) ? $this->formatCompoundUnitSuffix($unit) : $unit);
+        return '1' . ($this->isCompoundUnit($unit) ? $this->formatCompoundUnitSuffix(
+            $unit,
+        ) : $unit);
     }
 
     private function formatCompoundUnitSuffix(string $unit): string

@@ -35,29 +35,36 @@ use Bugo\SCSS\Values\ValueFactory;
 use Tests\Support\RuntimeFactory;
 
 describe('ConditionalEvaluator', function () {
-    beforeEach(function () {
+    // Keep commas in the callback body out of the ECS argument count.
+    beforeEach((function () {
         $runtime = RuntimeFactory::createRuntime();
 
         $this->env = new Environment();
 
-        $this->formattedValues       = [];
-        $this->evaluatedValues       = [];
-        $this->evaluationCalls       = [];
+        $this->formattedValues   = [];
+        $this->evaluatedValues   = [];
+        $this->evaluationCalls   = [];
 
         $valueFactory = new ValueFactory();
         $serializer = new ValueSerializer();
         $output = mock(ValueSerializerInterface::class);
         $output->shouldReceive('serialize')->andReturnUsing(
             fn(SassValue $value, Style $style = Style::EXPANDED): string
-                => $this->formattedValues[spl_object_id($value)] ?? $serializer->serialize($value, $style),
+                => $this->formattedValues[spl_object_id($value)] ?? $serializer->serialize(
+                    $value,
+                    $style,
+                ),
         );
 
         $values = mock(ValueEvaluatorInterface::class);
-        $values->shouldReceive('evaluate')->andReturnUsing(function (AstNode $node, Environment $env) use ($valueFactory): SassValue {
-            $this->evaluationCalls[] = $node;
+        $values->shouldReceive('evaluate')->andReturnUsing(
+            function (AstNode $node, Environment $env) use ($valueFactory): SassValue {
+                $this->evaluationCalls[] = $node;
 
-            return $this->evaluatedValues[spl_object_id($node)] ?? $valueFactory->fromAst($node);
-        });
+                return $this->evaluatedValues[spl_object_id($node)]
+                    ?? $valueFactory->fromAst($node);
+            },
+        );
         $comparison = mock(ComparisonListEvaluatorInterface::class);
         $comparison->shouldReceive('evaluate')->andReturnNull();
 
@@ -73,7 +80,7 @@ describe('ConditionalEvaluator', function () {
                 $node instanceof StringNode,
                 $node instanceof NumberNode,
                 $node instanceof BooleanNode  => (string) $node,
-                $node instanceof NullNode     => 'null',
+                $node instanceof NullNode   => 'null',
                 $node instanceof FunctionNode => $node->name . '(' . implode(', ', array_map(
                     fn(AstNode $argument): string => $format($argument, $env),
                     $node->arguments,
@@ -109,34 +116,51 @@ describe('ConditionalEvaluator', function () {
             $output,
             new StringConcatenationEvaluator($output),
         );
-    });
+    }));
 
     it('leaves non-logical lists for their own evaluation workflow', function (ListNode $list) {
         expect($this->evaluator->evaluateLogicalList($list, $this->env))->toBeNull()
             ->and($this->evaluationCalls)->toBe([]);
     })->with([
         'empty'           => [new ListNode()],
-        'comma'           => [new ListNode([new BooleanNode(false), new StringNode('and'), new FunctionNode('skipped')], 'comma')],
-        'quoted operator' => [new ListNode([new StringNode('left'), new StringNode('or', true), new StringNode('right')])],
-        'comparison'      => [new ListNode([new NumberNode(1), new StringNode('<'), new NumberNode(2)])],
+        'comma'           => [
+            new ListNode([
+                new BooleanNode(false),
+                new StringNode('and'),
+                new FunctionNode('skipped'),
+            ], 'comma'),
+        ],
+        'quoted operator' => [
+            new ListNode([
+                new StringNode('left'),
+                new StringNode('or', true),
+                new StringNode('right'),
+            ]),
+        ],
+        'comparison'      => [
+            new ListNode([new NumberNode(1), new StringNode('<'), new NumberNode(2)]),
+        ],
         'plain function'  => [new ListNode([new FunctionNode('foo'), new StringNode('bar')])],
     ]);
 
-    it('returns the evaluated left operand without visiting the skipped right operand', function (SassValue $value, string $operator) {
-        $left  = new FunctionNode('left');
-        $right = new FunctionNode('skipped');
+    it(
+        'returns the evaluated left operand without visiting the skipped right operand',
+        function (SassValue $value, string $operator) {
+            $left  = new FunctionNode('left');
+            $right = new FunctionNode('skipped');
 
-        $this->evaluatedValues[spl_object_id($left)] = $value;
+            $this->evaluatedValues[spl_object_id($left)] = $value;
 
-        $result = $this->evaluator->evaluateLogicalList(new ListNode([
-            $left,
-            new StringNode($operator),
-            $right,
-        ]), $this->env);
+            $result = $this->evaluator->evaluateLogicalList(new ListNode([
+                $left,
+                new StringNode($operator),
+                $right,
+            ]), $this->env);
 
-        expect($result)->toBe($value)
-            ->and($this->evaluationCalls)->toBe([$left]);
-    })->with([
+            expect($result)->toBe($value)
+                ->and($this->evaluationCalls)->toBe([$left]);
+        },
+    )->with([
         'false and'      => [fn() => SassBoolean::fromBool(false), 'and'],
         'null and'       => [fn() => SassNull::instance(), 'and'],
         'true or'        => [fn() => SassBoolean::fromBool(true), 'or'],
@@ -146,23 +170,33 @@ describe('ConditionalEvaluator', function () {
         'calculation or' => [fn() => new SassCssFunction('calc', [new SassNumber(0)]), 'or'],
     ]);
 
-    it('visits the selected right operand once and keeps its identity', function (SassValue $value, string $operator) {
-        $left     = new FunctionNode('left');
-        $right    = new FunctionNode('right');
-        $selected = new SassList([SassNull::instance(), SassBoolean::fromBool(false)], 'comma', true);
+    it(
+        'visits the selected right operand once and keeps its identity',
+        function (SassValue $value, string $operator) {
+            $left     = new FunctionNode('left');
+            $right    = new FunctionNode('right');
+            $selected = new SassList(
+                [
+                    SassNull::instance(),
+                    SassBoolean::fromBool(false),
+                ],
+                'comma',
+                true,
+            );
 
-        $this->evaluatedValues[spl_object_id($left)]  = $value;
-        $this->evaluatedValues[spl_object_id($right)] = $selected;
+            $this->evaluatedValues[spl_object_id($left)]  = $value;
+            $this->evaluatedValues[spl_object_id($right)] = $selected;
 
-        $result = $this->evaluator->evaluateLogicalList(new ListNode([
-            $left,
-            new StringNode($operator),
-            $right,
-        ]), $this->env);
+            $result = $this->evaluator->evaluateLogicalList(new ListNode([
+                $left,
+                new StringNode($operator),
+                $right,
+            ]), $this->env);
 
-        expect($result)->toBe($selected)
-            ->and($this->evaluationCalls)->toBe([$left, $right]);
-    })->with([
+            expect($result)->toBe($selected)
+                ->and($this->evaluationCalls)->toBe([$left, $right]);
+        },
+    )->with([
         'false or' => [fn() => SassBoolean::fromBool(false), 'or'],
         'null or'  => [fn() => SassNull::instance(), 'or'],
         'true and' => [fn() => SassBoolean::fromBool(true), 'and'],
@@ -176,8 +210,16 @@ describe('ConditionalEvaluator', function () {
         $this->formattedValues[spl_object_id($quotedArgument)] = '"foo" + "bar"';
         $this->formattedValues[spl_object_id($plainArgument)]  = 'foo + bar';
 
-        $quotedResult = $this->evaluator->evaluateSpecialUrlFunction('url', [$quotedArgument], $this->env);
-        $plainResult  = $this->evaluator->evaluateSpecialUrlFunction('url', [$plainArgument], $this->env);
+        $quotedResult = $this->evaluator->evaluateSpecialUrlFunction(
+            'url',
+            [$quotedArgument],
+            $this->env,
+        );
+        $plainResult  = $this->evaluator->evaluateSpecialUrlFunction(
+            'url',
+            [$plainArgument],
+            $this->env,
+        );
 
         expect($quotedResult)->toBeInstanceOf(SassCssFunction::class)
             ->and($quotedResult->arguments[0])->toBeInstanceOf(SassString::class)
@@ -198,11 +240,15 @@ describe('ConditionalEvaluator', function () {
             SassBoolean::fromBool(true),
         ], 'space');
 
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [
-            $condition,
-            new StringNode('yes'),
-            new StringNode('no'),
-        ], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                $condition,
+                new StringNode('yes'),
+                new StringNode('no'),
+            ],
+            $this->env,
+        );
 
         expect($result)->toBeInstanceOf(SassString::class)
             ->and($result->value)->toBe('yes');
@@ -211,16 +257,24 @@ describe('ConditionalEvaluator', function () {
     it('expands spread arguments when decoding legacy if() clauses', function () {
         $spreadValue = new ListNode([new NumberNode(5)], 'space');
 
-        $singleSpread = $this->evaluator->evaluateInlineIfFunction('if', [
-            new BooleanNode(true),
-            new SpreadArgumentNode($spreadValue),
-        ], $this->env);
+        $singleSpread = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                new BooleanNode(true),
+                new SpreadArgumentNode($spreadValue),
+            ],
+            $this->env,
+        );
 
-        $nullSpread = $this->evaluator->evaluateInlineIfFunction('if', [
-            new BooleanNode(true),
-            new NumberNode(7),
-            new SpreadArgumentNode(new NullNode()),
-        ], $this->env);
+        $nullSpread = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                new BooleanNode(true),
+                new NumberNode(7),
+                new SpreadArgumentNode(new NullNode()),
+            ],
+            $this->env,
+        );
 
         expect($singleSpread)->toBeInstanceOf(SassNumber::class)
             ->and($singleSpread->value)->toBe(5)
@@ -234,27 +288,41 @@ describe('ConditionalEvaluator', function () {
         $functionCondition = new StringNode('function-condition');
         $formattedFunction = new SassCssFunction('calc', [new SassString('1px')]);
 
-        $this->evaluatedValues[spl_object_id($plainCondition)]    = new SassString('screen and (color)');
+        $this->evaluatedValues[spl_object_id($plainCondition)]    = new SassString(
+            'screen and (color)',
+        );
         $this->evaluatedValues[spl_object_id($booleanCondition)]  = new SassString('1 >= 0');
         $this->evaluatedValues[spl_object_id($functionCondition)] = $formattedFunction;
 
-        $plainResult = $this->evaluator->evaluateInlineIfFunction('if', [
-            $plainCondition,
-            new StringNode('yes'),
-            new StringNode('no'),
-        ], $this->env);
+        $plainResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                $plainCondition,
+                new StringNode('yes'),
+                new StringNode('no'),
+            ],
+            $this->env,
+        );
 
-        $booleanResult = $this->evaluator->evaluateInlineIfFunction('if', [
-            $booleanCondition,
-            new StringNode('yes'),
-            new StringNode('no'),
-        ], $this->env);
+        $booleanResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                $booleanCondition,
+                new StringNode('yes'),
+                new StringNode('no'),
+            ],
+            $this->env,
+        );
 
-        $functionResult = $this->evaluator->evaluateInlineIfFunction('if', [
-            $functionCondition,
-            new StringNode('yes'),
-            new StringNode('no'),
-        ], $this->env);
+        $functionResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                $functionCondition,
+                new StringNode('yes'),
+                new StringNode('no'),
+            ],
+            $this->env,
+        );
 
         expect($plainResult)->toBeInstanceOf(SassString::class)
             ->and($plainResult->value)->toBe('if(screen and (color): yes; else: no)')
@@ -264,21 +332,46 @@ describe('ConditionalEvaluator', function () {
             ->and($functionResult->value)->toBe('if(calc(1px): yes; else: no)');
     });
 
-    it('uses Sass truthiness in legacy if conditions', function (AstNode $condition, string $expected) {
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [
-            $condition,
-            new StringNode('yes'),
-            new StringNode('no'),
-        ], $this->env, allowCssConditions: false);
+    it(
+        'uses Sass truthiness in legacy if conditions',
+        function (AstNode $condition, string $expected) {
+            $result = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [
+                    $condition,
+                    new StringNode('yes'),
+                    new StringNode('no'),
+                ],
+                $this->env,
+                allowCssConditions: false,
+            );
 
-        expect($result)->toEqual(new SassString($expected));
-    })->with([
+            expect($result)->toEqual(new SassString($expected));
+        },
+    )->with([
         'unquoted string' => [new StringNode('screen'), 'yes'],
         'CSS function' => [new FunctionNode('unknown-css'), 'yes'],
-        'and' => [new ListNode([new StringNode('screen'), new StringNode('and'), new BooleanNode(false)]), 'no'],
-        'or' => [new ListNode([new StringNode('screen'), new StringNode('or'), new BooleanNode(false)]), 'yes'],
+        'and' => [
+            new ListNode([
+                new StringNode('screen'),
+                new StringNode('and'),
+                new BooleanNode(false),
+            ]),
+            'no',
+        ],
+        'or' => [
+            new ListNode([
+                new StringNode('screen'),
+                new StringNode('or'),
+                new BooleanNode(false),
+            ]),
+            'yes',
+        ],
         'not' => [new ListNode([new StringNode('not'), new StringNode('screen')]), 'no'],
-        'space list' => [new ListNode([new StringNode('screen'), new StringNode('primary')]), 'yes'],
+        'space list' => [
+            new ListNode([new StringNode('screen'), new StringNode('primary')]),
+            'yes',
+        ],
         'false' => [new BooleanNode(false), 'no'],
     ]);
 
@@ -287,11 +380,15 @@ describe('ConditionalEvaluator', function () {
 
         $this->evaluatedValues[spl_object_id($condition)] = new SassNumber(1);
 
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [
-            $condition,
-            new StringNode('yes'),
-            new StringNode('no'),
-        ], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                $condition,
+                new StringNode('yes'),
+                new StringNode('no'),
+            ],
+            $this->env,
+        );
 
         expect($result)->toBeInstanceOf(SassString::class)
             ->and($result->value)->toBe('yes');
@@ -306,49 +403,31 @@ describe('ConditionalEvaluator', function () {
 
         $empty = $this->evaluator->evaluateInlineIfFunction(
             'if',
-            [
-                new StringNode(''),
-                new StringNode('yes'),
-                new StringNode('no'),
-            ],
+            [new StringNode(''), new StringNode('yes'), new StringNode('no')],
             $this->env,
         );
 
         $variable = $this->evaluator->evaluateInlineIfFunction(
             'if',
-            [
-                new StringNode('$flag'),
-                new StringNode('yes'),
-                new StringNode('no'),
-            ],
+            [new StringNode('$flag'), new StringNode('yes'), new StringNode('no')],
             $this->env,
         );
 
         $negated = $this->evaluator->evaluateInlineIfFunction(
             'if',
-            [
-                new StringNode('not $flag'),
-                new StringNode('yes'),
-                new StringNode('no'),
-            ],
+            [new StringNode('not $flag'), new StringNode('yes'), new StringNode('no')],
             $this->env,
         );
 
         $comparison = $this->evaluator->evaluateInlineIfFunction(
             'if',
-            [
-                new StringNode('1 >= 0'),
-                new StringNode('yes'),
-                new StringNode('no'),
-            ],
+            [new StringNode('1 >= 0'), new StringNode('yes'), new StringNode('no')],
             $this->env,
         );
 
         $css = $this->evaluator->evaluateInlineIfFunction(
             'if',
-            [
-                new StringNode('screen'), new StringNode('yes'), new StringNode('no'),
-            ],
+            [new StringNode('screen'), new StringNode('yes'), new StringNode('no')],
             $this->env,
         );
 
@@ -364,57 +443,96 @@ describe('ConditionalEvaluator', function () {
             ->and($css->value)->toBe('if(screen: yes; else: no)');
     });
 
-    it('collapses url string concatenation with quotes escapes and empty segments', function () {
-        $concatArg         = new SassNumber(10);
-        $escapedQuoteArg   = new SassNumber(11);
-        $escapedSlashArg   = new SassNumber(12);
-        $plainFormattedArg = new SassNumber(13);
-        $emptyCombinedArg  = new SassNumber(14);
+    it(
+        'collapses url string concatenation with quotes escapes and empty segments',
+        function () {
+            $concatArg         = new SassNumber(10);
+            $escapedQuoteArg   = new SassNumber(11);
+            $escapedSlashArg   = new SassNumber(12);
+            $plainFormattedArg = new SassNumber(13);
+            $emptyCombinedArg  = new SassNumber(14);
 
-        $this->formattedValues[spl_object_id($concatArg)]         = '"foo" + "bar"';
-        $this->formattedValues[spl_object_id($escapedQuoteArg)]   = '"a\\"b" + "c"';
-        $this->formattedValues[spl_object_id($escapedSlashArg)]   = '"a\\\\b" + "c"';
-        $this->formattedValues[spl_object_id($plainFormattedArg)] = ' plain-value ';
-        $this->formattedValues[spl_object_id($emptyCombinedArg)]  = ' + ';
+            $this->formattedValues[spl_object_id($concatArg)]         = '"foo" + "bar"';
+            $this->formattedValues[spl_object_id($escapedQuoteArg)]   = '"a\\"b" + "c"';
+            $this->formattedValues[spl_object_id($escapedSlashArg)]   = '"a\\\\b" + "c"';
+            $this->formattedValues[spl_object_id($plainFormattedArg)] = ' plain-value ';
+            $this->formattedValues[spl_object_id($emptyCombinedArg)]  = ' + ';
 
-        $concat         = $this->evaluator->evaluateSpecialUrlFunction('url', [$concatArg], $this->env);
-        $escapedQuote   = $this->evaluator->evaluateSpecialUrlFunction('url', [$escapedQuoteArg], $this->env);
-        $escapedSlash   = $this->evaluator->evaluateSpecialUrlFunction('url', [$escapedSlashArg], $this->env);
-        $plainFormatted = $this->evaluator->evaluateSpecialUrlFunction('url', [$plainFormattedArg], $this->env);
-        $emptyCombined  = $this->evaluator->evaluateSpecialUrlFunction('url', [$emptyCombinedArg], $this->env);
-        $plain          = $this->evaluator->evaluateSpecialUrlFunction('url', [new SassString(' plain-value ')], $this->env);
-        $onlyOperator   = $this->evaluator->evaluateSpecialUrlFunction('url', [new SassString(' + ')], $this->env);
+            $concat         = $this->evaluator->evaluateSpecialUrlFunction(
+                'url',
+                [$concatArg],
+                $this->env,
+            );
+            $escapedQuote   = $this->evaluator->evaluateSpecialUrlFunction(
+                'url',
+                [$escapedQuoteArg],
+                $this->env,
+            );
+            $escapedSlash   = $this->evaluator->evaluateSpecialUrlFunction(
+                'url',
+                [$escapedSlashArg],
+                $this->env,
+            );
+            $plainFormatted = $this->evaluator->evaluateSpecialUrlFunction(
+                'url',
+                [$plainFormattedArg],
+                $this->env,
+            );
+            $emptyCombined  = $this->evaluator->evaluateSpecialUrlFunction(
+                'url',
+                [$emptyCombinedArg],
+                $this->env,
+            );
+            $plain          = $this->evaluator->evaluateSpecialUrlFunction(
+                'url',
+                [new SassString(' plain-value ')],
+                $this->env,
+            );
+            $onlyOperator   = $this->evaluator->evaluateSpecialUrlFunction(
+                'url',
+                [new SassString(' + ')],
+                $this->env,
+            );
 
-        expect($concat)->toBeInstanceOf(SassCssFunction::class)
-            ->and($concat->arguments[0])->toBeInstanceOf(SassString::class)
-            ->and($concat->arguments[0]->value)->toBe('foobar')
-            ->and($concat->arguments[0]->quoted)->toBeTrue()
-            ->and($escapedQuote->arguments[0]->value)->toBe('a\\"bc')
-            ->and($escapedQuote->arguments[0]->quoted)->toBeTrue()
-            ->and($escapedSlash->arguments[0]->value)->toBe('a\\\\bc')
-            ->and($escapedSlash->arguments[0]->quoted)->toBeTrue()
-            ->and($plainFormatted->arguments[0]->value)->toBe('plain-value')
-            ->and($plainFormatted->arguments[0]->quoted)->toBeFalse()
-            ->and($emptyCombined->arguments[0]->value)->toBe('+')
-            ->and($emptyCombined->arguments[0]->quoted)->toBeFalse()
-            ->and($plain->arguments[0]->value)->toBe(' plain-value ')
-            ->and($plain->arguments[0]->quoted)->toBeFalse()
-            ->and($onlyOperator->arguments[0]->value)->toBe(' + ')
-            ->and($onlyOperator->arguments[0]->quoted)->toBeFalse();
-    });
+            expect($concat)->toBeInstanceOf(SassCssFunction::class)
+                ->and($concat->arguments[0])->toBeInstanceOf(SassString::class)
+                ->and($concat->arguments[0]->value)->toBe('foobar')
+                ->and($concat->arguments[0]->quoted)->toBeTrue()
+                ->and($escapedQuote->arguments[0]->value)->toBe('a\\"bc')
+                ->and($escapedQuote->arguments[0]->quoted)->toBeTrue()
+                ->and($escapedSlash->arguments[0]->value)->toBe('a\\\\bc')
+                ->and($escapedSlash->arguments[0]->quoted)->toBeTrue()
+                ->and($plainFormatted->arguments[0]->value)->toBe('plain-value')
+                ->and($plainFormatted->arguments[0]->quoted)->toBeFalse()
+                ->and($emptyCombined->arguments[0]->value)->toBe('+')
+                ->and($emptyCombined->arguments[0]->quoted)->toBeFalse()
+                ->and($plain->arguments[0]->value)->toBe(' plain-value ')
+                ->and($plain->arguments[0]->quoted)->toBeFalse()
+                ->and($onlyOperator->arguments[0]->value)->toBe(' + ')
+                ->and($onlyOperator->arguments[0]->quoted)->toBeFalse();
+        },
+    );
 
     it('combines inline if list conditions for or and and css expressions', function () {
-        $orResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('screen'),
-            new StringNode('or'),
-            new StringNode('print'),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $orResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new StringNode('screen'),
+                new StringNode('or'),
+                new StringNode('print'),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
-        $andResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('screen'),
-            new StringNode('and'),
-            new StringNode('print'),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $andResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new StringNode('screen'),
+                new StringNode('and'),
+                new StringNode('print'),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
         expect($orResult)->toBeInstanceOf(SassString::class)
             ->and($orResult->value)->toBe('if(screen or print: yes; else: no)')
@@ -422,82 +540,132 @@ describe('ConditionalEvaluator', function () {
             ->and($andResult->value)->toBe('if(screen and print: yes; else: no)');
     });
 
-    it('collapses inline if logical lists to boolean results when css parts are absent', function () {
-        $orResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new BooleanNode(false),
-            new StringNode('or'),
-            new BooleanNode(false),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+    it(
+        'collapses inline if logical lists to boolean results when css parts are absent',
+        function () {
+            $orResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new BooleanNode(false),
+                    new StringNode('or'),
+                    new BooleanNode(false),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        $andFalseResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new BooleanNode(true),
-            new StringNode('and'),
-            new BooleanNode(false),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+            $andFalseResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new BooleanNode(true),
+                    new StringNode('and'),
+                    new BooleanNode(false),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        $andTrueResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new BooleanNode(true),
-            new StringNode('and'),
-            new BooleanNode(true),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+            $andTrueResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new BooleanNode(true),
+                    new StringNode('and'),
+                    new BooleanNode(true),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        expect($orResult)->toBeInstanceOf(SassString::class)
-            ->and($orResult->value)->toBe('no')
-            ->and($andFalseResult->value)->toBe('no')
-            ->and($andTrueResult->value)->toBe('yes');
-    });
+            expect($orResult)->toBeInstanceOf(SassString::class)
+                ->and($orResult->value)->toBe('no')
+                ->and($andFalseResult->value)->toBe('no')
+                ->and($andTrueResult->value)->toBe('yes');
+        },
+    );
 
-    it('handles not inline if list conditions for empty boolean and css expressions', function () {
-        $emptyResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('not'),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+    it(
+        'handles not inline if list conditions for empty boolean and css expressions',
+        function () {
+            $emptyResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new StringNode('not'),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        $boolResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('not'),
-            new BooleanNode(true),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+            $boolResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new StringNode('not'),
+                    new BooleanNode(true),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        $cssResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('not'),
-            new StringNode('screen and print'),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+            $cssResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new StringNode('not'),
+                    new StringNode('screen and print'),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        $recursiveResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('not'),
-            new BooleanNode(false),
-            new StringNode('or'),
-            new BooleanNode(false),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+            $recursiveResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new StringNode('not'),
+                    new BooleanNode(false),
+                    new StringNode('or'),
+                    new BooleanNode(false),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        $multiItemResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('not'),
-            new StringNode('screen'),
-            new StringNode('print'),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+            $multiItemResult = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [new ListNode([
+                    new StringNode('not'),
+                    new StringNode('screen'),
+                    new StringNode('print'),
+                ], 'space'), new StringNode('yes'), new StringNode('no')],
+                $this->env,
+            );
 
-        expect($emptyResult)->toBeInstanceOf(SassString::class)
-            ->and($emptyResult->value)->toBe('no')
-            ->and($boolResult->value)->toBe('no')
-            ->and($cssResult->value)->toBe('if(not (screen and print): yes; else: no)')
-            ->and($recursiveResult->value)->toBe('yes')
-            ->and($multiItemResult->value)->toBe('if(not screen print: yes; else: no)');
-    });
+            expect($emptyResult)->toBeInstanceOf(SassString::class)
+                ->and($emptyResult->value)->toBe('no')
+                ->and($boolResult->value)->toBe('no')
+                ->and($cssResult->value)->toBe('if(not (screen and print): yes; else: no)')
+                ->and($recursiveResult->value)->toBe('yes')
+                ->and($multiItemResult->value)->toBe('if(not screen print: yes; else: no)');
+        },
+    );
 
     it('evaluates inline if list comparisons and fallbacks', function () {
-        $comparisonResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new NumberNode(2),
-            new StringNode('>'),
-            new NumberNode(1),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $comparisonResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new NumberNode(2),
+                new StringNode('>'),
+                new NumberNode(1),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
-        $singleResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new BooleanNode(true),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $singleResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new BooleanNode(true),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
-        $fallbackResult = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('screen'),
-            new StringNode('print'),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $fallbackResult = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new StringNode('screen'),
+                new StringNode('print'),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
         expect($comparisonResult)->toBeInstanceOf(SassString::class)
             ->and($comparisonResult->value)->toBe('yes')
@@ -550,24 +718,29 @@ describe('ConditionalEvaluator', function () {
             ->and($supported->value)->toBe('yes');
     });
 
-    it('evaluates plain space-separated operands through the regular value workflow', function () {
-        $orResult = $this->evaluator->evaluateLogicalList(new ListNode([
-            new StringNode('alpha'),
-            new StringNode('beta'),
-            new StringNode('or'),
-            new BooleanNode(true),
-        ], 'space'), $this->env);
+    it(
+        'evaluates plain space-separated operands through the regular value workflow',
+        function () {
+            $orResult = $this->evaluator->evaluateLogicalList(new ListNode([
+                new StringNode('alpha'),
+                new StringNode('beta'),
+                new StringNode('or'),
+                new BooleanNode(true),
+            ], 'space'), $this->env);
 
-        $andResult = $this->evaluator->evaluateLogicalList(new ListNode([
-            new BooleanNode(true),
-            new StringNode('and'),
-            new StringNode('alpha'),
-            new StringNode('beta'),
-        ], 'space'), $this->env);
+            $andResult = $this->evaluator->evaluateLogicalList(new ListNode([
+                new BooleanNode(true),
+                new StringNode('and'),
+                new StringNode('alpha'),
+                new StringNode('beta'),
+            ], 'space'), $this->env);
 
-        expect($orResult)->toEqual(new SassList([new SassString('alpha'), new SassString('beta')]))
-            ->and($andResult)->toEqual($orResult);
-    });
+            expect($orResult)->toEqual(
+                new SassList([new SassString('alpha'), new SassString('beta')]),
+            )
+                ->and($andResult)->toEqual($orResult);
+        },
+    );
 
     it('handles a lone not marker and preserves surrounding list items', function () {
         $emptyResult = $this->evaluator->evaluateLogicalList(new ListNode([
@@ -582,82 +755,123 @@ describe('ConditionalEvaluator', function () {
 
         expect($emptyResult)->toBeInstanceOf(SassBoolean::class)
             ->and($emptyResult->value)->toBeFalse()
-            ->and($nullResult)->toEqual(new SassList([SassBoolean::fromBool(false), new SassString('beta')]));
+            ->and($nullResult)->toEqual(
+                new SassList([SassBoolean::fromBool(false), new SassString('beta')]),
+            );
     });
 
-    it('negates literal false and null before preserving subsequent operands', function (AstNode $operand) {
-        $items = [new StringNode('not'), $operand, new StringNode('tail')];
+    it(
+        'negates literal false and null before preserving subsequent operands',
+        function (AstNode $operand) {
+            $items = [new StringNode('not'), $operand, new StringNode('tail')];
 
-        expect($this->evaluator->evaluateLogicalList(new ListNode($items), $this->env))
-            ->toEqual(new SassList([SassBoolean::fromBool(true), new SassString('tail')]))
-            ->and($this->evaluationCalls)->not->toContain($operand);
-    })->with([new BooleanNode(false), new NullNode()]);
+            expect($this->evaluator->evaluateLogicalList(new ListNode($items), $this->env))
+                ->toEqual(new SassList([SassBoolean::fromBool(true), new SassString('tail')]))
+                ->and($this->evaluationCalls)->not->toContain($operand);
+        },
+    )->with([new BooleanNode(false), new NullNode()]);
 
-    it('leaves unsupported operator positions unresolved without repeating their evaluation', function () {
-        $operand = [new StringNode('alpha'), new StringNode('not'), new StringNode('beta')];
+    it(
+        'leaves unsupported operator positions unresolved without repeating their evaluation',
+        function () {
+            $operand = [new StringNode('alpha'), new StringNode('not'), new StringNode('beta')];
 
-        $orResult = $this->evaluator->evaluateLogicalList(new ListNode([
-            new BooleanNode(false), new StringNode('or'), ...$operand,
-        ]), $this->env);
+            $orResult = $this->evaluator->evaluateLogicalList(new ListNode([
+                new BooleanNode(false), new StringNode('or'), ...$operand,
+            ]), $this->env);
 
-        $andResult = $this->evaluator->evaluateLogicalList(new ListNode([
-            new BooleanNode(true), new StringNode('and'), ...$operand,
-        ]), $this->env);
+            $andResult = $this->evaluator->evaluateLogicalList(new ListNode([
+                new BooleanNode(true), new StringNode('and'), ...$operand,
+            ]), $this->env);
 
-        expect($orResult)->toBeNull()
-            ->and($andResult)->toBeNull()
-            ->and($this->evaluationCalls)->toHaveCount(2);
-    });
+            expect($orResult)->toBeNull()
+                ->and($andResult)->toBeNull()
+                ->and($this->evaluationCalls)->toHaveCount(2);
+        },
+    );
 
     it('expands named arguments inside spread lists', function () {
         $syntax = new ListNode([new NamedArgumentNode('if-true', new NumberNode(5))], 'space');
-        $this->evaluatedValues[spl_object_id($syntax)] = new SassArgumentList(keywords: ['if-true' => new SassNumber(5)]);
+        $this->evaluatedValues[spl_object_id(
+            $syntax,
+        )] = new SassArgumentList(keywords: ['if-true' => new SassNumber(
+            5,
+        )]);
 
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [
-            new SpreadArgumentNode($syntax),
-            new BooleanNode(true),
-        ], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                new SpreadArgumentNode($syntax),
+                new BooleanNode(true),
+            ],
+            $this->env,
+        );
 
         expect($result)->toBeInstanceOf(SassNumber::class)
             ->and($result->value)->toBe(5);
     });
 
     it('keeps multi group css conditions intact when stripping raw parens', function () {
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new BooleanNode(false),
-            new StringNode('or'),
-            new StringNode('(a) (b)'),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new BooleanNode(false),
+                new StringNode('or'),
+                new StringNode('(a) (b)'),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
         expect($result)->toBeInstanceOf(SassString::class)
             ->and($result->value)->toBe('if((a) (b): yes; else: no)');
     });
 
     it('normalizes nested legacy if functions inside conditions', function () {
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [
-            new FunctionNode('if', [new BooleanNode(true), new NumberNode(1), new NumberNode(2)]),
-            new StringNode('yes'),
-            new StringNode('no'),
-        ], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [
+                new FunctionNode('if', [
+                    new BooleanNode(true),
+                    new NumberNode(1),
+                    new NumberNode(2),
+                ]),
+                new StringNode('yes'),
+                new StringNode('no'),
+            ],
+            $this->env,
+        );
 
         expect($result)->toBeInstanceOf(SassString::class)
             ->and($result->value)->toBe('if(if(true, 1, 2): yes; else: no)');
     });
 
     it('normalizes logical operator functions inside inline if list conditions', function () {
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new FunctionNode('not', [new BooleanNode(true)]),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new FunctionNode('not', [new BooleanNode(true)]),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
         expect($result)->toBeInstanceOf(SassString::class)
             ->and($result->value)->toBe('no');
     });
 
     it('merges interpolated function calls followed by empty groups', function () {
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [new ListNode([
-            new StringNode('fn'),
-            new ListNode([], 'space', false, 1),
-        ], 'space'), new StringNode('yes'), new StringNode('no')], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new ListNode([
+                new StringNode('fn'),
+                new ListNode(
+                    [],
+                    'space',
+                    false,
+                    1,
+                ),
+            ], 'space'), new StringNode('yes'), new StringNode('no')],
+            $this->env,
+        );
 
         expect($result)->toBeInstanceOf(SassString::class)
             ->and($result->value)->toBe('if(fn(): yes; else: no)');
@@ -678,26 +892,31 @@ describe('ConditionalEvaluator', function () {
 
         expect($logicAndResult)->toBeInstanceOf(SassBoolean::class)
             ->and($logicAndResult->value)->toBeTrue()
-            ->and($negatedResult)->toEqual(new SassList([SassBoolean::fromBool(false), new SassString('step')]));
+            ->and($negatedResult)->toEqual(
+                new SassList([SassBoolean::fromBool(false), new SassString('step')]),
+            );
     });
 
-    it('evaluates Sass condition data without treating the syntax wrapper as a CSS call', function () {
-        $value     = new MapNode(isEmptyList: true);
-        $condition = new FunctionNode('sass', [$value]);
-        $selected  = new NumberNode(1);
-        $skipped   = new NumberNode(2);
-        $ready = new SassNumber(1);
-        $this->evaluatedValues[spl_object_id($selected)] = $ready;
+    it(
+        'evaluates Sass condition data without treating the syntax wrapper as a CSS call',
+        function () {
+            $value     = new MapNode(isEmptyList: true);
+            $condition = new FunctionNode('sass', [$value]);
+            $selected  = new NumberNode(1);
+            $skipped   = new NumberNode(2);
+            $ready = new SassNumber(1);
+            $this->evaluatedValues[spl_object_id($selected)] = $ready;
 
-        $result = $this->evaluator->evaluateInlineIfFunction(
-            'if',
-            [$condition, $selected, $skipped],
-            $this->env,
-        );
+            $result = $this->evaluator->evaluateInlineIfFunction(
+                'if',
+                [$condition, $selected, $skipped],
+                $this->env,
+            );
 
-        expect($result)->toBe($ready)
-            ->and($this->evaluationCalls)->toBe([$value, $selected]);
-    });
+            expect($result)->toBe($ready)
+                ->and($this->evaluationCalls)->toBe([$value, $selected]);
+        },
+    );
 
     it('uses a ready sass condition supplied by a spread without reevaluation', function () {
         $syntax = new ListNode();
@@ -707,10 +926,13 @@ describe('ConditionalEvaluator', function () {
             new SassNumber(2),
         ]);
 
-        $result = $this->evaluator->evaluateInlineIfFunction('if', [new SpreadArgumentNode($syntax)], $this->env);
+        $result = $this->evaluator->evaluateInlineIfFunction(
+            'if',
+            [new SpreadArgumentNode($syntax)],
+            $this->env,
+        );
 
         expect($result)->toEqual(new SassNumber(2))
             ->and($this->evaluationCalls)->toBe([$syntax]);
     });
-
 });

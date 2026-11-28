@@ -103,7 +103,11 @@ final readonly class NestedPropertyCompiler
         $s->ruleExecutionState()->setDeclarationGuard(true);
 
         if ($baseValue !== null) {
-            $evaluatedBaseValue = $this->evaluateNestedPropertyBaseValue($baseValue, $env, $origin);
+            $evaluatedBaseValue = $this->evaluateNestedPropertyBaseValue(
+                $baseValue,
+                $env,
+                $origin,
+            );
 
             $this->render->appendChunk(
                 $output,
@@ -133,7 +137,11 @@ final readonly class NestedPropertyCompiler
             }
 
             if ($child instanceof DeclarationNode) {
-                $property       = $this->interpolation->interpolateText($child->property, $env, $child);
+                $property       = $this->interpolation->interpolateText(
+                    $child->property,
+                    $env,
+                    $child,
+                );
                 $fullProperty   = $baseProperty . '-' . $property;
                 $evaluatedValue = $this->valueEvaluator->evaluate($child->value, $env);
 
@@ -142,7 +150,8 @@ final readonly class NestedPropertyCompiler
                 }
 
                 if (
-                    $this->compressNamedColors && $this->style === Style::COMPRESSED
+                    $this->compressNamedColors
+                    && $this->style === Style::COMPRESSED
                     && ! str_starts_with($fullProperty, '--')
                 ) {
                     $evaluatedValue = $this->colors->compress($evaluatedValue);
@@ -202,12 +211,7 @@ final readonly class NestedPropertyCompiler
                         $mappedChunk = null;
 
                         try {
-                            $chunk = $this->compile(
-                                $child->body,
-                                $env,
-                                $indent,
-                                $baseProperty,
-                            );
+                            $chunk = $this->compile($child->body, $env, $indent, $baseProperty);
 
                             if ($saved !== null) {
                                 $mappedChunk = $this->render->createDeferredChunk(
@@ -301,7 +305,11 @@ final readonly class NestedPropertyCompiler
                 && $lastRenderedLine !== null
                 && $child->layoutLine() === $lastRenderedLine
             ) {
-                $this->render->appendChunk($output, ' ' . ltrim($chunk), $child);
+                $this->render->appendChunk(
+                    $output,
+                    ' ' . ltrim($chunk),
+                    $child,
+                );
 
                 continue;
             }
@@ -334,19 +342,20 @@ final readonly class NestedPropertyCompiler
         $outputState->nestedPropertyName = $baseProperty;
 
         try {
-            return $this->render->trimAndAdjustState(
-                $this->dispatcher->compileWithContext(
-                    $child,
-                    new TraversalContext($env, $indent),
-                ),
-            );
+            return $this->render->trimAndAdjustState($this->dispatcher->compileWithContext(
+                $child,
+                new TraversalContext($env, $indent),
+            ), );
         } finally {
             $outputState->nestedPropertyName = $previousProperty;
         }
     }
 
-    private function evaluateNestedPropertyBaseValue(string $value, Environment $env, ?RuleNode $origin): string
-    {
+    private function evaluateNestedPropertyBaseValue(
+        string $value,
+        Environment $env,
+        ?RuleNode $origin,
+    ): string {
         try {
             $evaluated = $this->valueEvaluator->evaluate(
                 $this->parser->parseIn($value, $this->parser->sourceFor($origin, $value)),

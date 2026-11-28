@@ -260,7 +260,9 @@ final readonly class CompressedCssFormatter
             if ($pendingSpace) {
                 $tightQuery = $query !== null && (
                     ($i === $queryStart && $char === '(')
-                    || ($query === 'media' && $lastOutputChar === ')' && $this->isIdentifierStart($char))
+                    || ($query === 'media' && $lastOutputChar === ')' && $this->isIdentifierStart(
+                        $char,
+                    ))
                 );
 
                 if (
@@ -268,7 +270,12 @@ final readonly class CompressedCssFormatter
                     || (! $tightQuery && $lastOutputChar !== ''
                         && ! $this->isTightPunctuation($lastOutputChar)
                         && ! $this->isTightPunctuation($char)
-                        && ! $this->shouldSkipSpace($lastOutputChar, $char, $parenDepth, $compactFunctions))
+                        && ! $this->shouldSkipSpace(
+                            $lastOutputChar,
+                            $char,
+                            $parenDepth,
+                            $compactFunctions,
+                        ))
                 ) {
                     $parts[] = ' ';
                 }
@@ -288,7 +295,11 @@ final readonly class CompressedCssFormatter
                 $this->compactSelectorPrelude(
                     $parts,
                     $statementStart,
-                    substr($css, $rawStatementStart, $i - $rawStatementStart),
+                    substr(
+                        $css,
+                        $rawStatementStart,
+                        $i - $rawStatementStart,
+                    ),
                 );
             }
 
@@ -342,7 +353,11 @@ final readonly class CompressedCssFormatter
 
     private function isTightPunctuation(string $char): bool
     {
-        return in_array($char, ['{', '}', ':', ';', ',', '/'], true);
+        return in_array(
+            $char,
+            ['{', '}', ':', ';', ',', '/'],
+            true,
+        );
     }
 
     private function nextNonSpaceChar(string $css, int $start): string
@@ -385,14 +400,22 @@ final readonly class CompressedCssFormatter
         return ($char >= '0' && $char <= '9')
             || ($char >= 'a' && $char <= 'z')
             || ($char >= 'A' && $char <= 'Z')
-            || in_array($char, ['(', '.', '%', '#', '$', '-'], true);
+            || in_array(
+                $char,
+                ['(', '.', '%', '#', '$', '-'],
+                true,
+            );
     }
 
     private function isIdentifierStart(string $char): bool
     {
         return ($char >= 'a' && $char <= 'z')
             || ($char >= 'A' && $char <= 'Z')
-            || in_array($char, ['_', '-'], true);
+            || in_array(
+                $char,
+                ['_', '-'],
+                true,
+            );
     }
 
     private function collapseBoxShorthandDeclarations(string $css): string
@@ -646,7 +669,11 @@ final readonly class CompressedCssFormatter
         return ($char >= 'a' && $char <= 'z')
             || ($char >= 'A' && $char <= 'Z')
             || ($char >= '0' && $char <= '9')
-            || in_array($char, ['-', '_'], true);
+            || in_array(
+                $char,
+                ['-', '_'],
+                true,
+            );
     }
 
     private function shortenHex(string $candidate): string
@@ -658,7 +685,13 @@ final readonly class CompressedCssFormatter
             return '#' . $hex[1] . $hex[3] . $hex[5];
         }
 
-        if ($len === 9 && $hex[1] === $hex[2] && $hex[3] === $hex[4] && $hex[5] === $hex[6] && $hex[7] === $hex[8]) {
+        if (
+            $len === 9
+            && $hex[1] === $hex[2]
+            && $hex[3] === $hex[4]
+            && $hex[5] === $hex[6]
+            && $hex[7] === $hex[8]
+        ) {
             return '#' . $hex[1] . $hex[3] . $hex[5] . $hex[7];
         }
 

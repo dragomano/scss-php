@@ -26,10 +26,22 @@ describe(SassList::class, function () {
     it('extracts the sole item of a parenthesized list without square brackets', function () {
         $item = SassNull::instance();
 
-        expect((new SassList([$item], 'comma', parenthesized: 1))->singleParenthesizedItem())->toBe($item)
-            ->and((new SassList([$item], bracketed: true, parenthesized: 1))->singleParenthesizedItem())->toBeNull()
+        expect((new SassList(
+            [$item],
+            'comma',
+            parenthesized: 1,
+        ))->singleParenthesizedItem(), )->toBe($item)
+            ->and((new SassList(
+                [
+                    $item,
+                ],
+                bracketed: true,
+                parenthesized: 1,
+            ))->singleParenthesizedItem(), )->toBeNull()
             ->and((new SassList([$item]))->singleParenthesizedItem())->toBeNull()
-            ->and((new SassList([$item, $item], parenthesized: 1))->singleParenthesizedItem())->toBeNull();
+            ->and(
+                (new SassList([$item, $item], parenthesized: 1))->singleParenthesizedItem(),
+            )->toBeNull();
     });
 
     it('renders space separated list', function () {
@@ -51,7 +63,12 @@ describe(SassList::class, function () {
     });
 
     it('keeps four items unchanged', function () {
-        $list = new SassList([new SassString('1px'), new SassString('2px'), new SassString('3px'), new SassString('2px')], 'space');
+        $list = new SassList([
+            new SassString('1px'),
+            new SassString('2px'),
+            new SassString('3px'),
+            new SassString('2px'),
+        ], 'space');
 
         expect((new ValueSerializer())->serialize($list))->toBe('1px 2px 3px 2px');
     });
@@ -63,7 +80,11 @@ describe(SassList::class, function () {
     });
 
     it('renders bracketed list', function () {
-        $list = new SassList([new SassString('1px'), new SassString('2px')], 'space', true);
+        $list = new SassList(
+            [new SassString('1px'), new SassString('2px')],
+            'space',
+            true,
+        );
 
         expect((new ValueSerializer())->serialize($list))->toBe('[1px 2px]');
     });
@@ -75,7 +96,12 @@ describe(SassList::class, function () {
     });
 
     it('filters null items before rendering the list', function () {
-        $list = new SassList([SassNull::instance(), new SassString('10px'), SassNull::instance(), new SassString('20px')], 'space');
+        $list = new SassList([
+            SassNull::instance(),
+            new SassString('10px'),
+            SassNull::instance(),
+            new SassString('20px'),
+        ], 'space');
 
         expect((new ValueSerializer())->serialize($list))->toBe('10px 20px');
     });

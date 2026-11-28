@@ -16,72 +16,75 @@ use Bugo\SCSS\States\SourceMapState;
 use Bugo\SCSS\Values\SassNumber;
 
 describe('CompilerContext', function () {
-    it('keeps bound readers on the active session through nested and successive runs', function () {
-        $ctx        = new CompilerContext();
-        $output     = $ctx->outputState(...);
-        $modules    = $ctx->moduleState(...);
-        $extends    = $ctx->extendsState(...);
-        $mappings   = $ctx->sourceMapState(...);
-        $sourceFile = $ctx->currentSourceFile(...);
-        $idle       = $ctx->session();
+    it(
+        'keeps bound readers on the active session through nested and successive runs',
+        function () {
+            $ctx        = new CompilerContext();
+            $output     = $ctx->outputState(...);
+            $modules    = $ctx->moduleState(...);
+            $extends    = $ctx->extendsState(...);
+            $mappings   = $ctx->sourceMapState(...);
+            $sourceFile = $ctx->currentSourceFile(...);
+            $idle       = $ctx->session();
 
-        $ctx->enterCompilation('outer.scss');
+            $ctx->enterCompilation('outer.scss');
 
-        $outer = $ctx->session();
+            $outer = $ctx->session();
 
-        $output()->cssImports[] = '@import "outer.css";';
-        $modules()->currentModuleId = 'outer';
-        $extends()->extendMap['.base'] = [['source' => '.outer', 'priority' => 0]];
-        $mappings()->startCollection();
-        $mappings()->generatedColumn = 7;
+            $output()->cssImports[] = '@import "outer.css";';
+            $modules()->currentModuleId = 'outer';
+            $extends()->extendMap['.base'] = [['source' => '.outer', 'priority' => 0]];
+            $mappings()->startCollection();
+            $mappings()->generatedColumn = 7;
 
-        $previous = $ctx->enterCompilation('inner.scss');
+            $previous = $ctx->enterCompilation('inner.scss');
 
-        expect($sourceFile())->toBe('inner.scss')
-            ->and($modules())->toBe($ctx->session()->moduleState)
-            ->and($modules()->currentModuleId)->toBe('')
-            ->and($output())->toBe($ctx->session()->outputState)
-            ->and($output()->cssImports)->toBe([])
-            ->and($extends())->toBe($ctx->session()->outputState->extends)
-            ->and($extends()->extendMap)->toBe([])
-            ->and($mappings())->toBe($ctx->session()->sourceMapState)
-            ->and($mappings()->collectMappings)->toBeFalse()
-            ->and($mappings()->generatedColumn)->toBe(0);
+            expect($sourceFile())->toBe('inner.scss')
+                ->and($modules())->toBe($ctx->session()->moduleState)
+                ->and($modules()->currentModuleId)->toBe('')
+                ->and($output())->toBe($ctx->session()->outputState)
+                ->and($output()->cssImports)->toBe([])
+                ->and($extends())->toBe($ctx->session()->outputState->extends)
+                ->and($extends()->extendMap)->toBe([])
+                ->and($mappings())->toBe($ctx->session()->sourceMapState)
+                ->and($mappings()->collectMappings)->toBeFalse()
+                ->and($mappings()->generatedColumn)->toBe(0);
 
-        $output()->cssImports[] = '@import "inner.css";';
-        $extends()->extendMap['.base'] = [['source' => '.inner', 'priority' => 0]];
+            $output()->cssImports[] = '@import "inner.css";';
+            $extends()->extendMap['.base'] = [['source' => '.inner', 'priority' => 0]];
 
-        $ctx->leaveCompilation($previous);
+            $ctx->leaveCompilation($previous);
 
-        expect($sourceFile())->toBe('outer.scss')
-            ->and($modules())->toBe($outer->moduleState)
-            ->and($modules()->currentModuleId)->toBe('outer')
-            ->and($output())->toBe($outer->outputState)
-            ->and($output()->cssImports)->toBe(['@import "outer.css";'])
-            ->and($extends())->toBe($outer->outputState->extends)
-            ->and($extends()->extendMap['.base'][0]['source'])->toBe('.outer')
-            ->and($mappings())->toBe($outer->sourceMapState)
-            ->and($mappings()->collectMappings)->toBeTrue()
-            ->and($mappings()->generatedColumn)->toBe(7);
+            expect($sourceFile())->toBe('outer.scss')
+                ->and($modules())->toBe($outer->moduleState)
+                ->and($modules()->currentModuleId)->toBe('outer')
+                ->and($output())->toBe($outer->outputState)
+                ->and($output()->cssImports)->toBe(['@import "outer.css";'])
+                ->and($extends())->toBe($outer->outputState->extends)
+                ->and($extends()->extendMap['.base'][0]['source'])->toBe('.outer')
+                ->and($mappings())->toBe($outer->sourceMapState)
+                ->and($mappings()->collectMappings)->toBeTrue()
+                ->and($mappings()->generatedColumn)->toBe(7);
 
-        $ctx->leaveCompilation($idle);
+            $ctx->leaveCompilation($idle);
 
-        expect($sourceFile())->toBe('input.scss')
-            ->and($modules())->toBe($idle->moduleState)
-            ->and($output())->toBe($idle->outputState)
-            ->and($extends())->toBe($idle->outputState->extends)
-            ->and($mappings())->toBe($idle->sourceMapState);
+            expect($sourceFile())->toBe('input.scss')
+                ->and($modules())->toBe($idle->moduleState)
+                ->and($output())->toBe($idle->outputState)
+                ->and($extends())->toBe($idle->outputState->extends)
+                ->and($mappings())->toBe($idle->sourceMapState);
 
-        $ctx->enterCompilation('next.scss');
+            $ctx->enterCompilation('next.scss');
 
-        expect($sourceFile())->toBe('next.scss')
-            ->and($modules())->not->toBe($outer->moduleState)
-            ->and($modules()->currentModuleId)->toBe('')
-            ->and($output())->not->toBe($outer->outputState)
-            ->and($output()->cssImports)->toBe([])
-            ->and($extends()->extendMap)->toBe([])
-            ->and($mappings()->collectMappings)->toBeFalse();
-    });
+            expect($sourceFile())->toBe('next.scss')
+                ->and($modules())->not->toBe($outer->moduleState)
+                ->and($modules()->currentModuleId)->toBe('')
+                ->and($output())->not->toBe($outer->outputState)
+                ->and($output()->cssImports)->toBe([])
+                ->and($extends()->extendMap)->toBe([])
+                ->and($mappings()->collectMappings)->toBeFalse();
+        },
+    );
 
     it('creates with default dependencies', function () {
         $ctx = new CompilerContext();
@@ -89,7 +92,9 @@ describe('CompilerContext', function () {
         expect($ctx->functionRegistry)->toBeInstanceOf(FunctionRegistry::class)
             ->and($ctx->session()->moduleState)->toBeInstanceOf(ModuleState::class)
             ->and($ctx->session()->outputState)->toBeInstanceOf(OutputState::class)
-            ->and($ctx->session()->conditionCacheState)->toBeInstanceOf(ConditionCacheState::class)
+            ->and($ctx->session()->conditionCacheState)->toBeInstanceOf(
+                ConditionCacheState::class,
+            )
             ->and($ctx->session()->sourceMapState)->toBeInstanceOf(SourceMapState::class)
             ->and($ctx->sourceMapGenerator)->toBeInstanceOf(SourceMapGenerator::class)
             ->and($ctx->optimizer)->toBeInstanceOf(OutputOptimizer::class)
@@ -103,7 +108,9 @@ describe('CompilerContext', function () {
     });
 
     it('accepts custom source file name', function () {
-        $ctx = new CompilerContext(currentSession: new CompilationSession(currentSourceFile: 'style.scss'));
+        $ctx = new CompilerContext(currentSession: new CompilationSession(
+            currentSourceFile: 'style.scss',
+        ));
 
         expect($ctx->session()->currentSourceFile)->toBe('style.scss');
     });
@@ -177,7 +184,10 @@ describe('CompilerContext', function () {
             ->and($ctx->session()->currentSourceFile)->toBe('outer.scss')
             ->and($ctx->session()->outputState->cssImports)->toBe(['@import "outer.css";'])
             ->and($ctx->functionRegistry->resolveModuleAlias('calc'))->toBe('math')
-            ->and($ctx->functionRegistry->tryCall('div', new ResolvedCallArguments([new SassNumber(8), new SassNumber(2)], [])))
+            ->and($ctx->functionRegistry->tryCall('div', new ResolvedCallArguments([
+                new SassNumber(8),
+                new SassNumber(2),
+            ], [])), )
             ->toEqual(new SassNumber(4));
 
         $ctx->leaveCompilation($idle);

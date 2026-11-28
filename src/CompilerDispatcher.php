@@ -30,6 +30,8 @@ final class CompilerDispatcher implements NodeDispatcherInterface
 
     private function visitor(): CompilerVisitor
     {
-        return $this->visitor ?? throw new LogicException('Compiler visitor is not initialized.');
+        return $this->visitor ?? throw new LogicException(
+            'Compiler visitor is not initialized.',
+        );
     }
 }

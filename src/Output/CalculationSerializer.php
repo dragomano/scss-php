@@ -45,7 +45,10 @@ final readonly class CalculationSerializer
         }
 
         if ($value instanceof SassNumber) {
-            return $canonicalArgument ? $serializeValue($value) : $this->numbers->serializeCalculationOperand($value, $style);
+            return $canonicalArgument ? $serializeValue($value) : $this->numbers->serializeCalculationOperand(
+                $value,
+                $style,
+            );
         }
 
         if ($value instanceof CalculationOperator) {
@@ -111,7 +114,10 @@ final readonly class CalculationSerializer
 
             foreach ($value->arguments as $argument) {
                 if ($canonicalArgument) {
-                    $argument = CalculationExpressionNormalizer::normalizeArgument($argument, $value->name);
+                    $argument = CalculationExpressionNormalizer::normalizeArgument(
+                        $argument,
+                        $value->name,
+                    );
                 }
 
                 $parts[] = $argument instanceof SassNumber && ! $this->inlineCalculationNumbers

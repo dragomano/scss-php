@@ -10,9 +10,7 @@ use LogicException;
 
 final readonly class StringConcatenation
 {
-    public function __construct(
-        private ValueSerializerInterface $serializer = new ValueSerializer(),
-    ) {}
+    public function __construct(private ValueSerializerInterface $serializer = new ValueSerializer()) {}
 
     public function apply(SassValue $left, string $operator, SassValue $right): SassString
     {

@@ -22,6 +22,8 @@ final readonly class CustomOutputProfile implements OutputProfileInterface
 
     public function cacheKey(Style $style): string
     {
-        return $style === Style::COMPRESSED ? 'custom:1' : (new DefaultOutputProfile())->cacheKey($style);
+        return $style === Style::COMPRESSED ? 'custom:1' : (new DefaultOutputProfile())->cacheKey(
+            $style,
+        );
     }
 }

@@ -15,9 +15,14 @@ describe('Parent selector execution metadata', function () {
         string $compressed,
         Style $style,
     ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile())));
+        $compiler = new Compiler(new CompilerOptions(
+            style: $style,
+            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+        ));
 
-        expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
+        expect($compiler->compileString($source))->toEqualCss(
+            $style === Style::EXPANDED ? $expanded : $compressed,
+        );
     })->with([
         'function-call-selector' => [
             <<<'SCSS'

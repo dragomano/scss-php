@@ -24,7 +24,9 @@ describe('CSS prelude whitespace', function () {
     ]);
 
     it('normalizes keyframes preludes', function () {
-        expect((new Compiler())->compileString("@keyframes \t animation  { to { opacity: 1; } }"))
+        expect(
+            (new Compiler())->compileString("@keyframes \t animation  { to { opacity: 1; } }"),
+        )
             ->toEqualCss(/** @lang text */ <<<'CSS'
             @keyframes animation {
               to {

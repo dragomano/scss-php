@@ -92,7 +92,12 @@ final readonly class BlockNodeHandler
         );
 
         $this->compilationSteps = [
-            new SelectorResolutionStep($interpolation, $this->selector, $this->render, $diagnostics),
+            new SelectorResolutionStep(
+                $interpolation,
+                $this->selector,
+                $this->render,
+                $diagnostics,
+            ),
             new NestedPropertyCheckStep($this->chunks, $this->render),
             new ChildrenCompilationStep(
                 $this->dispatcher,
@@ -102,7 +107,11 @@ final readonly class BlockNodeHandler
             ),
         ];
 
-        $this->outputFormattingStep = new OutputFormattingStep($this->render, $this->selector, $this->chunks);
+        $this->outputFormattingStep = new OutputFormattingStep(
+            $this->render,
+            $this->selector,
+            $this->chunks,
+        );
     }
 
     public function handleInclude(IncludeNode $node, TraversalContext $ctx): string
@@ -154,7 +163,11 @@ final readonly class BlockNodeHandler
     {
         $output         = '';
         $prefix         = $this->render->indentPrefix($ctx->indent);
-        $condition      = $this->text->resolveSupportsCondition($node->condition, $ctx->env, $node);
+        $condition      = $this->text->resolveSupportsCondition(
+            $node->condition,
+            $ctx->env,
+            $node,
+        );
         $headerPosition = $this->render->savePosition();
 
         $this->render->appendChunk($output, $prefix . '@supports ' . $condition . ' {');

@@ -41,12 +41,19 @@ final readonly class ColorMixer
         $source   = $this->requireSpace($firstSpace);
         $other    = $this->requireSpace($secondSpace);
         $target   = $space  === null ? null : $this->requireSpace($space);
-        $hueIndex = $target === null ? null : (new ColorChannelSchema())->indexForSpace($target, 'hue');
+        $hueIndex = $target === null ? null : (new ColorChannelSchema())->indexForSpace(
+            $target,
+            'hue',
+        );
 
         if ($hue !== null) {
             $hue = strtolower($hue);
 
-            if ($hueIndex === null || ! in_array($hue, ['shorter', 'longer', 'increasing', 'decreasing'], true)) {
+            if ($hueIndex === null || ! in_array(
+                $hue,
+                ['shorter', 'longer', 'increasing', 'decreasing'],
+                true,
+            )) {
                 throw InvalidColorChannelsException::mixMethod();
             }
         }
@@ -146,8 +153,18 @@ final readonly class ColorMixer
         ?array $firstSrgb,
         ?array $secondSrgb,
     ): array {
-        $first = $source === 'rgb' ? $first : ColorConversion::convertChannels($source, $first, 'rgb', $firstSrgb);
-        $second = $other === 'rgb' ? $second : ColorConversion::convertChannels($other, $second, 'rgb', $secondSrgb);
+        $first = $source === 'rgb' ? $first : ColorConversion::convertChannels(
+            $source,
+            $first,
+            'rgb',
+            $firstSrgb,
+        );
+        $second = $other === 'rgb' ? $second : ColorConversion::convertChannels(
+            $other,
+            $second,
+            'rgb',
+            $secondSrgb,
+        );
 
         $alpha1     = $firstAlpha ?? 0.0;
         $alpha2     = $secondAlpha ?? 0.0;

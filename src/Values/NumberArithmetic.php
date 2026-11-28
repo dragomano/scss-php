@@ -75,7 +75,10 @@ final class NumberArithmetic
                 }
 
                 return [
-                    self::calculationModulo((float) $leftValue, (float) $rightValue), $leftUnit ?? $rightUnit,
+                    self::calculationModulo(
+                        (float) $leftValue,
+                        (float) $rightValue,
+                    ), $leftUnit ?? $rightUnit,
                 ];
             }
 

@@ -22,7 +22,11 @@ describe('Sass value migration boundaries', function () {
     ) {
         $logger = new ArrayLogger();
         $compiler = new Compiler(
-            new CompilerOptions(style: $style, profiles: new OutputProfiles(compressed: new CustomOutputProfile()), verboseLogging: true),
+            new CompilerOptions(
+                style: $style,
+                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
+                verboseLogging: true,
+            ),
             loader: new MemoryLoader($files, '/'),
             logger: $logger,
         );
@@ -30,7 +34,9 @@ describe('Sass value migration boundaries', function () {
         for ($run = 0; $run < 2; $run++) {
             $logger->records = [];
 
-            expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
+            expect($compiler->compileString($source))->toEqualCss(
+                $style === Style::EXPANDED ? $expanded : $compressed,
+            );
 
             $debug = [];
 
@@ -41,7 +47,9 @@ describe('Sass value migration boundaries', function () {
             }
 
             expect($debug)->toBe($expectedDebug)
-                ->and(fn() => $compiler->compileString('@error "migration reset";'))->toThrow(SassErrorException::class);
+                ->and(fn() => $compiler->compileString('@error "migration reset";'))->toThrow(
+                    SassErrorException::class,
+                );
         }
     })->with([
         'all-semantic-families' => [

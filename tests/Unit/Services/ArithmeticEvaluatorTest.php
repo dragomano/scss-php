@@ -13,10 +13,7 @@ describe('ArithmeticEvaluator', function () {
     });
 
     it('evaluate() returns null for non-space-separated list', function () {
-        $list = new SassList(
-            [new SassNumber(1.0), new SassNumber(2.0)],
-            'comma',
-        );
+        $list = new SassList([new SassNumber(1.0), new SassNumber(2.0)], 'comma');
 
         expect($this->evaluator->evaluate($list, true))->toBeNull();
     });
@@ -24,7 +21,11 @@ describe('ArithmeticEvaluator', function () {
     it('evaluate() collapses unary minus', function () {
         // [-] [5] — unary minus applied to 5
         $list = new SassList(
-            [new SassString('-'), new SassNumber(5.0, null, false)],
+            [new SassString('-'), new SassNumber(
+                5.0,
+                null,
+                false,
+            )],
             'space',
         );
 
@@ -41,7 +42,11 @@ describe('ArithmeticEvaluator', function () {
 
     it('evaluate() collapses unary plus', function () {
         $list = new SassList(
-            [new SassString('+'), new SassNumber(5.0, null, false)],
+            [new SassString('+'), new SassNumber(
+                5.0,
+                null,
+                false,
+            )],
             'space',
         );
 
@@ -60,9 +65,17 @@ describe('ArithmeticEvaluator', function () {
         // 3 + 4 → 7
         $list = new SassList(
             [
-                new SassNumber(3.0, null, false),
+                new SassNumber(
+                    3.0,
+                    null,
+                    false,
+                ),
                 new SassString('+'),
-                new SassNumber(4.0, null, false),
+                new SassNumber(
+                    4.0,
+                    null,
+                    false,
+                ),
             ],
             'space',
         );
@@ -81,9 +94,17 @@ describe('ArithmeticEvaluator', function () {
     it('evaluate() returns null for strict lists with unsupported operators', function () {
         $list = new SassList(
             [
-                new SassNumber(3.0, null, false),
+                new SassNumber(
+                    3.0,
+                    null,
+                    false,
+                ),
                 new SassString('^'),
-                new SassNumber(4.0, null, false),
+                new SassNumber(
+                    4.0,
+                    null,
+                    false,
+                ),
             ],
             'space',
         );
@@ -97,9 +118,17 @@ describe('ArithmeticEvaluator', function () {
             [
                 new SassString('-'),
                 new SassString('+'),
-                new SassNumber(2.0, null, false),
+                new SassNumber(
+                    2.0,
+                    null,
+                    false,
+                ),
                 new SassString('+'),
-                new SassNumber(2.0, null, false),
+                new SassNumber(
+                    2.0,
+                    null,
+                    false,
+                ),
             ],
             'space',
         );
@@ -115,31 +144,49 @@ describe('ArithmeticEvaluator', function () {
         expect((float) $result->value)->toBe(-4.0);
     });
 
-    it('evaluate() propagates non-finite numeric results through subsequent operators', function () {
-        $inf = INF;
-        $list = new SassList(
-            [
-                new SassNumber(-5.0, null, false),
-                new SassString('%'),
-                new SassNumber($inf, null, false),
-                new SassString('+'),
-                new SassNumber(2.0, null, false),
-            ],
-            'space',
-        );
+    it(
+        'evaluate() propagates non-finite numeric results through subsequent operators',
+        function () {
+            $inf = INF;
+            $list = new SassList(
+                [
+                    new SassNumber(
+                        -5.0,
+                        null,
+                        false,
+                    ),
+                    new SassString('%'),
+                    new SassNumber(
+                        $inf,
+                        null,
+                        false,
+                    ),
+                    new SassString('+'),
+                    new SassNumber(
+                        2.0,
+                        null,
+                        false,
+                    ),
+                ],
+                'space',
+            );
 
-        $result = $this->evaluator->evaluate($list, false);
+            $result = $this->evaluator->evaluate($list, false);
 
-        expect($result)->toBeInstanceOf(SassNumber::class);
+            expect($result)->toBeInstanceOf(SassNumber::class);
 
-        /** @var SassNumber $result */
-        expect($result->value)->toBeNan();
-    });
+            /** @var SassNumber $result */
+            expect($result->value)->toBeNan();
+        },
+    );
 
     it('leaves incompatible addition intact inside calculations', function () {
-        $list = new SassList([new SassNumber(1, 'px'), new SassString('+'), new SassNumber(2, '%')]);
+        $list = new SassList([
+            new SassNumber(1, 'px'),
+            new SassString('+'),
+            new SassNumber(2, '%'),
+        ]);
 
         expect($this->evaluator->evaluate($list, true, insideCalc: true))->toBeNull();
     });
-
 });

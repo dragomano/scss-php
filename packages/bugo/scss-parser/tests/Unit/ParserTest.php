@@ -48,36 +48,51 @@ describe('Parser', function () {
     });
 
     describe('parse()', function () {
-        it('uses original Sass positions for tab indentation, dedents and merged expression lines', function () {
-            $source = ".parent\r\n\t.item\r\n\t\tcolor: red\r\n\r\n.tail\r\n\tpaint: foo(\r\n\t\tred,\r\n\t\tblue)\r\n";
-            $parser = new Parser();
-            $parsed = $parser->parse($source, new ParseOptions(Syntax::SASS));
-            [$parent, $tail] = $parsed->ast->children;
-            $nested = $parent->children[0];
-            $color  = $nested->children[0];
-            $paint  = $tail->children[0];
+        it(
+            'uses original Sass positions for tab indentation, dedents and merged expression lines',
+            function () {
+                $source = ".parent\r\n\t.item\r\n\t\tcolor: red\r\n\r\n.tail\r\n\tpaint: foo(\r\n\t\tred,\r\n\t\tblue)\r\n";
+                $parser = new Parser();
+                $parsed = $parser->parse($source, new ParseOptions(Syntax::SASS));
+                [$parent, $tail] = $parsed->ast->children;
+                $nested = $parent->children[0];
+                $color  = $nested->children[0];
+                $paint  = $tail->children[0];
 
-            expect($parsed->source)->toContain('paint: foo(red, blue);')
-                ->and($parsed->originalSource)->toBe($source)
-                ->and([$nested->line, $nested->column])->toBe([2, 2])
-                ->and($color->sourcePosition())->toEqual(new SourcePosition(3, 3))
-                ->and([$color->value->line, $color->value->column])->toBe([3, 10])
-                ->and([$tail->line, $tail->column])->toBe([5, 1])
-                ->and([$paint->line, $paint->column])->toBe([6, 2])
-                ->and([$paint->value->arguments[0]->line, $paint->value->arguments[0]->column])->toBe([7, 3])
-                ->and([$paint->value->arguments[1]->line, $paint->value->arguments[1]->column])->toBe([8, 3]);
+                expect($parsed->source)->toContain('paint: foo(red, blue);')
+                    ->and($parsed->originalSource)->toBe($source)
+                    ->and([$nested->line, $nested->column])->toBe([2, 2])
+                    ->and($color->sourcePosition())->toEqual(new SourcePosition(3, 3))
+                    ->and([$color->value->line, $color->value->column])->toBe([3, 10])
+                    ->and([$tail->line, $tail->column])->toBe([5, 1])
+                    ->and([$paint->line, $paint->column])->toBe([6, 2])
+                    ->and([
+                        $paint->value->arguments[0]->line,
+                        $paint->value->arguments[0]->column,
+                    ], )->toBe([7, 3])
+                    ->and([
+                        $paint->value->arguments[1]->line,
+                        $paint->value->arguments[1]->column,
+                    ], )->toBe([8, 3]);
 
-            $untracked = $parser->parse($source, new ParseOptions(Syntax::SASS, trackSourceLocations: false));
-            $untrackedTail = $untracked->ast->children[1];
+                $untracked = $parser->parse(
+                    $source,
+                    new ParseOptions(Syntax::SASS, trackSourceLocations: false),
+                );
+                $untrackedTail = $untracked->ast->children[1];
 
-            expect($untracked->source)->toBe($parsed->source)
-                ->and($untracked->originalSource)->toBe($source)
-                ->and([$untrackedTail->line, $untrackedTail->column])->toBe([1, 1]);
-        });
+                expect($untracked->source)->toBe($parsed->source)
+                    ->and($untracked->originalSource)->toBe($source)
+                    ->and([$untrackedTail->line, $untrackedTail->column])->toBe([1, 1]);
+            },
+        );
 
         it('excludes a Sass selector escape from the reported token column', function () {
             $source = "\\.literal\n  color: red";
-            $node = (new Parser())->parse($source, new ParseOptions(Syntax::SASS))->ast->children[0];
+            $node = (new Parser())->parse(
+                $source,
+                new ParseOptions(Syntax::SASS),
+            )->ast->children[0];
 
             expect($node->selector)->toBe('.literal')
                 ->and([$node->line, $node->column])->toBe([1, 2]);
@@ -299,29 +314,33 @@ describe('Parser', function () {
                 ->and($ast->children[0]->configuration)->toHaveKeys(['black', 'radius'])
                 ->and($ast->children[0]->configuration['black']['default'])->toBeTrue()
                 ->and($ast->children[0]->configuration['radius']['default'])->toBeFalse()
-                ->and($ast->children[0]->configuration['black']['value'])->toBeInstanceOf(ColorNode::class)
-                ->and($ast->children[0]->configuration['radius']['value'])->toBeInstanceOf(NumberNode::class);
+                ->and($ast->children[0]->configuration['black']['value'])->toBeInstanceOf(
+                    ColorNode::class,
+                )
+                ->and($ast->children[0]->configuration['radius']['value'])->toBeInstanceOf(
+                    NumberNode::class,
+                );
         });
 
-        it('returns empty configuration when @use with is not followed by parentheses', function () {
-            $source = '@use "functions" with;';
+        it(
+            'returns empty configuration when @use with is not followed by parentheses',
+            function () {
+                $source = '@use "functions" with;';
 
-            $ast = $this->parser->parse($source)->ast;
+                $ast = $this->parser->parse($source)->ast;
 
-            expect($ast->children[0])->toBeInstanceOf(UseNode::class)
-                ->and($ast->children[0]->path)->toBe('functions')
-                ->and($ast->children[0]->configuration)->toBe([]);
-        });
+                expect($ast->children[0])->toBeInstanceOf(UseNode::class)
+                    ->and($ast->children[0]->path)->toBe('functions')
+                    ->and($ast->children[0]->configuration)->toBe([]);
+            },
+        );
 
         it('parses @include directives', function () {
             $source = '.test { @include mixin-name; @include namespace.mixin(10px, #fff); }';
 
             $ast = $this->parser->parse($source)->ast;
 
-            $includes = [
-                $ast->children[0]->children[0],
-                $ast->children[0]->children[1],
-            ];
+            $includes = [$ast->children[0]->children[0], $ast->children[0]->children[1]];
 
             expect($includes[0])->toBeInstanceOf(IncludeNode::class)
                 ->and($includes[0]->namespace)->toBeNull()
@@ -351,7 +370,9 @@ describe('Parser', function () {
                 ->and($ast->children[0]->name)->toBe('media')
                 ->and($ast->children[0]->arguments)->toHaveCount(2)
                 ->and($ast->children[0]->contentArguments)->toHaveCount(1)
-                ->and($ast->children[0]->contentArguments[0])->toBeInstanceOf(ArgumentNode::class)
+                ->and($ast->children[0]->contentArguments[0])->toBeInstanceOf(
+                    ArgumentNode::class,
+                )
                 ->and($ast->children[0]->contentArguments[0]->name)->toBe('type')
                 ->and($ast->children[0]->contentBlock)->toHaveCount(1);
         });
@@ -367,7 +388,9 @@ describe('Parser', function () {
 
             expect($ast->children[0])->toBeInstanceOf(IncludeNode::class)
                 ->and($ast->children[0]->contentArguments)->toHaveCount(1)
-                ->and($ast->children[0]->contentArguments[0])->toBeInstanceOf(ArgumentNode::class)
+                ->and($ast->children[0]->contentArguments[0])->toBeInstanceOf(
+                    ArgumentNode::class,
+                )
                 ->and($ast->children[0]->contentArguments[0]->name)->toBe('type')
                 ->and($ast->children[0]->contentArguments[0]->defaultValue)->toBeNull();
         });
@@ -514,23 +537,26 @@ describe('Parser', function () {
                 ->and($functionCall->arguments[0])->toBeInstanceOf(SpreadArgumentNode::class);
         });
 
-        it('parses identifier followed by parenthesized expression as declaration value, not function call', function () {
-            $source = '.slider { transition: left (120px - 10px) * $speed; }';
+        it(
+            'parses identifier followed by parenthesized expression as declaration value, not function call',
+            function () {
+                $source = '.slider { transition: left (120px - 10px) * $speed; }';
 
-            $ast = $this->parser->parse($source)->ast;
+                $ast = $this->parser->parse($source)->ast;
 
-            $value = $ast->children[0]->children[0]->value;
-            expect($value)->toBeInstanceOf(ListNode::class)
-                ->and($value->separator)->toBe('space')
-                ->and($value->items)->toHaveCount(4)
-                ->and($value->items[0])->toBeInstanceOf(StringNode::class)
-                ->and($value->items[0]->value)->toBe('left')
-                ->and($value->items[1])->toBeInstanceOf(ListNode::class)
-                ->and($value->items[2])->toBeInstanceOf(StringNode::class)
-                ->and($value->items[2]->value)->toBe('*')
-                ->and($value->items[3])->toBeInstanceOf(VariableReferenceNode::class)
-                ->and($value->items[3]->name)->toBe('speed');
-        });
+                $value = $ast->children[0]->children[0]->value;
+                expect($value)->toBeInstanceOf(ListNode::class)
+                    ->and($value->separator)->toBe('space')
+                    ->and($value->items)->toHaveCount(4)
+                    ->and($value->items[0])->toBeInstanceOf(StringNode::class)
+                    ->and($value->items[0]->value)->toBe('left')
+                    ->and($value->items[1])->toBeInstanceOf(ListNode::class)
+                    ->and($value->items[2])->toBeInstanceOf(StringNode::class)
+                    ->and($value->items[2]->value)->toBe('*')
+                    ->and($value->items[3])->toBeInstanceOf(VariableReferenceNode::class)
+                    ->and($value->items[3]->name)->toBe('speed');
+            },
+        );
 
         it('parses bracketed lists', function () {
             $source = '.test { values: [1, 2, 3]; }';
@@ -713,96 +739,382 @@ describe('Parser', function () {
             $expected = new RootNode([
                 new UseNode('functions'),
                 new UseNode('sass:color'),
-                new MixinNode('test-mixin', [new ArgumentNode('color')], [
-                    new DeclarationNode('color', new VariableReferenceNode('color'), 5, 5),
-                    new DeclarationNode('border', new ListNode([
-                        new NumberNode(1, 'px'),
-                        new StringNode('solid', line: 6, column: 17),
-                        new VariableReferenceNode('color'),
-                    ]), 6, 5),
-                    new IfNode('$color == #333', [
-                        new DeclarationNode('outline', new ListNode([
-                            new NumberNode(1, 'px'),
-                            new StringNode('solid', line: 8, column: 22),
-                            new ColorNode('#333', 8, 28),
-                        ]), 8, 9),
-                    ], [], [
-                        new DeclarationNode('outline', new ListNode([
-                            new NumberNode(1, 'px'),
-                            new StringNode('solid', line: 10, column: 22),
+                new MixinNode(
+                    'test-mixin',
+                    [new ArgumentNode('color')],
+                    [
+                        new DeclarationNode(
+                            'color',
                             new VariableReferenceNode('color'),
-                        ]), 10, 9),
-                    ], 7),
-                ], 4),
-                new RuleNode('.color_tests', [
-                    new DeclarationNode('hex-3', new ColorNode('#f00', 15, 12), 15, 5),
-                    new DeclarationNode('hex-4', new ColorNode('#f008', 16, 12), 16, 5),
-                    new DeclarationNode('hex-6', new ColorNode('#ff0000', 17, 12), 17, 5),
-                    new DeclarationNode('hex-8', new ColorNode('#ff000080', 18, 12), 18, 5),
-                    new DeclarationNode('color-hsl', new FunctionNode('hsl', [
-                        new NumberNode(120),
-                        new NumberNode(100, '%'),
-                        new NumberNode(50, '%'),
-                    ], 20), 20, 5),
-                    new DeclarationNode('color-mixed', new FunctionNode('color.mix', [
-                        new ColorNode('#fff', 21, 28),
-                        new ColorNode('#000', 21, 34),
-                        new NumberNode(20, '%'),
-                    ], 21), 21, 5),
-                    new DeclarationNode('color-mixed-named', new FunctionNode('color.mix', [
-                        new NamedArgumentNode('color1', new ColorNode('#fff', 22, 43)),
-                        new NamedArgumentNode('color2', new ColorNode('#000', 22, 58)),
-                        new NamedArgumentNode('weight', new NumberNode(20, '%')),
-                    ], 22), 22, 5),
-                ], 14, 1, 14),
-                new RuleNode('#lp_blocks', [
-                    new RuleNode('.item', [
-                        new IncludeNode('functions', 'pointer'),
-                        new DeclarationNode('height', new NumberNode(96, '%'), 28, 9),
-                        new DeclarationNode('transition', new ListNode([
-                            new StringNode('all', line: 29, column: 21),
-                            new NumberNode(0.2, 's'),
-                        ]), 29, 9),
-                        new DeclarationNode('text-align', new StringNode('center', line: 30, column: 21), 30, 9),
-                        new DeclarationNode('overflow', new StringNode('hidden', line: 31, column: 19), 31, 9),
-                        new RuleNode('&:hover', [
-                            new DeclarationNode('box-shadow', new ListNode([
-                                new NumberNode(0),
-                                new NumberNode(2, 'px'),
-                                new NumberNode(5, 'px'),
-                                new FunctionNode('rgba', [
-                                    new NumberNode(0),
-                                    new NumberNode(0),
-                                    new NumberNode(0),
-                                    new NumberNode(0.3),
-                                ], 34),
-                            ]), 34, 13),
-                        ], 33, 9, 33),
-                        new RuleNode('div', [
-                            new DeclarationNode('font-size', new NumberNode(16, 'px'), 38, 13),
-                            new DeclarationNode('margin', new NumberNode(10, 'px'), 39, 13),
-                        ], 37, 9, 37),
-                        new RuleNode('p', [
-                            new DeclarationNode('text-align', new StringNode('left', line: 43, column: 25), 43, 13),
-                            new DeclarationNode('font-size', new NumberNode(14, 'px'), 44, 13),
-                        ], 42, 9, 42),
-                    ], 26, 5, 26),
-                    new DeclarationNode('margin-bottom', new NumberNode(1, 'em'), 48, 5),
-                ], 25, 1, 25),
-                new RuleNode('.preview_frame', [
-                    new DeclarationNode('margin', new NumberNode(10, 'px'), 52, 5),
-                    new DeclarationNode('padding', new NumberNode(10, 'px'), 53, 5),
-                    new DeclarationNode('border', new ListNode([
-                        new StringNode('thick', line: 54, column: 13),
-                        new StringNode('double', line: 54, column: 19),
-                        new ColorNode('#32a1ce', 54, 26),
-                    ]), 54, 5),
-                    new IncludeNode('functions', 'bRadius'),
-                    new DeclarationNode('overflow', new StringNode('auto', line: 56, column: 15), 56, 5),
-                    new IncludeNode(null, 'test-mixin', [
-                        new ColorNode('#333', 57, 25),
-                    ]),
-                ], 51, 1, 51),
+                            5,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'border',
+                            new ListNode([
+                                new NumberNode(1, 'px'),
+                                new StringNode(
+                                    'solid',
+                                    line: 6,
+                                    column: 17,
+                                ),
+                                new VariableReferenceNode('color'),
+                            ]),
+                            6,
+                            5,
+                        ),
+                        new IfNode(
+                            '$color == #333',
+                            [
+                                new DeclarationNode(
+                                    'outline',
+                                    new ListNode([
+                                        new NumberNode(1, 'px'),
+                                        new StringNode(
+                                            'solid',
+                                            line: 8,
+                                            column: 22,
+                                        ),
+                                        new ColorNode(
+                                            '#333',
+                                            8,
+                                            28,
+                                        ),
+                                    ]),
+                                    8,
+                                    9,
+                                ),
+                            ],
+                            [],
+                            [
+                                new DeclarationNode(
+                                    'outline',
+                                    new ListNode([
+                                        new NumberNode(1, 'px'),
+                                        new StringNode(
+                                            'solid',
+                                            line: 10,
+                                            column: 22,
+                                        ),
+                                        new VariableReferenceNode('color'),
+                                    ]),
+                                    10,
+                                    9,
+                                ),
+                            ],
+                            7,
+                        ),
+                    ],
+                    4,
+                ),
+                new RuleNode(
+                    '.color_tests',
+                    [
+                        new DeclarationNode(
+                            'hex-3',
+                            new ColorNode(
+                                '#f00',
+                                15,
+                                12,
+                            ),
+                            15,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'hex-4',
+                            new ColorNode(
+                                '#f008',
+                                16,
+                                12,
+                            ),
+                            16,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'hex-6',
+                            new ColorNode(
+                                '#ff0000',
+                                17,
+                                12,
+                            ),
+                            17,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'hex-8',
+                            new ColorNode(
+                                '#ff000080',
+                                18,
+                                12,
+                            ),
+                            18,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'color-hsl',
+                            new FunctionNode(
+                                'hsl',
+                                [
+                                    new NumberNode(120),
+                                    new NumberNode(100, '%'),
+                                    new NumberNode(50, '%'),
+                                ],
+                                20,
+                            ),
+                            20,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'color-mixed',
+                            new FunctionNode(
+                                'color.mix',
+                                [
+                                    new ColorNode(
+                                        '#fff',
+                                        21,
+                                        28,
+                                    ),
+                                    new ColorNode(
+                                        '#000',
+                                        21,
+                                        34,
+                                    ),
+                                    new NumberNode(20, '%'),
+                                ],
+                                21,
+                            ),
+                            21,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'color-mixed-named',
+                            new FunctionNode(
+                                'color.mix',
+                                [
+                                    new NamedArgumentNode('color1', new ColorNode(
+                                        '#fff',
+                                        22,
+                                        43,
+                                    )),
+                                    new NamedArgumentNode('color2', new ColorNode(
+                                        '#000',
+                                        22,
+                                        58,
+                                    )),
+                                    new NamedArgumentNode('weight', new NumberNode(20, '%')),
+                                ],
+                                22,
+                            ),
+                            22,
+                            5,
+                        ),
+                    ],
+                    14,
+                    1,
+                    14,
+                ),
+                new RuleNode(
+                    '#lp_blocks',
+                    [
+                        new RuleNode(
+                            '.item',
+                            [
+                                new IncludeNode('functions', 'pointer'),
+                                new DeclarationNode(
+                                    'height',
+                                    new NumberNode(96, '%'),
+                                    28,
+                                    9,
+                                ),
+                                new DeclarationNode(
+                                    'transition',
+                                    new ListNode([
+                                        new StringNode(
+                                            'all',
+                                            line: 29,
+                                            column: 21,
+                                        ),
+                                        new NumberNode(0.2, 's'),
+                                    ]),
+                                    29,
+                                    9,
+                                ),
+                                new DeclarationNode(
+                                    'text-align',
+                                    new StringNode(
+                                        'center',
+                                        line: 30,
+                                        column: 21,
+                                    ),
+                                    30,
+                                    9,
+                                ),
+                                new DeclarationNode(
+                                    'overflow',
+                                    new StringNode(
+                                        'hidden',
+                                        line: 31,
+                                        column: 19,
+                                    ),
+                                    31,
+                                    9,
+                                ),
+                                new RuleNode(
+                                    '&:hover',
+                                    [
+                                        new DeclarationNode(
+                                            'box-shadow',
+                                            new ListNode([
+                                                new NumberNode(0),
+                                                new NumberNode(2, 'px'),
+                                                new NumberNode(5, 'px'),
+                                                new FunctionNode(
+                                                    'rgba',
+                                                    [
+                                                        new NumberNode(0),
+                                                        new NumberNode(0),
+                                                        new NumberNode(0),
+                                                        new NumberNode(0.3),
+                                                    ],
+                                                    34,
+                                                ),
+                                            ]),
+                                            34,
+                                            13,
+                                        ),
+                                    ],
+                                    33,
+                                    9,
+                                    33,
+                                ),
+                                new RuleNode(
+                                    'div',
+                                    [
+                                        new DeclarationNode(
+                                            'font-size',
+                                            new NumberNode(
+                                                16,
+                                                'px',
+                                            ),
+                                            38,
+                                            13,
+                                        ),
+                                        new DeclarationNode(
+                                            'margin',
+                                            new NumberNode(10, 'px'),
+                                            39,
+                                            13,
+                                        ),
+                                    ],
+                                    37,
+                                    9,
+                                    37,
+                                ),
+                                new RuleNode(
+                                    'p',
+                                    [
+                                        new DeclarationNode(
+                                            'text-align',
+                                            new StringNode(
+                                                'left',
+                                                line: 43,
+                                                column: 25,
+                                            ),
+                                            43,
+                                            13,
+                                        ),
+                                        new DeclarationNode(
+                                            'font-size',
+                                            new NumberNode(
+                                                14,
+                                                'px',
+                                            ),
+                                            44,
+                                            13,
+                                        ),
+                                    ],
+                                    42,
+                                    9,
+                                    42,
+                                ),
+                            ],
+                            26,
+                            5,
+                            26,
+                        ),
+                        new DeclarationNode(
+                            'margin-bottom',
+                            new NumberNode(1, 'em'),
+                            48,
+                            5,
+                        ),
+                    ],
+                    25,
+                    1,
+                    25,
+                ),
+                new RuleNode(
+                    '.preview_frame',
+                    [
+                        new DeclarationNode(
+                            'margin',
+                            new NumberNode(10, 'px'),
+                            52,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'padding',
+                            new NumberNode(10, 'px'),
+                            53,
+                            5,
+                        ),
+                        new DeclarationNode(
+                            'border',
+                            new ListNode([
+                                new StringNode(
+                                    'thick',
+                                    line: 54,
+                                    column: 13,
+                                ),
+                                new StringNode(
+                                    'double',
+                                    line: 54,
+                                    column: 19,
+                                ),
+                                new ColorNode(
+                                    '#32a1ce',
+                                    54,
+                                    26,
+                                ),
+                            ]),
+                            54,
+                            5,
+                        ),
+                        new IncludeNode('functions', 'bRadius'),
+                        new DeclarationNode(
+                            'overflow',
+                            new StringNode(
+                                'auto',
+                                line: 56,
+                                column: 15,
+                            ),
+                            56,
+                            5,
+                        ),
+                        new IncludeNode(
+                            null,
+                            'test-mixin',
+                            [new ColorNode(
+                                '#333',
+                                57,
+                                25,
+                            )],
+                        ),
+                    ],
+                    51,
+                    1,
+                    51,
+                ),
             ]);
 
             $ast = $this->parser->parse($source)->ast;
@@ -829,7 +1141,6 @@ describe('Parser', function () {
                 ->and($declarations[3]->property)->toBe('display')
                 ->and($declarations[3]->value)->toBeInstanceOf(StringNode::class)
                 ->and($declarations[3]->value->value)->toBe('flex');
-
         });
 
         it('parses comma-separated lists with space-separated values', function () {
@@ -914,36 +1225,53 @@ describe('Parser', function () {
             ->and($ast->children[0]->body)->toBe([]);
     });
 
-    it('returns an empty rule for a custom property function declaration without a body', function () {
-        $ast = $this->parser->parse('@function --foo()')->ast;
+    it(
+        'returns an empty rule for a custom property function declaration without a body',
+        function () {
+            $ast = $this->parser->parse('@function --foo()')->ast;
 
-        expect($ast)->toBeInstanceOf(RootNode::class)
-            ->and($ast->children)->toHaveCount(1)
-            ->and($ast->children[0])->toBeInstanceOf(RuleNode::class)
-            ->and($ast->children[0]->selector)->toBe('@function --foo()')
-            ->and($ast->children[0]->children)->toBe([]);
-    });
+            expect($ast)->toBeInstanceOf(RootNode::class)
+                ->and($ast->children)->toHaveCount(1)
+                ->and($ast->children[0])->toBeInstanceOf(RuleNode::class)
+                ->and($ast->children[0]->selector)->toBe('@function --foo()')
+                ->and($ast->children[0]->children)->toBe([]);
+        },
+    );
 
-    it('returns an empty string node for blank inline expressions through public api', function () {
-        $value = (new ParsingSession('', new Tokenizer(), $this->parser, new ParseOptions()))->parseInlineValue('   ');
+    it(
+        'returns an empty string node for blank inline expressions through public api',
+        function () {
+            $value = (new ParsingSession(
+                '',
+                new Tokenizer(),
+                $this->parser,
+                new ParseOptions(),
+            ))->parseInlineValue('   ');
 
-        expect($value)->toBeInstanceOf(StringNode::class)
-            ->and($value->value)->toBe('');
-    });
+            expect($value)->toBeInstanceOf(StringNode::class)
+                ->and($value->value)->toBe('');
+        },
+    );
 
-    it('returns the raw inline expression when inline parsing produces a non-declaration child', function () {
-        $value = $this->parser->parseInlineExpression('@if true {a:b}');
+    it(
+        'returns the raw inline expression when inline parsing produces a non-declaration child',
+        function () {
+            $value = $this->parser->parseInlineExpression('@if true {a:b}');
 
-        expect($value)->toBeInstanceOf(StringNode::class)
-            ->and($value->value)->toBe('@if true {a:b}');
-    });
+            expect($value)->toBeInstanceOf(StringNode::class)
+                ->and($value->value)->toBe('@if true {a:b}');
+        },
+    );
 
-    it('returns the raw inline expression when it cannot extract a declaration value', function () {
-        $value = $this->parser->parseInlineExpression('broken');
+    it(
+        'returns the raw inline expression when it cannot extract a declaration value',
+        function () {
+            $value = $this->parser->parseInlineExpression('broken');
 
-        expect($value)->toBeInstanceOf(StringNode::class)
-            ->and($value->value)->toBe('broken');
-    });
+            expect($value)->toBeInstanceOf(StringNode::class)
+                ->and($value->value)->toBe('broken');
+        },
+    );
 
     it('stops parsing a directive block when the next statement cannot be parsed', function () {
         $ast = $this->parser->parse('@mixin sample { x }')->ast;
@@ -954,17 +1282,22 @@ describe('Parser', function () {
             ->and($ast->children[0]->body)->toHaveCount(0);
     });
 
-    it('keeps an entire long directive block and leaves the following rule at the root', function () {
-        $body = str_repeat('/*! kept */ ; ', 1001);
-        $ast = $this->parser->parse('@mixin sample { ' . $body . ' width: 1px; } .after { width: 2px; }')->ast;
+    it(
+        'keeps an entire long directive block and leaves the following rule at the root',
+        function () {
+            $body = str_repeat('/*! kept */ ; ', 1001);
+            $ast = $this->parser->parse(
+                '@mixin sample { ' . $body . ' width: 1px; } .after { width: 2px; }',
+            )->ast;
 
-        expect($ast->children)->toHaveCount(2)
-            ->and($ast->children[0])->toBeInstanceOf(MixinNode::class)
-            ->and($ast->children[0]->body)->toHaveCount(1002)
-            ->and($ast->children[0]->body[1000])->toBeInstanceOf(CommentNode::class)
-            ->and($ast->children[0]->body[1001]->property)->toBe('width')
-            ->and($ast->children[1]->selector)->toBe('.after');
-    });
+            expect($ast->children)->toHaveCount(2)
+                ->and($ast->children[0])->toBeInstanceOf(MixinNode::class)
+                ->and($ast->children[0]->body)->toHaveCount(1002)
+                ->and($ast->children[0]->body[1000])->toBeInstanceOf(CommentNode::class)
+                ->and($ast->children[0]->body[1001]->property)->toBe('width')
+                ->and($ast->children[1]->selector)->toBe('.after');
+        },
+    );
 
     it('parses legacy = operator in function arguments for IE compatibility', function () {
         $source = '.test { filter: chroma(color=#0000ff); }';

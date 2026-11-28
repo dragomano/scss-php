@@ -13,7 +13,6 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
-
         it('handles @font-face url() forms in sass syntax', function () {
             $source = <<<'SASS'
             $roboto-font-path: "../fonts/roboto";
@@ -94,25 +93,28 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('keeps interpolated calc arguments and nested string interpolation in declarations', function () {
-            $source = <<<'SCSS'
-            $size: 10px;
+        it(
+            'keeps interpolated calc arguments and nested string interpolation in declarations',
+            function () {
+                $source = <<<'SCSS'
+                $size: 10px;
 
-            .interpolation-bug {
-              width: calc(#{$size} + #{5px});
-              margin: #{"top-" + #{"left"}};
-            }
-            SCSS;
+                .interpolation-bug {
+                  width: calc(#{$size} + #{5px});
+                  margin: #{"top-" + #{"left"}};
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .interpolation-bug {
-              width: calc(10px + 5px);
-              margin: top-left;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .interpolation-bug {
+                  width: calc(10px + 5px);
+                  margin: top-left;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
         it('keeps quoted braces and comments inside string interpolation spans', function () {
             $source = <<<'SCSS'
@@ -150,35 +152,38 @@ describe('Compiler', function () {
             expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
 
-        it('keeps calc() results after interpolation when output remains a calculation', function () {
-            $source = <<<'SCSS'
-            $width: 100px;
-            $min-padding: min(10px, 2vw);
+        it(
+            'keeps calc() results after interpolation when output remains a calculation',
+            function () {
+                $source = <<<'SCSS'
+                $width: 100px;
+                $min-padding: min(10px, 2vw);
 
-            body {
-              width: calc(#{$width} + 20px);
-              height: calc(100% * 0.5);
-            }
+                body {
+                  width: calc(#{$width} + 20px);
+                  height: calc(100% * 0.5);
+                }
 
-            div {
-              width: calc($min-padding * 2);
-              height: calc(20px);
-            }
-            SCSS;
+                div {
+                  width: calc($min-padding * 2);
+                  height: calc(20px);
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            body {
-              width: calc(100px + 20px);
-              height: 50%;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                body {
+                  width: calc(100px + 20px);
+                  height: 50%;
+                }
 
-            div {
-              width: calc(min(10px, 2vw) * 2);
-              height: 20px;
-            }
-            CSS;
+                div {
+                  width: calc(min(10px, 2vw) * 2);
+                  height: 20px;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
     });
 });

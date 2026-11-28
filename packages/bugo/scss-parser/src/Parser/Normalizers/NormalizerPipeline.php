@@ -9,10 +9,7 @@ use Bugo\SCSS\Parser\Syntax;
 
 final class NormalizerPipeline
 {
-    private const NORMALIZERS = [
-        NoOpNormalizer::class,
-        SassNormalizer::class,
-    ];
+    private const NORMALIZERS = [NoOpNormalizer::class, SassNormalizer::class];
 
     /** @var array<int, SourceNormalizer> */
     private array $instances = [];

@@ -25,14 +25,19 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
 describe('Calculation introspection', function () {
-    it('returns a quoted canonical name without visiting the arguments', function (string $name) {
-        $input  = new SassCalculation(strtoupper($name), [new class implements SassValue {}]);
-        $query  = new CalculationIntrospection();
-        $result = $query->name($input);
+    it(
+        'returns a quoted canonical name without visiting the arguments',
+        function (string $name) {
+            $input  = new SassCalculation(strtoupper($name), [
+                new class implements SassValue {},
+            ]);
+            $query  = new CalculationIntrospection();
+            $result = $query->name($input);
 
-        expect($result->value)->toBe($name)->and($result->quoted)->toBeTrue()
-            ->and($input->name)->toBe(strtoupper($name));
-    })->with(SassCalculation::SUPPORTED_FUNCTIONS);
+            expect($result->value)->toBe($name)->and($result->quoted)->toBeTrue()
+                ->and($input->name)->toBe(strtoupper($name));
+        },
+    )->with(SassCalculation::SUPPORTED_FUNCTIONS);
 
     it('retains numeric string and nested calculation objects and their metadata', function () {
         $number = new SassNumber(NAN, 'px/s');
@@ -50,7 +55,11 @@ describe('Calculation introspection', function () {
     });
 
     it('projects a math operation to a string without evaluating or mutating it', function () {
-        $operation = new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2));
+        $operation = new SassCalculationOperation(
+            CalculationOperator::Add,
+            new SassNumber(1),
+            new SassNumber(2),
+        );
         $input     = new SassCalculation('calc', [$operation]);
         $result    = (new CalculationIntrospection())->arguments($input);
 
@@ -65,48 +74,75 @@ describe('Calculation introspection', function () {
     it('unwraps transparent mathematical groups and retains the underlying value', function () {
         $number = new SassNumber(2, 'px');
         $nested = new SassCalculation('min', [$number, new SassNumber(3, '%')]);
-        $input  = new SassCalculation('min', [new SassCalculationGroup($number, 3), new SassCalculationGroup($nested)]);
+        $input  = new SassCalculation('min', [
+            new SassCalculationGroup($number, 3),
+            new SassCalculationGroup($nested),
+        ]);
 
-        expect((new CalculationIntrospection())->arguments($input)->items)->toBe([$number, $nested]);
+        expect((new CalculationIntrospection())->arguments($input)->items)->toBe(
+            [$number, $nested],
+        );
     });
 
-    it('returns a comma list for an empty argument collection without performing source arity validation', function () {
-        $result = (new CalculationIntrospection())->arguments(new SassCalculation('calc'));
+    it(
+        'returns a comma list for an empty argument collection without performing source arity validation',
+        function () {
+            $result = (new CalculationIntrospection())->arguments(new SassCalculation('calc'));
 
-        expect($result->items)->toBe([])->and($result->separator)->toBe('comma')->and($result->bracketed)->toBeFalse();
-    });
+            expect($result->items)->toBe([])->and($result->separator)->toBe('comma')->and(
+                $result->bracketed,
+            )->toBeFalse();
+        },
+    );
 
-    it('validates the complete tree before invoking the output dependency', function (Closure $create) {
-        $serializer = new class implements ValueSerializerInterface {
-            public int $calls = 0;
+    it(
+        'validates the complete tree before invoking the output dependency',
+        function (Closure $create) {
+            $serializer = new class implements ValueSerializerInterface {
+                public int $calls = 0;
 
-            public function serialize(SassValue $value, Style $style = Style::EXPANDED): string
-            {
-                $this->calls++;
+                public function serialize(
+                    SassValue $value,
+                    Style $style = Style::EXPANDED,
+                ): string {
+                    $this->calls++;
 
-                return 'formatted';
-            }
+                    return 'formatted';
+                }
 
-            public function serializeCalculationOperand(SassNumber $number, Style $style = Style::EXPANDED, bool $canonicalArgument = false): string
-            {
-                throw new LogicException('Unexpected number serialization.');
-            }
-        };
+                public function serializeCalculationOperand(
+                    SassNumber $number,
+                    Style $style = Style::EXPANDED,
+                    bool $canonicalArgument = false,
+                ): string {
+                    throw new LogicException('Unexpected number serialization.');
+                }
+            };
 
-        $query   = new CalculationIntrospection($serializer);
-        $valid   = new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassNumber(2));
-        $invalid = new SassCalculation('calc', [$valid, new SassCalculation('min', [$create()])]);
+            $query   = new CalculationIntrospection($serializer);
+            $valid   = new SassCalculationOperation(
+                CalculationOperator::Add,
+                new SassNumber(1),
+                new SassNumber(2),
+            );
+            $invalid = new SassCalculation('calc', [
+                $valid,
+                new SassCalculation('min', [$create()]),
+            ]);
 
-        expect(fn() => $query->arguments($invalid))->toThrow(LogicException::class)
-            ->and($serializer->calls)->toBe(0);
+            expect(fn() => $query->arguments($invalid))->toThrow(LogicException::class)
+                ->and($serializer->calls)->toBe(0);
 
-        $result = $query->arguments(new SassCalculation('calc', [$valid]));
-        expect($serializer->calls)->toBe(1)->and($result->items[0])->toBeInstanceOf(SassString::class);
+            $result = $query->arguments(new SassCalculation('calc', [$valid]));
+            expect($serializer->calls)->toBe(1)->and($result->items[0])->toBeInstanceOf(
+                SassString::class,
+            );
 
-        /** @var SassString $text */
-        $text = $result->items[0];
-        expect($text->value)->toBe('formatted')->and($text->quoted)->toBeFalse();
-    })->with([
+            /** @var SassString $text */
+            $text = $result->items[0];
+            expect($text->value)->toBe('formatted')->and($text->quoted)->toBeFalse();
+        },
+    )->with([
         'quoted string'         => [fn() => new SassString('x', true)],
         'bool'                  => [fn() => SassBoolean::fromBool(false)],
         'null'                  => [fn() => SassNull::instance()],
@@ -118,9 +154,17 @@ describe('Calculation introspection', function () {
         'module'                => [fn() => new SassModule()],
         'operator'              => [fn() => CalculationOperator::Add],
         'slash'                 => [fn() => new SassSlashOperator()],
-        'grouped string'        => [fn() => new SassCalculationGroup(new SassString('var(--x)'))],
-        'grouped bool'          => [fn() => new SassCalculationGroup(SassBoolean::fromBool(true))],
-        'invalid right operand' => [fn() => new SassCalculationOperation(CalculationOperator::Add, new SassNumber(1), new SassList())],
+        'grouped string'        => [fn() => new SassCalculationGroup(new SassString(
+            'var(--x)',
+        ))],
+        'grouped bool'          => [fn() => new SassCalculationGroup(SassBoolean::fromBool(
+            true,
+        ))],
+        'invalid right operand' => [fn() => new SassCalculationOperation(
+            CalculationOperator::Add,
+            new SassNumber(1),
+            new SassList(),
+        )],
         'unknown'               => [fn() => new class implements SassValue {}],
     ]);
 

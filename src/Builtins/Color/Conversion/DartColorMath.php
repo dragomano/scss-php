@@ -343,9 +343,19 @@ final readonly class DartColorMath
         }
 
         return match ($from) {
-            'hsl'               => $this->fromSrgb($to, $this->hslToSrgb($channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0)),
+            'hsl'               => $this->fromSrgb(
+                $to,
+                $this->hslToSrgb(
+                    $channels[0] ?? 0.0,
+                    $channels[1] ?? 0.0,
+                    $channels[2] ?? 0.0,
+                ),
+            ),
             'hwb'               => $this->hwbConvert($to, $channels),
-            'rgb'               => $this->fromSrgb($to, $this->scaleRgbLegacyChannels($channels)),
+            'rgb'               => $this->fromSrgb(
+                $to,
+                $this->scaleRgbLegacyChannels($channels),
+            ),
             'srgb'              => $this->fromSrgb($to, $channels),
             'srgb-linear'       => $this->srgbLinearConvert($to, $channels),
             'display-p3-linear' => $this->displayP3LinearConvert($to, $channels),
@@ -359,7 +369,9 @@ final readonly class DartColorMath
             'lch'               => $this->lchConvert($to, $channels),
             'oklab'             => $this->oklabConvert($to, $channels),
             'oklch'             => $this->oklchConvert($to, $channels),
-            default             => throw new LogicException("Unsupported source color space \"$from\"."),
+            default             => throw new LogicException(
+                "Unsupported source color space \"$from\".",
+            ),
         };
     }
 
@@ -369,13 +381,13 @@ final readonly class DartColorMath
      */
     public function convertNumeric(string $from, string $to, array $channels): array
     {
-        $converted = $this->convert($from, $to, [$channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0]);
+        $converted = $this->convert(
+            $from,
+            $to,
+            [$channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0],
+        );
 
-        return [
-            $converted[0] ?? 0.0,
-            $converted[1] ?? 0.0,
-            $converted[2] ?? 0.0,
-        ];
+        return [$converted[0] ?? 0.0, $converted[1] ?? 0.0, $converted[2] ?? 0.0];
     }
 
     /**
@@ -521,7 +533,10 @@ final readonly class DartColorMath
 
     public function normalizeHue(float $hue, bool $invert = false): float
     {
-        return $this->positiveModulo($this->positiveModulo($hue, 360.0) + 360.0 + ($invert ? 180.0 : 0.0), 360.0);
+        return $this->positiveModulo(
+            $this->positiveModulo($hue, 360.0) + 360.0 + ($invert ? 180.0 : 0.0),
+            360.0,
+        );
     }
 
     /**
@@ -591,7 +606,11 @@ final readonly class DartColorMath
      */
     private function srgbLinearConvert(string $to, array $channels): array
     {
-        if (in_array($to, ['rgb', 'hsl', 'hwb', 'srgb'], true)) {
+        if (in_array(
+            $to,
+            ['rgb', 'hsl', 'hwb', 'srgb'],
+            true,
+        )) {
             return $this->fromSrgb($to, $this->linearSrgbToSrgb($channels));
         }
 
@@ -646,9 +665,18 @@ final readonly class DartColorMath
             $linearBlue  = $this->toLinear($from, $channels[2] ?? 0.0);
 
             $transformed = [
-                $this->applyFromLinear($linearDest, $matrix[0] * $linearRed + $matrix[1] * $linearGreen + $matrix[2] * $linearBlue),
-                $this->applyFromLinear($linearDest, $matrix[3] * $linearRed + $matrix[4] * $linearGreen + $matrix[5] * $linearBlue),
-                $this->applyFromLinear($linearDest, $matrix[6] * $linearRed + $matrix[7] * $linearGreen + $matrix[8] * $linearBlue),
+                $this->applyFromLinear(
+                    $linearDest,
+                    $matrix[0] * $linearRed + $matrix[1] * $linearGreen + $matrix[2] * $linearBlue,
+                ),
+                $this->applyFromLinear(
+                    $linearDest,
+                    $matrix[3] * $linearRed + $matrix[4] * $linearGreen + $matrix[5] * $linearBlue,
+                ),
+                $this->applyFromLinear(
+                    $linearDest,
+                    $matrix[6] * $linearRed + $matrix[7] * $linearGreen + $matrix[8] * $linearBlue,
+                ),
             ];
         }
 
@@ -670,7 +698,11 @@ final readonly class DartColorMath
      */
     private function xyzD50Convert(string $to, array $channels): array
     {
-        if (! in_array($to, ['lab', 'lch'], true)) {
+        if (! in_array(
+            $to,
+            ['lab', 'lch'],
+            true,
+        )) {
             return $this->convertLinear('xyz-d50', $to, $channels);
         }
 
@@ -798,7 +830,11 @@ final readonly class DartColorMath
      */
     private function lmsConvert(string $to, array $channels): array
     {
-        if (in_array($to, ['oklab', 'oklch'], true)) {
+        if (in_array(
+            $to,
+            ['oklab', 'oklch'],
+            true,
+        )) {
             [$long, $medium, $short] = $channels;
 
             $longScaled   = $this->cubeRootPreservingSign($long ?? 0.0);
@@ -889,7 +925,9 @@ final readonly class DartColorMath
                 'xyz-d65'           => self::MATRICES['xyzD65ToLinearSrgb'],
                 'xyz-d50'           => self::MATRICES['xyzD50ToLinearSrgb'],
                 'lms'               => self::MATRICES['lmsToLinearSrgb'],
-                default             => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default             => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             'display-p3', 'display-p3-linear' => match ($from) {
                 'srgb',
@@ -900,7 +938,9 @@ final readonly class DartColorMath
                 'xyz-d65'      => self::MATRICES['xyzD65ToLinearDisplayP3'],
                 'xyz-d50'      => self::MATRICES['xyzD50ToLinearDisplayP3'],
                 'lms'          => self::MATRICES['lmsToLinearDisplayP3'],
-                default        => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default        => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             'a98-rgb' => match ($from) {
                 'srgb',
@@ -912,7 +952,9 @@ final readonly class DartColorMath
                 'xyz-d65'           => self::MATRICES['xyzD65ToLinearA98Rgb'],
                 'xyz-d50'           => self::MATRICES['xyzD50ToLinearA98Rgb'],
                 'lms'               => self::MATRICES['lmsToLinearA98Rgb'],
-                default             => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default             => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             'prophoto-rgb' => match ($from) {
                 'srgb',
@@ -924,7 +966,9 @@ final readonly class DartColorMath
                 'xyz-d65'           => self::MATRICES['xyzD65ToLinearProphotoRgb'],
                 'xyz-d50'           => self::MATRICES['xyzD50ToLinearProphotoRgb'],
                 'lms'               => self::MATRICES['lmsToLinearProphotoRgb'],
-                default             => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default             => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             'rec2020' => match ($from) {
                 'srgb',
@@ -936,7 +980,9 @@ final readonly class DartColorMath
                 'xyz-d65'           => self::MATRICES['xyzD65ToLinearRec2020'],
                 'xyz-d50'           => self::MATRICES['xyzD50ToLinearRec2020'],
                 'lms'               => self::MATRICES['lmsToLinearRec2020'],
-                default             => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default             => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             'xyz-d65' => match ($from) {
                 'srgb',
@@ -948,7 +994,9 @@ final readonly class DartColorMath
                 'rec2020'           => self::MATRICES['linearRec2020ToXyzD65'],
                 'xyz-d50'           => self::MATRICES['xyzD50ToXyzD65'],
                 'lms'               => self::MATRICES['lmsToXyzD65'],
-                default             => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default             => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             'xyz-d50' => match ($from) {
                 'srgb',
@@ -960,7 +1008,9 @@ final readonly class DartColorMath
                 'rec2020'           => self::MATRICES['linearRec2020ToXyzD50'],
                 'xyz-d65'           => self::MATRICES['xyzD65ToXyzD50'],
                 'lms'               => self::MATRICES['lmsToXyzD50'],
-                default             => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default             => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             'lms' => match ($from) {
                 'srgb',
@@ -972,7 +1022,9 @@ final readonly class DartColorMath
                 'rec2020'           => self::MATRICES['linearRec2020ToLms'],
                 'xyz-d65'           => self::MATRICES['xyzD65ToLms'],
                 'xyz-d50'           => self::MATRICES['xyzD50ToLms'],
-                default             => throw new LogicException("Unsupported matrix source \"$from\"."),
+                default             => throw new LogicException(
+                    "Unsupported matrix source \"$from\".",
+                ),
             },
             default => throw new LogicException("Unsupported matrix destination \"$to\"."),
         };

@@ -100,16 +100,31 @@ readonly class SassList implements SassValue
 
     public function nth(int $index, string $context = 'list.nth'): SassValue
     {
-        return $this->items[ListIndex::resolve($index, count($this->items), $context)];
+        return $this->items[ListIndex::resolve(
+            $index,
+            count($this->items),
+            $context,
+        )];
     }
 
-    public function withNth(int $index, SassValue $value, string $context = 'list.set-nth'): self
-    {
+    public function withNth(
+        int $index,
+        SassValue $value,
+        string $context = 'list.set-nth',
+    ): self {
         $items = $this->items;
 
-        $items[ListIndex::resolve($index, count($items), $context)] = $value;
+        $items[ListIndex::resolve(
+            $index,
+            count($items),
+            $context,
+        )] = $value;
 
-        return new self(array_values($items), $this->separator, $this->bracketed);
+        return new self(
+            array_values($items),
+            $this->separator,
+            $this->bracketed,
+        );
     }
 
     public function append(SassValue $value, string $separator = 'auto'): self
@@ -157,7 +172,11 @@ readonly class SassList implements SassValue
             return $default;
         }
 
-        if (! in_array($separator, ['comma', 'space', 'slash'], true)) {
+        if (! in_array(
+            $separator,
+            ['comma', 'space', 'slash'],
+            true,
+        )) {
             throw new UnknownListSeparatorException($separator);
         }
 

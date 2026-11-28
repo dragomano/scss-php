@@ -5,9 +5,14 @@ declare(strict_types=1);
 use Bugo\SCSS\Services\NestedPropertyParser;
 
 describe('NestedPropertyParser', function () {
-    it('parses a property block header with its optional base value', function (string $input, string $property, ?string $value) {
-        expect(NestedPropertyParser::parse($input))->toBe(['property' => $property, 'value' => $value]);
-    })->with([
+    it(
+        'parses a property block header with its optional base value',
+        function (string $input, string $property, ?string $value) {
+            expect(NestedPropertyParser::parse($input))->toBe(
+                ['property' => $property, 'value' => $value],
+            );
+        },
+    )->with([
         'simple pair'                     => ['color: red', 'color', 'red'],
         'surrounding whitespace'          => ['  display : flex  ', 'display', 'flex'],
         'first colon only'                => ['background: url(x:y)', 'background', 'url(x:y)'],
@@ -28,9 +33,12 @@ describe('NestedPropertyParser', function () {
         'unicode value'                   => ['font: шрифт', 'font', 'шрифт'],
     ]);
 
-    it('rejects ordinary selectors and unsupported property block headers', function (string $input) {
-        expect(NestedPropertyParser::parse($input))->toBeNull();
-    })->with([
+    it(
+        'rejects ordinary selectors and unsupported property block headers',
+        function (string $input) {
+            expect(NestedPropertyParser::parse($input))->toBeNull();
+        },
+    )->with([
         'empty'                                          => [''],
         'whitespace only'                                => [" \t\n\r "],
         'no colon'                                       => ['no colon here'],

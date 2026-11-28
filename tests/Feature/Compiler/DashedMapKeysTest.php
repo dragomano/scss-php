@@ -90,14 +90,17 @@ describe('Dashed map keys', function () {
         }
         CSS;
 
-        expect((new Compiler())->compileString($source, $syntax))->toEqualCss(/** @lang text */ <<<'CSS'
-        .raw {
-          --literal:--x:1px;
-          --fallback:var(--x,--y);
-          --quoted:"--x:1px";
-          --pseudo::test;
-          --spaced: :value;
-        }
-        CSS);
+        expect((new Compiler())->compileString($source, $syntax))->toEqualCss(
+            /** @lang text */
+            <<<'CSS'
+            .raw {
+              --literal:--x:1px;
+              --fallback:var(--x,--y);
+              --quoted:"--x:1px";
+              --pseudo::test;
+              --spaced: :value;
+            }
+            CSS,
+        );
     })->with([Syntax::SCSS, Syntax::CSS]);
 });

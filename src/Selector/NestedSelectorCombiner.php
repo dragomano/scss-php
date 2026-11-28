@@ -13,8 +13,18 @@ final readonly class NestedSelectorCombiner
 
     public function combine(string $selector, string $parentSelector): string
     {
-        $selectorParts = $this->tokenizer->splitAtTopLevel($selector, [','], handleQuotes: true, trim: false);
-        $parentParts   = $this->tokenizer->splitAtTopLevel($parentSelector, [','], handleQuotes: true, trim: false);
+        $selectorParts = $this->tokenizer->splitAtTopLevel(
+            $selector,
+            [','],
+            handleQuotes: true,
+            trim: false,
+        );
+        $parentParts   = $this->tokenizer->splitAtTopLevel(
+            $parentSelector,
+            [','],
+            handleQuotes: true,
+            trim: false,
+        );
 
         if ($selectorParts === [] || $parentParts === []) {
             return $selector;

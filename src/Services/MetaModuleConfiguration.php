@@ -21,13 +21,21 @@ final readonly class MetaModuleConfiguration
     public function __construct(private Closure $sourceMaps) {}
 
     /** @return array<string, VariableEntry> */
-    public function fromArguments(ResolvedCallArguments $arguments, ?string $strictCall = null): array
-    {
+    public function fromArguments(
+        ResolvedCallArguments $arguments,
+        ?string $strictCall = null,
+    ): array {
         $value = $arguments->named['with'] ?? ($strictCall === null ? null : ($arguments->positional[1] ?? null));
 
         if (! $value instanceof SassMap) {
-            if ($strictCall !== null && $value !== null && ! $value instanceof SassNull
-                && ! ($value instanceof SassList && $value->isEmptyAndUnbracketed())
+            if (
+                $strictCall !== null
+                && $value !== null
+                && ! $value instanceof SassNull
+                && ! (
+                    $value instanceof SassList
+                    && $value->isEmptyAndUnbracketed()
+                )
             ) {
                 throw new InvalidArgumentTypeException(
                     $strictCall . ' $with',

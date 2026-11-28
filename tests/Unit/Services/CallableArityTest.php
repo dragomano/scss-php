@@ -28,7 +28,10 @@ describe('Callable positional argument limits', function () {
             static function (): never {
                 throw new LogicException('Unexpected default evaluation.');
             },
-        ))->toThrow(TooManyArgumentsException::class, 'Only 1 argument allowed, but 2 were passed.');
+        ))->toThrow(
+            TooManyArgumentsException::class,
+            'Only 1 argument allowed, but 2 were passed.',
+        );
     })->with([
         'null'         => [fn(): SassValue => SassNull::instance()],
         'false'        => [fn(): SassValue => SassBoolean::fromBool(false)],
@@ -43,7 +46,11 @@ describe('Callable positional argument limits', function () {
             $parameters[] = new ArgumentNode('value' . $index, new NumberNode(0));
         }
 
-        $values   = array_fill(0, $count + 1, new SassNumber(1));
+        $values   = array_fill(
+            0,
+            $count + 1,
+            new SassNumber(1),
+        );
         $expected = $count === 1 ? 'argument' : 'arguments';
         $verb     = $count === 0 ? 'was' : 'were';
 
@@ -55,7 +62,10 @@ describe('Callable positional argument limits', function () {
             static function (): never {
                 throw new LogicException('Unexpected default evaluation.');
             },
-        ))->toThrow(TooManyArgumentsException::class, "Only $count $expected allowed, but " . ($count + 1) . " $verb passed.");
+        ))->toThrow(
+            TooManyArgumentsException::class,
+            "Only $count $expected allowed, but " . ($count + 1) . " $verb passed.",
+        );
     })->with([0, 1, 2]);
 
     it('preserves positional and named conflict priority', function () {
@@ -79,8 +89,13 @@ describe('Callable positional argument limits', function () {
             static function (): never {
                 throw new LogicException('Unexpected default evaluation.');
             },
-        ))->toThrow(TooManyArgumentsException::class, 'Only 0 positional arguments allowed, but 1 was passed.');
-        expect(new TooManyArgumentsException(0, 1))->toBeInstanceOf(SassArgumentException::class);
+        ))->toThrow(
+            TooManyArgumentsException::class,
+            'Only 0 positional arguments allowed, but 1 was passed.',
+        );
+        expect(new TooManyArgumentsException(0, 1))->toBeInstanceOf(
+            SassArgumentException::class,
+        );
     });
 
     it('preserves unlimited rest arguments and their value identity', function () {
@@ -108,37 +123,37 @@ describe('Callable positional argument limits', function () {
             ->and($rest->keywords)->toBe(['extra' => $tail])
             ->and($rest->separator)->toBe('space');
     });
-    it('builds rest argument lists using only unmatched named arguments', function (bool $namedFirst) {
-        $scope = new Scope();
-        $first = new SassString('first');
-        $named = ['extra' => new SassString('named-extra')];
+    it(
+        'builds rest argument lists using only unmatched named arguments',
+        function (bool $namedFirst) {
+            $scope = new Scope();
+            $first = new SassString('first');
+            $named = ['extra' => new SassString('named-extra')];
 
-        if ($namedFirst) {
-            $named['first'] = $first;
-        }
+            if ($namedFirst) {
+                $named['first'] = $first;
+            }
 
-        (new CallableParameterBinder())->bind(
-            [
-                new ArgumentNode('first'),
-                new ArgumentNode('rest', rest: true),
-            ],
-            $namedFirst ? [] : [$first, new SassString('tail')],
-            $named,
-            $scope,
-            static function (): never {
-                throw new LogicException('Unexpected default evaluation.');
-            },
-        );
+            (new CallableParameterBinder())->bind(
+                [new ArgumentNode('first'), new ArgumentNode('rest', rest: true)],
+                $namedFirst ? [] : [$first, new SassString('tail')],
+                $named,
+                $scope,
+                static function (): never {
+                    throw new LogicException('Unexpected default evaluation.');
+                },
+            );
 
-        $rest = $scope->findVariableEntry('rest')?->value;
+            $rest = $scope->findVariableEntry('rest')?->value;
 
-        expect($rest)->toBeInstanceOf(SassArgumentList::class);
+            expect($rest)->toBeInstanceOf(SassArgumentList::class);
 
-        /** @var SassArgumentList $rest */
+            /** @var SassArgumentList $rest */
 
-        expect($rest->items)->toHaveCount($namedFirst ? 0 : 1)
-            ->and($rest->keywords)->toHaveKey('extra')
-            ->and($rest->keywords)->not->toHaveKey('first')
-            ->and($scope->findVariableEntry('first')?->value)->toBe($first);
-    })->with([true, false]);
+            expect($rest->items)->toHaveCount($namedFirst ? 0 : 1)
+                ->and($rest->keywords)->toHaveKey('extra')
+                ->and($rest->keywords)->not->toHaveKey('first')
+                ->and($scope->findVariableEntry('first')?->value)->toBe($first);
+        },
+    )->with([true, false]);
 });

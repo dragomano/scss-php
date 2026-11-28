@@ -26,9 +26,7 @@ describe('SelectorResolutionStep', function () {
         );
 
         $ruleCtx = new RuleCompilationContext(
-            new RuleNode('.a', [
-                new DeclarationNode('color', new StringNode('red')),
-            ]),
+            new RuleNode('.a', [new DeclarationNode('color', new StringNode('red'))]),
             $ctx,
             '',
             $ctx,
@@ -40,28 +38,36 @@ describe('SelectorResolutionStep', function () {
             ->and($ruleCtx->omitOwnRuleOutput)->toBeFalse();
     });
 
-    it('uses the typed at-root flag independently of Sass variables', function (bool $atRoot, string $expected) {
-        $runtime = RuntimeFactory::createRuntime();
-        $ctx     = RuntimeFactory::context();
+    it(
+        'uses the typed at-root flag independently of Sass variables',
+        function (bool $atRoot, string $expected) {
+            $runtime = RuntimeFactory::createRuntime();
+            $ctx     = RuntimeFactory::context();
 
-        $scope = $ctx->env->getCurrentScope();
-        $scope->ruleExecutionState()->setParentSelector('.host');
-        $scope->ruleExecutionState()->setAtRootContext($atRoot);
-        $scope->setVariableLocal('__at_root_context', SassBoolean::fromBool(! $atRoot));
+            $scope = $ctx->env->getCurrentScope();
+            $scope->ruleExecutionState()->setParentSelector('.host');
+            $scope->ruleExecutionState()->setAtRootContext($atRoot);
+            $scope->setVariableLocal('__at_root_context', SassBoolean::fromBool(! $atRoot));
 
-        $step = new SelectorResolutionStep(
-            RuntimeFactory::createInterpolation($runtime),
-            $runtime->selector(),
-            $runtime->render(),
-            $runtime->diagnostics(),
-        );
+            $step = new SelectorResolutionStep(
+                RuntimeFactory::createInterpolation($runtime),
+                $runtime->selector(),
+                $runtime->render(),
+                $runtime->diagnostics(),
+            );
 
-        $ruleCtx = new RuleCompilationContext(new RuleNode('&.active', []), $ctx, '', $ctx);
+            $ruleCtx = new RuleCompilationContext(
+                new RuleNode('&.active', []),
+                $ctx,
+                '',
+                $ctx,
+            );
 
-        expect($step->execute($ruleCtx))->toBeNull()
-            ->and($ruleCtx->selector)->toBe($expected)
-            ->and($ruleCtx->parentSelector)->toBe($expected);
-    })->with([
+            expect($step->execute($ruleCtx))->toBeNull()
+                ->and($ruleCtx->selector)->toBe($expected)
+                ->and($ruleCtx->parentSelector)->toBe($expected);
+        },
+    )->with([
         'at-root enabled'  => [true, '.host.active'],
         'at-root disabled' => [false, '&.active'],
     ]);

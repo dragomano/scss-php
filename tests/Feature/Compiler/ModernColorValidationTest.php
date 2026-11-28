@@ -29,17 +29,30 @@ describe('Modern color constructor validation', function () {
         'color([srgb .1 .2 .3])', 'color(())',
     ]);
 
-    it('does not remap unrelated named parameters into constructor arguments', function (string $name, string $parameter) {
-        $input = $name === 'color' ? 'srgb .1 .2 .3' : '50% 10 20';
+    it(
+        'does not remap unrelated named parameters into constructor arguments',
+        function (string $name, string $parameter) {
+            $input = $name === 'color' ? 'srgb .1 .2 .3' : '50% 10 20';
 
-        expect(fn() => (new Compiler())->compileString('a { value: ' . $name . '($' . $parameter . ': ' . $input . '); }'))
-            ->toThrow(SassArgumentException::class);
-    })->with(['lab', 'lch', 'oklab', 'oklch', 'color'])->with(['color', 'amount', 'degrees', 'channel', 'bogus']);
+            expect(
+                fn() => (new Compiler())->compileString(
+                    'a { value: ' . $name . '($' . $parameter . ': ' . $input . '); }',
+                ),
+            )
+                ->toThrow(SassArgumentException::class);
+        },
+    )->with(['lab', 'lch', 'oklab', 'oklch', 'color'])->with(
+        ['color', 'amount', 'degrees', 'channel', 'bogus'],
+    );
 
     it('rejects duplicate and unknown parameters', function (string $arguments) {
         expect(fn() => (new Compiler())->compileString('a { value: lab(' . $arguments . '); }'))
             ->toThrow(SassArgumentException::class);
-    })->with(['50% 10 20, $channels: 60% 20 30', '50% 10 20, $bogus: 1', '$channels: 50% 10 20, $alpha: .5']);
+    })->with([
+        '50% 10 20, $channels: 60% 20 30',
+        '50% 10 20, $bogus: 1',
+        '$channels: 50% 10 20, $alpha: .5',
+    ], );
 
     it('binds named channels and description while preserving native fields', function () {
         $source = <<<'SCSS'
@@ -107,17 +120,20 @@ describe('Modern color constructor validation', function () {
         'oklch(50% 0.1 20deg/var(--alpha))', 'color(var(--space) 0.1 0.2 0.3)',
     ]);
 
-    it('evaluates calculated alpha separately from the last channel', function (string $name, string $channels, string $alpha, string $expectedAlpha) {
-        $expression = $name . '(' . $channels . ' / calc(' . $alpha . ' * 1%))';
-        $source = '@use "sass:color"; a { value: color.channel(' . $expression . ', "alpha"); }';
-        $expected = /** @lang text */ <<<CSS
-        a {
-          value: $expectedAlpha;
-        }
-        CSS;
+    it(
+        'evaluates calculated alpha separately from the last channel',
+        function (string $name, string $channels, string $alpha, string $expectedAlpha) {
+            $expression = $name . '(' . $channels . ' / calc(' . $alpha . ' * 1%))';
+            $source = '@use "sass:color"; a { value: color.channel(' . $expression . ', "alpha"); }';
+            $expected = /** @lang text */ <<<CSS
+            a {
+              value: $expectedAlpha;
+            }
+            CSS;
 
-        expect((new Compiler())->compileString($source))->toEqualCss($expected);
-    })->with([
+            expect((new Compiler())->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
         ['lab', '50% 10 20'], ['lch', '50% 10 20deg'], ['oklab', '.5 .1 .2'],
         ['oklch', '.5 .1 20deg'], ['color', 'srgb .1 .2 .3'],
     ])->with([['NaN', '0'], ['infinity', '1'], ['-infinity', '0'], ['50', '0.5']]);
@@ -129,7 +145,11 @@ describe('Modern color constructor validation', function () {
         }
         CSS;
 
-        expect((new Compiler())->compileString('a { value: color(srgb calc(-0) 0 0); }'))->toEqualCss($expected);
+        expect(
+            (new Compiler())->compileString('a { value: color(srgb calc(-0) 0 0); }'),
+        )->toEqualCss(
+            $expected,
+        );
     });
 
     it('restores the compilation context after constructor errors', function () {
@@ -140,7 +160,9 @@ describe('Modern color constructor validation', function () {
         }
         CSS;
 
-        expect(fn() => $compiler->compileString('a { value: lab(50% 1px 20); }'))->toThrow(SassArgumentException::class)
+        expect(fn() => $compiler->compileString('a { value: lab(50% 1px 20); }'))->toThrow(
+            SassArgumentException::class,
+        )
             ->and($compiler->compileString('a { value: lab($channels: 50% 10 20); }'))
             ->toEqualCss($expected);
     });

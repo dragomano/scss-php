@@ -7,11 +7,14 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Style;
 
 describe('Declaration formatting boundary', function () {
-    it('keeps ready text inert while evaluating source slash expressions', function (string $source, Style $style, string $expectedCss) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'keeps ready text inert while evaluating source slash expressions',
+        function (string $source, Style $style, string $expectedCss) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'quoted-list-literal-expanded' => [
             /** @lang text */
             <<<'SCSS'

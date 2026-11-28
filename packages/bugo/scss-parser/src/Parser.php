@@ -37,7 +37,11 @@ final readonly class Parser implements ExpressionParserInterface, StylesheetPars
         $normalized = $this->normalizers->process($source, $options->syntax, $positions);
 
         return new ParsedStylesheet(
-            $this->parseNormalizedSource($normalized, $options, $positions),
+            $this->parseNormalizedSource(
+                $normalized,
+                $options,
+                $positions,
+            ),
             $normalized,
             $options->syntax === Syntax::SASS ? $source : null,
         );

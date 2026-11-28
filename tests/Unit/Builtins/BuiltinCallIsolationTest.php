@@ -51,7 +51,10 @@ describe('Builtin call isolation', function () {
                                 $name === 'outer' ? 'inner' : 'throw',
                                 [],
                                 [],
-                                new BuiltinCallContext(builtinDisplayName: 'inner.probe', rawArguments: [new StringNode('inner')]),
+                                new BuiltinCallContext(
+                                    builtinDisplayName: 'inner.probe',
+                                    rawArguments: [new StringNode('inner')],
+                                ),
                             );
                         } catch (RuntimeException) {
                         }
@@ -70,17 +73,35 @@ describe('Builtin call isolation', function () {
     });
 
     it('restores the complete outer context after nested calls', function (string $name) {
-        $context = new BuiltinCallContext(builtinDisplayName: 'OUTER.probe', rawArguments: [new StringNode('outer')]);
+        $context = new BuiltinCallContext(builtinDisplayName: 'OUTER.probe', rawArguments: [
+            new StringNode('outer'),
+        ]);
 
-        expect($this->module->call($name, [], [], $context))->toEqual(new SassString('outer.probe():outer'))
-            ->and($this->module->call('inspect', [], []))->toEqual(new SassString('inspect() (probe module):none'));
+        expect($this->module->call($name, [], [], $context))->toEqual(
+            new SassString('outer.probe():outer'),
+        )
+            ->and($this->module->call('inspect', [], []))->toEqual(
+                new SassString('inspect() (probe module):none'),
+            );
     })->with(['outer', 'outer-failure']);
 
     it('clears a failing outer call and supplies a missing display name', function () {
-        expect(fn() => $this->module->call('throw', [], [], new BuiltinCallContext(builtinDisplayName: 'failed.probe')))
+        expect(fn() => $this->module->call(
+            'throw',
+            [],
+            [],
+            new BuiltinCallContext(builtinDisplayName: 'failed.probe'),
+        ), )
             ->toThrow(RuntimeException::class, 'nested builtin failure');
 
-        expect($this->module->call('inspect', [], [], new BuiltinCallContext(rawArguments: [new StringNode('next')])))
+        expect($this->module->call(
+            'inspect',
+            [],
+            [],
+            new BuiltinCallContext(rawArguments: [
+                new StringNode('next'),
+            ]),
+        ), )
             ->toEqual(new SassString('inspect() (probe module):next'));
     });
 });
@@ -88,39 +109,57 @@ describe('Builtin call isolation', function () {
 describe('Builtin raw diagnostic arguments', function () {
     it('distinguishes unavailable arguments from an explicitly empty call', function () {
         expect((new BuiltinCallContext())->rawPositionalArguments())->toBeNull()
-            ->and((new BuiltinCallContext(rawArguments: []))->rawPositionalArguments())->toBe([]);
+            ->and((new BuiltinCallContext(rawArguments: []))->rawPositionalArguments())->toBe(
+                [],
+            );
     });
 
-    it('preserves positional syntax identity and order without changing the raw input', function () {
-        $first = new FunctionNode('opaque', [new VariableReferenceNode('unresolved')]);
-        $last  = new NullNode();
-        $false = new BooleanNode(false);
-        $zero  = new NumberNode(0);
+    it(
+        'preserves positional syntax identity and order without changing the raw input',
+        function () {
+            $first = new FunctionNode('opaque', [new VariableReferenceNode('unresolved')]);
+            $last  = new NullNode();
+            $false = new BooleanNode(false);
+            $zero  = new NumberNode(0);
 
-        $arguments = [
-            8  => $first,
-            2  => new NamedArgumentNode('keyword', new StringNode('payload')),
-            41 => $last,
-            4  => $false,
-            9  => $zero,
-        ];
+            $arguments = [
+                8  => $first,
+                2  => new NamedArgumentNode('keyword', new StringNode('payload')),
+                41 => $last,
+                4  => $false,
+                9  => $zero,
+            ];
 
-        $context  = new BuiltinCallContext(rawArguments: $arguments);
-        $expected = [$first, $last, $false, $zero];
+            $context  = new BuiltinCallContext(rawArguments: $arguments);
+            $expected = [$first, $last, $false, $zero];
 
-        expect($context->rawPositionalArguments())->toBe($expected)
-            ->and($context->rawArguments)->toBe($arguments)
-            ->and($context->withBuiltinDisplayName('map.get')->rawPositionalArguments())->toBe($expected);
-    });
+            expect($context->rawPositionalArguments())->toBe($expected)
+                ->and($context->rawArguments)->toBe($arguments)
+                ->and(
+                    $context->withBuiltinDisplayName('map.get')->rawPositionalArguments(),
+                )->toBe(
+                    $expected,
+                );
+        },
+    );
 
-    it('keeps a keyword-only raw call explicitly empty after changing its display name', function () {
-        $context = new BuiltinCallContext(rawArguments: [
-            new NamedArgumentNode('keyword', new FunctionNode('unresolved')),
-        ]);
+    it(
+        'keeps a keyword-only raw call explicitly empty after changing its display name',
+        function () {
+            $context = new BuiltinCallContext(rawArguments: [
+                new NamedArgumentNode('keyword', new FunctionNode('unresolved')),
+            ]);
 
-        expect($context->rawPositionalArguments())->toBe([])
-            ->and($context->withBuiltinDisplayName('selector.append')->rawPositionalArguments())->toBe([]);
-    });
+            expect($context->rawPositionalArguments())->toBe([])
+                ->and(
+                    $context->withBuiltinDisplayName(
+                        'selector.append',
+                    )->rawPositionalArguments(),
+                )->toBe(
+                    [],
+                );
+        },
+    );
 });
 
 describe('Builtin call classification', function () {
@@ -132,7 +171,9 @@ describe('Builtin call classification', function () {
             ->and($qualified->isGlobalBuiltinCall())->toBeFalse()
             ->and($global->builtinDisplayName)->toBe('ABS')
             ->and((new BuiltinCallContext())->isGlobalBuiltinCall())->toBeTrue()
-            ->and((new BuiltinCallContext(builtinDisplayName: ''))->isGlobalBuiltinCall())->toBeTrue();
+            ->and(
+                (new BuiltinCallContext(builtinDisplayName: ''))->isGlobalBuiltinCall(),
+            )->toBeTrue();
     });
 });
 
@@ -142,7 +183,9 @@ describe('Builtin deprecation warnings', function () {
         string $label,
     ) {
         $messages = [];
-        $context = new BuiltinCallContext(logWarning: function (string $message) use (&$messages): void {
+        $context = new BuiltinCallContext(logWarning: function (string $message) use (
+            &$messages
+        ): void {
             $messages[] = $message;
         });
 
@@ -170,7 +213,10 @@ describe('Builtin deprecation warnings', function () {
     it('propagates callback failures and remains usable afterward', function () {
         $fail = true;
         $messages = [];
-        $context = new BuiltinCallContext(logWarning: function (string $message) use (&$fail, &$messages): void {
+        $context = new BuiltinCallContext(logWarning: function (string $message) use (
+            &$fail,
+            &$messages
+        ): void {
             if ($fail) {
                 throw new RuntimeException('warning callback failed');
             }

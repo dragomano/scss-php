@@ -23,8 +23,14 @@ describe('Meta call head workflow', function () {
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
-            expect($compiler->compileString('@use "sass:meta"; @function f($x) { @return $x; } .recovered { value:meta.call(meta.get-function("f"),ok); }'))
-                ->toEqualCss($style === Style::EXPANDED ? ".recovered {\n  value: ok;\n}" : '.recovered{value:ok}');
+            expect(
+                $compiler->compileString(
+                    '@use "sass:meta"; @function f($x) { @return $x; } .recovered { value:meta.call(meta.get-function("f"),ok); }',
+                ),
+            )
+                ->toEqualCss(
+                    $style === Style::EXPANDED ? ".recovered {\n  value: ok;\n}" : '.recovered{value:ok}',
+                );
 
             return;
         }

@@ -317,7 +317,10 @@ final class StringEscapeDecoder
     {
         if (
             $codePoint <= 0
-            || ($codePoint >= 0xD800 && $codePoint <= 0xDFFF)
+            || (
+                $codePoint >= 0xD800
+                && $codePoint <= 0xDFFF
+            )
             || $codePoint > 0x10FFFF
         ) {
             return self::REPLACEMENT;

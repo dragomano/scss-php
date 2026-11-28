@@ -127,9 +127,13 @@ final readonly class ArithmeticEvaluator
             $sign = $item instanceof SassString ? trim($item->value) : null;
 
             if (
-                ($sign === '+' || $sign === '-')
+                ($sign === '+'
+                    || $sign === '-')
                 && $next instanceof SassNumber
-                && ($i === 0 || isset(self::ARITHMETIC_OPERATORS[$this->operator($previous)]))
+                && (
+                    $i === 0
+                    || isset(self::ARITHMETIC_OPERATORS[$this->operator($previous)])
+                )
             ) {
                 $merged[] = new SassNumber(
                     $sign === '-' ? -$next->value : $next->value,
@@ -273,13 +277,25 @@ final readonly class ArithmeticEvaluator
                 $leftOperand = $current;
 
                 try {
-                    $current = NumberArithmetic::applyOperator($current, $operator, $next, $insideCalc, isLiteral: false);
+                    $current = NumberArithmetic::applyOperator(
+                        $current,
+                        $operator,
+                        $next,
+                        $insideCalc,
+                        isLiteral: false,
+                    );
                 } catch (DivisionByZeroException $divisionByZero) {
                     if ($strict) {
                         throw $divisionByZero;
                     }
 
-                    return NumberArithmetic::applyOperator($leftOperand, $operator, $next, insideCalc: true, isLiteral: false);
+                    return NumberArithmetic::applyOperator(
+                        $leftOperand,
+                        $operator,
+                        $next,
+                        insideCalc: true,
+                        isLiteral: false,
+                    );
                 }
 
                 continue;
@@ -303,7 +319,13 @@ final readonly class ArithmeticEvaluator
             /** @var SassNumber $next */
             $next = $collapsed[$i + 1];
 
-            $result = NumberArithmetic::applyOperator($result, $operator, $next, $insideCalc, isLiteral: false);
+            $result = NumberArithmetic::applyOperator(
+                $result,
+                $operator,
+                $next,
+                $insideCalc,
+                isLiteral: false,
+            );
         }
 
         return $result;
@@ -362,7 +384,11 @@ final readonly class ArithmeticEvaluator
 
         return $node instanceof SassString
             && ! $node->quoted
-            && in_array(trim($node->value), ['*', '%'], true);
+            && in_array(
+                trim($node->value),
+                ['*', '%'],
+                true,
+            );
     }
 
     /**
@@ -384,7 +410,11 @@ final readonly class ArithmeticEvaluator
 
             if (
                 ! ($item instanceof SassNumber)
-                || ! in_array($op, ['*', '/', '%'], true)
+                || ! in_array(
+                    $op,
+                    ['*', '/', '%'],
+                    true,
+                )
                 || ! ($next instanceof SassNumber)
             ) {
                 $result[] = $item;
@@ -400,7 +430,11 @@ final readonly class ArithmeticEvaluator
 
                 if (
                     $i + 2 >= $count
-                        || ! in_array($op, ['*', '/', '%'], true)
+                        || ! in_array(
+                            $op,
+                            ['*', '/', '%'],
+                            true,
+                        )
                     || ! ($nextItem instanceof SassNumber)
                     || (
                         ! $insideCalc
@@ -413,7 +447,13 @@ final readonly class ArithmeticEvaluator
                     break;
                 }
 
-                $value   = NumberArithmetic::applyOperator($value, $op, $nextItem, $insideCalc, isLiteral: false);
+                $value   = NumberArithmetic::applyOperator(
+                    $value,
+                    $op,
+                    $nextItem,
+                    $insideCalc,
+                    isLiteral: false,
+                );
                 $changed = true;
 
                 $i += 2;
@@ -446,7 +486,11 @@ final readonly class ArithmeticEvaluator
 
             $isChainStart = $items[$i] instanceof SassNumber
                 && $next instanceof SassString
-                && in_array($next->value, ['+', '-'], true)
+                && in_array(
+                    $next->value,
+                    ['+', '-'],
+                    true,
+                )
                 && isset($items[$i + 2])
                 && $items[$i + 2] instanceof SassNumber;
 
@@ -464,11 +508,20 @@ final readonly class ArithmeticEvaluator
             while (
                 $j + 2 < $count
                 && ($op = $items[$j + 1] ?? null) instanceof SassString
-                && in_array($op->value, ['+', '-'], true)
+                && in_array(
+                    $op->value,
+                    ['+', '-'],
+                    true,
+                )
                 && ($nextItem = $items[$j + 2]) instanceof SassNumber
             ) {
                 try {
-                    $value   = NumberArithmetic::applyOperator($value, $op->value, $nextItem, isLiteral: false);
+                    $value   = NumberArithmetic::applyOperator(
+                        $value,
+                        $op->value,
+                        $nextItem,
+                        isLiteral: false,
+                    );
                     $changed = true;
 
                     $j += 2;
@@ -482,7 +535,11 @@ final readonly class ArithmeticEvaluator
 
             $chainContinues = $j + 1 < $count
                 && $chainOp instanceof SassString
-                && in_array($chainOp->value, ['+', '-'], true);
+                && in_array(
+                    $chainOp->value,
+                    ['+', '-'],
+                    true,
+                );
 
             if ($chainContinues) {
                 for ($k = $j + 1; $k < $count; $k++) {

@@ -75,7 +75,10 @@ final class SassSourcePositions
 
             $this->locations[] = [
                 'offset'   => $this->offset + $outputStart,
-                'position' => new SourcePosition($part['position']->line, $part['position']->column + $start - $part['offset']),
+                'position' => new SourcePosition(
+                    $part['position']->line,
+                    $part['position']->column + $start - $part['offset'],
+                ),
                 'length'   => $length,
             ];
         }

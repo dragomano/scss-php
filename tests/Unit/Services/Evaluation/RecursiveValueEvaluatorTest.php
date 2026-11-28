@@ -14,25 +14,39 @@ describe('RecursiveValueEvaluator', function () {
         $port = new RecursiveValueEvaluator();
 
         expect(fn() => $port->evaluate(new NumberNode(1), new Environment()))
-            ->toThrow(LogicException::class, 'Recursive value evaluator must be bound before evaluation.');
+            ->toThrow(
+                LogicException::class,
+                'Recursive value evaluator must be bound before evaluation.',
+            );
     });
 
-    it('passes the node environment and evaluation options to its bound evaluator', function () {
-        $port    = new RecursiveValueEvaluator();
-        $node    = new NumberNode(1);
-        $result  = new SassNumber(2);
-        $env     = new Environment();
-        $options = EvaluationOptions::default()->withSkipSlashArithmetic();
+    it(
+        'passes the node environment and evaluation options to its bound evaluator',
+        function () {
+            $port    = new RecursiveValueEvaluator();
+            $node    = new NumberNode(1);
+            $result  = new SassNumber(2);
+            $env     = new Environment();
+            $options = EvaluationOptions::default()->withSkipSlashArithmetic();
 
-        $evaluator = mock(ValueEvaluatorInterface::class);
-        $evaluator->shouldReceive('evaluate')->once()->with($node, $env, EvaluationOptions::default())->andReturn($result);
-        $evaluator->shouldReceive('evaluate')->once()->with($node, $env, $options)->andReturn($result);
+            $evaluator = mock(ValueEvaluatorInterface::class);
+            $evaluator->shouldReceive('evaluate')->once()->with(
+                $node,
+                $env,
+                EvaluationOptions::default(),
+            )->andReturn($result);
+            $evaluator->shouldReceive('evaluate')->once()->with(
+                $node,
+                $env,
+                $options,
+            )->andReturn($result);
 
-        $port->bind($evaluator);
+            $port->bind($evaluator);
 
-        expect($port->evaluate($node, $env))->toBe($result)
-            ->and($port->evaluate($node, $env, $options))->toBe($result);
-    });
+            expect($port->evaluate($node, $env))->toBe($result)
+                ->and($port->evaluate($node, $env, $options))->toBe($result);
+        },
+    );
 
     it('rejects rebinding without changing the original evaluator', function () {
         $port = new RecursiveValueEvaluator();
@@ -41,7 +55,11 @@ describe('RecursiveValueEvaluator', function () {
         $result = new SassNumber(1);
 
         $evaluator = mock(ValueEvaluatorInterface::class);
-        $evaluator->shouldReceive('evaluate')->once()->with($node, $env, EvaluationOptions::default())->andReturn($result);
+        $evaluator->shouldReceive('evaluate')->once()->with(
+            $node,
+            $env,
+            EvaluationOptions::default(),
+        )->andReturn($result);
 
         $replacement = mock(ValueEvaluatorInterface::class);
         $replacement->shouldNotReceive('evaluate');

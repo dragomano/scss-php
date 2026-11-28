@@ -38,7 +38,9 @@ final class InvalidColorChannelsException extends SassArgumentException
 
     public static function positionalArguments(): self
     {
-        return new self('Only one positional argument is allowed. All other arguments must be passed by name.');
+        return new self(
+            'Only one positional argument is allowed. All other arguments must be passed by name.',
+        );
     }
 
     public static function quotedSpace(): self
@@ -84,12 +86,16 @@ final class InvalidColorChannelsException extends SassArgumentException
 
     public static function mixMethodRequired(): self
     {
-        return new self('$method: A color interpolation method is required to mix modern colors.');
+        return new self(
+            '$method: A color interpolation method is required to mix modern colors.',
+        );
     }
 
     public static function mixMethod(): self
     {
-        return new self('$method: Expected an unquoted color space, optionally followed by a hue interpolation method for a polar space.');
+        return new self(
+            '$method: Expected an unquoted color space, optionally followed by a hue interpolation method for a polar space.',
+        );
     }
 
     public static function modifiedMissingChannel(string $channel): self

@@ -71,7 +71,10 @@ final class CalculationNumberOperations
             is_nan($value)
             || is_nan($stepValue)
             || $stepValue === 0.0
-            || (is_infinite($value) && is_infinite($stepValue))
+            || (
+                is_infinite($value)
+                && is_infinite($stepValue)
+            )
         ) {
             return [fdiv(0.0, 0.0), $unit ?? $stepUnit];
         }
@@ -296,8 +299,12 @@ final class CalculationNumberOperations
             );
 
             if (
-                ($wantMax && $currentValue > $extremeValue)
-                || (! $wantMax && $currentValue < $extremeValue)
+                ($wantMax
+                    && $currentValue > $extremeValue)
+                || (
+                    ! $wantMax
+                    && $currentValue < $extremeValue
+                )
             ) {
                 $extremeValue = $currentValue;
                 $extreme      = $current;

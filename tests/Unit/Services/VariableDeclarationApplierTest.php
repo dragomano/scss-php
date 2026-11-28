@@ -42,7 +42,9 @@ describe('VariableDeclarationApplier', function () {
             }
         };
 
-        $this->moduleVariableAssigner = new class ($this) implements ModuleVariableAssignerInterface {
+        $this->moduleVariableAssigner = new class (
+            $this,
+        ) implements ModuleVariableAssignerInterface {
             public function __construct(private readonly object $testCase) {}
 
             public function assign(ModuleVarDeclarationNode $node, Environment $env): void
@@ -54,59 +56,90 @@ describe('VariableDeclarationApplier', function () {
 
         $this->applier = new VariableDeclarationApplier(
             $this->moduleVariableAssigner,
-            new VariableAssignment($this->valueEvaluator, new VariableResolver(mock(ValueEvaluatorInterface::class))),
+            new VariableAssignment($this->valueEvaluator, new VariableResolver(mock(
+                ValueEvaluatorInterface::class,
+            ))),
         );
     });
 
-    it('applies local and global variable declarations through the evaluated value', function () {
-        $env = new Environment();
+    it(
+        'applies local and global variable declarations through the evaluated value',
+        function () {
+            $env = new Environment();
 
-        $localApplied = $this->applier->apply(
-            new VariableDeclarationNode('local', new StringNode('slash')),
-            $env,
-        );
-        $globalApplied = $this->applier->apply(
-            new VariableDeclarationNode('global', new StringNode('slash'), true),
-            $env,
-        );
+            $localApplied = $this->applier->apply(
+                new VariableDeclarationNode('local', new StringNode('slash')),
+                $env,
+            );
+            $globalApplied = $this->applier->apply(
+                new VariableDeclarationNode(
+                    'global',
+                    new StringNode('slash'),
+                    true,
+                ),
+                $env,
+            );
 
-        expect($localApplied)->toBeTrue()
-            ->and($globalApplied)->toBeTrue()
-            ->and($env->getCurrentScope()->getVariable('local'))->toBeInstanceOf(SassNumber::class)
-            ->and($env->getGlobalScope()->getVariable('global'))->toBeInstanceOf(SassNumber::class);
-    });
+            expect($localApplied)->toBeTrue()
+                ->and($globalApplied)->toBeTrue()
+                ->and($env->getCurrentScope()->getVariable('local'))->toBeInstanceOf(
+                    SassNumber::class,
+                )
+                ->and($env->getGlobalScope()->getVariable('global'))->toBeInstanceOf(
+                    SassNumber::class,
+                );
+        },
+    );
 
-    it('writes global defaults into the module target when the variable already exists there', function () {
-        $env         = new Environment();
-        $moduleScope = new Scope();
+    it(
+        'writes global defaults into the module target when the variable already exists there',
+        function () {
+            $env         = new Environment();
+            $moduleScope = new Scope();
 
-        $moduleScope->setVariableLocal('theme-color', new SassString('existing'));
-        $env->getCurrentScope()->setModuleGlobalTarget($moduleScope);
+            $moduleScope->setVariableLocal('theme-color', new SassString('existing'));
+            $env->getCurrentScope()->setModuleGlobalTarget($moduleScope);
 
-        $applied = $this->applier->apply(
-            new VariableDeclarationNode('theme-color', new StringNode('slash'), true, true),
-            $env,
-        );
+            $applied = $this->applier->apply(
+                new VariableDeclarationNode(
+                    'theme-color',
+                    new StringNode('slash'),
+                    true,
+                    true,
+                ),
+                $env,
+            );
 
-        expect($applied)->toBeTrue()
-            ->and($moduleScope->getVariable('theme-color'))->toBeInstanceOf(SassString::class);
+            expect($applied)->toBeTrue()
+                ->and($moduleScope->getVariable('theme-color'))->toBeInstanceOf(
+                    SassString::class,
+                );
 
-        /** @var SassString $value */
-        $value = $moduleScope->getVariable('theme-color');
+            /** @var SassString $value */
+            $value = $moduleScope->getVariable('theme-color');
 
-        expect($value->value)->toBe('existing')
-            ->and($env->getGlobalScope()->hasVariable('theme-color'))->toBeFalse()
-            ->and($this->valueEvaluator->calls)->toBe([]);
-    });
+            expect($value->value)->toBe('existing')
+                ->and($env->getGlobalScope()->hasVariable('theme-color'))->toBeFalse()
+                ->and($this->valueEvaluator->calls)->toBe([]);
+        },
+    );
 
     it('writes global declarations through to the imported variable origin', function () {
         $env         = new Environment();
         $originScope = new Scope();
 
-        $env->getCurrentScope()->trackImportedVariable('imported', $originScope, 'original');
+        $env->getCurrentScope()->trackImportedVariable(
+            'imported',
+            $originScope,
+            'original',
+        );
 
         $applied = $this->applier->apply(
-            new VariableDeclarationNode('imported', new StringNode('slash'), true),
+            new VariableDeclarationNode(
+                'imported',
+                new StringNode('slash'),
+                true,
+            ),
             $env,
         );
 
@@ -119,7 +152,11 @@ describe('VariableDeclarationApplier', function () {
         $env         = new Environment();
         $originScope = new Scope();
 
-        $env->getCurrentScope()->trackForwardedVariable('forwarded', $originScope, 'original');
+        $env->getCurrentScope()->trackForwardedVariable(
+            'forwarded',
+            $originScope,
+            'original',
+        );
 
         $applied = $this->applier->apply(
             new VariableDeclarationNode('forwarded', new StringNode('slash')),
@@ -128,12 +165,18 @@ describe('VariableDeclarationApplier', function () {
 
         expect($applied)->toBeTrue()
             ->and($originScope->hasVariable('original'))->toBeFalse()
-            ->and($env->getCurrentScope()->getVariable('forwarded'))->toBeInstanceOf(SassNumber::class);
+            ->and($env->getCurrentScope()->getVariable('forwarded'))->toBeInstanceOf(
+                SassNumber::class,
+            );
     });
 
     it('delegates module variable declarations to the assigner', function () {
         $env  = new Environment();
-        $node = new ModuleVarDeclarationNode('theme', 'accent', new StringNode('blue'));
+        $node = new ModuleVarDeclarationNode(
+            'theme',
+            'accent',
+            new StringNode('blue'),
+        );
 
         $applied = $this->applier->apply($node, $env);
 
@@ -151,7 +194,10 @@ describe('VariableDeclarationApplier', function () {
     it('applies global and module variable declarations', function () {
         $context = new CompilerContext();
         $runtime = RuntimeFactory::createRuntime(context: $context);
-        $applier = RuntimeFactory::createVariableDeclarationApplier($runtime, $context->functionRegistry);
+        $applier = RuntimeFactory::createVariableDeclarationApplier(
+            $runtime,
+            $context->functionRegistry,
+        );
         $env = new Environment();
         $moduleScope = new Scope();
         $moduleScope->setVariableLocal('accent', new SassString('initial'));
@@ -159,17 +205,27 @@ describe('VariableDeclarationApplier', function () {
         $env->getCurrentScope()->addModule('theme', $moduleScope);
 
         $globalApplied = $applier->apply(
-            new VariableDeclarationNode('spacing', new NumberNode(8, 'px'), true),
+            new VariableDeclarationNode(
+                'spacing',
+                new NumberNode(8, 'px'),
+                true,
+            ),
             $env,
         );
         $moduleApplied = $applier->apply(
-            new ModuleVarDeclarationNode('theme', 'accent', new StringNode('blue')),
+            new ModuleVarDeclarationNode(
+                'theme',
+                'accent',
+                new StringNode('blue'),
+            ),
             $env,
         );
 
         expect($globalApplied)->toBeTrue()
             ->and($moduleApplied)->toBeTrue()
-            ->and($env->getGlobalScope()->getVariable('spacing'))->toBeInstanceOf(SassNumber::class)
+            ->and($env->getGlobalScope()->getVariable('spacing'))->toBeInstanceOf(
+                SassNumber::class,
+            )
             ->and($moduleScope->getVariable('accent'))->toBeInstanceOf(SassString::class);
 
         /** @var SassNumber $spacing */
@@ -181,34 +237,65 @@ describe('VariableDeclarationApplier', function () {
             ->and($accent->value)->toBe('blue');
     });
 
-    it('initializes an imported alias at the defining module without creating intermediate copies', function () {
-        $env = new Environment();
-        $origin = new Scope();
-        $exports = new Scope();
-        $origin->setVariableLocal('original', new SassNumber(3));
-        $exports->trackForwardedVariable('alias', $origin, 'original');
-        $env->getCurrentScope()->trackImportedVariable('imported', $exports, 'alias');
+    it(
+        'initializes an imported alias at the defining module without creating intermediate copies',
+        function () {
+            $env = new Environment();
+            $origin = new Scope();
+            $exports = new Scope();
+            $origin->setVariableLocal('original', new SassNumber(3));
+            $exports->trackForwardedVariable(
+                'alias',
+                $origin,
+                'original',
+            );
+            $env->getCurrentScope()->trackImportedVariable(
+                'imported',
+                $exports,
+                'alias',
+            );
 
-        $this->applier->apply(new VariableDeclarationNode('imported', new StringNode('slash'), true), $env);
+            $this->applier->apply(
+                new VariableDeclarationNode(
+                    'imported',
+                    new StringNode('slash'),
+                    true,
+                ),
+                $env,
+            );
 
-        expect($origin->getVariable('original'))->toEqual(new SassNumber(2))
-            ->and($exports->getVariables())->toBe([])
-            ->and($env->getCurrentScope()->getVariables())->toBe([])
-            ->and($this->valueEvaluator->calls)->toHaveCount(1);
-    });
+            expect($origin->getVariable('original'))->toEqual(new SassNumber(2))
+                ->and($exports->getVariables())->toBe([])
+                ->and($env->getCurrentScope()->getVariables())->toBe([])
+                ->and($this->valueEvaluator->calls)->toHaveCount(1);
+        },
+    );
 
-    it('skips a global default against its destination while preserving a null local shadow', function () {
-        $env = new Environment();
-        $root = $env->getCurrentScope();
-        $value = new SassNumber(3);
-        $root->setVariableLocal('value', $value);
-        $env->enterScope();
-        $env->getCurrentScope()->setVariableLocal('value', SassNull::instance());
+    it(
+        'skips a global default against its destination while preserving a null local shadow',
+        function () {
+            $env = new Environment();
+            $root = $env->getCurrentScope();
+            $value = new SassNumber(3);
+            $root->setVariableLocal('value', $value);
+            $env->enterScope();
+            $env->getCurrentScope()->setVariableLocal('value', SassNull::instance());
 
-        $this->applier->apply(new VariableDeclarationNode('value', new StringNode('slash'), true, true), $env);
+            $this->applier->apply(
+                new VariableDeclarationNode(
+                    'value',
+                    new StringNode('slash'),
+                    true,
+                    true,
+                ),
+                $env,
+            );
 
-        expect($root->getVariable('value'))->toBe($value)
-            ->and($env->getCurrentScope()->getVariable('value'))->toBeInstanceOf(SassNull::class)
-            ->and($this->valueEvaluator->calls)->toBe([]);
-    });
+            expect($root->getVariable('value'))->toBe($value)
+                ->and($env->getCurrentScope()->getVariable('value'))->toBeInstanceOf(
+                    SassNull::class,
+                )
+                ->and($this->valueEvaluator->calls)->toBe([]);
+        },
+    );
 });

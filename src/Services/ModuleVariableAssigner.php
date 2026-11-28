@@ -50,10 +50,6 @@ final readonly class ModuleVariableAssigner implements ModuleVariableAssignerInt
             throw new CannotModifyBuiltInVariableException();
         }
 
-        $target->setVariableLocal(
-            $origin['name'] ?? $node->name,
-            $value,
-            $node->default,
-        );
+        $target->setVariableLocal($origin['name'] ?? $node->name, $value, $node->default);
     }
 }

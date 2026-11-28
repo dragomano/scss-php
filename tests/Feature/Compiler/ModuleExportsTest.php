@@ -7,27 +7,37 @@ use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Tests\Support\MemoryLoader;
 
 describe('Module exports', function () {
-    it('preserves visibility, forwarded closures and rebased import closures across runs and failures', function (string $source, string $expected) {
-        $base = <<<'SCSS'
-        $size: 2px !default;
-        $hidden: 99px;
-        @function measure($multiplier: 1) { @return $size * $multiplier; }
-        @function omit() { @return 99px; }
-        @mixin draw($extra: 0px) { width: $size + $extra; @content; }
-        SCSS;
+    it(
+        'preserves visibility, forwarded closures and rebased import closures across runs and failures',
+        function (string $source, string $expected) {
+            $base = <<<'SCSS'
+            $size: 2px !default;
+            $hidden: 99px;
+            @function measure($multiplier: 1) { @return $size * $multiplier; }
+            @function omit() { @return 99px; }
+            @mixin draw($extra: 0px) { width: $size + $extra; @content; }
+            SCSS;
 
-        $compiler = new Compiler(loader: new MemoryLoader([
-            '/_base.scss'     => $base,
-            '/_api.scss'      => '@forward "base" as brand-* show $brand-size, brand-measure, brand-draw;',
-            '/_filtered.scss' => '@forward "base" hide $hidden, omit;',
-        ]));
+            $compiler = new Compiler(loader: new MemoryLoader([
+                '/_base.scss'     => $base,
+                '/_api.scss'      => '@forward "base" as brand-* show $brand-size, brand-measure, brand-draw;',
+                '/_filtered.scss' => '@forward "base" hide $hidden, omit;',
+            ]));
 
-        expect($compiler->compileString($source))->toEqualCss($expected)
-            ->and($compiler->compileString($source))->toEqualCss($expected)
-            ->and(fn() => $compiler->compileString('@use "api"; .invalid { value: api.$brand-hidden; }'))
-            ->toThrow(UndefinedSymbolException::class, "Undefined variable \$brand-hidden in module 'api'.")
-            ->and($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expected)
+                ->and($compiler->compileString($source))->toEqualCss($expected)
+                ->and(
+                    fn() => $compiler->compileString(
+                        '@use "api"; .invalid { value: api.$brand-hidden; }',
+                    ),
+                )
+                ->toThrow(
+                    UndefinedSymbolException::class,
+                    "Undefined variable \$brand-hidden in module 'api'.",
+                )
+                ->and($compiler->compileString($source))->toEqualCss($expected);
+        },
+    )->with([
         'prefixed show and original closures' => [
             <<<'SCSS'
             @use "sass:meta";

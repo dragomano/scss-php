@@ -14,48 +14,51 @@ describe('Compiler extended selectors edge cases', function () {
     });
 
     describe('compileString()', function () {
-        it('trims descendant-covered child selectors from nested placeholder output', function (string $entry, Style $style) {
-            $source = <<<'SCSS'
-            .container-sm { @extend .container; }
-            .container-md { @extend .container; }
-            .navbar {
-              %flex { display: flex; }
-              .container,
-              .container-fluid { @extend %flex; }
-              @each $size in sm, md {
-                > .container-#{$size} { @extend %flex; }
-              }
-              > .container-sm { padding: 0; }
-            }
-            SCSS;
+        it(
+            'trims descendant-covered child selectors from nested placeholder output',
+            function (string $entry, Style $style) {
+                $source = <<<'SCSS'
+                .container-sm { @extend .container; }
+                .container-md { @extend .container; }
+                .navbar {
+                  %flex { display: flex; }
+                  .container,
+                  .container-fluid { @extend %flex; }
+                  @each $size in sm, md {
+                    > .container-#{$size} { @extend %flex; }
+                  }
+                  > .container-sm { padding: 0; }
+                }
+                SCSS;
 
-            $compiler = new Compiler(
-                options: new CompilerOptions(style: $style),
-                loader: new MemoryLoader(['/_navbar.scss' => $source]),
-            );
-            $css = $compiler->compileString($entry === '' ? $source : $entry);
-
-            if ($style === Style::COMPRESSED) {
-                expect($css)->toBe(
-                    '.navbar .container,.navbar .container-sm,.navbar .container-md,.navbar .container-fluid{display:flex}'
-                    . '.navbar>.container-sm{padding:0}',
+                $compiler = new Compiler(
+                    options: new CompilerOptions(style: $style),
+                    loader: new MemoryLoader(['/_navbar.scss' => $source]),
                 );
+                $css = $compiler->compileString($entry === '' ? $source : $entry);
 
-                return;
-            }
+                if ($style === Style::COMPRESSED) {
+                    expect($css)->toBe(
+                        '.navbar .container,.navbar .container-sm,.navbar .container-md,.navbar .container-fluid{display:flex}'
+                        . '.navbar>.container-sm{padding:0}',
+                    );
 
-            $expected = /** @lang text */ <<<'CSS'
-            .navbar .container, .navbar .container-sm, .navbar .container-md,
-            .navbar .container-fluid {
-              display: flex;
-            }
-            .navbar > .container-sm {
-              padding: 0;
-            }
-            CSS;
+                    return;
+                }
 
-            expect($css)->toEqualCss($expected);
-        })->with([
+                $expected = /** @lang text */ <<<'CSS'
+                .navbar .container, .navbar .container-sm, .navbar .container-md,
+                .navbar .container-fluid {
+                  display: flex;
+                }
+                .navbar > .container-sm {
+                  padding: 0;
+                }
+                CSS;
+
+                expect($css)->toEqualCss($expected);
+            },
+        )->with([
             'inline'  => '',
             '@import' => '@import "navbar";',
             '@use'    => '@use "navbar";',
@@ -94,23 +97,26 @@ describe('Compiler extended selectors edge cases', function () {
             expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
 
-        it('keeps child extenders whose specificity exceeds the covering descendant', function () {
-            $source = <<<'SCSS'
-            .navbar {
-              %flex { display: flex; }
-              .container-sm { @extend %flex; }
-              &.special > .container-sm { @extend %flex; }
-            }
-            SCSS;
+        it(
+            'keeps child extenders whose specificity exceeds the covering descendant',
+            function () {
+                $source = <<<'SCSS'
+                .navbar {
+                  %flex { display: flex; }
+                  .container-sm { @extend %flex; }
+                  &.special > .container-sm { @extend %flex; }
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .navbar.special > .container-sm, .navbar .container-sm {
-              display: flex;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .navbar.special > .container-sm, .navbar .container-sm {
+                  display: flex;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
         it('extends complex selectors inside :is parentheses', function () {
             $css = $this->compiler->compileString(<<<'SCSS'
@@ -381,22 +387,25 @@ describe('Compiler extended selectors edge cases', function () {
             );
         });
 
-        it('extends imported placeholders without repeating the parent selector', function (bool $separateFiles) {
-            $target = '.a { .b { %ph { color: red; } } }';
-            $extender = '.a { .b { > .c { @extend %ph; } } }';
+        it(
+            'extends imported placeholders without repeating the parent selector',
+            function (bool $separateFiles) {
+                $target = '.a { .b { %ph { color: red; } } }';
+                $extender = '.a { .b { > .c { @extend %ph; } } }';
 
-            $files = $separateFiles
-                ? ['/_target.scss' => $target, '/_extender.scss' => $extender]
-                : ['/_parts.scss' => $target . "\n" . $extender];
+                $files = $separateFiles
+                    ? ['/_target.scss' => $target, '/_extender.scss' => $extender]
+                    : ['/_parts.scss' => $target . "\n" . $extender];
 
-            $compiler = new Compiler(loader: new MemoryLoader($files));
-            $source = $separateFiles ? '@import "target"; @import "extender";' : '@import "parts";';
+                $compiler = new Compiler(loader: new MemoryLoader($files));
+                $source = $separateFiles ? '@import "target"; @import "extender";' : '@import "parts";';
 
-            expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
-            .a .b > .c {
-              color: red;
-            }
-            CSS);
-        })->with(['shared import' => false, 'separate imports' => true]);
+                expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+                .a .b > .c {
+                  color: red;
+                }
+                CSS);
+            },
+        )->with(['shared import' => false, 'separate imports' => true]);
     });
 });

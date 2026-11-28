@@ -8,17 +8,22 @@ use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Style;
 
 describe('CSS reference rest arguments', function () {
-    it('preserves omission and literal list items through meta call', function (string $source, Style $style, ?string $expectedCss) {
-        $compiler = new Compiler(new CompilerOptions(style: $style));
+    it(
+        'preserves omission and literal list items through meta call',
+        function (string $source, Style $style, ?string $expectedCss) {
+            $compiler = new Compiler(new CompilerOptions(style: $style));
 
-        if ($expectedCss === null) {
-            expect(fn() => $compiler->compileString($source))->toThrow(InvalidCssValueException::class);
+            if ($expectedCss === null) {
+                expect(fn() => $compiler->compileString($source))->toThrow(
+                    InvalidCssValueException::class,
+                );
 
-            return;
-        }
+                return;
+            }
 
-        expect($compiler->compileString($source))->toEqualCss($expectedCss);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss($expectedCss);
+        },
+    )->with([
         'null-only-expanded' => [
             /** @lang text */
             <<<'SCSS'

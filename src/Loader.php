@@ -80,8 +80,11 @@ final class Loader implements RelativeLoaderInterface
         }
     }
 
-    public function load(string $url, bool $fromImport = false, ?string $importDirectory = null): LoadedFile
-    {
+    public function load(
+        string $url,
+        bool $fromImport = false,
+        ?string $importDirectory = null,
+    ): LoadedFile {
         if (str_starts_with($url, 'sass:')) {
             return new LoadedFile($url, '');
         }
@@ -95,7 +98,11 @@ final class Loader implements RelativeLoaderInterface
 
         $searchFromImporter = $directory !== false && ! Path::isAbsolute($url);
 
-        if (! $searchFromImporter && ($loaded = $this->tryLoadFile($url, $fromImport, $paths))) {
+        if (! $searchFromImporter && ($loaded = $this->tryLoadFile(
+            $url,
+            $fromImport,
+            $paths,
+        ))) {
             return $loaded;
         }
 
@@ -128,7 +135,10 @@ final class Loader implements RelativeLoaderInterface
         if (is_file($path) && is_readable($path)) {
             $resolvedPath = realpath($path);
 
-            if ($resolvedPath === false || ! $this->isWithinAllowedPaths($resolvedPath, $paths)) {
+            if ($resolvedPath === false || ! $this->isWithinAllowedPaths(
+                $resolvedPath,
+                $paths,
+            )) {
                 return null;
             }
 
@@ -168,15 +178,33 @@ final class Loader implements RelativeLoaderInterface
 
         foreach (['.scss', '.sass', '.css'] as $extension) {
             if (str_ends_with($base, $extension)) {
-                $prefix = substr($base, 0, -strlen($extension));
+                $prefix = substr(
+                    $base,
+                    0,
+                    -strlen($extension),
+                );
 
                 $candidates = [];
 
                 if ($fromImport) {
-                    $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $prefix, '.import' . $extension));
+                    $candidates = array_merge(
+                        $candidates,
+                        $this->suffixedCandidates(
+                            $dir,
+                            $prefix,
+                            '.import' . $extension,
+                        ),
+                    );
                 }
 
-                return array_merge($candidates, $this->suffixedCandidates($dir, $prefix, $extension));
+                return array_merge(
+                    $candidates,
+                    $this->suffixedCandidates(
+                        $dir,
+                        $prefix,
+                        $extension,
+                    ),
+                );
             }
         }
 
@@ -201,12 +229,26 @@ final class Loader implements RelativeLoaderInterface
 
         if ($fromImport) {
             foreach (['.import.sass', '.import.scss', '.import.css'] as $suffix) {
-                $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $name, $suffix));
+                $candidates = array_merge(
+                    $candidates,
+                    $this->suffixedCandidates(
+                        $dir,
+                        $name,
+                        $suffix,
+                    ),
+                );
             }
         }
 
         foreach (['.sass', '.scss', '.css'] as $suffix) {
-            $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $name, $suffix));
+            $candidates = array_merge(
+                $candidates,
+                $this->suffixedCandidates(
+                    $dir,
+                    $name,
+                    $suffix,
+                ),
+            );
         }
 
         return $candidates;

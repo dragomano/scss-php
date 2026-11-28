@@ -20,11 +20,11 @@ use function str_replace;
 
 final readonly class ValueInspector
 {
-    public function __construct(
-        private ValueSerializerInterface $serializer = new ValueSerializer(
-            numberSerializer: new NumberSerializer(inspect: true),
+    public function __construct(private ValueSerializerInterface $serializer = new ValueSerializer(
+        numberSerializer: new NumberSerializer(
+            inspect: true,
         ),
-    ) {}
+    ), ) {}
 
     public function inspect(SassValue $value): string
     {
@@ -74,18 +74,24 @@ final readonly class ValueInspector
                 && $item instanceof SassList
                 && $item->separator === 'space';
 
-            $items[] = $spaceListInBrackets ? $this->inspect($item) : $this->inspectItem($item, $list->separator);
+            $items[] = $spaceListInBrackets ? $this->inspect($item) : $this->inspectItem(
+                $item,
+                $list->separator,
+            );
         }
 
         if ($items === []) {
             return $list->bracketed ? '[]' : '()';
         }
 
-        $text = implode(match ($list->separator) {
-            'comma' => ', ',
-            'slash' => ' / ',
-            default => ' ',
-        }, $items);
+        $text = implode(
+            match ($list->separator) {
+                'comma' => ', ',
+                'slash' => ' / ',
+                default => ' ',
+            },
+            $items,
+        );
 
         if (count($items) === 1 && $list->separator === 'comma') {
             $text .= ',';

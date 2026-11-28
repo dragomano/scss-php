@@ -162,7 +162,10 @@ final class SelectorHelper
                 $ampPos       = (int) strpos($selector, '&');
                 $left         = substr($selector, 0, $ampPos);
                 $right        = substr($selector, $ampPos + 1);
-                $suffixLength = strspn($right, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-');
+                $suffixLength = strspn(
+                    $right,
+                    'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-',
+                );
                 $suffix       = substr($right, 0, $suffixLength);
                 $rest         = substr($right, $suffixLength);
                 $expanded     = array_map(
@@ -173,7 +176,11 @@ final class SelectorHelper
                 return $left . implode(', ', $expanded) . $rest;
             }
 
-            return str_replace('&', implode(', ', $parentParts), $selector);
+            return str_replace(
+                '&',
+                implode(', ', $parentParts),
+                $selector,
+            );
         }
 
         $resolved = [];
@@ -188,7 +195,10 @@ final class SelectorHelper
             foreach ($selectorParts as $ci => $selectorPart) {
                 $trimmedSelector = ltrim($selectorPart);
 
-                $break = ($parentHasBreak || ($pi > 0 && str_ends_with($parentParts[$pi - 1], "\n"))) && $pi > 0;
+                $break = ($parentHasBreak || ($pi > 0 && str_ends_with(
+                    $parentParts[$pi - 1],
+                    "\n",
+                ))) && $pi > 0;
 
                 if (str_contains($trimmedSelector, '&')) {
                     if (self::countTopLevelAmpersands($trimmedSelector) > 1) {
@@ -198,7 +208,10 @@ final class SelectorHelper
 
                         $multiAmpersandsHandled = true;
 
-                        foreach (self::expandAmpersandVariants($trimmedSelector, $parentParts) as $variant) {
+                        foreach (self::expandAmpersandVariants(
+                            $trimmedSelector,
+                            $parentParts,
+                        ) as $variant) {
                             $resolved[] = self::normalizeCombinatorSpacing($variant);
                             $breaks[]   = false;
                         }
@@ -261,7 +274,9 @@ final class SelectorHelper
 
         $parts[] = substr($selector, $start);
 
-        return array_values(array_filter($parts, static fn(string $part): bool => trim($part) !== ''));
+        return array_values(
+            array_filter($parts, static fn(string $part): bool => trim($part) !== ''),
+        );
     }
 
     /**
@@ -273,7 +288,11 @@ final class SelectorHelper
         $ampersandCount = self::countTopLevelAmpersands($selector);
 
         if ($ampersandCount <= 1) {
-            return [str_replace('&', trim($parentParts[0] ?? ''), $selector)];
+            return [str_replace(
+                '&',
+                trim($parentParts[0] ?? ''),
+                $selector,
+            )];
         }
 
         $segments     = self::splitByTopLevelAmpersands($selector);
@@ -393,8 +412,10 @@ final class SelectorHelper
         return $segments;
     }
 
-    private static function normalizeCombinatorSpacing(string $selector, bool $compact = false): string
-    {
+    private static function normalizeCombinatorSpacing(
+        string $selector,
+        bool $compact = false,
+    ): string {
         $length     = strlen($selector);
         $result     = '';
         $quote      = '';
@@ -461,8 +482,20 @@ final class SelectorHelper
                 $parenDepth = max(0, $parenDepth - 1);
             } elseif (
                 $brackets === 0
-                && (($compact && $char === ',')
-                    || ($parenDepth === 0 && ($char === '>' || $char === '+' || $char === '~')))
+                && (
+                    (
+                        $compact
+                        && $char === ','
+                    )
+                    || (
+                        $parenDepth === 0
+                        && (
+                            $char === '>'
+                            || $char === '+'
+                            || $char === '~'
+                        )
+                    )
+                )
                 && rtrim($result) !== ''
             ) {
                 $result = rtrim($result) . ($compact ? $char : ' ' . $char . ' ');

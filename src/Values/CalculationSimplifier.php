@@ -49,7 +49,14 @@ final readonly class CalculationSimplifier
         }
 
         if (! $value instanceof SassCalculationSequence) {
-            if ($value instanceof SassNumber || $value instanceof SassCssFunction || ($value instanceof SassString && ! $value->quoted)) {
+            if (
+                $value instanceof SassNumber
+                || $value instanceof SassCssFunction
+                || (
+                    $value instanceof SassString
+                    && ! $value->quoted
+                )
+            ) {
                 return $value;
             }
 
@@ -94,15 +101,27 @@ final readonly class CalculationSimplifier
             return $this->simplifyCalcSize($value);
         }
 
-        if (in_array($name, ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2'], true)) {
+        if (in_array(
+            $name,
+            ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2'],
+            true,
+        )) {
             return $this->simplifyTrigonometric($value, $name);
         }
 
-        if (in_array($name, ['pow', 'sqrt', 'log'], true)) {
+        if (in_array(
+            $name,
+            ['pow', 'sqrt', 'log'],
+            true,
+        )) {
             return $this->simplifyExponential($value, $name);
         }
 
-        if (in_array($name, ['abs', 'min', 'max', 'hypot', 'sign', 'exp', 'mod', 'rem'], true)) {
+        if (in_array(
+            $name,
+            ['abs', 'min', 'max', 'hypot', 'sign', 'exp', 'mod', 'rem'],
+            true,
+        )) {
             return $this->simplifyScalarFunction($value, $name);
         }
 
@@ -127,7 +146,9 @@ final readonly class CalculationSimplifier
 
     private function simplifyArgument(SassValue $value, bool $allowUnitless = false): SassValue
     {
-        return CalculationExpressionNormalizer::normalizeOperand($this->simplifyOperand($value, $allowUnitless));
+        return CalculationExpressionNormalizer::normalizeOperand(
+            $this->simplifyOperand($value, $allowUnitless),
+        );
     }
 
     private function simplifyCalcSize(SassCalculation $value): SassCalculation
@@ -170,7 +191,15 @@ final readonly class CalculationSimplifier
             $rightUnit = $right->unit === '' ? null : $right->unit;
             $additive  = $value->operator === CalculationOperator::Add || $value->operator === CalculationOperator::Subtract;
 
-            if ($additive && ! ($allowUnitless && ($leftUnit === null || $rightUnit === null))
+            if (
+                $additive
+                && ! (
+                    $allowUnitless
+                    && (
+                        $leftUnit === null
+                        || $rightUnit === null
+                    )
+                )
                 && ! UnitConverter::possiblyCompatibleInCalculation($leftUnit, $rightUnit)
             ) {
                 throw IncompatibleUnitsException::forNumbers($left, $right);
@@ -206,8 +235,18 @@ final readonly class CalculationSimplifier
 
         if (
             $count === 0
-            || (in_array($name, ['abs', 'sign', 'exp'], true) && $count !== 1)
-            || ($isBinary && $count > 2)
+            || (
+                in_array(
+                    $name,
+                    ['abs', 'sign', 'exp'],
+                    true,
+                )
+                && $count !== 1
+            )
+            || (
+                $isBinary
+                && $count > 2
+            )
         ) {
             throw new InvalidCssValueException('Invalid argument count for ' . $name . '().');
         }
@@ -277,7 +316,9 @@ final readonly class CalculationSimplifier
 
             $result = match ($name) {
                 'abs' => [abs($first->value), $first->unit],
-                'sign' => $first->unit === '%' && $first->value != 0 && ! is_nan((float) $first->value)
+                'sign' => $first->unit === '%' && $first->value != 0 && ! is_nan(
+                    (float) $first->value,
+                )
                     ? null : [CalculationNumberOperations::sign($first->value), $first->unit],
                 'exp' => [exp($first->value), null],
                 'hypot' => CalculationNumberOperations::hypot([
@@ -471,7 +512,11 @@ final readonly class CalculationSimplifier
             $number = $numbers[0];
             $result = null;
 
-            if (in_array($name, ['sin', 'cos', 'tan'], true)) {
+            if (in_array(
+                $name,
+                ['sin', 'cos', 'tan'],
+                true,
+            )) {
                 $result = CalculationNumberOperations::trigonometric(
                     $name,
                     $number->value,
@@ -483,7 +528,11 @@ final readonly class CalculationSimplifier
                         $name . '() requires a unitless number or an angle.',
                     );
                 }
-            } elseif (in_array($name, ['asin', 'acos', 'atan'], true)) {
+            } elseif (in_array(
+                $name,
+                ['asin', 'acos', 'atan'],
+                true,
+            )) {
                 if ($number->unit !== null) {
                     throw new InvalidCssValueException(
                         $name . '() requires a unitless number.',
@@ -494,7 +543,9 @@ final readonly class CalculationSimplifier
                     $name,
                     $number->value,
                 );
-            } elseif (count($numbers) === 2 && $number->unit !== '%' && $numbers[1]->unit !== '%') {
+            } elseif (count(
+                $numbers,
+            ) === 2 && $number->unit !== '%' && $numbers[1]->unit !== '%') {
                 $result = CalculationNumberOperations::atan2(
                     [$number->value, $number->unit],
                     [$numbers[1]->value, $numbers[1]->unit],
@@ -523,7 +574,10 @@ final readonly class CalculationSimplifier
         $numbers   = [];
 
         foreach ($value->arguments as $argument) {
-            $argument = CalculationExpressionNormalizer::normalizeArgument($this->simplifyOperand($argument), $name);
+            $argument = CalculationExpressionNormalizer::normalizeArgument(
+                $this->simplifyOperand($argument),
+                $name,
+            );
 
             if ($argument instanceof SassNumber) {
                 $argument = $argument->unit === ''

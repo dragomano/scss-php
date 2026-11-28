@@ -137,7 +137,8 @@ final readonly class ModuleNodeHandler
             $inlined        = null;
 
             if (
-                ($parentSelector !== null && $parentSelector !== '')
+                ($parentSelector !== null
+                    && $parentSelector !== '')
                 || $this->isInsideMediaContext($ctx->env)
             ) {
                 $inlined = $this->module->inlineImportedFile(
@@ -185,7 +186,9 @@ final readonly class ModuleNodeHandler
                     rebaseClosures: true,
                 );
 
-                foreach ($this->functionRegistry->forwardedFunctionBindings($data['scope']) as $name => $binding) {
+                foreach ($this->functionRegistry->forwardedFunctionBindings(
+                    $data['scope'],
+                ) as $name => $binding) {
                     $ctx->env->getCurrentScope()->importBuiltinFunction($name, $binding);
                 }
 

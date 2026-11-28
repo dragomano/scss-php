@@ -40,7 +40,12 @@ final readonly class HexColorConverter
             return null;
         }
 
-        return $this->rgbaToHexColorNode($rgba->rValue(), $rgba->gValue(), $rgba->bValue(), $rgba->a);
+        return $this->rgbaToHexColorNode(
+            $rgba->rValue(),
+            $rgba->gValue(),
+            $rgba->bValue(),
+            $rgba->a,
+        );
     }
 
     /**
@@ -64,7 +69,9 @@ final readonly class HexColorConverter
     {
         $space = ColorChannelSchema::spaceForFunction($function->name);
 
-        if ($space === 'color' || ($space !== null && ColorChannelSchema::isPerceptualSpace($space))) {
+        if ($space === 'color' || ($space !== null && ColorChannelSchema::isPerceptualSpace(
+            $space,
+        ))) {
             return false;
         }
 
@@ -114,8 +121,12 @@ final readonly class HexColorConverter
         return false;
     }
 
-    private function rgbaToHexColorNode(float $red, float $green, float $blue, float $alpha): ColorNode
-    {
+    private function rgbaToHexColorNode(
+        float $red,
+        float $green,
+        float $blue,
+        float $alpha,
+    ): ColorNode {
         $rByte = $this->roundCssByte($this->clampFloat($red) * 255.0);
         $gByte = $this->roundCssByte($this->clampFloat($green) * 255.0);
         $bByte = $this->roundCssByte($this->clampFloat($blue) * 255.0);

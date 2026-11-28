@@ -42,7 +42,11 @@ final readonly class ColorGamutMapper
     ): array {
         $method = strtolower($method);
 
-        if (! in_array($method, ['clip', 'local-minde'], true)) {
+        if (! in_array(
+            $method,
+            ['clip', 'local-minde'],
+            true,
+        )) {
             throw new UnsupportedColorValueException(
                 "Unknown gamut mapping method \"$method\".",
             );
@@ -112,7 +116,11 @@ final readonly class ColorGamutMapper
 
         if (
             $powerlessHue
-            || ($isPolar && $working[1] !== null && $this->math->fuzzyEquals($working[1], 0.0))
+            || (
+                $isPolar
+                && $working[1] !== null
+                && $this->math->fuzzyEquals($working[1], 0.0)
+            )
         ) {
             $working[2] = null;
         }
@@ -164,11 +172,7 @@ final readonly class ColorGamutMapper
             return $channels;
         }
 
-        $numeric = [
-            $channels[0] ?? 0.0,
-            $channels[1] ?? 0.0,
-            $channels[2] ?? 0.0,
-        ];
+        $numeric = [$channels[0] ?? 0.0, $channels[1] ?? 0.0, $channels[2] ?? 0.0];
 
         $originOklch = $this->math->convertNumeric($space, 'oklch', $numeric);
 
@@ -204,11 +208,15 @@ final readonly class ColorGamutMapper
         while ($maxChroma - $minChroma > self::LOCAL_MINDE_EPSILON) {
             $chroma = ($minChroma + $maxChroma) / 2.0;
 
-            $current = $this->math->convertNumeric('oklch', $space, [
-                $lightness,
-                $chroma,
-                $hue,
-            ]);
+            $current = $this->math->convertNumeric(
+                'oklch',
+                $space,
+                [
+                    $lightness,
+                    $chroma,
+                    $hue,
+                ],
+            );
 
             if ($minInGamut && ColorGamut::containsChannels($space, $current)) {
                 $minChroma = $chroma;
@@ -240,11 +248,15 @@ final readonly class ColorGamutMapper
      */
     private function deltaEOk(string $space, array $channels1, array $channels2): float
     {
-        $lab1 = $this->math->convertNumeric($space, 'oklab', [
-            $channels1[0] ?? 0.0,
-            $channels1[1] ?? 0.0,
-            $channels1[2] ?? 0.0,
-        ]);
+        $lab1 = $this->math->convertNumeric(
+            $space,
+            'oklab',
+            [
+                $channels1[0] ?? 0.0,
+                $channels1[1] ?? 0.0,
+                $channels1[2] ?? 0.0,
+            ],
+        );
 
         $lab2 = $this->math->convertNumeric($space, 'oklab', $channels2);
 

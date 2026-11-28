@@ -56,10 +56,7 @@ it('supports css import directives and import nodes', function () {
 it('skips non visitable children inside rules', function () {
     $renderer = RuntimeFactory::createRuntime()->plainCssRenderer();
 
-    $rule = new RuleNode('a', [
-        new ExtendNode('.b'),
-        new CommentNode('/* x */'),
-    ]);
+    $rule = new RuleNode('a', [new ExtendNode('.b'), new CommentNode('/* x */')]);
 
     expect($renderer->render(new RootNode([$rule]), new Environment()))->toBe(
         /** @lang text */
@@ -76,7 +73,12 @@ it('hoists bubbling at rules after rule content', function () {
 
     $rule = new RuleNode('a', [
         new CommentNode('/* x */'),
-        new DirectiveNode('media', 'screen', [new CommentNode('/* y */')], true),
+        new DirectiveNode(
+            'media',
+            'screen',
+            [new CommentNode('/* y */')],
+            true,
+        ),
     ]);
 
     expect($renderer->render(new RootNode([$rule]), new Environment()))->toBe(
@@ -94,29 +96,28 @@ it('hoists bubbling at rules after rule content', function () {
     );
 });
 
-it('marks a rule as css function body when the selector is an @function declaration', function () {
-    $renderer = RuntimeFactory::createRuntime()->plainCssRenderer();
+it(
+    'marks a rule as css function body when the selector is an @function declaration',
+    function () {
+        $renderer = RuntimeFactory::createRuntime()->plainCssRenderer();
 
-    $rule = new RuleNode('@function --x ()', [
-        new CommentNode('/* body */'),
-    ]);
+        $rule = new RuleNode('@function --x ()', [new CommentNode('/* body */')]);
 
-    expect($renderer->render(new RootNode([$rule]), new Environment()))->toBe(
-        /** @lang text */
-        <<<'CSS'
-        @function --x () {
-          /*/* body */*/
-        }
-        CSS,
-    );
-});
+        expect($renderer->render(new RootNode([$rule]), new Environment()))->toBe(
+            /** @lang text */
+            <<<'CSS'
+            @function --x () {
+              /*/* body */*/
+            }
+            CSS,
+        );
+    },
+);
 
 it('renders keyframes inside rules without bubbling', function () {
     $renderer = RuntimeFactory::createRuntime()->plainCssRenderer();
 
-    $rule = new RuleNode('.a', [
-        new DirectiveNode('keyframes', 'spin', [], true),
-    ]);
+    $rule = new RuleNode('.a', [new DirectiveNode('keyframes', 'spin', [], true)]);
 
     $out = $renderer->render(new RootNode([$rule]), new Environment());
 
@@ -127,7 +128,12 @@ it('renders empty at rule bodies', function () {
     $renderer = RuntimeFactory::createRuntime()->plainCssRenderer();
 
     $root = new RootNode([
-        new DirectiveNode('media', 'screen', [], true),
+        new DirectiveNode(
+            'media',
+            'screen',
+            [],
+            true,
+        ),
         new SupportsNode('display: flex', []),
     ]);
 

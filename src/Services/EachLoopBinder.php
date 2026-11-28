@@ -13,13 +13,13 @@ use function count;
 
 final readonly class EachLoopBinder implements EachLoopBinderInterface
 {
-    public function __construct(
-        private SlashDivisionEvaluator $slashDivision,
-    ) {}
+    public function __construct(private SlashDivisionEvaluator $slashDivision) {}
 
     public function items(SassValue $iterableValue): array
     {
-        return $iterableValue instanceof SassNull ? [] : SassList::fromValue($iterableValue)->items;
+        return $iterableValue instanceof SassNull ? [] : SassList::fromValue(
+            $iterableValue,
+        )->items;
     }
 
     public function assign(array $variables, SassValue $item, Environment $env): void

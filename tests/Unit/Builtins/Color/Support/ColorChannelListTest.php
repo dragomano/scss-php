@@ -10,7 +10,6 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 
 describe('Color channel alpha syntax', function () {
-
     it('keeps comma-channel arithmetic outside the protected alpha boundary', function () {
         expect(ColorChannelList::preservesCallAlpha('rgb', 1))->toBeTrue()
             ->and(ColorChannelList::preservesCallAlpha('rgba', 4))->toBeFalse()
@@ -23,7 +22,13 @@ describe('Color channel alpha syntax', function () {
     it('protects the final alpha separator before argument evaluation', function () {
         $lightness = new NumberNode(50, '%');
 
-        $input = new ListNode([$lightness, new NumberNode(10), new NumberNode(20), new StringNode('/'), new NumberNode(0.5)], 'space');
+        $input = new ListNode([
+            $lightness,
+            new NumberNode(10),
+            new NumberNode(20),
+            new StringNode('/'),
+            new NumberNode(0.5),
+        ], 'space');
 
         $snapshot = serialize($input);
         $result   = ColorChannelList::preserveAlpha(new NamedArgumentNode('channels', $input));
@@ -51,11 +56,18 @@ describe('Color channel alpha syntax', function () {
     it('reports an alpha separator with no following expression', function () {
         $input = new ListNode([new NumberNode(1), new StringNode('/')]);
 
-        expect(fn() => ColorChannelList::preserveAlpha($input))->toThrow(InvalidColorChannelsException::class);
+        expect(fn() => ColorChannelList::preserveAlpha($input))->toThrow(
+            InvalidColorChannelsException::class,
+        );
     });
 
     it('leaves comma lists and non-final slash operators for ordinary evaluation', function () {
-        $components = [new NumberNode(1), new StringNode('/'), new NumberNode(2), new NumberNode(3)];
+        $components = [
+            new NumberNode(1),
+            new StringNode('/'),
+            new NumberNode(2),
+            new NumberNode(3),
+        ];
         $comma = new ListNode($components, 'comma');
         $space = new ListNode($components);
 

@@ -15,10 +15,13 @@ describe('Selector', function () {
     });
 
     describe('resolveNestedSelector()', function () {
-        it('returns selector unchanged when selector list or parent list is empty', function () {
-            expect($this->selector->resolveNestedSelector('', '.button'))->toBe('')
-                ->and($this->selector->resolveNestedSelector('.icon', ''))->toBe('.icon');
-        });
+        it(
+            'returns selector unchanged when selector list or parent list is empty',
+            function () {
+                expect($this->selector->resolveNestedSelector('', '.button'))->toBe('')
+                    ->and($this->selector->resolveNestedSelector('.icon', ''))->toBe('.icon');
+            },
+        );
 
         it('replaces & with parent selector', function () {
             expect($this->selector->resolveNestedSelector('&:hover', '.button'))
@@ -60,20 +63,27 @@ describe('Selector', function () {
             expect($this->selector->optimizeRuleBlock($input))->toBe($input);
         });
 
-        it('returns two-line rule blocks unchanged even when they contain multiple declarations on one line', function () {
-            $input = ".a {\n  color: red; margin: 0;";
+        it(
+            'returns two-line rule blocks unchanged even when they contain multiple declarations on one line',
+            function () {
+                $input = ".a {\n  color: red; margin: 0;";
 
-            expect($this->selector->optimizeRuleBlock($input))->toBe($input);
-        });
+                expect($this->selector->optimizeRuleBlock($input))->toBe($input);
+            },
+        );
 
         it('keeps repeated identical declarations', function () {
-            $result = $this->selector->optimizeRuleBlock(".a {\n  color: red;\n  color: red;\n}");
+            $result = $this->selector->optimizeRuleBlock(
+                ".a {\n  color: red;\n  color: red;\n}",
+            );
 
             expect($result)->toBe(".a {\n  color: red;\n  color: red;\n}");
         });
 
         it('keeps both values when property repeated with different values', function () {
-            $result = $this->selector->optimizeRuleBlock(".a {\n  color: red;\n  color: blue;\n}");
+            $result = $this->selector->optimizeRuleBlock(
+                ".a {\n  color: red;\n  color: blue;\n}",
+            );
 
             expect($result)->toContain('color: red')
                 ->and($result)->toContain('color: blue');
@@ -92,16 +102,21 @@ describe('Selector', function () {
             expect($this->selector->optimizeRuleBlock($input))->toBe($input);
         });
 
-        it('returns nested-only blocks with inner blank lines unchanged when no declarations were collected', function () {
-            $input = ".a {\n\n  .b {\n  }\n}";
+        it(
+            'returns nested-only blocks with inner blank lines unchanged when no declarations were collected',
+            function () {
+                $input = ".a {\n\n  .b {\n  }\n}";
 
-            expect($this->selector->optimizeRuleBlock($input))->toBe($input);
-        });
+                expect($this->selector->optimizeRuleBlock($input))->toBe($input);
+            },
+        );
 
         it('removes inner blank lines while keeping repeated declarations', function () {
             $input = ".a {\n  color: red;\n\n  color: red;\n}";
 
-            expect($this->selector->optimizeRuleBlock($input))->toBe(".a {\n  color: red;\n  color: red;\n}");
+            expect($this->selector->optimizeRuleBlock($input))->toBe(
+                ".a {\n  color: red;\n  color: red;\n}",
+            );
         });
     });
 
@@ -133,14 +148,15 @@ describe('Selector', function () {
             expect($this->selector->normalizeSelectorList(' , , '))->toBe(' , , ');
         });
 
-        it('joins parts with a newline when blank parts between them contain newlines', function () {
-            expect($this->selector->normalizeSelectorList("a, \n, b"))->toBe("a,\nb");
-        });
+        it(
+            'joins parts with a newline when blank parts between them contain newlines',
+            function () {
+                expect($this->selector->normalizeSelectorList("a, \n, b"))->toBe("a,\nb");
+            },
+        );
 
         it('joins parts with a newline when the previous part ends with one', function () {
             expect($this->selector->normalizeSelectorList("a\n, b"))->toBe("a,\nb");
         });
     });
-
-
 });

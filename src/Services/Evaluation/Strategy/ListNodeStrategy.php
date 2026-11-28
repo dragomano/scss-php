@@ -156,8 +156,14 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
                 && $operator instanceof StringNode
                 && $operator->value === '/'
                 && $items[$i + 2] instanceof NumberNode
-                && ($i === 0 || ! $this->isSlashLikeOperator($items[$i - 1]))
-                && ($i + 3 >= $count || ! $this->isSlashLikeOperator($items[$i + 3]))
+                && (
+                    $i === 0
+                    || ! $this->isSlashLikeOperator($items[$i - 1])
+                )
+                && (
+                    $i + 3 >= $count
+                    || ! $this->isSlashLikeOperator($items[$i + 3])
+                )
             ) {
                 $result[] = new ListNode([$current, $items[$i + 1], $items[$i + 2]], 'space');
 
@@ -175,6 +181,10 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
     private function isSlashLikeOperator(AstNode $node): bool
     {
         return $node instanceof StringNode
-            && in_array($node->value, ['+', '-', '*', '%', '/'], true);
+            && in_array(
+                $node->value,
+                ['+', '-', '*', '%', '/'],
+                true,
+            );
     }
 }

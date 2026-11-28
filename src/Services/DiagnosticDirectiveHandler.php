@@ -24,8 +24,12 @@ final readonly class DiagnosticDirectiveHandler implements DiagnosticDirectiveHa
         private DiagnosticService $diagnostics,
     ) {}
 
-    public function handle(DiagnosticType $type, AstNode $message, Environment $env, ?AstNode $statement = null): void
-    {
+    public function handle(
+        DiagnosticType $type,
+        AstNode $message,
+        Environment $env,
+        ?AstNode $statement = null,
+    ): void {
         if ($type === DiagnosticType::ERROR) {
             $this->handleError($message, $env, $statement);
         }
@@ -35,9 +39,17 @@ final readonly class DiagnosticDirectiveHandler implements DiagnosticDirectiveHa
         $this->diagnostics->log($type, $text, $line, $column);
     }
 
-    public function handleError(AstNode $message, Environment $env, ?AstNode $statement = null): never
-    {
-        [$text, $line, $column] = $this->buildPayload(DiagnosticType::ERROR, $message, $env, $statement);
+    public function handleError(
+        AstNode $message,
+        Environment $env,
+        ?AstNode $statement = null,
+    ): never {
+        [$text, $line, $column] = $this->buildPayload(
+            DiagnosticType::ERROR,
+            $message,
+            $env,
+            $statement,
+        );
 
         $this->diagnostics->error($text, $line, $column);
     }

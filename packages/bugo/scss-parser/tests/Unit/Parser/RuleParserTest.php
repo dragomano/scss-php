@@ -38,7 +38,9 @@ function createRuleParserForTest(array $tokens, array $overrides = []): array
 {
     $stream = new TokenStream($tokens);
 
-    $parseValue          = $overrides['parseValue'] ?? static fn(): AstNode => new StringNode('value');
+    $parseValue          = $overrides['parseValue'] ?? static fn(): AstNode => new StringNode(
+        'value',
+    );
     $parseValueModifiers = $overrides['parseValueModifiers'] ?? static fn(): array => [
         'global'    => false,
         'default'   => false,
@@ -100,8 +102,11 @@ function createRuleParserForTest(array $tokens, array $overrides = []): array
             return false;
         }
 
-        public function parseRuleFromSelector(string $selector, int $line = 1, int $column = 1): RuleNode
-        {
+        public function parseRuleFromSelector(
+            string $selector,
+            int $line = 1,
+            int $column = 1,
+        ): RuleNode {
             return ($this->parseRuleFromSelector)($selector, $line, $column);
         }
     };
@@ -295,7 +300,11 @@ describe('RuleParser', function () {
                 'parseCustomPropertyValue' => static fn(): string => 'raw-accent',
             ]);
 
-            $node = $ruleParser->parseDeclarationFromProperty('--accent', 3, 7);
+            $node = $ruleParser->parseDeclarationFromProperty(
+                '--accent',
+                3,
+                7,
+            );
 
             /** @var DeclarationNode $node */
             expect($node)->toBeInstanceOf(DeclarationNode::class)
@@ -378,7 +387,9 @@ describe('RuleParser', function () {
         });
 
         it('parses nested rules', function () {
-            $ast    = $this->parser->parse('.parent { color: red; .child { color: blue; } }')->ast;
+            $ast    = $this->parser->parse(
+                '.parent { color: red; .child { color: blue; } }',
+            )->ast;
             $parent = $ast->children[0];
 
             /** @var RuleNode $parent */
@@ -430,24 +441,27 @@ describe('RuleParser', function () {
                 ->and($rule->selector)->toContain('[type=');
         });
 
-        it('parses attribute selectors with interpolated pseudo-classes in conditional blocks', function () {
-            $ast = $this->parser->parse(<<<'SCSS'
-            @if $state {
-              [data-bs-validate] :#{$state} { color: blue; }
-            }
-            SCSS)->ast;
+        it(
+            'parses attribute selectors with interpolated pseudo-classes in conditional blocks',
+            function () {
+                $ast = $this->parser->parse(<<<'SCSS'
+                @if $state {
+                  [data-bs-validate] :#{$state} { color: blue; }
+                }
+                SCSS)->ast;
 
-            $conditional = $ast->children[0];
+                $conditional = $ast->children[0];
 
-            /** @var IfNode $conditional */
-            expect($conditional)->toBeInstanceOf(IfNode::class);
+                /** @var IfNode $conditional */
+                expect($conditional)->toBeInstanceOf(IfNode::class);
 
-            $rule = $conditional->body[0];
+                $rule = $conditional->body[0];
 
-            /** @var RuleNode $rule */
-            expect($rule)->toBeInstanceOf(RuleNode::class)
-                ->and($rule->selector)->toBe('[data-bs-validate] :#{$state}');
-        });
+                /** @var RuleNode $rule */
+                expect($rule)->toBeInstanceOf(RuleNode::class)
+                    ->and($rule->selector)->toBe('[data-bs-validate] :#{$state}');
+            },
+        );
 
         it('parses top-level likely selectors followed by a block after a colon', function () {
             $ast  = $this->parser->parse('a: { color: red; }')->ast;
@@ -467,19 +481,22 @@ describe('RuleParser', function () {
                 ->and($rule->selector)->toBe('border-color:');
         });
 
-        it('parses top-level non-selector colon syntax ending at eof as a declaration', function () {
-            [$ruleParser] = createRuleParserForTest([
-                ruleParserTestToken(TokenType::IDENTIFIER, 'border-color'),
-                ruleParserTestToken(TokenType::COLON, ':'),
-                ruleParserTestToken(TokenType::EOF),
-            ]);
+        it(
+            'parses top-level non-selector colon syntax ending at eof as a declaration',
+            function () {
+                [$ruleParser] = createRuleParserForTest([
+                    ruleParserTestToken(TokenType::IDENTIFIER, 'border-color'),
+                    ruleParserTestToken(TokenType::COLON, ':'),
+                    ruleParserTestToken(TokenType::EOF),
+                ]);
 
-            $node = $ruleParser->parseRuleOrDeclaration();
+                $node = $ruleParser->parseRuleOrDeclaration();
 
-            /** @var DeclarationNode $node */
-            expect($node)->toBeInstanceOf(DeclarationNode::class)
-                ->and($node->property)->toBe('border-color');
-        });
+                /** @var DeclarationNode $node */
+                expect($node)->toBeInstanceOf(DeclarationNode::class)
+                    ->and($node->property)->toBe('border-color');
+            },
+        );
 
         it('keeps hash tokens when parseRule is called directly', function () {
             [$ruleParser] = createRuleParserForTest([
@@ -573,7 +590,12 @@ describe('RuleParser', function () {
 
         it('parses orphan custom property names as empty declarations', function () {
             [$ruleParser, $stream] = createRuleParserForTest([
-                ruleParserTestToken(TokenType::CSS_VARIABLE, '--orphan', 2, 4),
+                ruleParserTestToken(
+                    TokenType::CSS_VARIABLE,
+                    '--orphan',
+                    2,
+                    4,
+                ),
                 ruleParserTestToken(TokenType::EOF),
             ], [
                 'isInsideBraces' => static fn(): bool => true,
@@ -605,63 +627,75 @@ describe('RuleParser', function () {
                 ->and($node->name)->toBe('color');
         });
 
-        it('restores the token stream when a module variable declaration has no colon', function () {
-            [$ruleParser, $stream] = createRuleParserForTest([
-                ruleParserTestToken(TokenType::IDENTIFIER, 'theme'),
-                ruleParserTestToken(TokenType::DOT, '.'),
-                ruleParserTestToken(TokenType::DOLLAR, '$'),
-                ruleParserTestToken(TokenType::IDENTIFIER, 'color'),
-                ruleParserTestToken(TokenType::EOF),
-            ]);
+        it(
+            'restores the token stream when a module variable declaration has no colon',
+            function () {
+                [$ruleParser, $stream] = createRuleParserForTest([
+                    ruleParserTestToken(TokenType::IDENTIFIER, 'theme'),
+                    ruleParserTestToken(TokenType::DOT, '.'),
+                    ruleParserTestToken(TokenType::DOLLAR, '$'),
+                    ruleParserTestToken(TokenType::IDENTIFIER, 'color'),
+                    ruleParserTestToken(TokenType::EOF),
+                ]);
 
-            expect($ruleParser->parseModuleVarDeclaration())->toBeNull()
-                ->and($stream->getPosition())->toBe(0);
-        });
+                expect($ruleParser->parseModuleVarDeclaration())->toBeNull()
+                    ->and($stream->getPosition())->toBe(0);
+            },
+        );
     });
 
     describe('public helper methods', function () {
-        it('returns false from hasRuleBlockAfterColon and restores the position at eof', function () {
-            [$ruleParser, $stream] = createRuleParserForTest([
-                ruleParserTestToken(TokenType::IDENTIFIER, 'value'),
-                ruleParserTestToken(TokenType::EOF),
-            ]);
+        it(
+            'returns false from hasRuleBlockAfterColon and restores the position at eof',
+            function () {
+                [$ruleParser, $stream] = createRuleParserForTest([
+                    ruleParserTestToken(TokenType::IDENTIFIER, 'value'),
+                    ruleParserTestToken(TokenType::EOF),
+                ]);
 
-            expect($ruleParser->hasRuleBlockAfterColon())->toBeFalse()
-                ->and($stream->getPosition())->toBe(0);
-        });
+                expect($ruleParser->hasRuleBlockAfterColon())->toBeFalse()
+                    ->and($stream->getPosition())->toBe(0);
+            },
+        );
 
-        it('returns false from hasRuleBlockAfterColon when the stream ends without eof', function () {
-            [$ruleParser, $stream] = createRuleParserForTest([
-                ruleParserTestToken(TokenType::IDENTIFIER, 'value'),
-            ]);
+        it(
+            'returns false from hasRuleBlockAfterColon when the stream ends without eof',
+            function () {
+                [$ruleParser, $stream] = createRuleParserForTest([
+                    ruleParserTestToken(TokenType::IDENTIFIER, 'value'),
+                ]);
 
-            expect($ruleParser->hasRuleBlockAfterColon())->toBeFalse()
-                ->and($stream->getPosition())->toBe(0);
-        });
+                expect($ruleParser->hasRuleBlockAfterColon())->toBeFalse()
+                    ->and($stream->getPosition())->toBe(0);
+            },
+        );
     });
 
     describe('comment and selector edge cases', function () {
-        it('treats consecutive silent and loud comments as whitespace in a declaration head', function () {
-            [$ruleParser] = createRuleParserForTest([
-                ruleParserTestToken(TokenType::IDENTIFIER, 'color'),
-                ruleParserTestToken(TokenType::WHITESPACE, ' '),
-                ruleParserTestToken(TokenType::COMMENT_SILENT, 'c'),
-                ruleParserTestToken(TokenType::WHITESPACE, ' '),
-                ruleParserTestToken(TokenType::COMMENT_LOUD, 'd'),
-                ruleParserTestToken(TokenType::COLON, ':'),
-                ruleParserTestToken(TokenType::IDENTIFIER, 'red'),
-                ruleParserTestToken(TokenType::SEMICOLON, ';'),
-                ruleParserTestToken(TokenType::EOF),
-            ], [
-                'isInsideBraces' => static fn(): bool => true,
-            ]);
+        it(
+            'treats consecutive silent and loud comments as whitespace in a declaration head',
+            function () {
+                [$ruleParser] = createRuleParserForTest([
+                    ruleParserTestToken(TokenType::IDENTIFIER, 'color'),
+                    ruleParserTestToken(TokenType::WHITESPACE, ' '),
+                    ruleParserTestToken(TokenType::COMMENT_SILENT, 'c'),
+                    ruleParserTestToken(TokenType::WHITESPACE, ' '),
+                    ruleParserTestToken(TokenType::COMMENT_LOUD, 'd'),
+                    ruleParserTestToken(TokenType::COLON, ':'),
+                    ruleParserTestToken(TokenType::IDENTIFIER, 'red'),
+                    ruleParserTestToken(TokenType::SEMICOLON, ';'),
+                    ruleParserTestToken(TokenType::EOF),
+                ], [
+                    'isInsideBraces' => static fn(): bool => true,
+                ]);
 
-            $node = $ruleParser->parseRuleOrDeclaration();
+                $node = $ruleParser->parseRuleOrDeclaration();
 
-            /** @var DeclarationNode $node */
-            expect($node)->toBeInstanceOf(DeclarationNode::class)
-                ->and($node->property)->toBe('color');
-        });
+                /** @var DeclarationNode $node */
+                expect($node)->toBeInstanceOf(DeclarationNode::class)
+                    ->and($node->property)->toBe('color');
+            },
+        );
 
         it('stops selector accumulation in parseRule at a semicolon', function () {
             [$ruleParser] = createRuleParserForTest([

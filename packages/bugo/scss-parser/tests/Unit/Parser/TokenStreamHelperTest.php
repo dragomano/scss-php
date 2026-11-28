@@ -75,8 +75,12 @@ describe('TokenStreamHelper', function () {
         });
 
         it('returns value as-is for non-HASH token types', function () {
-            expect(TokenStreamHelper::tokenToRawString(TokenType::IDENTIFIER, 'hello'))->toBe('hello')
-                ->and(TokenStreamHelper::tokenToRawString(TokenType::STRING, 'world'))->toBe('world');
+            expect(TokenStreamHelper::tokenToRawString(TokenType::IDENTIFIER, 'hello'))->toBe(
+                'hello',
+            )
+                ->and(TokenStreamHelper::tokenToRawString(TokenType::STRING, 'world'))->toBe(
+                    'world',
+                );
         });
     });
 
@@ -84,7 +88,11 @@ describe('TokenStreamHelper', function () {
         it('increments parenDepth on LPAREN', function () {
             $parenDepth = 0;
             $bracketDepth = 0;
-            TokenStreamHelper::updateNestingDepth(makeToken(TokenType::LPAREN), $parenDepth, $bracketDepth);
+            TokenStreamHelper::updateNestingDepth(
+                makeToken(TokenType::LPAREN),
+                $parenDepth,
+                $bracketDepth,
+            );
 
             expect($parenDepth)->toBe(1)
                 ->and($bracketDepth)->toBe(0);
@@ -93,7 +101,11 @@ describe('TokenStreamHelper', function () {
         it('decrements parenDepth on RPAREN', function () {
             $parenDepth = 2;
             $bracketDepth = 0;
-            TokenStreamHelper::updateNestingDepth(makeToken(TokenType::RPAREN), $parenDepth, $bracketDepth);
+            TokenStreamHelper::updateNestingDepth(
+                makeToken(TokenType::RPAREN),
+                $parenDepth,
+                $bracketDepth,
+            );
 
             expect($parenDepth)->toBe(1);
         });
@@ -101,7 +113,11 @@ describe('TokenStreamHelper', function () {
         it('does not go below 0 on RPAREN', function () {
             $parenDepth = 0;
             $bracketDepth = 0;
-            TokenStreamHelper::updateNestingDepth(makeToken(TokenType::RPAREN), $parenDepth, $bracketDepth);
+            TokenStreamHelper::updateNestingDepth(
+                makeToken(TokenType::RPAREN),
+                $parenDepth,
+                $bracketDepth,
+            );
 
             expect($parenDepth)->toBe(0);
         });
@@ -109,7 +125,11 @@ describe('TokenStreamHelper', function () {
         it('increments bracketDepth on LBRACKET', function () {
             $parenDepth = 0;
             $bracketDepth = 0;
-            TokenStreamHelper::updateNestingDepth(makeToken(TokenType::LBRACKET), $parenDepth, $bracketDepth);
+            TokenStreamHelper::updateNestingDepth(
+                makeToken(TokenType::LBRACKET),
+                $parenDepth,
+                $bracketDepth,
+            );
 
             expect($bracketDepth)->toBe(1)
                 ->and($parenDepth)->toBe(0);
@@ -118,7 +138,11 @@ describe('TokenStreamHelper', function () {
         it('decrements bracketDepth on RBRACKET', function () {
             $parenDepth = 0;
             $bracketDepth = 1;
-            TokenStreamHelper::updateNestingDepth(makeToken(TokenType::RBRACKET), $parenDepth, $bracketDepth);
+            TokenStreamHelper::updateNestingDepth(
+                makeToken(TokenType::RBRACKET),
+                $parenDepth,
+                $bracketDepth,
+            );
 
             expect($bracketDepth)->toBe(0);
         });
@@ -126,7 +150,11 @@ describe('TokenStreamHelper', function () {
         it('does not modify depths for unrelated tokens', function () {
             $parenDepth = 2;
             $bracketDepth = 3;
-            TokenStreamHelper::updateNestingDepth(makeToken(TokenType::IDENTIFIER, 'foo'), $parenDepth, $bracketDepth);
+            TokenStreamHelper::updateNestingDepth(
+                makeToken(TokenType::IDENTIFIER, 'foo'),
+                $parenDepth,
+                $bracketDepth,
+            );
 
             expect($parenDepth)->toBe(2)
                 ->and($bracketDepth)->toBe(3);
@@ -143,28 +171,41 @@ describe('TokenStreamHelper', function () {
 
         it('appends quoted string when quoteStringToken is true', function () {
             $buffer = '';
-            TokenStreamHelper::appendTokenToBuffer($buffer, makeToken(TokenType::STRING, 'hello'), true);
+            TokenStreamHelper::appendTokenToBuffer(
+                $buffer,
+                makeToken(TokenType::STRING, 'hello'),
+                true,
+            );
 
             expect($buffer)->toBe('"hello"');
         });
 
         it('appends unquoted string value when quoteStringToken is false', function () {
             $buffer = '';
-            TokenStreamHelper::appendTokenToBuffer($buffer, makeToken(TokenType::STRING, 'hello'));
+            TokenStreamHelper::appendTokenToBuffer(
+                $buffer,
+                makeToken(TokenType::STRING, 'hello'),
+            );
 
             expect($buffer)->toBe('hello');
         });
 
         it('prepends # for HASH token', function () {
             $buffer = '';
-            TokenStreamHelper::appendTokenToBuffer($buffer, makeToken(TokenType::HASH, 'ff0000'));
+            TokenStreamHelper::appendTokenToBuffer(
+                $buffer,
+                makeToken(TokenType::HASH, 'ff0000'),
+            );
 
             expect($buffer)->toBe('#ff0000');
         });
 
         it('appends identifier value as-is', function () {
             $buffer = 'test';
-            TokenStreamHelper::appendTokenToBuffer($buffer, makeToken(TokenType::IDENTIFIER, 'blue'));
+            TokenStreamHelper::appendTokenToBuffer(
+                $buffer,
+                makeToken(TokenType::IDENTIFIER, 'blue'),
+            );
 
             expect($buffer)->toBe('testblue');
         });
@@ -177,7 +218,12 @@ describe('TokenStreamHelper', function () {
             $depth = 0;
             $token = $stream->current();
 
-            $result = TokenStreamHelper::consumeInterpolationFragment($stream, $buffer, $depth, $token);
+            $result = TokenStreamHelper::consumeInterpolationFragment(
+                $stream,
+                $buffer,
+                $depth,
+                $token,
+            );
 
             expect($result)->toBeTrue()
                 ->and($buffer)->toBe('#{')
@@ -190,7 +236,12 @@ describe('TokenStreamHelper', function () {
             $depth = 1;
             $token = $stream->current();
 
-            $result = TokenStreamHelper::consumeInterpolationFragment($stream, $buffer, $depth, $token);
+            $result = TokenStreamHelper::consumeInterpolationFragment(
+                $stream,
+                $buffer,
+                $depth,
+                $token,
+            );
 
             expect($result)->toBeTrue()
                 ->and($buffer)->toBe('#{$x}')
@@ -203,7 +254,12 @@ describe('TokenStreamHelper', function () {
             $depth = 0;
             $token = $stream->current();
 
-            $result = TokenStreamHelper::consumeInterpolationFragment($stream, $buffer, $depth, $token);
+            $result = TokenStreamHelper::consumeInterpolationFragment(
+                $stream,
+                $buffer,
+                $depth,
+                $token,
+            );
 
             expect($result)->toBeFalse()
                 ->and($buffer)->toBe('');

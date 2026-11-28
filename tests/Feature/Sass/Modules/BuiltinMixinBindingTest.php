@@ -8,17 +8,27 @@ use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
 describe('Builtin mixin references', function () {
-    it('preserves intrinsic identity and executes saved references with ready arguments', function (
-        string $source,
-        array $files,
-        string $expanded,
-        string $compressed,
-        Style $style,
-    ) {
-        $compiler = new Compiler(new CompilerOptions(style: $style), loader: new MemoryLoader($files, '/'));
+    it(
+        'preserves intrinsic identity and executes saved references with ready arguments',
+        function (
+            string $source,
+            array $files,
+            string $expanded,
+            string $compressed,
+            Style $style,
+        ) {
+            $compiler = new Compiler(new CompilerOptions(
+                style: $style,
+            ), loader: new MemoryLoader(
+                $files,
+                '/',
+            ));
 
-        expect($compiler->compileString($source))->toEqualCss($style === Style::EXPANDED ? $expanded : $compressed);
-    })->with([
+            expect($compiler->compileString($source))->toEqualCss(
+                $style === Style::EXPANDED ? $expanded : $compressed,
+            );
+        },
+    )->with([
         'builtin-alias-get-apply' => [
             <<<'SCSS'
             @use "sass:meta"; @use "sass:map"; @use "sass:list"; @use "sass:meta" as tools; $a: tools.get-mixin("apply", $module:"tools"); .audit { accepts: tools.accepts-content($a); equal: $a == meta.get-mixin("apply", $module:"meta"); shown: meta.inspect($a); }

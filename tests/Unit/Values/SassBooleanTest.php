@@ -38,6 +38,8 @@ describe('SassBoolean', function () {
 
     it('__toString() returns css representation', function () {
         expect((new ValueSerializer())->serialize(SassBoolean::fromBool(true)))->toBe('true')
-            ->and((new ValueSerializer())->serialize(SassBoolean::fromBool(false)))->toBe('false');
+            ->and((new ValueSerializer())->serialize(SassBoolean::fromBool(false)))->toBe(
+                'false',
+            );
     });
 });

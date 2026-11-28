@@ -106,8 +106,13 @@ final readonly class Compiler implements CompilerInterface
                 $maps->registerSource($sourceFile, $originalSource, $ast);
             }
 
-            $environment = $this->buildEnvironment($ast, str_contains($source, '@extend'), $importDirectory);
-            $compiled    = $this->compileAst($ast, $environment);
+            $environment = $this->buildEnvironment(
+                $ast,
+                str_contains($source, '@extend'),
+                $importDirectory,
+            );
+
+            $compiled = $this->compileAst($ast, $environment);
 
             $maps->stopCollection();
 
@@ -117,8 +122,11 @@ final readonly class Compiler implements CompilerInterface
         }
     }
 
-    private function buildEnvironment(RootNode $ast, bool $collectExtends, ?string $importDirectory): Environment
-    {
+    private function buildEnvironment(
+        RootNode $ast,
+        bool $collectExtends,
+        ?string $importDirectory,
+    ): Environment {
         $this->runtime->extendsGraph()->finalize($ast, $importDirectory, $collectExtends);
 
         return new Environment(keywordAccess: $this->ctx->session()->keywordAccess);

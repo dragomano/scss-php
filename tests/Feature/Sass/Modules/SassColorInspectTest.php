@@ -246,22 +246,25 @@ describe('Sass Color Module Feature', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('compiles color.is-missing() for hue after color.to-space() lch conversion', function () {
-            $scss = <<<'SCSS'
-            @use "sass:color";
-            .color-is-missing { value: color.is-missing(color.to-space(grey, lch), "hue"); }
-            SCSS;
+        it(
+            'compiles color.is-missing() for hue after color.to-space() lch conversion',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:color";
+                .color-is-missing { value: color.is-missing(color.to-space(grey, lch), "hue"); }
+                SCSS;
 
-            $css = $this->compiler->compileString($scss);
+                $css = $this->compiler->compileString($scss);
 
-            $expected = /** @lang text */ <<<'CSS'
-            .color-is-missing {
-              value: true;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .color-is-missing {
+                  value: true;
+                }
+                CSS;
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
     });
 
     describe('color.is-powerless()', function () {

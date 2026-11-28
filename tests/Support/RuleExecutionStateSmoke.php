@@ -6,7 +6,11 @@ use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\RuleExecutionState;
 
 set_error_handler(static function (int $severity, string $message): never {
-    throw new ErrorException($message, 0, $severity);
+    throw new ErrorException(
+        $message,
+        0,
+        $severity,
+    );
 });
 
 $root = dirname(__DIR__, 2);

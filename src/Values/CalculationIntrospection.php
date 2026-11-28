@@ -13,11 +13,11 @@ use function strtolower;
 
 final readonly class CalculationIntrospection
 {
-    public function __construct(
-        private ValueSerializerInterface $serializer = new ValueSerializer(
-            numberSerializer: new NumberSerializer(inspect: true),
+    public function __construct(private ValueSerializerInterface $serializer = new ValueSerializer(
+        numberSerializer: new NumberSerializer(
+            inspect: true,
         ),
-    ) {}
+    ), ) {}
 
     public function name(SassCalculation $calculation): SassString
     {

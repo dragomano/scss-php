@@ -49,7 +49,11 @@ final readonly class ConfigurableVariableCollector
                     }
                 }
 
-                $forwardedDefaults = $this->collectFromFile($node->path, $depth + 1, $importDirectory);
+                $forwardedDefaults = $this->collectFromFile(
+                    $node->path,
+                    $depth + 1,
+                    $importDirectory,
+                );
 
                 if ($node->prefix !== null && $node->prefix !== '') {
                     $prefixed = [];
@@ -95,12 +99,21 @@ final readonly class ConfigurableVariableCollector
         bool $fromImport = false,
     ): array {
         try {
-            $file = ModulePathResolver::loadFrom($this->loader, $path, $fromImport, $importDirectory);
+            $file = ModulePathResolver::loadFrom(
+                $this->loader,
+                $path,
+                $fromImport,
+                $importDirectory,
+            );
 
             $syntax    = SyntaxDetector::detect($file->path, $file->content);
             $moduleAst = $this->frontend->parse($file->content, $syntax)->ast;
 
-            return $this->collectAtDepth($moduleAst, $depth, dirname($file->path));
+            return $this->collectAtDepth(
+                $moduleAst,
+                $depth,
+                dirname($file->path),
+            );
         } catch (Throwable) {
             return [];
         }

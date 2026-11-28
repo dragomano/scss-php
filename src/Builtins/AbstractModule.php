@@ -71,7 +71,9 @@ abstract class AbstractModule implements ModuleInterface
 
         $this->activeBuiltinContext = $context === null
             ? new BuiltinCallContext(builtinDisplayName: strtolower($name))
-            : ($context->builtinDisplayName === null ? $context->withBuiltinDisplayName(strtolower($name)) : $context);
+            : ($context->builtinDisplayName === null ? $context->withBuiltinDisplayName(
+                strtolower($name),
+            ) : $context);
 
         return $previous;
     }

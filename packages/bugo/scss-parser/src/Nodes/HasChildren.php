@@ -28,7 +28,10 @@ trait HasChildren
                 continue;
             }
 
-            foreach (array_filter($value, static fn(mixed $item): bool => $item instanceof AstNode) as $item) {
+            foreach (array_filter(
+                $value,
+                static fn(mixed $item): bool => $item instanceof AstNode,
+            ) as $item) {
                 $children[] = $item;
             }
         }

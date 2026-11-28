@@ -6,9 +6,12 @@ use Bugo\SCSS\Services\CssPreludeWhitespace;
 
 describe('CssPreludeWhitespace', function () {
     describe('normalize()', function () {
-        it('collapses single-line text and preserves multiline text byte for byte', function (string $input, string $expected) {
-            expect(CssPreludeWhitespace::normalize($input))->toBe($expected);
-        })->with([
+        it(
+            'collapses single-line text and preserves multiline text byte for byte',
+            function (string $input, string $expected) {
+                expect(CssPreludeWhitespace::normalize($input))->toBe($expected);
+            },
+        )->with([
             'empty'                => ['', ''],
             'spaces only'          => [" \t ", ''],
             'single line'          => [" \tfoo   bar\t ", 'foo bar'],
@@ -26,9 +29,12 @@ describe('CssPreludeWhitespace', function () {
     });
 
     describe('collapse()', function () {
-        it('collapses only the four supported whitespace bytes', function (string $input, string $expected) {
-            expect(CssPreludeWhitespace::collapse($input))->toBe($expected);
-        })->with([
+        it(
+            'collapses only the four supported whitespace bytes',
+            function (string $input, string $expected) {
+                expect(CssPreludeWhitespace::collapse($input))->toBe($expected);
+            },
+        )->with([
             'empty' => ['', ''],
             'whitespace only'      => [" \t\n\r ", ''],
             'ordinary text'        => ['foo bar', 'foo bar'],

@@ -57,7 +57,11 @@ describe('SassMapModule', function () {
             ])],
         ]);
 
-        $result = $this->module->call('deep-merge', [$left, $right], []);
+        $result = $this->module->call(
+            'deep-merge',
+            [$left, $right],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and($result->pairs[0]['value'])->toBeInstanceOf(SassMap::class)
@@ -65,40 +69,68 @@ describe('SassMapModule', function () {
     });
 
     it('evaluates deep-remove', function () {
-        $set    = $this->module->call('set', [$this->map, new SassString('nested'), new SassString('x'), new SassNumber(5)], []);
-        $result = $this->module->call('deep-remove', [$set, new SassString('nested'), new SassString('x')], []);
+        $set    = $this->module->call(
+            'set',
+            [$this->map, new SassString('nested'), new SassString('x'), new SassNumber(5)],
+            [],
+        );
+        $result = $this->module->call(
+            'deep-remove',
+            [$set, new SassString('nested'), new SassString('x')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class);
     });
 
     it('evaluates get', function () {
-        $result = $this->module->call('get', [$this->map, new SassString('nested'), new SassString('b')], []);
+        $result = $this->module->call(
+            'get',
+            [$this->map, new SassString('nested'), new SassString('b')],
+            [],
+        );
 
         expect($result->value)->toBe(2);
     });
 
     it('returns null for missing key in get', function () {
-        $result = $this->module->call('get', [$this->map, new SassString('missing')], []);
+        $result = $this->module->call(
+            'get',
+            [$this->map, new SassString('missing')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassNull::class);
     });
 
     it('evaluates has-key', function () {
-        $result = $this->module->call('has-key', [$this->map, new SassString('nested'), new SassString('b')], []);
+        $result = $this->module->call(
+            'has-key',
+            [$this->map, new SassString('nested'), new SassString('b')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassBoolean::class)
             ->and($result->value)->toBeTrue();
     });
 
     it('returns false for missing key in has-key', function () {
-        $result = $this->module->call('has-key', [$this->map, new SassString('missing')], []);
+        $result = $this->module->call(
+            'has-key',
+            [$this->map, new SassString('missing')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassBoolean::class)
             ->and($result->value)->toBeFalse();
     });
 
     it('evaluates keys', function () {
-        $result = $this->module->call('keys', [$this->map], []);
+        $result = $this->module->call(
+            'keys',
+            [$this->map],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassList::class)
             ->and(count($result->items))->toBe(2);
@@ -106,7 +138,11 @@ describe('SassMapModule', function () {
 
     it('evaluates merge (two args)', function () {
         $right  = new SassMap([['key' => new SassString('a'), 'value' => new SassNumber(9)]]);
-        $result = $this->module->call('merge', [$this->map, $right], []);
+        $result = $this->module->call(
+            'merge',
+            [$this->map, $right],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and($result->pairs[0]['value']->value)->toBe(9);
@@ -118,7 +154,11 @@ describe('SassMapModule', function () {
             ['key' => new SassString('c'), 'value' => new SassNumber(8)],
         ]);
 
-        $result = $this->module->call('merge', [$this->map, new SassString('nested'), $patch], []);
+        $result = $this->module->call(
+            'merge',
+            [$this->map, new SassString('nested'), $patch],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and($result->pairs[1]['value'])->toBeInstanceOf(SassMap::class)
@@ -126,28 +166,44 @@ describe('SassMapModule', function () {
     });
 
     it('evaluates remove', function () {
-        $result = $this->module->call('remove', [$this->map, new SassString('a')], []);
+        $result = $this->module->call(
+            'remove',
+            [$this->map, new SassString('a')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and(count($result->pairs))->toBe(1);
     });
 
     it('evaluates remove without keys', function () {
-        $result = $this->module->call('remove', [$this->map], []);
+        $result = $this->module->call(
+            'remove',
+            [$this->map],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and(count($result->pairs))->toBe(2);
     });
 
     it('evaluates set', function () {
-        $result = $this->module->call('set', [$this->map, new SassString('nested'), new SassString('x'), new SassNumber(5)], []);
+        $result = $this->module->call(
+            'set',
+            [$this->map, new SassString('nested'), new SassString('x'), new SassNumber(5)],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and($result->pairs[1]['value'])->toBeInstanceOf(SassMap::class);
     });
 
     it('evaluates values', function () {
-        $result = $this->module->call('values', [$this->map], []);
+        $result = $this->module->call(
+            'values',
+            [$this->map],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassList::class)
             ->and(count($result->items))->toBe(2);
@@ -175,20 +231,36 @@ describe('SassMapModule', function () {
     });
 
     it('returns null when get() traverses into a non-map value', function () {
-        $result = $this->module->call('get', [$this->map, new SassString('a'), new SassString('x')], []);
+        $result = $this->module->call(
+            'get',
+            [$this->map, new SassString('a'), new SassString('x')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassNull::class);
     });
 
     it('returns null when get() misses an intermediate nested key', function () {
-        $result = $this->module->call('get', [$this->map, new SassString('missing'), new SassString('x')], []);
+        $result = $this->module->call(
+            'get',
+            [$this->map, new SassString('missing'), new SassString('x')],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassNull::class);
     });
 
     it('returns key and value lists preserving map order', function () {
-        $keys   = $this->module->call('keys', [$this->map], []);
-        $values = $this->module->call('values', [$this->map], []);
+        $keys   = $this->module->call(
+            'keys',
+            [$this->map],
+            [],
+        );
+        $values = $this->module->call(
+            'values',
+            [$this->map],
+            [],
+        );
 
         expect($keys)->toBeInstanceOf(SassList::class)
             ->and($keys->items[0]->value)->toBe('a')
@@ -208,37 +280,60 @@ describe('SassMapModule', function () {
             ['key' => new SassString('x'), 'value' => new SassNumber(9)],
         ]);
 
-        $result = $this->module->call('merge', [$this->map, new SassString('a'), $patch], []);
+        $result = $this->module->call(
+            'merge',
+            [$this->map, new SassString('a'), $patch],
+            [],
+        );
 
         expect($result)->toBeInstanceOf(SassMap::class)
             ->and($result->pairs[0]['value'])->toBeInstanceOf(SassMap::class)
             ->and($result->pairs[0]['value']->pairs[0]['value']->value)->toBe(9);
     });
 
-    it('returns the original map when deep-remove cannot descend into a scalar or missing path', function () {
-        $scalarPathResult  = $this->module->call('deep-remove', [$this->map, new SassString('a'), new SassString('x')], []);
-        $missingPathResult = $this->module->call('deep-remove', [$this->map, new SassString('missing')], []);
+    it(
+        'returns the original map when deep-remove cannot descend into a scalar or missing path',
+        function () {
+            $scalarPathResult  = $this->module->call(
+                'deep-remove',
+                [$this->map, new SassString('a'), new SassString('x')],
+                [],
+            );
+            $missingPathResult = $this->module->call(
+                'deep-remove',
+                [$this->map, new SassString('missing')],
+                [],
+            );
 
-        expect($scalarPathResult)->toBeInstanceOf(SassMap::class)
-            ->and($scalarPathResult)->toEqual($this->map)
-            ->and($missingPathResult)->toBeInstanceOf(SassMap::class)
-            ->and($missingPathResult)->toEqual($this->map);
-    });
+            expect($scalarPathResult)->toBeInstanceOf(SassMap::class)
+                ->and($scalarPathResult)->toEqual($this->map)
+                ->and($missingPathResult)->toBeInstanceOf(SassMap::class)
+                ->and($missingPathResult)->toEqual($this->map);
+        },
+    );
 
     it('creates nested maps when set() descends through a scalar or missing key', function () {
-        $throughScalar = $this->module->call('set', [
-            $this->map,
-            new SassString('a'),
-            new SassString('x'),
-            new SassNumber(5),
-        ], []);
+        $throughScalar = $this->module->call(
+            'set',
+            [
+                $this->map,
+                new SassString('a'),
+                new SassString('x'),
+                new SassNumber(5),
+            ],
+            [],
+        );
 
-        $throughMissing = $this->module->call('set', [
-            $this->map,
-            new SassString('new'),
-            new SassString('leaf'),
-            new SassNumber(8),
-        ], []);
+        $throughMissing = $this->module->call(
+            'set',
+            [
+                $this->map,
+                new SassString('new'),
+                new SassString('leaf'),
+                new SassNumber(8),
+            ],
+            [],
+        );
 
         expect($throughScalar)->toBeInstanceOf(SassMap::class)
             ->and($throughScalar->pairs[0]['value'])->toBeInstanceOf(SassMap::class)
@@ -261,7 +356,12 @@ describe('SassMapModule', function () {
             rawArguments: [new StringNode('raw-map'), new StringNode('raw-key')],
         );
 
-        $this->module->call('get', [$this->map, new SassString('a')], [], $context);
+        $this->module->call(
+            'get',
+            [$this->map, new SassString('a')],
+            [],
+            $context,
+        );
 
         expect($warnings)->toHaveCount(1)
             ->and($warnings[0])->toContain('map-get() is deprecated')
@@ -280,18 +380,27 @@ describe('SassMapModule', function () {
     });
 
     it('resolves get from named map and key arguments', function () {
-        $result = $this->module->call('get', [], ['map' => $this->map, 'key' => new SassString('a')]);
+        $result = $this->module->call(
+            'get',
+            [],
+            ['map' => $this->map, 'key' => new SassString('a')],
+        );
 
         expect($result->value)->toBe(1);
     });
 
-    it('keeps null keys present and preserves nested maps when merging an empty list', function () {
-        $key = new SassString('key');
-        $nested = new SassMap([['key' => $key, 'value' => SassNull::instance()]]);
-        $map = new SassMap([['key' => $key, 'value' => $nested]]);
-        $right = new SassMap([['key' => $key, 'value' => new SassList(bracketed: true)]]);
+    it(
+        'keeps null keys present and preserves nested maps when merging an empty list',
+        function () {
+            $key = new SassString('key');
+            $nested = new SassMap([['key' => $key, 'value' => SassNull::instance()]]);
+            $map = new SassMap([['key' => $key, 'value' => $nested]]);
+            $right = new SassMap([['key' => $key, 'value' => new SassList(bracketed: true)]]);
 
-        expect($this->module->call('has-key', [$map, $key, $key], [])->value)->toBeTrue()
-            ->and($this->module->call('deep-merge', [$map, $right], [])->get($key))->toBe($nested);
-    });
+            expect($this->module->call('has-key', [$map, $key, $key], [])->value)->toBeTrue()
+                ->and($this->module->call('deep-merge', [$map, $right], [])->get($key))->toBe(
+                    $nested,
+                );
+        },
+    );
 });

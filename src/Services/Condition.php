@@ -49,11 +49,20 @@ final readonly class Condition
         private ColorValueConverter $colors = new ColorValueConverter(),
     ) {}
 
-    public function evaluate(string $condition, Environment $env, ?int $line = null, ?AstNode $origin = null): bool
-    {
+    public function evaluate(
+        string $condition,
+        Environment $env,
+        ?int $line = null,
+        ?AstNode $origin = null,
+    ): bool {
         $parsed = $this->parse($condition);
 
-        return $this->evaluateParsed($parsed, $env, $line, $this->parser->sourceFor($origin, $condition));
+        return $this->evaluateParsed(
+            $parsed,
+            $env,
+            $line,
+            $this->parser->sourceFor($origin, $condition),
+        );
     }
 
     /**
@@ -218,8 +227,12 @@ final readonly class Condition
     /**
      * @param array<string, mixed> $condition
      */
-    private function evaluateParsed(array $condition, Environment $env, ?int $line, ?SourceSpan $source): bool
-    {
+    private function evaluateParsed(
+        array $condition,
+        Environment $env,
+        ?int $line,
+        ?SourceSpan $source,
+    ): bool {
         $type = 'empty';
         if (isset($condition['text']) && is_string($condition['text'])) {
             $source = $this->parser->locate($condition['text'], $source);
@@ -239,7 +252,16 @@ final readonly class Condition
             $offset = 0;
 
             foreach ($orItems as $item) {
-                if ($this->evaluateParsed($item, $env, $line, $this->nextConditionSource($item, $source, $offset))) {
+                if ($this->evaluateParsed(
+                    $item,
+                    $env,
+                    $line,
+                    $this->nextConditionSource(
+                        $item,
+                        $source,
+                        $offset,
+                    ),
+                )) {
                     return true;
                 }
             }
@@ -253,7 +275,16 @@ final readonly class Condition
             $offset = 0;
 
             foreach ($andItems as $item) {
-                if (! $this->evaluateParsed($item, $env, $line, $this->nextConditionSource($item, $source, $offset))) {
+                if (! $this->evaluateParsed(
+                    $item,
+                    $env,
+                    $line,
+                    $this->nextConditionSource(
+                        $item,
+                        $source,
+                        $offset,
+                    ),
+                )) {
                     return false;
                 }
             }
@@ -269,7 +300,12 @@ final readonly class Condition
                 $innerCondition = $condition['item'];
             }
 
-            return ! $this->evaluateParsed($innerCondition, $env, $line, $source?->slice(4));
+            return ! $this->evaluateParsed(
+                $innerCondition,
+                $env,
+                $line,
+                $source?->slice(4),
+            );
         }
 
         if ($type === 'comparison') {
@@ -290,7 +326,12 @@ final readonly class Condition
             }
 
             $left  = $this->resolveValue($leftRaw, $env, $line, $source);
-            $right = $this->resolveValue($rightRaw, $env, $line, $source?->slice(strlen($leftRaw)));
+            $right = $this->resolveValue(
+                $rightRaw,
+                $env,
+                $line,
+                $source?->slice(strlen($leftRaw)),
+            );
 
             return $this->comparator->compare($left, $operator, $right);
         }
@@ -307,8 +348,11 @@ final readonly class Condition
     }
 
     /** @param array<string, mixed> $condition */
-    private function nextConditionSource(array $condition, ?SourceSpan $source, int &$offset): ?SourceSpan
-    {
+    private function nextConditionSource(
+        array $condition,
+        ?SourceSpan $source,
+        int &$offset,
+    ): ?SourceSpan {
         return isset($condition['text']) && is_string($condition['text'])
             ? $this->parser->nextSpan($condition['text'], $source, $offset)
             : $source;
@@ -357,7 +401,9 @@ final readonly class Condition
         $value = trim($raw);
 
         if ($value === '&') {
-            return ParentSelectorValue::fromSelector($env->getCurrentScope()->ruleExecutionState()->parentSelector());
+            return ParentSelectorValue::fromSelector(
+                $env->getCurrentScope()->ruleExecutionState()->parentSelector(),
+            );
         }
 
         $startsWithVariable = str_starts_with($value, '$');
@@ -413,7 +459,11 @@ final readonly class Condition
             $operator       = null;
             $operatorLength = 0;
 
-            if ((in_array($char, ['=', '!', '<', '>'], true)) && $i + 1 < $length && $condition[$i + 1] === '=') {
+            if ((in_array(
+                $char,
+                ['=', '!', '<', '>'],
+                true,
+            )) && $i + 1 < $length && $condition[$i + 1] === '=') {
                 $operator       = $char . '=';
                 $operatorLength = 2;
             } elseif ($char === '<' || $char === '>') {

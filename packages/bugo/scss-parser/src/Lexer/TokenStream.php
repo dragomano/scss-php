@@ -152,12 +152,16 @@ final class TokenStream
             $tokenType = $this->tokens[$position]->type;
 
             if (
-                ! in_array($tokenType, [
-                    TokenType::WHITESPACE,
-                    TokenType::COMMENT_SILENT,
-                    TokenType::COMMENT_LOUD,
-                    TokenType::COMMENT_PRESERVED,
-                ], true)
+                ! in_array(
+                    $tokenType,
+                    [
+                        TokenType::WHITESPACE,
+                        TokenType::COMMENT_SILENT,
+                        TokenType::COMMENT_LOUD,
+                        TokenType::COMMENT_PRESERVED,
+                    ],
+                    true,
+                )
             ) {
                 break;
             }

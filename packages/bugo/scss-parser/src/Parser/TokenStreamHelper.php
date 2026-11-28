@@ -130,7 +130,10 @@ final class TokenStreamHelper
 
         if ($quoteStringToken && $token->type === TokenType::STRING) {
             $buffer .= '"'
-                . ($token->rawValue ?? StringEscapeDecoder::encodeQuotedContent($token->value, '"'))
+                . ($token->rawValue ?? StringEscapeDecoder::encodeQuotedContent(
+                    $token->value,
+                    '"',
+                ))
                 . '"';
 
             return;
@@ -266,7 +269,11 @@ final class TokenStreamHelper
         return self::readRawUntil(
             $stream,
             fn(Token $token): bool => $token->type === TokenType::IDENTIFIER
-                && in_array($token->value, $keywords, true),
+                && in_array(
+                    $token->value,
+                    $keywords,
+                    true,
+                ),
         );
     }
 

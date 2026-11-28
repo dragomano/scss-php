@@ -119,13 +119,25 @@ describe('TokenStream', function () {
 
     it('reports the unexpected token source position', function () {
         $stream = new TokenStream([
-            new Token(TokenType::SEMICOLON, ';', 2, 8),
-            new Token(TokenType::EOF, '', 2, 9),
+            new Token(
+                TokenType::SEMICOLON,
+                ';',
+                2,
+                8,
+            ),
+            new Token(
+                TokenType::EOF,
+                '',
+                2,
+                9,
+            ),
         ]);
 
         expect(fn() => $stream->expect(TokenType::STRING))
             ->toThrow(function (UnexpectedTokenException $exception) {
-                expect($exception->getMessage())->toBe('Expected STRING, got SEMICOLON at line 2')
+                expect($exception->getMessage())->toBe(
+                    'Expected STRING, got SEMICOLON at line 2',
+                )
                     ->and($exception->sourceLine)->toBe(2)
                     ->and($exception->sourceColumn)->toBe(8);
             });

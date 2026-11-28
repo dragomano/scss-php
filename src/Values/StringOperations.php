@@ -137,7 +137,11 @@ final class StringOperations
         }
 
         foreach ($haystack as $index => $_) {
-            if (array_slice($haystack, $index, count($needle)) === $needle) {
+            if (array_slice(
+                $haystack,
+                $index,
+                count($needle),
+            ) === $needle) {
                 return $index;
             }
         }

@@ -18,18 +18,35 @@ final class ListSerializer
         string $separator = 'space',
         bool $bracketed = false,
     ): string {
-        return self::serializeItems(self::filterNullItems($items), $separator, $bracketed, '()');
+        return self::serializeItems(
+            self::filterNullItems($items),
+            $separator,
+            $bracketed,
+            '()',
+        );
     }
 
     /** @param list<string> $items */
-    public static function serializeCss(array $items, string $separator = 'space', bool $bracketed = false): string
-    {
-        return self::serializeItems(self::filterNullItems($items, true), $separator, $bracketed, '');
+    public static function serializeCss(
+        array $items,
+        string $separator = 'space',
+        bool $bracketed = false,
+    ): string {
+        return self::serializeItems(
+            self::filterNullItems($items, true),
+            $separator,
+            $bracketed,
+            '',
+        );
     }
 
     /** @param list<string> $items */
-    private static function serializeItems(array $items, string $separator, bool $bracketed, string $emptyValue): string
-    {
+    private static function serializeItems(
+        array $items,
+        string $separator,
+        bool $bracketed,
+        string $emptyValue,
+    ): string {
         if ($items === [] && ! $bracketed) {
             return $emptyValue;
         }
@@ -79,8 +96,10 @@ final class ListSerializer
      * @param list<string> $items
      * @return list<string>
      */
-    private static function filterNullItems(array $items, bool $preserveLiteralNull = false): array
-    {
+    private static function filterNullItems(
+        array $items,
+        bool $preserveLiteralNull = false,
+    ): array {
         $filtered = [];
 
         foreach ($items as $item) {

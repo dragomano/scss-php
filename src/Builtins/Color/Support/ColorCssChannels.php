@@ -51,8 +51,12 @@ final class ColorCssChannels
     {
         foreach ($channels as $channel) {
             if (
-                ($channel < 0.0 && ! self::withinCanonicalPrecision($channel, 0.0))
-                || ($channel > 255.0 && ! self::withinCanonicalPrecision($channel, 255.0))
+                ($channel < 0.0
+                    && ! self::withinCanonicalPrecision($channel, 0.0))
+                || (
+                    $channel > 255.0
+                    && ! self::withinCanonicalPrecision($channel, 255.0)
+                )
             ) {
                 return true;
             }
