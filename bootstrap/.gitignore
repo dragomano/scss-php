@@ -1,0 +1,7 @@
+/*
+!/.gitignore
+!/README.md
+!/compile.php
+!/v[456]/
+/v[456]/*
+!/v[456]/composer.json
