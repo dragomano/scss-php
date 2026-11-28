@@ -69,10 +69,12 @@ final class ParsingSession implements
         $origin   = null;
 
         if ($tracking !== null) {
-            $locate = $tracking->positionAt;
+            if ($positions !== null) {
+                $positionAt = $positions->positionAt(...);
+            } else {
+                $locate = $tracking->positionAt;
 
-            $positionAt = $positions === null
-                ? static function (int $offset) use ($source, $inlinePrefixLength, $locate): SourcePosition {
+                $positionAt = static function (int $offset) use ($source, $inlinePrefixLength, $locate): SourcePosition {
                     if ($locate !== null) {
                         return $locate(max(0, $offset - $inlinePrefixLength));
                     }
@@ -84,8 +86,8 @@ final class ParsingSession implements
                         substr_count($prefix, "\n") + 1,
                         $offset - (int) $newline + 1,
                     );
-                }
-            : $positions->positionAt(...);
+                };
+            }
 
             $origin = new SourceSpan(
                 $source,
