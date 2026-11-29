@@ -615,7 +615,7 @@ final class SassMetaModule extends AbstractModule
             $scope->getGlobalScope(),
             $name,
             $context,
-        ), );
+        ));
     }
 
     /**
@@ -823,7 +823,7 @@ final class SassMetaModule extends AbstractModule
             $scope,
             $name,
             $context,
-        ), );
+        ));
     }
 
     /**

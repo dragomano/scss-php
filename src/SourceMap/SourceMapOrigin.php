@@ -8,5 +8,8 @@ use Bugo\SCSS\Nodes\SourcePosition;
 
 final readonly class SourceMapOrigin
 {
-    public function __construct(public SourcePosition $position, public int $sourceIndex = 0) {}
+    public function __construct(
+        public SourcePosition $position,
+        public int $sourceIndex = 0,
+    ) {}
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Output;
 
-use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\CalculationValueValidator;
 use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassList;
@@ -20,11 +19,11 @@ use function str_replace;
 
 final readonly class ValueInspector
 {
-    public function __construct(private ValueSerializerInterface $serializer = new ValueSerializer(
-        numberSerializer: new NumberSerializer(
-            inspect: true,
+    public function __construct(
+        private ValueSerializerInterface $serializer = new ValueSerializer(
+            numberSerializer: new NumberSerializer(inspect: true),
         ),
-    ), ) {}
+    ) {}
 
     public function inspect(SassValue $value): string
     {
@@ -54,7 +53,7 @@ final readonly class ValueInspector
             CalculationValueValidator::validate($value);
         }
 
-        return $this->serializer->serialize($value, Style::EXPANDED);
+        return $this->serializer->serialize($value);
     }
 
     private function inspectList(SassList $list): string

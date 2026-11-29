@@ -97,11 +97,10 @@ final readonly class ValueFactory
             }
 
             if ($node instanceof ArgumentListNode) {
-                $keywords = [];
-
-                foreach ($node->keywords as $name => $value) {
-                    $keywords[$name] = $this->fromAst($value, $formatter);
-                }
+                $keywords = array_map(
+                    fn($value): SassValue => $this->fromAst($value, $formatter),
+                    $node->keywords,
+                );
 
                 return new SassArgumentList(
                     $items,

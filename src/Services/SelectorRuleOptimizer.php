@@ -6,7 +6,6 @@ namespace Bugo\SCSS\Services;
 
 use function count;
 use function ctype_alpha;
-use function ctype_digit;
 use function explode;
 use function implode;
 use function ltrim;
@@ -264,15 +263,13 @@ final class SelectorRuleOptimizer
         while ($index < $length) {
             $char = $trimmed[$index];
 
-            if (ctype_alpha($char) || ctype_digit($char) || $char === '-') {
-                $property .= $char;
-
-                $index++;
-
-                continue;
+            if (! ctype_alpha($char) && $char !== '-' && ($char < '0' || $char > '9')) {
+                break;
             }
 
-            break;
+            $property .= $char;
+
+            $index++;
         }
 
         while ($index < $length && $trimmed[$index] === ' ') {

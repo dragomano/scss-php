@@ -170,7 +170,15 @@ final class CompilerRuntimeFactory
 
     private ?PlainCssRenderer $plainCssRenderer = null;
 
-    /** @param (Closure(ExtendsResolver, RootNode, Environment, string): void)|null $collectModule */
+    /**
+     * @param CompilerContext $ctx
+     * @param CompilerOptions $options
+     * @param LoaderInterface $loader
+     * @param ExpressionParserInterface&StylesheetParserInterface $parser
+     * @param LoggerInterface $logger
+     * @param (Closure(ExtendsResolver, RootNode, Environment, string): void)|null $collectModule
+     * @return CompilerRuntime
+     */
     public static function create(
         CompilerContext $ctx,
         CompilerOptions $options,
@@ -220,7 +228,14 @@ final class CompilerRuntimeFactory
         );
     }
 
-    /** @param (Closure(ExtendsResolver, RootNode, Environment, string): void)|null $collectModule */
+    /**
+     * @param CompilerContext $ctx
+     * @param CompilerOptions $options
+     * @param LoaderInterface $loader
+     * @param ExpressionParserInterface&StylesheetParserInterface $parser
+     * @param LoggerInterface $logger
+     * @param (Closure(ExtendsResolver, RootNode, Environment, string): void)|null $collectModule
+     */
     private function __construct(
         private readonly CompilerContext $ctx,
         private readonly CompilerOptions $options,

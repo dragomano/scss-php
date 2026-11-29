@@ -541,6 +541,10 @@ final readonly class ExtendsGraphResolver
             Environment $env,
             string $moduleId,
         ) use ($state, &$graph, &$rootSnapshot, &$active): void {
+            // Psalm widens literal true values in arrays captured by reference.
+            /** @var ModuleGraph $graph */
+            /** @var CollectionSnapshot $rootSnapshot */
+
             if (isset($active[$moduleId])) {
                 throw ModuleResolutionException::circularDependency($moduleId);
             }
@@ -808,6 +812,7 @@ final readonly class ExtendsGraphResolver
      * @param AstNode $node
      * @param list<array{0: string, 1: bool, 2: bool}> $paths
      * @param array<string, true> $seen
+     * @param string|null $importDirectory
      */
     private function collectNestedDependencies(
         AstNode $node,

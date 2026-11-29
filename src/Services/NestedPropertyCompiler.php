@@ -90,6 +90,7 @@ final readonly class NestedPropertyCompiler
         ?string $baseValue,
         ?RuleNode $origin,
     ): string {
+        $chunk            = '';
         $output           = '';
         $prefix           = $this->render->indentPrefix($indent);
         $hasOutput        = false;
@@ -302,7 +303,6 @@ final readonly class NestedPropertyCompiler
 
             if (
                 $child instanceof CommentNode
-                && $lastRenderedLine !== null
                 && $child->layoutLine() === $lastRenderedLine
             ) {
                 $this->render->appendChunk(
@@ -345,7 +345,7 @@ final readonly class NestedPropertyCompiler
             return $this->render->trimAndAdjustState($this->dispatcher->compileWithContext(
                 $child,
                 new TraversalContext($env, $indent),
-            ), );
+            ));
         } finally {
             $outputState->nestedPropertyName = $previousProperty;
         }

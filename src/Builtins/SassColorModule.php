@@ -269,7 +269,7 @@ final class SassColorModule extends AbstractModule
                 'is-powerless' => SassBoolean::fromBool($color->isPowerless($this->requireText(
                     $args[1],
                     $name,
-                ), $this->optionalText($args[2] ?? null, $name)), ),
+                ), $this->optionalText($args[2] ?? null, $name))),
                 'is-in-gamut' => SassBoolean::fromBool(
                     $color->isInGamut($this->optionalText($args[1] ?? null, $name)),
                 ),
@@ -870,7 +870,7 @@ final class SassColorModule extends AbstractModule
                     $rgb->channels[1] ?? 0.0,
                     $rgb->channels[2] ?? 0.0,
                     $rgb->alpha ?? 0.0,
-                ), ),
+                )),
             );
 
             $current = $channel === 'lightness' ? $hsl->lValue() : $hsl->sValue();

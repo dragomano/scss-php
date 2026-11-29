@@ -983,10 +983,9 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param ExtensionStore $store
-     * @param Complex $complex
-     * @param ExtensionMap $extensionsMap
-     * @param string $context
+     * @psalm-param ExtensionStore $store
+     * @psalm-param Complex $complex
+     * @psalm-param ExtensionMap $extensionsMap
      * @return array<int, Complex>|null
      */
     private function extendSingleComplex(
@@ -1675,7 +1674,7 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param Complex $complex
+     * @psalm-param Complex $complex
      */
     private function complexKey(array $complex): string
     {
@@ -1683,7 +1682,7 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param Complex $complex
+     * @psalm-param Complex $complex
      */
     private function isUselessComplex(array $complex): bool
     {
@@ -1714,7 +1713,7 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param Complex $complex
+     * @psalm-param Complex $complex
      */
     private function structuralSpecificity(array $complex): int
     {
@@ -1827,8 +1826,7 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param Complex $complex
-     * @param string $combinators
+     * @psalm-param Complex $complex
      * @return Complex
      */
     private function withAdditionalCombinators(array $complex, string $combinators): array
@@ -1851,7 +1849,7 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param Complex $complex
+     * @psalm-param Complex $complex
      */
     private function isComplexInvisible(array $complex): bool
     {
@@ -1865,7 +1863,7 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param Complex $complex
+     * @psalm-param Complex $complex
      * @return list<string>
      */
     private function simpleSelectorsRecursive(array $complex): array
@@ -1896,7 +1894,7 @@ final readonly class ExtendsResolver
     }
 
     /**
-     * @param Complex $complex
+     * @psalm-param Complex $complex
      */
     private function singleSimpleOfComplex(array $complex): ?string
     {
@@ -2427,7 +2425,7 @@ final readonly class ExtendsResolver
                     $node->contentBlock,
                     $node->contentArguments,
                     $caller,
-                ), );
+                ));
 
                 if ($module !== null) {
                     $scope->setModuleGlobalTarget($module);

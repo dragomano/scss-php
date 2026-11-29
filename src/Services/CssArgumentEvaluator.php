@@ -152,15 +152,11 @@ final readonly class CssArgumentEvaluator
                 );
             }
 
-            $keywords = [];
-
-            foreach ($node->keywords as $name => $keyword) {
-                $keywords[$name] = $this->evaluateFallbackCssArgument(
-                    $keyword,
-                    $env,
-                    $this->valueEvaluator,
-                );
-            }
+            $keywords = array_map(fn($keyword): SassValue => $this->evaluateFallbackCssArgument(
+                $keyword,
+                $env,
+                $this->valueEvaluator,
+            ), $node->keywords);
 
             return new SassArgumentList($items, $node->separator, $node->bracketed, $keywords);
         }

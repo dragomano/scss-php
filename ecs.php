@@ -26,6 +26,16 @@ return ECSConfig::configure()
         __DIR__ . '/src',
         __DIR__ . '/tests',
     ])
+    ->withSkip([
+        LineLengthFixer::class => [
+            __DIR__ . '/src/CompilerVisitor.php',
+            __DIR__ . '/src/Values/CalculationSimplifier.php',
+        ],
+        RequireMultiLineCallSniff::class => [
+            __DIR__ . '/src/CompilerVisitor.php',
+            __DIR__ . '/src/Values/CalculationSimplifier.php',
+        ],
+    ])
     ->withSpacing(lineEnding: "\n")
     ->withPreparedSets(perCs: true)
     ->withRules([

@@ -168,7 +168,6 @@ final readonly class CssFunctionResultBuilder
                 $argument,
                 Style::EXPANDED,
                 $serializeValue,
-                true,
             );
         }
 

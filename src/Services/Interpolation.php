@@ -274,7 +274,7 @@ final readonly class Interpolation
                 $expr,
                 $staticStart,
                 $index - $staticStart,
-            ), );
+            ));
 
             $start         = $index + 2;
             $lengthOfInner = $cursor - $start - 1;
@@ -293,7 +293,7 @@ final readonly class Interpolation
             $expr,
             $staticStart,
             $length - 1 - $staticStart,
-        ), );
+        ));
 
         return $result;
     }

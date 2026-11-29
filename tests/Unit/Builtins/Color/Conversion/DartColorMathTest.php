@@ -112,11 +112,6 @@ describe('DartColorMath', function () {
             ->and($this->math->fuzzyEquals(2e15, 2e15 + 1.0))->toBeFalse();
     });
 
-    it('detects fuzzy integers', function () {
-        expect($this->math->fuzzyIsInt(255.00000000000003))->toBeTrue()
-            ->and($this->math->fuzzyIsInt(255.5))->toBeFalse();
-    });
-
     it('computes srgb to hsl and hwb with the dart formulas', function () {
         [$hue, $saturation, $lightness] = $this->math->srgbToHsl(
             1.0,

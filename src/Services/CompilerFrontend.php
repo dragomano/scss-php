@@ -24,7 +24,11 @@ use function strpos;
 
 final readonly class CompilerFrontend implements ExpressionParserInterface
 {
-    /** @param (Closure(): SourceMapState)|null $sourceMaps */
+    /**
+     * @param ExpressionParserInterface&StylesheetParserInterface $parser
+     * @param (Closure(): SourceMapState)|null $sourceMaps
+     * @param SourceMapBuilder $mapping
+     */
     public function __construct(
         private StylesheetParserInterface&ExpressionParserInterface $parser,
         private ?Closure $sourceMaps = null,

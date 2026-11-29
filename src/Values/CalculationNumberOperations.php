@@ -172,6 +172,8 @@ final class CalculationNumberOperations
 
     /**
      * @param 'sin'|'cos'|'tan' $name
+     * @param int|float $number
+     * @param string|null $unit
      * @return NumberOperand|null
      */
     public static function trigonometric(string $name, int|float $number, ?string $unit): ?array
@@ -199,6 +201,7 @@ final class CalculationNumberOperations
 
     /**
      * @param 'asin'|'acos'|'atan' $name
+     * @param int|float $number
      * @return NumberOperand
      */
     public static function inverseTrigonometric(string $name, int|float $number): array

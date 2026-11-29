@@ -8,7 +8,14 @@ use Closure;
 
 final readonly class OutputProfileRules
 {
-    /** @param (Closure(string): string)|null $transformCss */
+    /**
+     * @param bool $compactCssFunctions
+     * @param bool $quantizeColors
+     * @param bool $reduceDeclarations
+     * @param (Closure(string): string)|null $transformCss
+     * @param bool $canonicalCompressedSyntax
+     * @param bool $dartSassCompatibility
+     */
     public function __construct(
         public bool $compactCssFunctions = false,
         public bool $quantizeColors = false,

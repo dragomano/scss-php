@@ -13,6 +13,7 @@ use Throwable;
 final readonly class ModulePathResolver
 {
     /**
+     * @param LoaderInterface $loader
      * @param Closure(string): ?LoadedFile $prefetchedFile
      * @param (Closure(): ?string)|null $importDirectory
      */

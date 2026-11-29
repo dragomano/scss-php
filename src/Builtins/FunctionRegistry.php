@@ -670,7 +670,10 @@ final class FunctionRegistry
             }
         }
 
-        return $this->globalAliases[$functionName] ?? null;
+        // Psalm keeps the earlier "not set" narrowing of the property across method calls.
+        $aliases = $this->globalAliases;
+
+        return $aliases[$functionName] ?? null;
     }
 
     private function withBuiltinDisplayName(

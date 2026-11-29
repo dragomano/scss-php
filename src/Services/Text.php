@@ -415,7 +415,7 @@ final readonly class Text
                 $condition,
                 $index + 1,
                 $closePos - $index - 1,
-            ), );
+            ));
 
             $result .= $this->isWrappedBySingleOuterParentheses(trim($inner))
                 ? trim($inner)
@@ -616,7 +616,7 @@ final readonly class Text
             ),
             $env,
             $origin,
-        ), );
+        ));
 
         foreach ($protected as $sentinel => $text) {
             $normalized = str_replace('(' . $sentinel . ')', '(' . $text . ')', $normalized);
@@ -1660,7 +1660,7 @@ final readonly class Text
                         $prelude,
                         $index + 1,
                         $close - $index - 1,
-                    ), );
+                    ));
 
                     $collapsed = $this->collapseNegatedGroupContent($inner);
 

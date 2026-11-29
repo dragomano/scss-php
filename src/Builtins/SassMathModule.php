@@ -273,7 +273,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param 'sin'|'cos'|'tan' $name
      * @param array<int, SassValue> $positional
-     * @throws SassThrowable
+     * @return SassValue
      */
     private function trigonometric(string $name, array $positional): SassValue
     {
@@ -307,7 +307,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param 'asin'|'acos'|'atan' $name
      * @param array<int, SassValue> $positional
-     * @throws SassThrowable
+     * @return SassValue
      */
     private function inverseTrigonometric(string $name, array $positional): SassValue
     {

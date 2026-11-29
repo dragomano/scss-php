@@ -7,17 +7,16 @@ namespace Bugo\SCSS\Values;
 use Bugo\SCSS\Output\NumberSerializer;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Output\ValueSerializerInterface;
-use Bugo\SCSS\Style;
 
 use function strtolower;
 
 final readonly class CalculationIntrospection
 {
-    public function __construct(private ValueSerializerInterface $serializer = new ValueSerializer(
-        numberSerializer: new NumberSerializer(
-            inspect: true,
+    public function __construct(
+        private ValueSerializerInterface $serializer = new ValueSerializer(
+            numberSerializer: new NumberSerializer(inspect: true),
         ),
-    ), ) {}
+    ) {}
 
     public function name(SassCalculation $calculation): SassString
     {
@@ -36,7 +35,7 @@ final readonly class CalculationIntrospection
             $arguments[] = ($argument instanceof SassCalculationOperation
                 || $argument instanceof SassCalculationSequence
                 || $argument instanceof SassCssFunction)
-                ? new SassString($this->serializer->serialize($argument, Style::EXPANDED))
+                ? new SassString($this->serializer->serialize($argument))
                 : $argument;
         }
 

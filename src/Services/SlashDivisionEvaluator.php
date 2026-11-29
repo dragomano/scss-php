@@ -31,7 +31,7 @@ final readonly class SlashDivisionEvaluator implements AstValueEvaluatorInterfac
             $node,
             $env,
             $this->options ?? EvaluationOptions::default(),
-        ), );
+        ));
     }
 
     public function applySlashArithmetic(SassValue $evaluated): SassValue

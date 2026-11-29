@@ -23,13 +23,11 @@ final readonly class MediaQueryMerger
             $outer,
             [','],
             handleQuotes: true,
-            trim: true,
         );
         $innerParts = $this->tokenizer->splitAtTopLevel(
             $inner,
             [','],
             handleQuotes: true,
-            trim: true,
         );
 
         if ($outerParts === []) {

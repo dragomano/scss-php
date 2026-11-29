@@ -105,7 +105,11 @@ final readonly class ColorChannelSchema
         return $space === 'xyz-d65' ? 'xyz' : $space;
     }
 
-    /** @return 0|1|2|3|null */
+    /**
+     * @param string $functionName
+     * @param string $channelName
+     * @return 0|1|2|3|null
+     */
     public function indexForChannel(string $functionName, string $channelName): ?int
     {
         return self::FUNCTION_CHANNELS[$functionName][$channelName] ?? null;
@@ -127,7 +131,11 @@ final readonly class ColorChannelSchema
         return str_starts_with($space, 'xyz') ? ['x', 'y', 'z'] : ['red', 'green', 'blue'];
     }
 
-    /** @return 0|1|2|3|null */
+    /**
+     * @param string $space
+     * @param string $channel
+     * @return 0|1|2|3|null
+     */
     public function indexForSpace(string $space, string $channel): ?int
     {
         if (isset(self::FUNCTION_CHANNELS[$space])) {

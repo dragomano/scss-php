@@ -213,7 +213,7 @@ final class CssCommentRemover
                     $text,
                     $close + 2,
                     $end - $close - 2,
-                ), ) === '') {
+                )) === '') {
                     $open = $i;
                 }
 

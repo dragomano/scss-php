@@ -526,11 +526,6 @@ final readonly class DartColorMath
             || round($number1 * 1e11) === round($number2 * 1e11);
     }
 
-    public function fuzzyIsInt(float $number): bool
-    {
-        return $this->fuzzyEquals($number, round($number));
-    }
-
     public function normalizeHue(float $hue, bool $invert = false): float
     {
         return $this->positiveModulo(

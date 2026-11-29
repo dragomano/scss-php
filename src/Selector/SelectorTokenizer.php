@@ -886,7 +886,7 @@ final readonly class SelectorTokenizer
                     $index,
                     '[',
                     ']',
-                ), );
+                ));
 
                 continue;
             }
@@ -2654,7 +2654,7 @@ final readonly class SelectorTokenizer
                     $index,
                     '[',
                     ']',
-                ), );
+                ));
 
                 continue;
             }

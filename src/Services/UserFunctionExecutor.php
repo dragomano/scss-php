@@ -52,45 +52,67 @@ final readonly class UserFunctionExecutor
         $depth->enter('@function');
 
         try {
-            $callScope = $env->getCurrentScope();
-
-            $env->enterScope($function->closureScope, $function->importDirectory);
-            $env->getCurrentScope()->markAsCallableBody();
-
-            $currentScope   = $env->getCurrentScope();
-            $parentSelector = $callScope->ruleExecutionState()->parentSelector();
-
-            if ($parentSelector !== null) {
-                $currentScope->ruleExecutionState()->setParentSelector($parentSelector);
-            }
-
-            try {
-                $rest = $this->parameterBinder->bind(
-                    $function->arguments,
-                    $positional,
-                    $named,
-                    $currentScope,
-                    fn(AstNode $defaultValue): SassValue => $this->valueEvaluator->evaluate(
-                        $defaultValue,
-                        $env,
-                    ),
-                    $restSeparator,
-                );
-
-                $result = $this->runStatements($function->body, $env);
-
-                if ($result !== null) {
-                    $env->keywordAccess->requireUsed($rest);
-
-                    return $result;
-                }
-            } finally {
-                $env->exitScope();
-            }
-
-            throw new FunctionReturnValueException($name);
+            return $this->runInCallableScope(
+                $name,
+                $function,
+                $positional,
+                $named,
+                $env,
+                $restSeparator,
+            );
         } finally {
             $depth->leave();
+        }
+    }
+
+    /**
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
+     */
+    private function runInCallableScope(
+        string $name,
+        CallableDefinition $function,
+        array $positional,
+        array $named,
+        Environment $env,
+        string $restSeparator,
+    ): SassValue {
+        $callScope = $env->getCurrentScope();
+
+        $env->enterScope($function->closureScope, $function->importDirectory);
+        $env->getCurrentScope()->markAsCallableBody();
+
+        $currentScope   = $env->getCurrentScope();
+        $parentSelector = $callScope->ruleExecutionState()->parentSelector();
+
+        if ($parentSelector !== null) {
+            $currentScope->ruleExecutionState()->setParentSelector($parentSelector);
+        }
+
+        try {
+            $rest = $this->parameterBinder->bind(
+                $function->arguments,
+                $positional,
+                $named,
+                $currentScope,
+                fn(AstNode $defaultValue): SassValue => $this->valueEvaluator->evaluate(
+                    $defaultValue,
+                    $env,
+                ),
+                $restSeparator,
+            );
+
+            $result = $this->runStatements($function->body, $env);
+
+            if ($result === null) {
+                throw new FunctionReturnValueException($name);
+            }
+
+            $env->keywordAccess->requireUsed($rest);
+
+            return $result;
+        } finally {
+            $env->exitScope();
         }
     }
 

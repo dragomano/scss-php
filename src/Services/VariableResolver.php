@@ -24,7 +24,11 @@ use LogicException;
 
 final readonly class VariableResolver
 {
-    /** @param (Closure(): SourceMapState)|null $sourceMaps */
+    /**
+     * @param ValueEvaluatorInterface $evaluation
+     * @param bool $useLexicalScope
+     * @param (Closure(): SourceMapState)|null $sourceMaps
+     */
     public function __construct(
         private ValueEvaluatorInterface $evaluation,
         private bool $useLexicalScope = false,

@@ -561,9 +561,7 @@ final class SassSelectorModule extends AbstractModule
             $items[] = $inner;
         }
 
-        $listNode = new SassList($items, 'comma');
-
-        return $listNode;
+        return new SassList($items, 'comma');
     }
 
     /**
@@ -975,8 +973,8 @@ final class SassSelectorModule extends AbstractModule
     }
 
     /**
-     * @param Complex $parent
-     * @param Complex $child
+     * @psalm-param Complex $parent
+     * @psalm-param Complex $child
      * @return Complex
      */
     private function concatenateComplexes(array $parent, array $child): array
@@ -1029,7 +1027,7 @@ final class SassSelectorModule extends AbstractModule
     }
 
     /**
-     * @param Complex $complex
+     * @psalm-param Complex $complex
      */
     private function complexContainsParentSelector(array $complex): bool
     {

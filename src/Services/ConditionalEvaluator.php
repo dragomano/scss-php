@@ -963,7 +963,7 @@ final readonly class ConditionalEvaluator
         $syntax = array_values(array_filter(
             $items,
             static fn(AstNode|SassValue $item): bool => $item instanceof AstNode,
-        ), );
+        ));
 
         if (count($syntax) === count($items)) {
             return $this->valueEvaluator->evaluate(new ListNode($syntax, 'space'), $env);

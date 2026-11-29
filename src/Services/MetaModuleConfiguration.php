@@ -25,7 +25,8 @@ final readonly class MetaModuleConfiguration
         ResolvedCallArguments $arguments,
         ?string $strictCall = null,
     ): array {
-        $value = $arguments->named['with'] ?? ($strictCall === null ? null : ($arguments->positional[1] ?? null));
+        $value = $arguments->named['with']
+            ?? ($strictCall === null ? null : ($arguments->positional[1] ?? null));
 
         if (! $value instanceof SassMap) {
             if (

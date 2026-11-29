@@ -86,11 +86,13 @@ final class NumberComparison
         }
 
         if ($left->unit !== $right->unit) {
-            $rightValue = self::normalizePrecision(UnitConverter::convert(
-                $rightValue,
-                $right->unit,
-                $left->unit,
-            ), );
+            $rightValue = self::normalizePrecision(
+                UnitConverter::convert(
+                    $rightValue,
+                    $right->unit,
+                    $left->unit,
+                ),
+            );
         }
 
         return match ($operator) {

@@ -38,9 +38,9 @@ if ($ifMissing && is_dir($specDir)) {
     exit(0);
 }
 
-echo "Fetching sass-spec ({$ref})...\n";
+echo "Fetching sass-spec ($ref)...\n";
 
-$url = "https://github.com/sass/sass-spec/archive/{$ref}.tar.gz";
+$url = "https://github.com/sass/sass-spec/archive/$ref.tar.gz";
 
 $context = stream_context_create([
     'http' => ['timeout' => 120, 'follow_location' => true],
@@ -50,7 +50,7 @@ $context = stream_context_create([
 $content = @file_get_contents($url, false, $context);
 
 if ($content === false) {
-    echo "Error: failed to download {$url}\n";
+    echo "Error: failed to download $url\n";
 
     exit(1);
 }
@@ -96,10 +96,10 @@ if (is_dir($specDir)) {
     removeDirectory($specDir);
 }
 
-copyDirectory($extractedSpec, $specDir, []);
+copyDirectory($extractedSpec, $specDir);
 removeDirectory($tempDir);
 
-echo "Done. spec/ updated to {$ref}\n";
+echo "Done. spec/ updated to $ref\n";
 
 function copyDirectory(string $source, string $destination, array $excludePatterns = []): void
 {
@@ -116,7 +116,7 @@ function copyDirectory(string $source, string $destination, array $excludePatter
     };
 
     $filter = new RecursiveCallbackFilterIterator(
-        new RecursiveDirectoryIterator($source, RecursiveDirectoryIterator::SKIP_DOTS),
+        new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
         static function (SplFileInfo $current) use ($isExcluded): bool {
             return ! $isExcluded($current->getFilename());
         },
@@ -146,7 +146,7 @@ function copyDirectory(string $source, string $destination, array $excludePatter
 function removeDirectory(string $dir): void
 {
     $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($dir, RecursiveDirectoryIterator::SKIP_DOTS),
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
         RecursiveIteratorIterator::CHILD_FIRST,
     );
 

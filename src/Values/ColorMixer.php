@@ -159,6 +159,7 @@ final readonly class ColorMixer
             'rgb',
             $firstSrgb,
         );
+
         $second = $other === 'rgb' ? $second : ColorConversion::convertChannels(
             $other,
             $second,
@@ -175,17 +176,19 @@ final readonly class ColorMixer
             ? $normalized
             : fdiv($normalized + $distance, 1.0 + $normalized * $distance);
 
-        $weight1  = ($combined + 1.0) / 2.0;
-        $weight2  = 1.0 - $weight1;
-        $channels = [];
+        $weight1 = ($combined + 1.0) / 2.0;
+        $weight2 = 1.0 - $weight1;
 
-        for ($i = 0; $i < 3; $i++) {
-            $channels[$i] = ($first[$i] ?? 0.0) * $weight1 + ($second[$i] ?? 0.0) * $weight2;
-        }
+        $mix = static fn(?float $a, ?float $b): float
+            => ($a ?? 0.0) * $weight1 + ($b ?? 0.0) * $weight2;
 
         return [
             'rgb',
-            [$channels[0], $channels[1], $channels[2]],
+            [
+                $mix($first[0], $second[0]),
+                $mix($first[1], $second[1]),
+                $mix($first[2], $second[2]),
+            ],
             $alpha1 * $weight + $alpha2 * (1.0 - $weight),
             null,
         ];

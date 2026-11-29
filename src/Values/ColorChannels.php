@@ -90,7 +90,11 @@ final class ColorChannels
         );
     }
 
-    /** @return 0|1|2|3 */
+    /**
+     * @param string $space
+     * @param string $channel
+     * @return 0|1|2|3
+     */
     private static function index(string $space, string $channel): int
     {
         $space = ColorChannelSchema::canonicalSpace($space);

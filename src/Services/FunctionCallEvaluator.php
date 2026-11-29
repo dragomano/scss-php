@@ -253,8 +253,6 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
             return $this->buildCssInvocation($reference->name, $arguments);
         }
 
-        $name = $binding->globalName ?? $binding->module . '.' . $binding->name;
-
         $context = new BuiltinCallContext(
             environment: $env,
             registry: $this->functionRegistry,

@@ -39,7 +39,10 @@ final readonly class StringConcatenationEvaluator
     private const OPERATOR_WORDS = ['+', '-', '*', '/', '%', 'and', 'or', 'not'];
 
     /**
+     * @param ValueSerializerInterface $serializer
      * @param (Closure(SassValue): bool)|null $isTruthy
+     * @param Style $style
+     * @param bool $dartSassCompatibility
      */
     public function __construct(
         private ValueSerializerInterface $serializer,

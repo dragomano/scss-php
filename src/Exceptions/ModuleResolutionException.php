@@ -22,7 +22,7 @@ final class ModuleResolutionException extends SassException
     {
         $name = ($kind === ModuleMemberKind::Variable ? '$' : '') . $name;
 
-        return new self("Two forwarded modules both define a {$kind->value} named $name.");
+        return new self("Two forwarded modules both define a $kind->value named $name.");
     }
 
     public static function importedVariableConflict(string $name): self

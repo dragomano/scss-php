@@ -505,7 +505,7 @@ final readonly class ColorConstructorArguments
                 (float) $channel->value,
                 $channel->unit,
                 $type,
-            ), );
+            ));
         }
 
         if ($space === 'hwb') {

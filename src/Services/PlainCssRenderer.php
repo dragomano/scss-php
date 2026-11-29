@@ -125,7 +125,7 @@ final readonly class PlainCssRenderer
                 $env,
                 $indent,
                 $isTopLevel,
-            ), );
+            ));
 
             if ($compiled->content() === '') {
                 continue;
@@ -248,7 +248,7 @@ final readonly class PlainCssRenderer
             $children,
             $env,
             $indent,
-        ), );
+        ));
     }
 
     private function isBubblingAtRule(AstNode $node): SupportsNode|DirectiveNode|null

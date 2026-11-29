@@ -11,7 +11,10 @@ use function array_pop;
 
 final readonly class NestedPropertyCheckStep implements CompilationStepInterface
 {
-    public function __construct(private DeferredChunkManager $chunks, private Render $render) {}
+    public function __construct(
+        private DeferredChunkManager $chunks,
+        private Render $render,
+    ) {}
 
     public function execute(RuleCompilationContext $ruleCtx): ?string
     {

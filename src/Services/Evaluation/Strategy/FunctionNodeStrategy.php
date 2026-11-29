@@ -11,6 +11,7 @@ use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\FunctionCallEvaluator;
 use Bugo\SCSS\Values\SassValue;
+use Throwable;
 
 final readonly class FunctionNodeStrategy implements EvaluationStrategyInterface
 {
@@ -21,6 +22,9 @@ final readonly class FunctionNodeStrategy implements EvaluationStrategyInterface
         return $node instanceof FunctionNode;
     }
 
+    /**
+     * @throws Throwable
+     */
     public function evaluate(
         AstNode $node,
         Environment $env,

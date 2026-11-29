@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Handlers;
 
+use Bugo\SCSS\Exceptions\ExtendOutsideStyleRuleException;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
@@ -33,6 +34,7 @@ use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\Services\Text;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
 use Bugo\SCSS\Utils\NameNormalizer;
+use Bugo\SCSS\Values\SassValue;
 
 use function array_reverse;
 use function count;
@@ -171,7 +173,7 @@ final readonly class AtRuleNodeHandler
                 $resolved->positional,
                 $resolved->named,
                 $childScope,
-                fn(AstNode $defaultValue): \Bugo\SCSS\Values\SassValue => $this->defaultValues->evaluate(
+                fn(AstNode $defaultValue): SassValue => $this->defaultValues->evaluate(
                     $defaultValue,
                     $ctx->env,
                 ),
@@ -630,6 +632,15 @@ final readonly class AtRuleNodeHandler
         }
 
         return $result;
+    }
+
+    public function handleExtend(TraversalContext $ctx): string
+    {
+        if ($ctx->env->getCurrentScope()->ruleExecutionState()->parentSelector() === null) {
+            throw new ExtendOutsideStyleRuleException();
+        }
+
+        return '';
     }
 
     private function appendResolvedChunk(string &$output, OutputChunk $chunk): void

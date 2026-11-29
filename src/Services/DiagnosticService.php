@@ -16,6 +16,8 @@ final readonly class DiagnosticService
 {
     /**
      * @param Closure(): string $sourceFile
+     * @param bool $verboseLogging
+     * @param LoggerInterface $logger
      * @param (Closure(): SourceMapState)|null $sourceMaps
      */
     public function __construct(

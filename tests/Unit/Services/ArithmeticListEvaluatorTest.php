@@ -55,25 +55,25 @@ describe('ArithmeticListEvaluator', function () {
             $nestedNamed,
             new SassString('+'),
             new SassNumber(1),
-        ], $this->env), )
+        ], $this->env))
             ->not->toBeNull()
             ->and($evaluator->detectUnsupportedOperation([
                 $nestedList,
                 new SassString('+'),
                 new SassNumber(1),
-            ], $this->env), )
+            ], $this->env))
             ->not->toBeNull()
             ->and($evaluator->detectUnsupportedOperation([
                 $nestedArgumentList,
                 new SassString('+'),
                 new SassNumber(1),
-            ], $this->env), )
+            ], $this->env))
             ->not->toBeNull()
             ->and($evaluator->detectUnsupportedOperation([
                 $plainFunction,
                 new SassString('+'),
                 new SassNumber(1),
-            ], $this->env), )
+            ], $this->env))
             ->toBeNull();
     });
 

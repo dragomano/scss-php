@@ -13,7 +13,9 @@ use Bugo\SCSS\SourceMap\SourceMapOrigin;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Bugo\SCSS\Values\SassValue;
 
+use function array_combine;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_replace;
 
@@ -185,13 +187,10 @@ final class Scope
     /** @param array<string, VariableEntry> $configured */
     public function setConfiguredVariables(array $configured): void
     {
-        $normalized = [];
-
-        foreach ($configured as $name => $value) {
-            $normalized[$this->normalizeName($name)] = $value;
-        }
-
-        $this->configuredVariables = $normalized;
+        $this->configuredVariables = array_combine(
+            array_map($this->normalizeName(...), array_keys($configured)),
+            $configured,
+        );
     }
 
     public function getConfiguredVariableDefault(string $name): ?VariableEntry
@@ -255,24 +254,7 @@ final class Scope
             return;
         }
 
-        if ($this->assignImportedVariable($name, $value, $default, $line, $valuePosition)) {
-            return;
-        }
-
-        if ($default) {
-            if ($this->hasNonNullVariableNormalized($name)) {
-                return;
-            }
-
-            $configured = $this->getConfiguredVariableDefault($name);
-
-            if ($configured !== null) {
-                $value         = $configured->value;
-                $valuePosition = $configured->valuePosition;
-            }
-        }
-
-        $this->variables->set($name, $value, $line, $valuePosition);
+        $this->assign($name, $value, $default, $line, $valuePosition, false);
     }
 
     public function setVariableLocal(
@@ -282,38 +264,14 @@ final class Scope
         int $line = 1,
         ?SourceMapOrigin $valuePosition = null,
     ): void {
-        $name = $this->normalizeName($name);
-
-        if ($this->assignImportedVariable($name, $value, $default, $line, $valuePosition)) {
-            return;
-        }
-
-        if ($default) {
-            if ($this->hasNonNullVariableNormalized($name)) {
-                return;
-            }
-
-            $configured = $this->getConfiguredVariableDefault($name);
-
-            if ($configured !== null) {
-                $value         = $configured->value;
-                $valuePosition = $configured->valuePosition;
-            }
-        }
-
-        $existingScope = $this->findScopeForVariable($name);
-
-        if ($existingScope !== null
-            && $existingScope !== $this
-            && ! ($existingScope->importedVariables[$name]->isStarUse ?? false)
-            && $this->isWriteThroughTarget($existingScope)
-        ) {
-            $existingScope->setVariableLocal($name, $value, false, $line, $valuePosition);
-
-            return;
-        }
-
-        $this->variables->set($name, $value, $line, $valuePosition);
+        $this->assign(
+            $this->normalizeName($name),
+            $value,
+            $default,
+            $line,
+            $valuePosition,
+            true,
+        );
     }
 
     public function getVariable(string $name): SassValue
@@ -360,9 +318,8 @@ final class Scope
     public function findVariableBinding(string $name): VariableEntry|RawVariableBinding|null
     {
         $normalized = $this->normalizeName($name);
-        $scope      = $this->findScopeForVariable($normalized);
 
-        return $scope?->variableBinding($normalized);
+        return $this->findScopeForVariable($normalized)?->variableBinding($normalized);
     }
 
     public function findVariableEntry(string $name): ?VariableEntry
@@ -374,15 +331,11 @@ final class Scope
             return null;
         }
 
-        $import = $scope->importedVariables[$normalized] ?? null;
+        $origin = $scope->starImport($normalized)?->resolve($normalized);
 
-        if ($import !== null && $import->isStarUse) {
-            $origin = $import->resolve($normalized);
-
-            return $origin->scope->moduleVariableEntry($origin->name);
-        }
-
-        return $scope->variables->get($normalized);
+        return $origin !== null
+            ? $origin->scope->moduleVariableEntry($origin->name)
+            : $scope->variables->get($normalized);
     }
 
     /**
@@ -439,9 +392,9 @@ final class Scope
         }
 
         return $this->variables->has($name)
-            && $this->isExportedMember($name, ModuleMemberKind::Variable)
-                ? ['scope' => $this, 'name' => $name]
-                : null;
+        && $this->isExportedMember($name, ModuleMemberKind::Variable)
+            ? ['scope' => $this, 'name' => $name]
+            : null;
     }
 
     public function findModuleVariableEntry(string $name): ?VariableEntry
@@ -523,24 +476,7 @@ final class Scope
 
     public function findModuleFunction(string $name): ?CallableDefinition
     {
-        $name = $this->normalizeName($name);
-
-        if (NameNormalizer::isPrivate($name)) {
-            return null;
-        }
-
-        $definition = $this->functions?->get($name);
-
-        if (
-            $definition !== null
-            && ! $this->isImportedMemberNormalized($name, ModuleMemberKind::Function)
-        ) {
-            return $definition;
-        }
-
-        $origin = $this->forwardedFunctions[$name] ?? null;
-
-        return $origin !== null ? $origin['scope']->findModuleFunction($origin['name']) : null;
+        return $this->findModuleCallable($name, ModuleMemberKind::Function);
     }
 
     /** @return array<string, CallableDefinition> */
@@ -555,24 +491,7 @@ final class Scope
 
     public function findModuleMixin(string $name): ?CallableDefinition
     {
-        $name = $this->normalizeName($name);
-
-        if (NameNormalizer::isPrivate($name)) {
-            return null;
-        }
-
-        $definition = $this->mixins?->get($name);
-
-        if (
-            $definition !== null
-            && ! $this->isImportedMemberNormalized($name, ModuleMemberKind::Mixin)
-        ) {
-            return $definition;
-        }
-
-        $origin = $this->forwardedMixins[$name] ?? null;
-
-        return $origin !== null ? $origin['scope']->findModuleMixin($origin['name']) : null;
+        return $this->findModuleCallable($name, ModuleMemberKind::Mixin);
     }
 
     /** @return array<string, CallableDefinition> */
@@ -641,13 +560,13 @@ final class Scope
 
     public function getMixin(string $name): CallableDefinition
     {
-        $mixin = $this->findMixin($name);
+        $definition = $this->findMixin($name);
 
-        if ($mixin === null) {
+        if ($definition === null) {
             throw UndefinedSymbolException::mixin($this->normalizeName($name));
         }
 
-        return $mixin->definition;
+        return $definition->definition;
     }
 
     public function hasMixin(string $name): bool
@@ -692,23 +611,7 @@ final class Scope
     /** @return array<string, CallableDefinition> */
     public function getMixins(): array
     {
-        $mixins = [];
-
-        foreach ($this->mixins ?? [] as $name => $definition) {
-            $mixins[$name] = $definition;
-        }
-
-        foreach ($this->mixinImports as $name => $import) {
-            if (
-                ! isset($mixins[$name])
-                && ! $import->isAmbiguous
-                && $import->callable instanceof CallableDefinition
-            ) {
-                $mixins[$name] = $import->callable;
-            }
-        }
-
-        return $mixins;
+        return $this->mergeCallables($this->mixins ?? [], $this->mixinImports);
     }
 
     public function setFunction(
@@ -755,13 +658,13 @@ final class Scope
 
     public function getFunction(string $name): CallableDefinition
     {
-        $function = $this->findFunction($name);
+        $definition = $this->findFunction($name);
 
-        if ($function === null) {
+        if ($definition === null) {
             throw UndefinedSymbolException::function($this->normalizeName($name));
         }
 
-        return $function->definition;
+        return $definition->definition;
     }
 
     public function hasFunction(string $name): bool
@@ -812,23 +715,7 @@ final class Scope
     /** @return array<string, CallableDefinition> */
     public function getFunctions(): array
     {
-        $functions = [];
-
-        foreach ($this->functions ?? [] as $name => $definition) {
-            $functions[$name] = $definition;
-        }
-
-        foreach ($this->functionImports as $name => $import) {
-            if (
-                ! isset($functions[$name])
-                && ! $import->isAmbiguous
-                && $import->callable instanceof CallableDefinition
-            ) {
-                $functions[$name] = $import->callable;
-            }
-        }
-
-        return $functions;
+        return $this->mergeCallables($this->functions ?? [], $this->functionImports);
     }
 
     public function importModuleFunction(
@@ -848,9 +735,10 @@ final class Scope
 
     public function importBuiltinFunction(string $name, BuiltinFunctionBinding $binding): void
     {
-        $name = $this->normalizeName($name);
-
-        $this->functionImports[$name] = new ImportedCallable($binding, false);
+        $this->functionImports[$this->normalizeName($name)] = new ImportedCallable(
+            $binding,
+            false,
+        );
     }
 
     public function findImportedBuiltinFunction(string $name): ?BuiltinFunctionBinding
@@ -1079,9 +967,65 @@ final class Scope
     /** @return array{scope: Scope, name: string}|null */
     public function findForwardedVariableOrigin(string $name): ?array
     {
-        $normalized = NameNormalizer::normalize($name);
+        return $this->forwardedVariables[NameNormalizer::normalize($name)] ?? null;
+    }
 
-        return $this->forwardedVariables[$normalized] ?? null;
+    /** Returns the import only when it was made with `@use ... as *`. */
+    private function starImport(string $name): ?ImportedVariable
+    {
+        $import = $this->importedVariables[$name] ?? null;
+
+        return $import?->isStarUse === true ? $import : null;
+    }
+
+    private function findModuleCallable(
+        string $name,
+        ModuleMemberKind $kind,
+    ): ?CallableDefinition {
+        $name = $this->normalizeName($name);
+
+        if (NameNormalizer::isPrivate($name)) {
+            return null;
+        }
+
+        $isFunction = $kind === ModuleMemberKind::Function;
+        $definition = ($isFunction ? $this->functions : $this->mixins)?->get($name);
+
+        if ($definition !== null && ! $this->isImportedMemberNormalized($name, $kind)) {
+            return $definition;
+        }
+
+        $origin = ($isFunction ? $this->forwardedFunctions : $this->forwardedMixins)[$name] ?? null;
+
+        return $origin !== null
+            ? $origin['scope']->findModuleCallable($origin['name'], $kind)
+            : null;
+    }
+
+    /**
+     * @param iterable<string, CallableDefinition> $local
+     * @param array<string, ImportedCallable<CallableDefinition|BuiltinFunctionBinding|BuiltinMixinBinding>> $imports
+     * @return array<string, CallableDefinition>
+     */
+    private function mergeCallables(iterable $local, array $imports): array
+    {
+        $result = [];
+
+        foreach ($local as $name => $definition) {
+            $result[$name] = $definition;
+        }
+
+        foreach ($imports as $name => $import) {
+            if (
+                ! isset($result[$name])
+                && ! $import->isAmbiguous
+                && $import->callable instanceof CallableDefinition
+            ) {
+                $result[$name] = $import->callable;
+            }
+        }
+
+        return $result;
     }
 
     private function isExportedMember(string $name, ModuleMemberKind $kind): bool
@@ -1093,10 +1037,7 @@ final class Scope
     private function isImportedMemberNormalized(string $name, ModuleMemberKind $kind): bool
     {
         return isset($this->importedMembers[$kind->value][$name])
-            || (
-                $kind === ModuleMemberKind::Variable
-                && ($this->importedVariables[$name]->isStarUse ?? false)
-            )
+            || ($kind === ModuleMemberKind::Variable && $this->starImport($name) !== null)
             || (
                 $kind === ModuleMemberKind::Function
                 && isset($this->functionImports[$name])
@@ -1146,9 +1087,7 @@ final class Scope
                 continue;
             }
 
-            $definition = $kind === ModuleMemberKind::Function
-                ? $origin['scope']->findModuleFunction($origin['name'])
-                : $origin['scope']->findModuleMixin($origin['name']);
+            $definition = $origin['scope']->findModuleCallable($origin['name'], $kind);
 
             if ($definition !== null) {
                 $definitions[$name] = $definition;
@@ -1203,9 +1142,7 @@ final class Scope
         $scope = $this;
 
         do {
-            if ($scope->variables->has(
-                $name,
-            ) || ($scope->importedVariables[$name]->isStarUse ?? false)) {
+            if ($scope->variables->has($name) || $scope->starImport($name) !== null) {
                 return $scope;
             }
 
@@ -1217,26 +1154,16 @@ final class Scope
 
     private function hasNonNullVariableNormalized(string $name): bool
     {
-        $scope = $this->findScopeForVariable($name);
-
-        return $scope?->variableBinding($name)?->isNull() === false;
+        return $this->findScopeForVariable($name)?->variableBinding($name)?->isNull() === false;
     }
 
     private function hasVariableNormalized(string $name): bool
     {
         $scope = $this->findScopeForVariable($name);
 
-        if ($scope === null) {
-            return false;
-        }
+        $scope?->starImport($name)?->resolve($name);
 
-        $import = $scope->importedVariables[$name] ?? null;
-
-        if ($import !== null && $import->isStarUse) {
-            $import->resolve($name);
-        }
-
-        return true;
+        return $scope !== null;
     }
 
     private function findVariableDefinitionNormalized(string $name): ?VariableDefinition
@@ -1267,6 +1194,51 @@ final class Scope
         );
     }
 
+    /**
+     * Shared tail of setVariable() and setVariableLocal(). With $writeThrough the value
+     * goes to an enclosing scope that already owns the variable, when the scope kinds allow it.
+     */
+    private function assign(
+        string $name,
+        SassValue $value,
+        bool $default,
+        int $line,
+        ?SourceMapOrigin $valuePosition,
+        bool $writeThrough,
+    ): void {
+        if ($this->assignImportedVariable($name, $value, $default, $line, $valuePosition)) {
+            return;
+        }
+
+        if ($default) {
+            if ($this->hasNonNullVariableNormalized($name)) {
+                return;
+            }
+
+            $configured = $this->getConfiguredVariableDefault($name);
+
+            if ($configured !== null) {
+                $value         = $configured->value;
+                $valuePosition = $configured->valuePosition;
+            }
+        }
+
+        $existingScope = $writeThrough ? $this->findScopeForVariable($name) : null;
+
+        if (
+            $existingScope !== null
+            && $existingScope !== $this
+            && $existingScope->starImport($name) === null
+            && $this->isWriteThroughTarget($existingScope)
+        ) {
+            $existingScope->setVariableLocal($name, $value, false, $line, $valuePosition);
+
+            return;
+        }
+
+        $this->variables->set($name, $value, $line, $valuePosition);
+    }
+
     private function setVariableForce(
         string $name,
         SassValue $value,
@@ -1278,13 +1250,13 @@ final class Scope
             return;
         }
 
-        if ($default && $this->variables->has($name)) {
-            if (! $this->variables->getBinding($name)->isNull()) {
+        if ($default) {
+            if ($this->variables->has($name) && ! $this->variables->getBinding(
+                $name,
+            )->isNull()) {
                 return;
             }
-        }
 
-        if ($default) {
             $configured = $this->getConfiguredVariableDefault($name);
 
             if ($configured !== null) {
@@ -1298,15 +1270,11 @@ final class Scope
 
     private function variableBinding(string $name): VariableEntry|RawVariableBinding|null
     {
-        $import = $this->importedVariables[$name] ?? null;
+        $origin = $this->starImport($name)?->resolve($name);
 
-        if ($import !== null && $import->isStarUse) {
-            $origin = $import->resolve($name);
-
-            return $origin->scope->moduleVariableEntry($origin->name);
-        }
-
-        return $this->variables->getBinding($name);
+        return $origin !== null
+            ? $origin->scope->moduleVariableEntry($origin->name)
+            : $this->variables->getBinding($name);
     }
 
     private function assignImportedVariable(
@@ -1316,14 +1284,13 @@ final class Scope
         int $line,
         ?SourceMapOrigin $valuePosition,
     ): bool {
-        $import = $this->importedVariables[$name] ?? null;
+        $origin = $this->starImport($name)?->resolve($name);
 
-        if ($import === null || ! $import->isStarUse) {
+        if ($origin === null) {
             return false;
         }
 
-        $origin = $import->resolve($name);
-        $entry  = $origin->scope->moduleVariableEntry($origin->name);
+        $entry = $origin->scope->moduleVariableEntry($origin->name);
 
         if ($default && $entry !== null && ! $entry->isNull()) {
             return true;

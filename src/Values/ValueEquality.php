@@ -24,110 +24,91 @@ final class ValueEquality
         self::requireComparable($left);
         self::requireComparable($right);
 
-        if ($left instanceof SassBoolean && $right instanceof SassBoolean) {
-            return $left->value === $right->value;
+        return match (true) {
+            $left instanceof SassBoolean && $right instanceof SassBoolean
+                => $left->value === $right->value,
+            $left instanceof SassNull && $right instanceof SassNull
+                => true,
+            $left instanceof SassColor && $right instanceof SassColor
+                => ColorComparison::equals($left, $right),
+            $left instanceof SassCalculation && $right instanceof SassCalculation
+                => CalculationComparison::equals($left, $right),
+            $left instanceof SassNumber && $right instanceof SassNumber
+                => NumberComparison::equals($left, $right, $profile),
+            $left instanceof SassString && $right instanceof SassString
+                => $left->value === $right->value,
+            $left instanceof SassCssFunction || $right instanceof SassCssFunction
+                => self::cssFunctionsEqual($left, $right, $profile),
+            $left instanceof SassMap && $right instanceof SassList
+                => $left->pairs === [] && $right->isEmpty(),
+            $left instanceof SassList && $right instanceof SassMap
+                => $left->isEmpty() && $right->pairs === [],
+            $left instanceof SassList && $right instanceof SassList
+                => self::listsEqual($left, $right, $profile),
+            $left instanceof SassMap && $right instanceof SassMap
+                => self::mapsEqual($left, $right, $profile),
+            $left instanceof SassFunctionRef && $right instanceof SassFunctionRef
+                => $left->css === $right->css
+                    && (
+                        self::compareBindings($left, $right)
+                        ?? ($left->name === $right->name && $left->module === $right->module)
+                    ),
+            $left instanceof SassMixin && $right instanceof SassMixin
+                => self::compareBindings($left, $right) ?? $left->name === $right->name,
+            $left instanceof SassModule && $right instanceof SassModule
+                => ($left->builtinName !== null || $right->builtinName !== null)
+                    ? $left->builtinName === $right->builtinName
+                    : $left->scope !== null && $left->scope === $right->scope,
+            default => false,
+        };
+    }
+
+    private static function cssFunctionsEqual(
+        SassValue $left,
+        SassValue $right,
+        EqualityProfile $profile,
+    ): bool {
+        if ($left instanceof SassCssFunction && $right instanceof SassCssFunction) {
+            return $left->name === $right->name
+                && self::listsEqual(
+                    new SassList($left->arguments, 'comma'),
+                    new SassList($right->arguments, 'comma'),
+                    $profile,
+                );
         }
 
-        if ($left instanceof SassNull && $right instanceof SassNull) {
-            return true;
-        }
-
-        if ($left instanceof SassColor && $right instanceof SassColor) {
-            return ColorComparison::equals($left, $right);
-        }
-
-        if ($left instanceof SassCalculation && $right instanceof SassCalculation) {
-            return CalculationComparison::equals($left, $right);
-        }
-
-        if ($left instanceof SassNumber && $right instanceof SassNumber) {
-            return NumberComparison::equals($left, $right, $profile);
-        }
-
-        if ($left instanceof SassString && $right instanceof SassString) {
-            return $left->value === $right->value;
-        }
-
-        if ($left instanceof SassCssFunction || $right instanceof SassCssFunction) {
-            if ($left instanceof SassCssFunction && $right instanceof SassCssFunction) {
-                return $left->name === $right->name
-                    && self::listsEqual(
-                        new SassList($left->arguments, 'comma'),
-                        new SassList($right->arguments, 'comma'),
-                        $profile,
-                    );
-            }
-
-            if ($profile !== EqualityProfile::Comparison) {
-                if ($left instanceof SassCssFunction && $right instanceof SassString) {
-                    return (new ValueSerializer())->serialize($left) === $right->value;
-                }
-
-                if ($left instanceof SassString && $right instanceof SassCssFunction) {
-                    return $left->value === (new ValueSerializer())->serialize($right);
-                }
-            }
-
+        if ($profile === EqualityProfile::Comparison) {
             return false;
         }
 
-        if ($left instanceof SassMap && $right instanceof SassList) {
-            return $left->pairs === [] && $right->isEmpty();
+        $serializer = new ValueSerializer();
+
+        return match (true) {
+            $left instanceof SassCssFunction && $right instanceof SassString
+                => $serializer->serialize($left) === $right->value,
+            $left instanceof SassString && $right instanceof SassCssFunction
+                => $left->value === $serializer->serialize($right),
+            default => false,
+        };
+    }
+
+    /**
+     * Returns null when neither side has a locked definition or builtin binding,
+     * so the caller falls back to comparing by name.
+     */
+    private static function compareBindings(
+        SassFunctionRef|SassMixin $left,
+        SassFunctionRef|SassMixin $right,
+    ): ?bool {
+        if ($left->lockedDefinition !== null || $right->lockedDefinition !== null) {
+            return $left->lockedDefinition === $right->lockedDefinition;
         }
 
-        if ($left instanceof SassList && $right instanceof SassMap) {
-            return $left->isEmpty() && $right->pairs === [];
+        if ($left->builtinBinding !== null || $right->builtinBinding !== null) {
+            return $left->builtinBinding === $right->builtinBinding;
         }
 
-        if ($left instanceof SassList && $right instanceof SassList) {
-            return self::listsEqual($left, $right, $profile);
-        }
-
-        if ($left instanceof SassMap && $right instanceof SassMap) {
-            return self::mapsEqual($left, $right, $profile);
-        }
-
-        if ($left instanceof SassFunctionRef && $right instanceof SassFunctionRef) {
-            if ($left->css !== $right->css) {
-                return false;
-            }
-
-            if ($left->lockedDefinition !== null || $right->lockedDefinition !== null) {
-                return $left->lockedDefinition !== null
-                    && $left->lockedDefinition === $right->lockedDefinition;
-            }
-
-            if ($left->builtinBinding !== null || $right->builtinBinding !== null) {
-                return $left->builtinBinding !== null
-                    && $left->builtinBinding === $right->builtinBinding;
-            }
-
-            return $left->name === $right->name && $left->module === $right->module;
-        }
-
-        if ($left instanceof SassMixin && $right instanceof SassMixin) {
-            if ($left->lockedDefinition !== null || $right->lockedDefinition !== null) {
-                return $left->lockedDefinition !== null
-                    && $left->lockedDefinition === $right->lockedDefinition;
-            }
-
-            if ($left->builtinBinding !== null || $right->builtinBinding !== null) {
-                return $left->builtinBinding !== null
-                    && $left->builtinBinding === $right->builtinBinding;
-            }
-
-            return $left->name === $right->name;
-        }
-
-        if ($left instanceof SassModule && $right instanceof SassModule) {
-            if ($left->builtinName !== null || $right->builtinName !== null) {
-                return $left->builtinName === $right->builtinName;
-            }
-
-            return $left->scope !== null && $left->scope === $right->scope;
-        }
-
-        return false;
+        return null;
     }
 
     private static function requireComparable(SassValue $value): void

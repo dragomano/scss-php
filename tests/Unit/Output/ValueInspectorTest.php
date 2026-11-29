@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Bugo\SCSS\Output\ValueInspector;
 use Bugo\SCSS\Output\ValueSerializerInterface;
 use Bugo\SCSS\Runtime\ArgumentListKeywordAccess;
-use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\CalculationOperator;
 use Bugo\SCSS\Values\SassArgumentList;
 use Bugo\SCSS\Values\SassCalculation;
@@ -24,7 +23,7 @@ describe('ValueInspector', function () {
     it('uses the supplied scalar writer with the expanded inspection policy', function () {
         $number = new SassNumber(1, 'px');
         $writer = mock(ValueSerializerInterface::class);
-        $writer->shouldReceive('serialize')->once()->with($number, Style::EXPANDED)->andReturn(
+        $writer->shouldReceive('serialize')->once()->with($number)->andReturn(
             'precise',
         );
 

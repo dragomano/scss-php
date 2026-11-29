@@ -3,6 +3,12 @@
 /.gitattributes         export-ignore
 /.github                export-ignore
 /.gitignore             export-ignore
+/AGENTS.md              export-ignore
+/benchmark.md           export-ignore
+/benchmark.php          export-ignore
+/bootstrap              export-ignore
+/CLAUDE.md              export-ignore
+/Dockerfile             export-ignore
 /ecs.php                export-ignore
 /package.json           export-ignore
 /phpunit.xml            export-ignore

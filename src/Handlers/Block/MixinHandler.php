@@ -345,14 +345,14 @@ final readonly class MixinHandler
                 );
 
                 $ctx->env->keywordAccess->requireUsed($rest);
-
-                return $result;
             } finally {
                 $ctx->env->exitScope();
             }
         } finally {
             $depth->leave();
         }
+
+        return $result;
     }
 
     /**
