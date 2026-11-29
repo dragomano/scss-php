@@ -63,28 +63,31 @@ describe('Sass Color Module Feature', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('compiles color.to-space() from wide-gamut display-p3 without collapsing to srgb first', function () {
-            $scss = <<<'SCSS'
-            @use "sass:color";
-            .color-to-space {
-              xyz: color.to-space(color(display-p3 1 0 0), xyz);
-              lab: color.to-space(color(display-p3 1 0 0), lab);
-              oklab: color.to-space(color(display-p3 1 0 0), oklab);
-            }
-            SCSS;
+        it(
+            'compiles color.to-space() from wide-gamut display-p3 without collapsing to srgb first',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:color";
+                .color-to-space {
+                  xyz: color.to-space(color(display-p3 1 0 0), xyz);
+                  lab: color.to-space(color(display-p3 1 0 0), lab);
+                  oklab: color.to-space(color(display-p3 1 0 0), oklab);
+                }
+                SCSS;
 
-            $css = $this->compiler->compileString($scss);
+                $css = $this->compiler->compileString($scss);
 
-            $expected = /** @lang text */ <<<'CSS'
-            .color-to-space {
-              xyz: color(xyz 0.4865709486 0.2289745641 0);
-              lab: lab(56.2077729169% 94.464418467 98.8921195438);
-              oklab: oklab(64.8574075144% 0.2620417594 0.1450019071);
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .color-to-space {
+                  xyz: color(xyz 0.4865709486 0.2289745641 0);
+                  lab: lab(56.2077729169% 94.464418467 98.8921195438);
+                  oklab: oklab(64.8574075144% 0.2620417594 0.1450019071);
+                }
+                CSS;
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('compiles color.to-space() from oklab to rgb with float channels', function () {
             $scss = <<<'SCSS'
@@ -137,22 +140,25 @@ describe('Sass Color Module Feature', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('compiles color.to-space() unchanged for same generic space with missing channels', function () {
-            $scss = <<<'SCSS'
-            @use "sass:color";
-            .color-to-space { value: color.to-space(color(rec2020 1 none .3), rec2020); }
-            SCSS;
+        it(
+            'compiles color.to-space() unchanged for same generic space with missing channels',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:color";
+                .color-to-space { value: color.to-space(color(rec2020 1 none .3), rec2020); }
+                SCSS;
 
-            $css = $this->compiler->compileString($scss);
+                $css = $this->compiler->compileString($scss);
 
-            $expected = /** @lang text */ <<<'CSS'
-            .color-to-space {
-              value: color(rec2020 1 none 0.3);
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .color-to-space {
+                  value: color(rec2020 1 none 0.3);
+                }
+                CSS;
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
     });
 
     describe('color.space()', function () {

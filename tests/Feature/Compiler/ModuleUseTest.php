@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\CannotModifyBuiltInVariableException;
+use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\LoadedFile;
@@ -20,7 +21,6 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
-
         it('qualifies CSS from used modules inside imported rules', function () {
             $loader = new MemoryLoader([
                 '/_imported.scss'    => '@use "sass:meta"; @use "nested-used"; in-imported { parent: meta.inspect(&); }',
@@ -103,11 +103,6 @@ describe('Compiler', function () {
                     $this->inner->addPath($path);
                 }
 
-                public function setImportDirectory(?string $directory): ?string
-                {
-                    return $this->inner->setImportDirectory($directory);
-                }
-
                 public function load(string $url, bool $fromImport = false): LoadedFile
                 {
                     if ($url === '_functions.scss') {
@@ -140,7 +135,11 @@ describe('Compiler', function () {
 
         it('emits CSS from the same @use module only once', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-use-once-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $modulePath = $tmpDir . '/_simple.scss';
             file_put_contents($modulePath, <<<'SCSS'
@@ -255,7 +254,11 @@ describe('Compiler', function () {
 
         it('supports reassigning module variables through namespace', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-module-reassign-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $basePath     = $tmpDir . '/_base.scss';
             $overridePath = $tmpDir . '/_override.scss';
@@ -335,7 +338,7 @@ describe('Compiler', function () {
 
             expect(fn() => $this->compiler->compileString($source))
                 ->toThrow(
-                    ModuleResolutionException::class,
+                    CompilationSyntaxException::class,
                     '@use rules must be written before any other rules',
                 );
         });
@@ -351,7 +354,7 @@ describe('Compiler', function () {
 
             expect(fn() => $compiler->compileString($source))
                 ->toThrow(
-                    ModuleResolutionException::class,
+                    CompilationSyntaxException::class,
                     '@forward rules must be written before any other rules',
                 );
         });
@@ -375,21 +378,24 @@ describe('Compiler', function () {
     });
 
     describe('module edge cases', function () {
-        it('skips privately named and imported members while merging wildcard modules', function () {
-            $loader = new MemoryLoader([
-                '/dep.scss'    => '$shared: red; @mixin dep-mixin { color: green; } @function dep-fn($v) { @return $v; }',
-                '/_theme.scss' => "@use \"dep\" as *;\n@mixin -priv { color: blue; }\n@function -priv-fn() { @return 0; }\n.own { padding: 0; }",
-            ]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'skips privately named and imported members while merging wildcard modules',
+            function () {
+                $loader = new MemoryLoader([
+                    '/dep.scss'    => '$shared: red; @mixin dep-mixin { color: green; } @function dep-fn($v) { @return $v; }',
+                    '/_theme.scss' => "@use \"dep\" as *;\n@mixin -priv { color: blue; }\n@function -priv-fn() { @return 0; }\n.own { padding: 0; }",
+                ]);
+                $compiler = new Compiler(loader: $loader);
 
-            $source = <<<'SCSS'
-            @use "theme" as *;
-            SCSS;
+                $source = <<<'SCSS'
+                @use "theme" as *;
+                SCSS;
 
-            $result = $compiler->compileString($source);
+                $result = $compiler->compileString($source);
 
-            expect($result)->toContain('.own');
-        });
+                expect($result)->toContain('.own');
+            },
+        );
 
         it('strips incoming configuration prefixes in forwarded modules', function () {
             $loader = new MemoryLoader([
@@ -420,35 +426,50 @@ describe('Compiler', function () {
             $loader  = new MemoryLoader(['/theme.css' => ".a {}\n"]);
             $runtime = RuntimeFactory::createRuntime(loader: $loader);
 
-            expect($runtime->module()->moduleCssInBranch('/theme.css', '/branch'))->toBe('');
+            expect(
+                $runtime->module()->moduleCssInBranch('/theme.css', '/branch')->content(),
+            )->toBe(
+                '',
+            );
         });
 
-        it('throws for @use configuration whose forwarded target cannot be loaded', function () {
-            $loader   = new MemoryLoader(['/theme.scss' => "@forward \"missing\";\n"]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'throws for @use configuration whose forwarded target cannot be loaded',
+            function () {
+                $loader   = new MemoryLoader(['/theme.scss' => "@forward \"missing\";\n"]);
+                $compiler = new Compiler(loader: $loader);
 
-            expect(fn() => $compiler->compileString('@use "theme" with ($color: red);'))
-                ->toThrow(ModuleResolutionException::class);
-        });
+                expect(fn() => $compiler->compileString('@use "theme" with ($color: red);'))
+                    ->toThrow(ModuleResolutionException::class);
+            },
+        );
 
-        it('throws for @use configuration whose imported css targets cannot provide defaults', function () {
-            $loader = new MemoryLoader([
-                '/theme.scss' => "@import \"style.css\";\n",
-                '/style.css'  => ".a { color: red; }\n",
-            ]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'throws for @use configuration whose imported css targets cannot provide defaults',
+            function () {
+                $loader = new MemoryLoader([
+                    '/theme.scss' => "@import \"style.css\";\n",
+                    '/style.css'  => ".a { color: red; }\n",
+                ]);
+                $compiler = new Compiler(loader: $loader);
 
-            expect(fn() => $compiler->compileString('@use "theme" with ($color: red);'))
-                ->toThrow(ModuleResolutionException::class);
-        });
+                expect(fn() => $compiler->compileString('@use "theme" with ($color: red);'))
+                    ->toThrow(ModuleResolutionException::class);
+            },
+        );
 
-        it('throws for @use configuration whose imported sass targets cannot provide defaults', function () {
-            $loader   = new MemoryLoader(['/theme.scss' => "@import \"missing-import\";\n"]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'throws for @use configuration whose imported sass targets cannot provide defaults',
+            function () {
+                $loader   = new MemoryLoader(
+                    ['/theme.scss' => "@import \"missing-import\";\n"],
+                );
+                $compiler = new Compiler(loader: $loader);
 
-            expect(fn() => $compiler->compileString('@use "theme" with ($color: red);'))
-                ->toThrow(ModuleResolutionException::class);
-        });
+                expect(fn() => $compiler->compileString('@use "theme" with ($color: red);'))
+                    ->toThrow(ModuleResolutionException::class);
+            },
+        );
 
         it('stops circular forward chains while collecting configurable defaults', function () {
             $loader = new MemoryLoader([
@@ -478,30 +499,33 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('imports variables mixins and functions into current scope for wildcard namespace', function () {
-            $compiler = new Compiler(loader: new Loader([__DIR__ . '/../../fixtures']));
+        it(
+            'imports variables mixins and functions into current scope for wildcard namespace',
+            function () {
+                $compiler = new Compiler(loader: new Loader([__DIR__ . '/../../fixtures']));
 
-            $source = <<<'SCSS'
-            @use "_configurable.scss" as *;
+                $source = <<<'SCSS'
+                @use "_configurable.scss" as *;
 
-            .box {
-              @include theme();
-              tone: tone();
-            }
-            SCSS;
+                .box {
+                  @include theme();
+                  tone: tone();
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .box {
-              color: red;
-              margin: 8px;
-              tone: red;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .box {
+                  color: red;
+                  margin: 8px;
+                  tone: red;
+                }
+                CSS;
 
-            $css = $compiler->compileString($source);
+                $css = $compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('imports module variables into current scope for wildcard namespace', function () {
             $compiler = new Compiler(loader: new Loader([__DIR__ . '/../../fixtures']));
@@ -564,7 +588,11 @@ describe('Compiler', function () {
         it('compiles mixin from .sass module via @use', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $modulePath = $tmpDir . '/_mixins.sass';
 
@@ -602,145 +630,208 @@ describe('Compiler', function () {
             }
         });
 
-        it('exports members of every wildcard-used module even when an earlier one was loaded via @forward', function () {
-            $loader = new MemoryLoader([
-                '/_config.scss'        => '@function defaults($defaults, $overrides) { @return $defaults; }',
-                '/_functions.scss'     => "@forward \"config\" show defaults;\n@use \"config\" as *;",
-                '/mixins/_tokens.scss' => '@mixin tokens($map) { @each $prop, $value in $map { #{$prop}: #{$value}; } }',
-            ]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'exports members of every wildcard-used module even when an earlier one was loaded via @forward',
+            function () {
+                $loader = new MemoryLoader([
+                    '/_config.scss'        => '@function defaults($defaults, $overrides) { @return $defaults; }',
+                    '/_functions.scss'     => "@forward \"config\" show defaults;\n@use \"config\" as *;",
+                    '/mixins/_tokens.scss' => '@mixin tokens($map) { @each $prop, $value in $map { #{$prop}: #{$value}; } }',
+                ]);
+                $compiler = new Compiler(loader: $loader);
 
-            $source = <<<'SCSS'
-            @use "sass:map";
-            @use "functions" as *;
-            @use "mixins/tokens" as *;
+                $source = <<<'SCSS'
+                @use "sass:map";
+                @use "functions" as *;
+                @use "mixins/tokens" as *;
 
-            $tokens: map.set((), --x, 1px);
+                $tokens: map.set((), --x, 1px);
 
-            :root {
-              @include tokens($tokens);
-            }
-            SCSS;
+                :root {
+                  @include tokens($tokens);
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            :root {
-              --x: 1px;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                :root {
+                  --x: 1px;
+                }
+                CSS;
 
-            expect($compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
-        it('exports members for wildcard use of a module already forwarded in the same file', function () {
-            $loader = new MemoryLoader([
-                '/_lib.scss' => ".m-lib { color: red; }\n@mixin pr() { padding: 0; }",
-            ]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'exports members for wildcard use of a module already forwarded in the same file',
+            function () {
+                $loader = new MemoryLoader([
+                    '/_lib.scss' => ".m-lib { color: red; }\n@mixin pr() { padding: 0; }",
+                ]);
+                $compiler = new Compiler(loader: $loader);
 
-            $source = <<<'SCSS'
-            @forward "lib";
-            @use "lib" as *;
+                $source = <<<'SCSS'
+                @forward "lib";
+                @use "lib" as *;
 
-            .b {
-              @include pr();
-            }
-            SCSS;
+                .b {
+                  @include pr();
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .m-lib {
-              color: red;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                .m-lib {
+                  color: red;
+                }
 
-            .b {
-              padding: 0;
-            }
-            CSS;
+                .b {
+                  padding: 0;
+                }
+                CSS;
 
-            expect($compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
-        it('exports members via the forwarded-modules cache when the derived namespace is taken', function () {
-            $loader = new MemoryLoader([
-                '/_other.scss' => '.lib-other { color: gray; }',
-                '/_lib.scss'   => '@mixin pr() { padding: 0; }',
-            ]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'exports members via the forwarded-modules cache when the derived namespace is taken',
+            function () {
+                $loader = new MemoryLoader([
+                    '/_other.scss' => '.lib-other { color: gray; }',
+                    '/_lib.scss'   => '@mixin pr() { padding: 0; }',
+                ]);
+                $compiler = new Compiler(loader: $loader);
 
-            $source = <<<'SCSS'
-            @use "_other.scss" as lib;
-            @forward "/_lib.scss";
-            @use "/_lib.scss" as *;
+                $source = <<<'SCSS'
+                @use "_other.scss" as lib;
+                @forward "/_lib.scss";
+                @use "/_lib.scss" as *;
 
-            .b {
-              @include pr();
-            }
-            SCSS;
+                .b {
+                  @include pr();
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .lib-other {
-              color: gray;
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                .lib-other {
+                  color: gray;
+                }
 
-            .b {
-              padding: 0;
-            }
-            CSS;
+                .b {
+                  padding: 0;
+                }
+                CSS;
 
-            expect($compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
-        it('keeps forwarded mixins exportable when the same module is also wildcard-used inside', function () {
-            $loader = new MemoryLoader([
-                '/_config.scss'    => '@mixin tokens($map) { padding: $map; }',
-                '/_functions.scss' => "@forward \"config\" show tokens;\n@use \"config\" as *;",
-            ]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'keeps forwarded mixins exportable when the same module is also wildcard-used inside',
+            function () {
+                $loader = new MemoryLoader([
+                    '/_config.scss'    => '@mixin tokens($map) { padding: $map; }',
+                    '/_functions.scss' => "@forward \"config\" show tokens;\n@use \"config\" as *;",
+                ]);
+                $compiler = new Compiler(loader: $loader);
 
-            $source = <<<'SCSS'
-            @use "functions" as *;
+                $source = <<<'SCSS'
+                @use "functions" as *;
 
-            .x {
-              @include tokens(1px);
-            }
-            SCSS;
+                .x {
+                  @include tokens(1px);
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .x {
-              padding: 1px;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .x {
+                  padding: 1px;
+                }
+                CSS;
 
-            expect($compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
-        it('keeps forwarded members exportable when the same module is also wildcard-used inside', function () {
-            $loader = new MemoryLoader([
-                '/_config.scss'    => '@function defaults($defaults, $overrides) { @return 5px; }',
-                '/_functions.scss' => "@forward \"config\" show defaults;\n@use \"config\" as *;",
-            ]);
-            $compiler = new Compiler(loader: $loader);
+        it(
+            'keeps forwarded members exportable when the same module is also wildcard-used inside',
+            function () {
+                $loader = new MemoryLoader([
+                    '/_config.scss'    => '@function defaults($defaults, $overrides) { @return 5px; }',
+                    '/_functions.scss' => "@forward \"config\" show defaults;\n@use \"config\" as *;",
+                ]);
+                $compiler = new Compiler(loader: $loader);
 
-            $source = <<<'SCSS'
-            @use "functions" as *;
+                $source = <<<'SCSS'
+                @use "functions" as *;
 
-            :root {
-              width: defaults(1, 2);
-            }
-            SCSS;
+                :root {
+                  width: defaults(1, 2);
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            :root {
-              width: 5px;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                :root {
+                  width: 5px;
+                }
+                CSS;
 
-            expect($compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
+
+        it(
+            'exports live variables and callables through successive forward and wildcard uses',
+            function () {
+                $compiler = new Compiler(loader: new MemoryLoader([
+                    '/_base.scss' => <<<'SCSS'
+                    $size: 1px !default;
+                    @function size() { @return $size; }
+                    @mixin pad { padding: $size; }
+                    .base { color: red; }
+                    SCSS,
+                    '/_api.scss' => '@forward "base" show $size, size, pad; @use "base" as *;',
+                    '/_bundle.scss' => '@forward "api"; @use "api" as *; .internal { width: size(); }',
+                ]));
+
+                $source = <<<'SCSS'
+                @use 'bundle' as *;
+                @use 'base';
+
+                base.$size: 4px;
+                .result {
+                  width: $size;
+                  margin: size();
+                  @include pad;
+                }
+                SCSS;
+
+                expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+                .base {
+                  color: red;
+                }
+
+                .internal {
+                  width: 1px;
+                }
+
+                .result {
+                  width: 4px;
+                  margin: 4px;
+                  padding: 4px;
+                }
+                CSS);
+            },
+        );
 
         it('resolves directory _index.scss for @use', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-index-use-' . uniqid('', true);
             $moduleDir = $tmpDir . '/foundation';
-            mkdir($moduleDir, 0777, true);
+            mkdir(
+                $moduleDir,
+                0777,
+                true,
+            );
 
             $indexPath = $moduleDir . '/_index.scss';
             file_put_contents($indexPath, <<<'SCSS'
@@ -783,7 +874,11 @@ describe('Compiler', function () {
         it('resolves relative @use from directory _index.scss', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-index-relative-' . uniqid('', true);
             $moduleDir = $tmpDir . '/foundation';
-            mkdir($moduleDir, 0777, true);
+            mkdir(
+                $moduleDir,
+                0777,
+                true,
+            );
 
             $indexPath = $moduleDir . '/_index.scss';
             $codePath  = $moduleDir . '/_code.scss';

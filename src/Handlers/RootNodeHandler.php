@@ -11,7 +11,6 @@ use Bugo\SCSS\Nodes\ExtendNode;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\UseNode;
-use Bugo\SCSS\Nodes\Visitable;
 use Bugo\SCSS\Runtime\TraversalContext;
 use Bugo\SCSS\Services\Render;
 
@@ -46,7 +45,11 @@ final readonly class RootNodeHandler
                     $compiled = $this->dispatcher->compileWithContext($child, $ctx);
 
                     if ($compiled !== '') {
-                        $this->render->appendChunk($trimmedOutput, ' ' . ltrim($compiled), $child);
+                        $this->render->appendChunk(
+                            $trimmedOutput,
+                            ' ' . ltrim($compiled),
+                            $child,
+                        );
 
                         $output = $trimmedOutput;
                     }
@@ -67,11 +70,13 @@ final readonly class RootNodeHandler
 
             $importCount = count($outputState->cssImports);
 
-            /** @var Visitable $child */
             $compiled = $this->dispatcher->compileWithContext($child, $ctx);
 
             if ($inLeadingRun) {
-                if ($leadingComments !== [] && count($outputState->cssImports) > $importCount) {
+                if (
+                    $leadingComments !== []
+                    && count($outputState->cssImports) > $importCount
+                ) {
                     array_splice($outputState->cssImports, $importCount, 0, $leadingComments);
 
                     $leadingComments = [];
@@ -83,7 +88,11 @@ final readonly class RootNodeHandler
                     continue;
                 }
 
-                if ($compiled !== '' && ! $child instanceof UseNode && ! $child instanceof ForwardNode) {
+                if (
+                    $compiled !== ''
+                    && ! $child instanceof UseNode
+                    && ! $child instanceof ForwardNode
+                ) {
                     if ($leadingComments !== [] && $outputState->cssImports === []) {
                         array_splice($outputState->cssImports, 0, 0, $leadingComments);
 

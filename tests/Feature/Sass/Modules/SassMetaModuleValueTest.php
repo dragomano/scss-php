@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
-use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Tests\Support\MemoryLoader;
 
@@ -327,20 +327,23 @@ describe('Sass Meta module-value argument Feature', function () {
             SCSS;
 
             expect(fn() => (new Compiler())->compileString($scss))
-                ->toThrow(MissingFunctionArgumentsException::class);
+                ->toThrow(MissingArgumentException::class);
         });
     });
 
     describe('invalid module argument', function () {
-        it('throws when the module argument is neither a string nor a module value', function () {
-            $scss = <<<'SCSS'
-            @use "sass:meta";
-            @use "sass:color";
-            .a { value: meta.function-exists("red", 1); }
-            SCSS;
+        it(
+            'throws when the module argument is neither a string nor a module value',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:meta";
+                @use "sass:color";
+                .a { value: meta.function-exists("red", 1); }
+                SCSS;
 
-            expect(fn() => (new Compiler())->compileString($scss))
-                ->toThrow(InvalidArgumentTypeException::class);
-        });
+                expect(fn() => (new Compiler())->compileString($scss))
+                    ->toThrow(InvalidArgumentTypeException::class);
+            },
+        );
     });
 });

@@ -31,7 +31,7 @@ composer require bugo/scss-php
 require __DIR__ . '/vendor/autoload.php';
 
 use Bugo\SCSS\Compiler;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 
 $compiler = new Compiler();
 
@@ -93,6 +93,46 @@ echo "CSS скомпилирован!\n";
 ```
 
 Если задан `sourceMapFile`, компилятор сам записывает source map и добавляет в возвращаемый CSS комментарий `sourceMappingURL`.
+
+### Профили вывода CSS
+
+`DefaultOutputProfile` использует стандартные правила вывода для каждого стиля. Встроенный `CustomOutputProfile` включает дополнительные оптимизации размера в сжатом режиме. В обычном режиме он использует правила `Default`.
+
+Реализуйте `OutputProfileInterface`, чтобы задать правила для каждого стиля и при необходимости преобразовать собранный CSS. В этом примере обычный CSS получает баннер, а сжатый использует встроенный профиль `Custom`.
+
+```php
+use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfileInterface;
+use Bugo\SCSS\Output\OutputProfileRules;
+use Bugo\SCSS\Output\OutputProfiles;
+use Bugo\SCSS\Style;
+
+final readonly class BannerProfile implements OutputProfileInterface
+{
+    public function rulesFor(Style $style): OutputProfileRules
+    {
+        return new OutputProfileRules(
+            transformCss: static fn(string $css): string => "/*! My application */\n" . $css,
+        );
+    }
+
+    public function cacheKey(Style $style): string
+    {
+        return 'my-application-banner:1';
+    }
+}
+
+$options = new CompilerOptions(
+    style: Style::COMPRESSED,
+    profiles: new OutputProfiles(
+        expanded: new BannerProfile(),
+        compressed: new CustomOutputProfile(),
+    ),
+);
+```
+
+Вызов `OutputProfiles::both(new BannerProfile())` выбирает один профиль для обоих стилей. При кэшировании возвращайте отдельный `cacheKey()` для каждой конфигурации и версии правил, которые меняют результат. Функция преобразования получает собранный CSS до добавления кодировки и ссылки на карту исходников.
 
 ### Кэширование скомпилированных файлов через PSR-16
 

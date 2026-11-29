@@ -23,10 +23,14 @@ describe('AstValueDescriber', function () {
         $value = new MapNode([
             new MapPair(
                 new StringNode('palette'),
-                new ListNode([
-                    new StringNode('red'),
-                    new StringNode('blue'),
-                ], 'comma', true),
+                new ListNode(
+                    [
+                        new StringNode('red'),
+                        new StringNode('blue'),
+                    ],
+                    'comma',
+                    true,
+                ),
             ),
         ]);
 

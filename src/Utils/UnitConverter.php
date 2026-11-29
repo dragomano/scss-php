@@ -11,9 +11,19 @@ use function implode;
 use function in_array;
 use function str_contains;
 use function strlen;
+use function strtolower;
 
 final class UnitConverter
 {
+    private const RELATIVE_LENGTH_UNITS = [
+        'em', 'ex', 'cap', 'ch', 'ic', 'lh', 'rem', 'rex', 'rcap', 'rch', 'ric', 'rlh',
+        'vw', 'vh', 'vi', 'vb', 'vmin', 'vmax',
+        'svw', 'svh', 'svi', 'svb', 'svmin', 'svmax',
+        'lvw', 'lvh', 'lvi', 'lvb', 'lvmin', 'lvmax',
+        'dvw', 'dvh', 'dvi', 'dvb', 'dvmin', 'dvmax',
+        'cqw', 'cqh', 'cqi', 'cqb', 'cqmin', 'cqmax',
+    ];
+
     /**
      * @var array<string, array{group: string, factor: float}>
      * @pest-mutate-ignore
@@ -130,6 +140,37 @@ final class UnitConverter
         return ! self::isKnownUnit($left) && ! self::isKnownUnit($right);
     }
 
+    public static function possiblyCompatibleInCalculation(?string $left, ?string $right): bool
+    {
+        $left  = $left === '' ? null : $left;
+        $right = $right === '' ? null : $right;
+
+        if ($left === null || $right === null) {
+            return $left === $right;
+        }
+
+        if (self::compatible($left, $right)) {
+            return true;
+        }
+
+        [$leftNumerator, $leftDenominator]   = self::parseParts($left);
+        [$rightNumerator, $rightDenominator] = self::parseParts($right);
+
+        if (
+            count($leftNumerator) !== 1
+            || $leftDenominator !== []
+            || count($rightNumerator) !== 1
+            || $rightDenominator !== []
+        ) {
+            return false;
+        }
+
+        $leftGroup  = self::calculationUnitGroup($left);
+        $rightGroup = self::calculationUnitGroup($right);
+
+        return $leftGroup === null || $rightGroup === null || $leftGroup === $rightGroup;
+    }
+
     public static function convert(float $value, ?string $fromUnit, ?string $toUnit): float
     {
         if ($toUnit === null || $fromUnit === null || $fromUnit === $toUnit) {
@@ -152,8 +193,11 @@ final class UnitConverter
         return $baseValue / (float) $to['factor'];
     }
 
-    private static function convertCompound(float $value, string $fromUnit, string $toUnit): float
-    {
+    private static function convertCompound(
+        float $value,
+        string $fromUnit,
+        string $toUnit,
+    ): float {
         [$fromNumerator, $fromDenominator] = self::parseParts($fromUnit);
         [$toNumerator, $toDenominator]     = self::parseParts($toUnit);
 
@@ -166,8 +210,12 @@ final class UnitConverter
      * @param array<int, string> $fromParts
      * @param array<int, string> $toParts
      */
-    private static function convertParts(float $value, array $fromParts, array $toParts, bool $numerator): float
-    {
+    private static function convertParts(
+        float $value,
+        array $fromParts,
+        array $toParts,
+        bool $numerator,
+    ): float {
         $used = [];
 
         foreach ($fromParts as $fromPart) {
@@ -187,8 +235,12 @@ final class UnitConverter
         return $value;
     }
 
-    private static function convertKnownPart(float $value, string $fromUnit, string $toUnit, bool $numerator): float
-    {
+    private static function convertKnownPart(
+        float $value,
+        string $fromUnit,
+        string $toUnit,
+        bool $numerator,
+    ): float {
         $from = self::CONVERSIONS[$fromUnit] ?? null;
         $to   = self::CONVERSIONS[$toUnit] ?? null;
 
@@ -212,6 +264,13 @@ final class UnitConverter
         [$numerator, $denominator] = self::cancelParts($numerator, $denominator);
 
         return self::buildString($numerator, $denominator);
+    }
+
+    public static function isSimpleUnit(?string $unit): bool
+    {
+        [$numerator, $denominator] = self::parseParts($unit);
+
+        return count($numerator) <= 1 && $denominator === [];
     }
 
     /**
@@ -292,8 +351,11 @@ final class UnitConverter
     /**
      * @return array{0: ?string, 1: float}
      */
-    private static function combineWithConversion(bool $divide, ?string $left, ?string $right): array
-    {
+    private static function combineWithConversion(
+        bool $divide,
+        ?string $left,
+        ?string $right,
+    ): array {
         [$leftNumerator, $leftDenominator]   = self::parseParts($left);
         [$rightNumerator, $rightDenominator] = self::parseParts($right);
 
@@ -305,7 +367,10 @@ final class UnitConverter
             $denominator = array_merge($leftDenominator, $rightDenominator);
         }
 
-        [$numerator, $denominator, $conversionFactor] = self::cancelPartsWithConversion($numerator, $denominator);
+        [$numerator, $denominator, $conversionFactor] = self::cancelPartsWithConversion(
+            $numerator,
+            $denominator,
+        );
 
         return [self::buildString($numerator, $denominator), $conversionFactor];
     }
@@ -315,8 +380,10 @@ final class UnitConverter
      * @param array<int, string> $denominator
      * @return array{0: array<int, string>, 1: array<int, string>, 2: float}
      */
-    private static function cancelPartsWithConversion(array $numerator, array $denominator): array
-    {
+    private static function cancelPartsWithConversion(
+        array $numerator,
+        array $denominator,
+    ): array {
         $remainingNumerator  = [];
         $conversionFactor    = 1.0;
         $usedDenominatorKeys = [];
@@ -429,5 +496,19 @@ final class UnitConverter
         }
 
         return $unit;
+    }
+
+    private static function calculationUnitGroup(string $unit): ?string
+    {
+        $unit = strtolower($unit);
+
+        $canonical = match ($unit) {
+            'hz'    => 'Hz',
+            'khz'   => 'kHz',
+            default => $unit,
+        };
+
+        return self::CONVERSIONS[$canonical]['group']
+            ?? (in_array($unit, self::RELATIVE_LENGTH_UNITS, true) ? 'length' : null);
     }
 }

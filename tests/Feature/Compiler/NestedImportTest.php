@@ -32,9 +32,13 @@ describe('Compiler', function () {
         });
 
         it('exposes the surrounding mixin scope to the imported file', function () {
-            $css = compileNestedImport('.parent { @mixin local { x { y: z } } @import "other"; }', [
-                '/other.scss' => '@include local;',
-            ]);
+            $css = compileNestedImport(
+                '.parent { @mixin local { x { y: z } } @import "other"; }',
+                [
+                    '/other.scss' => '@include local;',
+
+                ],
+            );
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
             .parent x {
@@ -44,9 +48,13 @@ describe('Compiler', function () {
         });
 
         it('exposes the surrounding function scope to the imported file', function () {
-            $css = compileNestedImport('.parent { @function local() { @return value } @import "other"; }', [
-                '/other.scss' => 'x { function: local() }',
-            ]);
+            $css = compileNestedImport(
+                '.parent { @function local() { @return value } @import "other"; }',
+                [
+                    '/other.scss' => 'x { function: local() }',
+
+                ],
+            );
 
             expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
             .parent x {
@@ -149,19 +157,22 @@ describe('Compiler', function () {
             CSS);
         });
 
-        it('separates inlined declarations coming from different urls of one import', function () {
-            $css = compileNestedImport('a { @import "b", "c"; }', [
-                '/_b.scss' => '@mixin m1 { c: d } @include m1;',
-                '/_c.scss' => '@mixin m2 { e: f } @include m2;',
-            ]);
+        it(
+            'separates inlined declarations coming from different urls of one import',
+            function () {
+                $css = compileNestedImport('a { @import "b", "c"; }', [
+                    '/_b.scss' => '@mixin m1 { c: d } @include m1;',
+                    '/_c.scss' => '@mixin m2 { e: f } @include m2;',
+                ]);
 
-            expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
-            a {
-              c: d;
-              e: f;
-            }
-            CSS);
-        });
+                expect($css)->toEqualCss(/** @lang text */ <<<'CSS'
+                a {
+                  c: d;
+                  e: f;
+                }
+                CSS);
+            },
+        );
 
         it('inlines the same transitively imported file once per importer', function () {
             $css = compileNestedImport('@import "b"; @import "c";', [

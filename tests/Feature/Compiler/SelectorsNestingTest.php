@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {
@@ -79,6 +81,20 @@ describe('Compiler', function () {
 
             expect($css)->toEqualCss($expected);
         });
+
+        it(
+            'keeps quotes on negative attribute values inside compressed selector lists',
+            function () {
+                $compiler = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
+                $source   = <<<'SCSS'
+                :is([tabindex="-1" i], [x="-webkit-x"]):focus { outline: none; }
+                SCSS;
+
+                expect($compiler->compileString($source))->toEqualCss(
+                    ':is([tabindex="-1" i],[x=-webkit-x]):focus{outline:none}',
+                );
+            },
+        );
 
         it('keeps nested selector behavior for include inside nested rule', function () {
             $source = <<<'SCSS'
@@ -324,91 +340,100 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('splits outer declarations around nested rules using modern mixed declaration ordering', function () {
-            $source = <<<'SCSS'
-            .case {
-              color: red;
+        it(
+            'splits outer declarations around nested rules using modern mixed declaration ordering',
+            function () {
+                $source = <<<'SCSS'
+                .case {
+                  color: red;
 
-              &--serious {
-                font-weight: bold;
-              }
+                  &--serious {
+                    font-weight: bold;
+                  }
 
-              font-weight: normal;
-            }
-            SCSS;
+                  font-weight: normal;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .case {
-              color: red;
-            }
-            .case--serious {
-              font-weight: bold;
-            }
-            .case {
-              font-weight: normal;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .case {
+                  color: red;
+                }
+                .case--serious {
+                  font-weight: bold;
+                }
+                .case {
+                  font-weight: normal;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
-        it('preserves source order when a nested parent selector emits the same selector', function () {
-            $source = <<<'SCSS'
-            .case {
-              color: red;
+        it(
+            'preserves source order when a nested parent selector emits the same selector',
+            function () {
+                $source = <<<'SCSS'
+                .case {
+                  color: red;
 
-              & {
-                color: blue;
-              }
+                  & {
+                    color: blue;
+                  }
 
-              color: green;
-            }
-            SCSS;
+                  color: green;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .case {
-              color: red;
-            }
-            .case {
-              color: blue;
-            }
-            .case {
-              color: green;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .case {
+                  color: red;
+                }
+                .case {
+                  color: blue;
+                }
+                .case {
+                  color: green;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
-        it('preserves source order around bubbled media blocks for repeated declarations', function () {
-            $source = <<<'SCSS'
-            .case {
-              color: red;
+        it(
+            'preserves source order around bubbled media blocks for repeated declarations',
+            function () {
+                $source = <<<'SCSS'
+                .case {
+                  color: red;
 
-              @media (max-width: 768px) {
-                color: blue;
-              }
+                  @media (max-width: 768px) {
+                    color: blue;
+                  }
 
-              color: green;
-            }
-            SCSS;
+                  color: green;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .case {
-              color: red;
-            }
-            @media (max-width: 768px) {
-              .case {
-                color: blue;
-              }
-            }
-            .case {
-              color: green;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .case {
+                  color: red;
+                }
+                @media (max-width: 768px) {
+                  .case {
+                    color: blue;
+                  }
+                }
+                .case {
+                  color: green;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
         it('interpolates values in @supports conditions', function () {
             $source = <<<'SCSS'
@@ -577,37 +602,40 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('keeps bubbled media after nested rules already emitted from the parent', function () {
-            $source = <<<'SCSS'
-            .toolbar {
-              margin: 1px;
+        it(
+            'keeps bubbled media after nested rules already emitted from the parent',
+            function () {
+                $source = <<<'SCSS'
+                .toolbar {
+                  margin: 1px;
 
-              form {
-                display: flex;
-              }
+                  form {
+                    display: flex;
+                  }
 
-              @media print {
-                display: block;
-              }
-            }
-            SCSS;
+                  @media print {
+                    display: block;
+                  }
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .toolbar {
-              margin: 1px;
-            }
-            .toolbar form {
-              display: flex;
-            }
-            @media print {
-              .toolbar {
-                display: block;
-              }
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .toolbar {
+                  margin: 1px;
+                }
+                .toolbar form {
+                  display: flex;
+                }
+                @media print {
+                  .toolbar {
+                    display: block;
+                  }
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
         it('bubbles nested @container at-rules out of style rules', function () {
             $source = <<<'SCSS'
@@ -732,29 +760,32 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('supports @at-root (without: all) and excludes both style and at-rules', function () {
-            $source = <<<'SCSS'
-            @media print {
-              .page {
-                @at-root (without: all) {
-                  .warn {
-                    color: #900;
+        it(
+            'supports @at-root (without: all) and excludes both style and at-rules',
+            function () {
+                $source = <<<'SCSS'
+                @media print {
+                  .page {
+                    @at-root (without: all) {
+                      .warn {
+                        color: #900;
+                      }
+                    }
                   }
                 }
-              }
-            }
-            SCSS;
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .warn {
-              color: #900;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .warn {
+                  color: #900;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('renders parent selector value for ampersand in declaration values', function () {
             $source = <<<'SCSS'
@@ -1013,26 +1044,80 @@ describe('Compiler', function () {
             expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
 
-        it('handles basic @supports syntax variants', function (string $source, string $expected) {
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        })->with([
-            ['@supports (animation-name: test) { foo {a: b} }', "@supports (animation-name: test) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (transform-origin: 5% 5%) { foo {a: b} }', "@supports (transform-origin: 5% 5%) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports selector(A > B) { foo {a: b} }', "@supports selector(A > B) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports not (transform-origin: 10em 10em 10em) { foo {a: b} }', "@supports not (transform-origin: 10em 10em 10em) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports not (not (transform-origin: 2px)) { foo {a: b} }', "@supports not (not (transform-origin: 2px)) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (display: table-cell) and (display: list-item) { foo {a: b} }', "@supports (display: table-cell) and (display: list-item) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (display: table-cell) and (display: list-item) and (display: run-in) { foo {a: b} }', "@supports (display: table-cell) and (display: list-item) and (display: run-in) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (display: table-cell) and ((display: list-item) and (display:run-in)) { foo {a: b} }', "@supports (display: table-cell) and (display: list-item) and (display: run-in) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (display: table-cell) and ((display: list-item) or (display:run-in)) { foo {a: b} }', "@supports (display: table-cell) and ((display: list-item) or (display: run-in)) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (transform-style: preserve) or (-moz-transform-style: preserve) { foo {a: b} }', "@supports (transform-style: preserve) or (-moz-transform-style: preserve) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (transform-style: preserve) or (-moz-transform-style: preserve) or (-o-transform-style: preserve) or (-webkit-transform-style: preserve) { foo {a: b} }', "@supports (transform-style: preserve) or (-moz-transform-style: preserve) or (-o-transform-style: preserve) or (-webkit-transform-style: preserve) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (transform-style: preserve-3d) or ((-moz-transform-style: preserve-3d) or ((-o-transform-style: preserve-3d) or (-webkit-transform-style: preserve-3d))) { foo {a: b} }', "@supports (transform-style: preserve-3d) or (-moz-transform-style: preserve-3d) or (-o-transform-style: preserve-3d) or (-webkit-transform-style: preserve-3d) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports not ((text-align-last: justify) or (-moz-text-align-last: justify)) { foo {a: b} }', "@supports not ((text-align-last: justify) or (-moz-text-align-last: justify)) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports (--foo: green) { foo {a: b} }', "@supports (--foo: green) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports not selector(:is(a, b)) { foo {a: b} }', "@supports not selector(:is(a, b)) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports selector(:nth-child(2n of .foo)) { foo {a: b} }', "@supports selector(:nth-child(2n of .foo)) {\n  foo {\n    a: b;\n  }\n}"],
-            ['@supports ((display: grid) or (display: subgrid)) { foo {a: b} }', "@supports (display: grid) or (display: subgrid) {\n  foo {\n    a: b;\n  }\n}"],
+        it(
+            'handles basic @supports syntax variants',
+            function (string $source, string $expected) {
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        )->with([
+            [
+                '@supports (animation-name: test) { foo {a: b} }',
+                "@supports (animation-name: test) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (transform-origin: 5% 5%) { foo {a: b} }',
+                "@supports (transform-origin: 5% 5%) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports selector(A > B) { foo {a: b} }',
+                "@supports selector(A > B) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports not (transform-origin: 10em 10em 10em) { foo {a: b} }',
+                "@supports not (transform-origin: 10em 10em 10em) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports not (not (transform-origin: 2px)) { foo {a: b} }',
+                "@supports not (not (transform-origin: 2px)) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (display: table-cell) and (display: list-item) { foo {a: b} }',
+                "@supports (display: table-cell) and (display: list-item) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (display: table-cell) and (display: list-item) and (display: run-in) { foo {a: b} }',
+                "@supports (display: table-cell) and (display: list-item) and (display: run-in) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (display: table-cell) and ((display: list-item) and (display:run-in)) { foo {a: b} }',
+                "@supports (display: table-cell) and (display: list-item) and (display: run-in) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (display: table-cell) and ((display: list-item) or (display:run-in)) { foo {a: b} }',
+                "@supports (display: table-cell) and ((display: list-item) or (display: run-in)) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (transform-style: preserve) or (-moz-transform-style: preserve) { foo {a: b} }',
+                "@supports (transform-style: preserve) or (-moz-transform-style: preserve) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (transform-style: preserve) or (-moz-transform-style: preserve) or (-o-transform-style: preserve) or (-webkit-transform-style: preserve) { foo {a: b} }',
+                "@supports (transform-style: preserve) or (-moz-transform-style: preserve) or (-o-transform-style: preserve) or (-webkit-transform-style: preserve) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (transform-style: preserve-3d) or ((-moz-transform-style: preserve-3d) or ((-o-transform-style: preserve-3d) or (-webkit-transform-style: preserve-3d))) { foo {a: b} }',
+                "@supports (transform-style: preserve-3d) or (-moz-transform-style: preserve-3d) or (-o-transform-style: preserve-3d) or (-webkit-transform-style: preserve-3d) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports not ((text-align-last: justify) or (-moz-text-align-last: justify)) { foo {a: b} }',
+                "@supports not ((text-align-last: justify) or (-moz-text-align-last: justify)) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports (--foo: green) { foo {a: b} }',
+                "@supports (--foo: green) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports not selector(:is(a, b)) { foo {a: b} }',
+                "@supports not selector(:is(a, b)) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports selector(:nth-child(2n of .foo)) { foo {a: b} }',
+                "@supports selector(:nth-child(2n of .foo)) {\n  foo {\n    a: b;\n  }\n}",
+            ],
+            [
+                '@supports ((display: grid) or (display: subgrid)) { foo {a: b} }',
+                "@supports (display: grid) or (display: subgrid) {\n  foo {\n    a: b;\n  }\n}",
+            ],
         ]);
 
         it('handles interpolated @supports conditions in direct syntax forms', function () {

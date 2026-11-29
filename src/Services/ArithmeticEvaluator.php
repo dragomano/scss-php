@@ -7,20 +7,16 @@ namespace Bugo\SCSS\Services;
 use Bugo\SCSS\Exceptions\DivisionByZeroException;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\Exceptions\UndefinedOperationException;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Utils\UnitConverter;
+use Bugo\SCSS\Values\NumberArithmetic;
+use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassSlashOperator;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 use Closure;
 
 use function count;
-use function fdiv;
-use function floor;
 use function in_array;
-use function is_infinite;
 use function strtolower;
 use function trim;
 
@@ -36,10 +32,14 @@ final readonly class ArithmeticEvaluator
     ];
 
     /**
-     * @param Closure(array<int, AstNode>): ?string|null $onUnsupportedOperation
+     * @param Closure(array<int, SassValue>): ?string|null $onUnsupportedOperation
      */
-    public function evaluate(ListNode $node, bool $strict, ?Closure $onUnsupportedOperation = null, bool $insideCalc = false): ?AstNode
-    {
+    public function evaluate(
+        SassList $node,
+        bool $strict,
+        ?Closure $onUnsupportedOperation = null,
+        bool $insideCalc = false,
+    ): ?SassValue {
         if ($node->separator !== 'space') {
             return null;
         }
@@ -60,7 +60,13 @@ final readonly class ArithmeticEvaluator
 
             if (count($items) % 2 !== 0) {
                 try {
-                    $strictResult = $this->evaluateStrictList($items, $node->bracketed, $insideCalc, $strict, $parenthesized);
+                    $strictResult = $this->evaluateStrictList(
+                        $items,
+                        $node->bracketed,
+                        $insideCalc,
+                        $strict,
+                        $parenthesized,
+                    );
                 } catch (IncompatibleUnitsException $exception) {
                     if (! $insideCalc) {
                         throw $exception;
@@ -94,7 +100,7 @@ final readonly class ArithmeticEvaluator
                 return $collapsedUnary;
             }
 
-            return new ListNode($items, $node->separator, $node->bracketed);
+            return new SassList($items, $node->separator, $node->bracketed);
         } catch (IncompatibleUnitsException|DivisionByZeroException $exception) {
             if ($strict) {
                 return null;
@@ -104,94 +110,9 @@ final readonly class ArithmeticEvaluator
         }
     }
 
-    public function applyDivision(NumberNode $left, NumberNode $right, bool $insideCalc = false): NumberNode
-    {
-        if ((float) $right->value === 0.0) {
-            if (! $insideCalc) {
-                throw new DivisionByZeroException();
-            }
-
-            return $this->applyDegenerateDivision($left, '/', $right);
-        }
-
-        [$unit, $conversionFactor] = UnitConverter::divideWithConversion($left->unit, $right->unit);
-
-        return new NumberNode((float) $left->value / (float) $right->value * $conversionFactor, $unit, false);
-    }
-
-    public function applyOperator(NumberNode $left, string $operator, NumberNode $right, bool $insideCalc = false): AstNode
-    {
-        if ($operator === '+' || $operator === '-') {
-            if (! UnitConverter::compatible($left->unit, $right->unit)) {
-                throw new IncompatibleUnitsException(
-                    (string) new SassNumber($left->value, $left->unit),
-                    (string) new SassNumber($right->value, $right->unit),
-                );
-            }
-
-            $rightValue = UnitConverter::convert((float) $right->value, $right->unit, $left->unit);
-            $value      = $operator === '+'
-                ? (float) $left->value + $rightValue
-                : (float) $left->value - $rightValue;
-
-            return new NumberNode($value, $left->unit ?? $right->unit, false);
-        }
-
-        if ($operator === '*') {
-            [$unit, $conversionFactor] = UnitConverter::multiplyWithConversion($left->unit, $right->unit);
-
-            return new NumberNode((float) $left->value * (float) $right->value * $conversionFactor, $unit, false);
-        }
-
-        if ($operator === '%' && (float) $right->value === 0.0) {
-            if (! $insideCalc) {
-                throw new DivisionByZeroException();
-            }
-
-            return $this->applyDegenerateDivision($left, $operator, $right);
-        }
-
-        if ($operator === '%') {
-            if (! UnitConverter::compatible($left->unit, $right->unit)) {
-                throw new IncompatibleUnitsException(
-                    (string) new SassNumber($left->value, $left->unit),
-                    (string) new SassNumber($right->value, $right->unit),
-                );
-            }
-
-            $rightValue = UnitConverter::convert((float) $right->value, $right->unit, $left->unit);
-
-            if (is_infinite($rightValue)) {
-                $sameSign = ($left->value >= 0) === ($rightValue >= 0);
-
-                if ($sameSign) {
-                    return new NumberNode((float) $left->value, $left->unit ?? $right->unit, false);
-                }
-
-                return new FunctionNode('calc', [
-                    new ListNode([
-                        new StringNode('NaN'),
-                        new StringNode('*'),
-                        new NumberNode(1.0, $left->unit ?? $right->unit, false),
-                    ], 'space'),
-                ]);
-            }
-
-            $leftValue = (float) $left->value;
-
-            return new NumberNode(
-                $leftValue - $rightValue * floor($leftValue / $rightValue),
-                $left->unit ?? $right->unit,
-                false,
-            );
-        }
-
-        return $this->applyDivision($left, $right, $insideCalc);
-    }
-
     /**
-     * @param array<int, AstNode> $items
-     * @return array<int, AstNode>
+     * @param list<SassValue> $items
+     * @return list<SassValue>
      */
     private function mergeUnarySigns(array $items): array
     {
@@ -201,16 +122,20 @@ final readonly class ArithmeticEvaluator
         for ($i = 0; $i < $count; $i++) {
             $item     = $items[$i];
             $next     = $items[$i + 1] ?? null;
-            $previous = $items[$i - 1] ?? null;
+            $previous = $i > 0 ? $items[$i - 1] : null;
 
-            $sign = $item instanceof StringNode ? trim($item->value) : null;
+            $sign = $item instanceof SassString ? trim($item->value) : null;
 
             if (
-                ($sign === '+' || $sign === '-')
-                && $next instanceof NumberNode
-                && ($i === 0 || ($previous instanceof StringNode && isset(self::ARITHMETIC_OPERATORS[$previous->value])))
+                ($sign === '+'
+                    || $sign === '-')
+                && $next instanceof SassNumber
+                && (
+                    $i === 0
+                    || isset(self::ARITHMETIC_OPERATORS[$this->operator($previous)])
+                )
             ) {
-                $merged[] = new NumberNode(
+                $merged[] = new SassNumber(
                     $sign === '-' ? -$next->value : $next->value,
                     $next->unit,
                     false,
@@ -227,30 +152,15 @@ final readonly class ArithmeticEvaluator
         return $merged;
     }
 
-    private function applyDegenerateDivision(NumberNode $left, string $operator, NumberNode $right): NumberNode
-    {
-        if ($operator === '%') {
-            return new NumberNode(fdiv(0.0, 0.0), $left->unit ?? $right->unit, false);
-        }
-
-        [$unit, $conversionFactor] = UnitConverter::divideWithConversion($left->unit, $right->unit);
-
-        return new NumberNode(
-            fdiv((float) $left->value * $conversionFactor, (float) $right->value),
-            $unit,
-            false,
-        );
-    }
-
     /**
-     * @param array<int, AstNode> $items
+     * @param array<int, SassValue> $items
      */
-    private function collapseUnary(array $items): ?NumberNode
+    private function collapseUnary(array $items): ?SassNumber
     {
         if (
             count($items) !== 2
-            || ! ($items[0] instanceof StringNode)
-            || ! ($items[1] instanceof NumberNode)
+            || ! ($items[0] instanceof SassString)
+            || ! ($items[1] instanceof SassNumber)
         ) {
             return null;
         }
@@ -265,16 +175,16 @@ final readonly class ArithmeticEvaluator
             return null;
         }
 
-        return new NumberNode(-((float) $items[1]->value), $items[1]->unit);
+        return new SassNumber(-((float) $items[1]->value), $items[1]->unit);
     }
 
-    private function isSimpleSlashOperand(NumberNode $number): bool
+    private function isSimpleSlashOperand(SassNumber $number): bool
     {
         return $number->isLiteral && ! $number->parenthesized;
     }
 
     /**
-     * @param array<int, AstNode> $items
+     * @param array<int, SassValue> $items
      */
     private function isSimpleSlashChain(array $items): bool
     {
@@ -284,13 +194,13 @@ final readonly class ArithmeticEvaluator
             $item = $items[$i];
 
             if ($i % 2 === 0) {
-                if (! $item instanceof NumberNode
+                if (! $item instanceof SassNumber
                     || ! $this->isSimpleSlashOperand($item)
                     || $item->unit !== null
                 ) {
                     return false;
                 }
-            } elseif (! $item instanceof StringNode || $item->value !== '/') {
+            } elseif ($this->operator($item) !== '/') {
                 return false;
             }
         }
@@ -299,10 +209,15 @@ final readonly class ArithmeticEvaluator
     }
 
     /**
-     * @param array<int, AstNode> $items
+     * @param array<int, SassValue> $items
      */
-    private function evaluateStrictList(array $items, bool $bracketed, bool $insideCalc = false, bool $strict = true, bool $parenthesized = false): ?AstNode
-    {
+    private function evaluateStrictList(
+        array $items,
+        bool $bracketed,
+        bool $insideCalc = false,
+        bool $strict = true,
+        bool $parenthesized = false,
+    ): ?SassValue {
         $first = $items[0] ?? null;
         $mid   = $items[1] ?? null;
         $last  = $items[2] ?? null;
@@ -311,28 +226,32 @@ final readonly class ArithmeticEvaluator
             && ! $insideCalc
             && ! $parenthesized
             && count($items) === 3
-            && $first instanceof NumberNode
+            && $first instanceof SassNumber
             && $this->isSimpleSlashOperand($first)
-            && $mid instanceof StringNode
-            && $mid->value === '/'
-            && $last instanceof NumberNode
+            && $this->operator($mid) === '/'
+            && $last instanceof SassNumber
             && $this->isSimpleSlashOperand($last)
         ) {
             return null;
         }
 
-        if (! $bracketed && ! $insideCalc && ! $parenthesized && $this->isSimpleSlashChain($items)) {
+        if (
+            ! $bracketed
+            && ! $insideCalc
+            && ! $parenthesized
+            && $this->isSimpleSlashChain($items)
+        ) {
             return null;
         }
 
         foreach ($items as $index => $token) {
-            if ($index % 2 === 0 && ! ($token instanceof NumberNode)) {
+            if ($index % 2 === 0 && ! ($token instanceof SassNumber)) {
                 return null;
             }
 
             if (
                 $index % 2 === 1
-                && (! ($token instanceof StringNode) || ! isset(self::ARITHMETIC_OPERATORS[$token->value]))
+                && ! isset(self::ARITHMETIC_OPERATORS[$this->operator($token)])
             ) {
                 return null;
             }
@@ -340,82 +259,96 @@ final readonly class ArithmeticEvaluator
 
         $collapsed = [];
 
+        /** @var SassNumber $current */
         $current   = $items[0];
         $itemCount = count($items);
 
         for ($i = 1; $i < $itemCount; $i += 2) {
-            /** @var StringNode $operator */
-            $operator = $items[$i];
+            $operator = $this->operator($items[$i]);
 
-            /** @var NumberNode $next */
+            /** @var SassNumber $next */
             $next = $items[$i + 1];
 
             if (
-                ($operator->value === '*'
-                    || $operator->value === '/'
-                    || $operator->value === '%')
-                && $current instanceof NumberNode
+                ($operator === '*'
+                    || $operator === '/'
+                    || $operator === '%')
             ) {
                 $leftOperand = $current;
 
                 try {
-                    $current = $this->applyOperator($current, $operator->value, $next, $insideCalc);
+                    $current = NumberArithmetic::applyOperator(
+                        $current,
+                        $operator,
+                        $next,
+                        $insideCalc,
+                        isLiteral: false,
+                    );
                 } catch (DivisionByZeroException $divisionByZero) {
                     if ($strict) {
                         throw $divisionByZero;
                     }
 
-                    return $this->applyDegenerateDivision($leftOperand, $operator->value, $next);
+                    return NumberArithmetic::applyOperator(
+                        $leftOperand,
+                        $operator,
+                        $next,
+                        insideCalc: true,
+                        isLiteral: false,
+                    );
                 }
 
                 continue;
             }
 
             $collapsed[] = $current;
-            $collapsed[] = $operator;
+            $collapsed[] = $items[$i];
 
             $current = $next;
         }
 
         $collapsed[] = $current;
 
-        /** @var AstNode $result */
+        /** @var SassNumber $result */
         $result         = $collapsed[0];
         $collapsedCount = count($collapsed);
 
         for ($i = 1; $i < $collapsedCount; $i += 2) {
-            /** @var StringNode $operator */
-            $operator = $collapsed[$i];
+            $operator = $this->operator($collapsed[$i]);
 
-            /** @var NumberNode $next */
+            /** @var SassNumber $next */
             $next = $collapsed[$i + 1];
 
-            if (! $result instanceof NumberNode) {
-                return $result;
-            }
-
-            $result = $this->applyOperator($result, $operator->value, $next, $insideCalc);
+            $result = NumberArithmetic::applyOperator(
+                $result,
+                $operator,
+                $next,
+                $insideCalc,
+                isLiteral: false,
+            );
         }
 
         return $result;
     }
 
     /**
-     * @param array<int, AstNode> $items
-     * @return array<int, AstNode>|null
+     * @param list<SassValue> $items
+     * @return list<SassValue>|null
      */
-    private function evaluateSegments(array $items, bool $bracketed, bool $insideCalc = false): ?array
-    {
+    private function evaluateSegments(
+        array $items,
+        bool $bracketed,
+        bool $insideCalc = false,
+    ): ?array {
         $count = count($items);
 
         if (! $bracketed
             && ! $insideCalc
             && $count >= 3
-            && $items[0] instanceof NumberNode
+            && $items[0] instanceof SassNumber
             && $this->isSimpleSlashOperand($items[0])
-            && $items[1] instanceof StringNode
-            && $items[1]->value === '/'
-            && $items[2] instanceof NumberNode
+            && $this->operator($items[1]) === '/'
+            && $items[2] instanceof SassNumber
             && $this->isSimpleSlashOperand($items[2])
             && ! $this->hasArithmeticContinuation($items, 3)
         ) {
@@ -424,7 +357,7 @@ final readonly class ArithmeticEvaluator
 
         $first = $items[0] ?? null;
 
-        if ($first instanceof StringNode
+        if ($first instanceof SassString
             && ! $first->quoted
             && strtolower(trim($first->value)) === 'not'
         ) {
@@ -443,36 +376,46 @@ final readonly class ArithmeticEvaluator
     }
 
     /**
-     * @param array<int, AstNode> $items
+     * @param array<int, SassValue> $items
      */
     private function hasArithmeticContinuation(array $items, int $index): bool
     {
         $node = $items[$index] ?? null;
 
-        return $node instanceof StringNode
+        return $node instanceof SassString
             && ! $node->quoted
-            && in_array(trim($node->value), ['*', '%'], true);
+            && in_array(
+                trim($node->value),
+                ['*', '%'],
+                true,
+            );
     }
 
     /**
-     * @param array<int, AstNode> $items
-     * @return array<int, AstNode>
+     * @param list<SassValue> $items
+     * @return list<SassValue>
      */
-    private function foldMultiplicativeSegments(array $items, bool &$changed, bool $insideCalc): array
-    {
+    private function foldMultiplicativeSegments(
+        array $items,
+        bool &$changed,
+        bool $insideCalc,
+    ): array {
         $result = [];
         $count  = count($items);
 
         for ($i = 0; $i < $count; $i++) {
             $item = $items[$i];
-            $op   = $items[$i + 1] ?? null;
+            $op   = $this->operator($items[$i + 1] ?? null);
             $next = $items[$i + 2] ?? null;
 
             if (
-                ! ($item instanceof NumberNode)
-                || ! ($op instanceof StringNode)
-                || ! in_array($op->value, ['*', '/', '%'], true)
-                || ! ($next instanceof NumberNode)
+                ! ($item instanceof SassNumber)
+                || ! in_array(
+                    $op,
+                    ['*', '/', '%'],
+                    true,
+                )
+                || ! ($next instanceof SassNumber)
             ) {
                 $result[] = $item;
 
@@ -482,18 +425,20 @@ final readonly class ArithmeticEvaluator
             $value = $item;
 
             while (true) {
-                $op       = $items[$i + 1] ?? null;
+                $op       = $this->operator($items[$i + 1] ?? null);
                 $nextItem = $items[$i + 2] ?? null;
 
                 if (
                     $i + 2 >= $count
-                    || ! ($op instanceof StringNode)
-                    || ! in_array($op->value, ['*', '/', '%'], true)
-                    || ! ($nextItem instanceof NumberNode)
-                    || ! ($value instanceof NumberNode)
+                        || ! in_array(
+                            $op,
+                            ['*', '/', '%'],
+                            true,
+                        )
+                    || ! ($nextItem instanceof SassNumber)
                     || (
                         ! $insideCalc
-                        && $op->value === '/'
+                        && $op === '/'
                         && $this->isSimpleSlashOperand($value)
                         && $this->isSimpleSlashOperand($nextItem)
                         && ! $this->hasArithmeticContinuation($items, $i + 3)
@@ -502,7 +447,13 @@ final readonly class ArithmeticEvaluator
                     break;
                 }
 
-                $value   = $this->applyOperator($value, $op->value, $nextItem, $insideCalc);
+                $value   = NumberArithmetic::applyOperator(
+                    $value,
+                    $op,
+                    $nextItem,
+                    $insideCalc,
+                    isLiteral: false,
+                );
                 $changed = true;
 
                 $i += 2;
@@ -521,8 +472,8 @@ final readonly class ArithmeticEvaluator
     }
 
     /**
-     * @param array<int, AstNode> $items
-     * @return array<int, AstNode>
+     * @param list<SassValue> $items
+     * @return list<SassValue>
      */
     private function foldAdditiveSegments(array $items, bool &$changed): array
     {
@@ -533,11 +484,15 @@ final readonly class ArithmeticEvaluator
         while ($i < $count) {
             $next = $items[$i + 1] ?? null;
 
-            $isChainStart = $items[$i] instanceof NumberNode
-                && $next instanceof StringNode
-                && in_array($next->value, ['+', '-'], true)
+            $isChainStart = $items[$i] instanceof SassNumber
+                && $next instanceof SassString
+                && in_array(
+                    $next->value,
+                    ['+', '-'],
+                    true,
+                )
                 && isset($items[$i + 2])
-                && $items[$i + 2] instanceof NumberNode;
+                && $items[$i + 2] instanceof SassNumber;
 
             if (! $isChainStart) {
                 $result[] = $items[$i];
@@ -552,13 +507,21 @@ final readonly class ArithmeticEvaluator
 
             while (
                 $j + 2 < $count
-                && ($op = $items[$j + 1] ?? null) instanceof StringNode
-                && in_array($op->value, ['+', '-'], true)
-                && ($nextItem = $items[$j + 2]) instanceof NumberNode
-                && $value instanceof NumberNode
+                && ($op = $items[$j + 1] ?? null) instanceof SassString
+                && in_array(
+                    $op->value,
+                    ['+', '-'],
+                    true,
+                )
+                && ($nextItem = $items[$j + 2]) instanceof SassNumber
             ) {
                 try {
-                    $value   = $this->applyOperator($value, $op->value, $nextItem);
+                    $value   = NumberArithmetic::applyOperator(
+                        $value,
+                        $op->value,
+                        $nextItem,
+                        isLiteral: false,
+                    );
                     $changed = true;
 
                     $j += 2;
@@ -568,11 +531,15 @@ final readonly class ArithmeticEvaluator
             }
 
             $result[] = $value;
+            $chainOp  = $items[$j + 1] ?? null;
 
-            $chainOp        = $items[$j + 1] ?? null;
             $chainContinues = $j + 1 < $count
-                && $chainOp instanceof StringNode
-                && in_array($chainOp->value, ['+', '-'], true);
+                && $chainOp instanceof SassString
+                && in_array(
+                    $chainOp->value,
+                    ['+', '-'],
+                    true,
+                );
 
             if ($chainContinues) {
                 for ($k = $j + 1; $k < $count; $k++) {
@@ -586,5 +553,14 @@ final readonly class ArithmeticEvaluator
         }
 
         return $result;
+    }
+
+    private function operator(?SassValue $value): string
+    {
+        return match (true) {
+            $value instanceof SassSlashOperator => '/',
+            $value instanceof SassString => $value->value,
+            default => '',
+        };
     }
 }

@@ -5,51 +5,62 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Handlers\Block;
 
 use Bugo\SCSS\Builtins\FunctionRegistry;
+use Bugo\SCSS\Exceptions\DuplicateArgumentException;
+use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
+use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\IncludeNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Output\RawChunk;
+use Bugo\SCSS\Output\OutputChunk;
+use Bugo\SCSS\Parser\Support\NameHelper;
+use Bugo\SCSS\Runtime\BuiltinMixinBinding;
 use Bugo\SCSS\Runtime\CallableDefinition;
+use Bugo\SCSS\Runtime\ContentBlock;
+use Bugo\SCSS\Runtime\ResolvedCallArguments;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\BuiltinMixinResolver;
+use Bugo\SCSS\Services\CallableParameterBinder;
+use Bugo\SCSS\Services\CallArgumentResolver;
+use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
-use Bugo\SCSS\Utils\NameHelper;
+use Bugo\SCSS\States\CallableDepth;
+use Bugo\SCSS\Values\SassMixin;
+use Bugo\SCSS\Values\SassModule;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\SassValueType;
+use Closure;
 
 use function array_slice;
 use function str_contains;
-use function str_starts_with;
 
 final readonly class MixinHandler
 {
+    /** @param Closure(): CallableDepth $callableDepth */
     public function __construct(
-        private Evaluator $evaluation,
+        private CallableParameterBinder $parameterBinder,
+        private AstValueEvaluatorInterface $defaultValues,
+        private CallArgumentResolver $callArguments,
         private FunctionRegistry $registry,
         private Module $module,
+        private Closure $callableDepth,
         private Selector $selector,
         private DeferredChunkManager $chunks,
+        private ImportedCssQualifier $importedCss,
+        private Render $render,
+        private MetaModuleConfiguration $moduleConfiguration,
+        private bool $dartSassCompatibility = false,
     ) {}
 
     public function handleInclude(IncludeNode $node, TraversalContext $ctx): string
     {
-        if ($this->isMetaApply($node)) {
-            return $this->handleMetaApply($node, $ctx);
-        }
-
-        if ($this->isMetaLoadCss($node)) {
-            return $this->handleMetaLoadCss($node, $ctx);
-        }
-
-        if ($this->isMetaCss($node)) {
-            return $this->handleMetaCss($node, $ctx);
-        }
-
         [$mixin, $moduleScopeForInclude] = $this->resolveMixin(
             $node->namespace,
             $node->name,
@@ -60,7 +71,12 @@ final readonly class MixinHandler
             throw UndefinedSymbolException::mixin($node->name);
         }
 
-        $resolved           = $this->evaluation->resolveCallArguments($node->arguments, $ctx->env);
+        $resolved = $this->callArguments->resolveCallArguments($node->arguments, $ctx->env);
+
+        if ($mixin instanceof BuiltinMixinBinding) {
+            return $this->invokeBuiltinMixin($mixin, $resolved, $node, $ctx);
+        }
+
         $restSeparator      = $resolved->separator;
         $resolvedPositional = $resolved->positional;
         $resolvedNamed      = $resolved->named;
@@ -78,59 +94,85 @@ final readonly class MixinHandler
         );
     }
 
-    private function isMetaApply(IncludeNode $node): bool
-    {
-        return $node->name === 'apply'
-            && $node->namespace !== null
-            && $this->registry->resolveModuleAlias($node->namespace) === 'meta';
-    }
-
-    private function isMetaLoadCss(IncludeNode $node): bool
-    {
-        return $node->name === 'load-css'
-            && $node->namespace !== null
-            && $this->registry->resolveModuleAlias($node->namespace) === 'meta';
-    }
-
-    private function isMetaCss(IncludeNode $node): bool
-    {
-        return $node->name === 'css'
-            && $node->namespace !== null
-            && $this->registry->resolveModuleAlias($node->namespace) === 'meta';
-    }
-
-    private function handleMetaApply(IncludeNode $node, TraversalContext $ctx): string
-    {
-        $resolved = $this->evaluation->resolveCallArguments($node->arguments, $ctx->env);
-        $first    = $resolved->positional[0] ?? $resolved->named['mixin'] ?? null;
-
-        if ((! ($first instanceof StringNode) && ! ($first instanceof MixinRefNode))) {
-            return '';
+    private function invokeBuiltinMixin(
+        BuiltinMixinBinding $binding,
+        ResolvedCallArguments $arguments,
+        IncludeNode $node,
+        TraversalContext $ctx,
+    ): string {
+        if ($arguments->positional !== [] && $arguments->named !== []) {
+            foreach ($binding->parameterNames() as $index => $name) {
+                if (isset($arguments->positional[$index], $arguments->named[$name])) {
+                    throw new DuplicateArgumentException($name);
+                }
+            }
         }
 
-        $mixinName = $first instanceof MixinRefNode ? $first->name : $first->value;
+        return match ($binding) {
+            BuiltinMixinBinding::Apply => $this->applyMixin($arguments, $node, $ctx),
+            BuiltinMixinBinding::LoadCss => $this->loadMetaCss($arguments, $ctx),
+            BuiltinMixinBinding::Css => $this->emitMetaCss($arguments, $ctx),
+        };
+    }
 
-        if ($first instanceof MixinRefNode && $first->lockedDefinition !== null) {
+    private function applyMixin(
+        ResolvedCallArguments $resolved,
+        IncludeNode $node,
+        TraversalContext $ctx,
+    ): string {
+        $first = $resolved->positional[0] ?? $resolved->named['mixin'] ?? null;
+
+        if ($first === null) {
+            throw MissingFunctionArgumentsException::required('meta.apply', '$mixin');
+        }
+
+        if (! ($first instanceof SassMixin)) {
+            throw new InvalidArgumentTypeException(
+                'meta.apply() $mixin',
+                'a mixin reference',
+                SassValueType::fromValue($first)->value,
+            );
+        }
+
+        $restPositional = array_slice($resolved->positional, 1);
+        $restNamed      = $resolved->named;
+
+        unset($restNamed['mixin']);
+
+        if ($first->lockedDefinition !== null) {
             $mixin = $first->lockedDefinition;
 
             $moduleScopeForInclude = null;
-        } else {
-            [$namespace, $name] = $this->parseMixinReference($mixinName);
+        } elseif ($first->builtinBinding !== null) {
+            $mixin = $first->builtinBinding;
 
-            [$mixin, $moduleScopeForInclude] = $this->resolveMixin($namespace, $name, $ctx->env->getCurrentScope());
+            $moduleScopeForInclude = null;
+        } else {
+            [$namespace, $name] = $this->parseMixinReference($first->name);
+
+            [$mixin, $moduleScopeForInclude] = $this->resolveMixin(
+                $namespace,
+                $name,
+                $ctx->env->getCurrentScope(),
+            );
         }
 
         if ($mixin === null) {
-            return '';
+            throw UndefinedSymbolException::mixin($first->name);
         }
 
-        $restPositional = $first instanceof MixinRefNode
-            ? array_slice($resolved->positional, 1)
-            : $resolved->positional;
-
-        $restNamed = $resolved->named;
-
-        unset($restNamed['mixin']);
+        if ($mixin instanceof BuiltinMixinBinding) {
+            return $this->invokeBuiltinMixin(
+                $mixin,
+                new ResolvedCallArguments(
+                    $restPositional,
+                    $restNamed,
+                    $resolved->separator,
+                ),
+                $node,
+                $ctx,
+            );
+        }
 
         return $this->compileMixin(
             $mixin,
@@ -144,103 +186,78 @@ final readonly class MixinHandler
         );
     }
 
-    private function handleMetaLoadCss(IncludeNode $node, TraversalContext $ctx): string
+    private function loadMetaCss(ResolvedCallArguments $resolved, TraversalContext $ctx): string
     {
-        $resolved = $this->evaluation->resolveCallArguments($node->arguments, $ctx->env);
         $urlNode  = $resolved->positional[0] ?? $resolved->named['url'] ?? null;
 
-        if (! ($urlNode instanceof StringNode)) {
+        if (! ($urlNode instanceof SassString)) {
             return '';
         }
 
-        $configuration = $this->metaLoadCssConfiguration($resolved->named['with'] ?? null);
+        $configuration = $this->moduleConfiguration->fromArguments(
+            $resolved,
+            $this->dartSassCompatibility ? 'meta.load-css()' : null,
+        );
 
-        $path = $urlNode->value;
-
-        if (! str_starts_with($path, 'sass:')) {
-            $resolvedPath = $this->module->resolveModulePath($path);
-
-            if ($resolvedPath !== null) {
-                $path = $resolvedPath;
-            }
-        }
-
-        $moduleState = $this->module->state();
-
-        $previousImportRoot = $moduleState->currentImportRoot;
-
-        $moduleState->currentImportRoot = $path;
-
-        try {
-            $result = $this->module->loadAndEvaluateModule(
-                $path,
-                $configuration,
-            );
-        } finally {
-            $moduleState->currentImportRoot = $previousImportRoot;
-        }
-
-        $css = $result['css'];
-
-        if ($configuration !== []) {
-            $state     = $this->module->state();
-            $namespace = $this->module->deriveNamespaceFromUsePath($urlNode->value);
-
-            if (! $state->hasNamespace($namespace)) {
-                $state->registerModule($namespace, $path, $result['scope'], $css);
-            }
-        }
+        $css = $this->module->loadIncludedCss(
+            $urlNode->value,
+            $configuration,
+            $ctx->env->getCurrentScope()->callableDirectory(),
+        );
 
         return $this->emitModuleCss($css, $ctx);
     }
 
-    private function handleMetaCss(IncludeNode $node, TraversalContext $ctx): string
+    private function emitMetaCss(ResolvedCallArguments $resolved, TraversalContext $ctx): string
     {
-        $resolved  = $this->evaluation->resolveCallArguments($node->arguments, $ctx->env);
         $moduleArg = $resolved->positional[0] ?? $resolved->named['module'] ?? null;
 
-        if ($moduleArg instanceof ModuleRefNode) {
-            $scope  = $moduleArg->scope;
-            $loaded = $scope !== null ? $this->module->state()->findByScope($scope) : null;
+        if ($moduleArg instanceof SassString) {
+            $moduleArg = $moduleArg->value;
 
-            return $this->emitModuleCss($loaded->css ?? '', $ctx);
-        }
+            if ($this->dartSassCompatibility) {
+                $scope = $ctx->env->getCurrentScope()->getModule($moduleArg);
 
-        if (! ($moduleArg instanceof StringNode)) {
+                if ($scope === null) {
+                    throw ModuleResolutionException::unknownNamespace($moduleArg);
+                }
+
+                $moduleArg = new SassModule(scope: $scope);
+            }
+        } elseif (! $moduleArg instanceof SassModule) {
             return '';
         }
 
-        $loaded = $this->module->state()->getByNamespace(
-            $this->module->deriveNamespaceFromUsePath($moduleArg->value),
-        );
-
-        return $this->emitModuleCss($loaded->css ?? '', $ctx);
+        return $this->emitModuleCss($this->module->loadedCss($moduleArg), $ctx);
     }
 
-    private function emitModuleCss(string $css, TraversalContext $ctx): string
+    private function emitModuleCss(OutputChunk $css, TraversalContext $ctx): string
     {
-        if ($css === '') {
+        if ($css->content() === '') {
             return '';
         }
 
         $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
 
         if ($parentSelector !== null && $parentSelector !== '') {
-            $qualifiedCss = $this->module->qualifyImportedCssWithParentSelector($css, $parentSelector);
+            $qualifiedCss = $this->importedCss->qualify($css->content(), $parentSelector);
+            $css          = $this->render->transformOutput($css, $qualifiedCss);
 
-            if ($this->chunks->appendDeferredBubblingChunk(new RawChunk($qualifiedCss))) {
+            if ($this->chunks->appendDeferredBubblingChunk($css)) {
                 return '';
             }
-
-            return $qualifiedCss;
         }
 
-        return $css;
+        $output = '';
+
+        $this->render->appendOutputChunk($output, $css);
+
+        return $output;
     }
 
     /**
-     * @param array<int, AstNode> $resolvedPositional
-     * @param array<string, AstNode> $resolvedNamed
+     * @param array<int, SassValue> $resolvedPositional
+     * @param array<array-key, SassValue> $resolvedNamed
      * @param array<int, AstNode> $contentBlock
      * @param array<int, ArgumentNode> $contentArguments
      */
@@ -255,79 +272,91 @@ final readonly class MixinHandler
         TraversalContext $ctx,
         string $restSeparator = 'comma',
     ): string {
-        $this->module->incrementCallDepth();
+        $depth = ($this->callableDepth)();
 
-        $includeCallScope = $ctx->env->getCurrentScope();
-
-        $ctx->env->enterScope($mixin->closureScope);
-        $ctx->env->getCurrentScope()->markAsCallableBody();
-
-        $childCtx = new TraversalContext($ctx->env, $ctx->indent);
+        $depth->enter('@include');
 
         try {
-            $executionScope = $ctx->env->getCurrentScope();
+            $includeCallScope = $ctx->env->getCurrentScope();
 
-            if ($moduleScopeForInclude instanceof Scope) {
-                $executionScope->setVariableLocal('__module_global_target', $moduleScopeForInclude);
-            }
+            $ctx->env->enterScope($mixin->closureScope, $mixin->importDirectory);
 
-            $parentSelector = $includeCallScope->getStringVariable('__parent_selector');
+            try {
+                $ctx->env->getCurrentScope()->markAsCallableBody();
 
-            if ($parentSelector !== null) {
-                $executionScope->setVariableLocal('__parent_selector', $parentSelector);
-            }
+                $childCtx       = new TraversalContext($ctx->env, $ctx->indent);
+                $executionScope = $ctx->env->getCurrentScope();
 
-            if (
-                $includeCallScope->isInsideAtRootWithoutRule()
-                && $parentSelector !== null
-                && $parentSelector->value !== ''
-            ) {
-                $executionScope->setVariableLocal(
-                    '__at_root_strip_parent',
-                    $this->evaluation->createBooleanNode(true),
+                if ($moduleScopeForInclude instanceof Scope) {
+                    $executionScope->setModuleGlobalTarget($moduleScopeForInclude);
+                }
+
+                $callRuleState  = $includeCallScope->ruleExecutionState();
+                $executionState = $executionScope->ruleExecutionState();
+                $parentSelector = $callRuleState->parentSelector();
+
+                if ($parentSelector !== null) {
+                    $executionState->setParentSelector($parentSelector);
+                }
+
+                if (
+                    $callRuleState->isInsideAtRootWithoutRule()
+                    && $parentSelector !== null
+                    && $parentSelector !== ''
+                ) {
+                    $executionState->setStripIncludedRuleParent(true);
+                }
+
+                $atRootContext = $callRuleState->atRootContext();
+
+                if ($atRootContext !== null) {
+                    $executionState->setAtRootContext($atRootContext);
+                }
+
+                $atRuleStack = $callRuleState->atRuleStack();
+
+                if ($atRuleStack !== null) {
+                    $executionState->setAtRuleStack($atRuleStack);
+                }
+
+                $executionScope->setContentBlock(new ContentBlock(
+                    $hasContent,
+                    $contentBlock,
+                    $contentArguments,
+                    $includeCallScope,
+                ));
+
+                $rest = $this->parameterBinder->bind(
+                    $mixin->arguments,
+                    $resolvedPositional,
+                    $resolvedNamed,
+                    $executionScope,
+                    fn(AstNode $defaultValue): SassValue => $this->defaultValues->evaluate(
+                        $defaultValue,
+                        $ctx->env,
+                    ),
+                    $restSeparator,
                 );
+
+                $result = $this->chunks->compileBodyChunks(
+                    $mixin->body,
+                    $childCtx,
+                    $includeCallScope,
+                );
+
+                $ctx->env->keywordAccess->requireUsed($rest);
+
+                return $result;
+            } finally {
+                $ctx->env->exitScope();
             }
-
-            $atRootContext = $includeCallScope->getAstVariable('__at_root_context');
-
-            if ($atRootContext !== null) {
-                $executionScope->setVariableLocal('__at_root_context', $atRootContext);
-            }
-
-            if ($includeCallScope->hasVariable('__at_rule_stack')) {
-                $executionScope->setVariableLocal('__at_rule_stack', $includeCallScope->getVariable('__at_rule_stack'));
-            }
-
-            $executionScope->setVariableLocal(
-                '__meta_content_exists',
-                $this->evaluation->createBooleanNode($hasContent),
-            );
-
-            $executionScope->setVariableLocal('__meta_content_block', $contentBlock);
-            $executionScope->setVariableLocal('__meta_content_arguments', $contentArguments);
-            $executionScope->setVariableLocal('__meta_content_scope', $includeCallScope);
-
-            $this->evaluation->bindParametersToCurrentScope(
-                $mixin->arguments,
-                $resolvedPositional,
-                $resolvedNamed,
-                $executionScope,
-                $ctx->env,
-                $restSeparator,
-            );
-
-            $output = $this->chunks->compileBodyChunks($mixin->body, $childCtx, $includeCallScope);
         } finally {
-            $ctx->env->exitScope();
-
-            $this->module->decrementCallDepth();
+            $depth->leave();
         }
-
-        return $output;
     }
 
     /**
-     * @return array{0: CallableDefinition|null, 1: Scope|null}
+     * @return array{0: CallableDefinition|BuiltinMixinBinding|null, 1: Scope|null}
      */
     private function resolveMixin(?string $namespace, string $name, Scope $scope): array
     {
@@ -338,20 +367,27 @@ final readonly class MixinHandler
                 return [$scopedMixin->definition, null];
             }
 
-            return [null, null];
+            return [$scope->findImportedBuiltinMixin($name), null];
         }
 
         $moduleScope = $scope->getModule($namespace);
 
         if ($moduleScope !== null) {
-            $scopedMixin = $moduleScope->findMixin($name);
+            $definition = $moduleScope->findModuleMixin($name);
 
-            if ($scopedMixin !== null) {
-                return [$scopedMixin->definition, $moduleScope];
+            if ($definition !== null) {
+                return [$definition, $moduleScope];
             }
         }
 
-        return [null, null];
+        return [
+            BuiltinMixinResolver::resolve(
+                $moduleScope,
+                $name,
+                $this->registry->resolveModuleAlias($namespace),
+            ),
+            null,
+        ];
     }
 
     /**
@@ -366,27 +402,5 @@ final readonly class MixinHandler
         $parts = NameHelper::splitQualifiedName($reference);
 
         return [$parts['namespace'], $parts['member'] ?? ''];
-    }
-
-    /**
-     * @return array<string, AstNode>
-     */
-    private function metaLoadCssConfiguration(?AstNode $value): array
-    {
-        if (! $value instanceof MapNode) {
-            return [];
-        }
-
-        $configuration = [];
-
-        foreach ($value->pairs as $pair) {
-            if (! ($pair->key instanceof StringNode)) {
-                continue;
-            }
-
-            $configuration[$pair->key->value] = $pair->value;
-        }
-
-        return $configuration;
     }
 }

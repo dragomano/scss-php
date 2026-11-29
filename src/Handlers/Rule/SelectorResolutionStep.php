@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Handlers\Rule;
 
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Services\Context;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\DiagnosticService;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
 
@@ -23,10 +21,10 @@ use function trim;
 final readonly class SelectorResolutionStep implements CompilationStepInterface
 {
     public function __construct(
-        private Evaluator $evaluation,
+        private Interpolation $interpolation,
         private Selector $selector,
         private Render $render,
-        private Context $context,
+        private DiagnosticService $diagnostics,
     ) {}
 
     public function execute(RuleCompilationContext $ruleCtx): ?string
@@ -35,10 +33,12 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
         $env   = $ruleCtx->outerCtx->env;
         $scope = $env->getCurrentScope();
 
-        $protectedNthIndices = $this->selector->findFullyInterpolatedNthIndices($node->selector);
+        $protectedNthIndices = $this->selector->findFullyInterpolatedNthIndices(
+            $node->selector,
+        );
 
         $selector = str_contains($node->selector, '#{')
-            ? $this->evaluation->interpolateText($node->selector, $env)
+            ? $this->interpolation->interpolateText($node->selector, $env, $node)
             : $node->selector;
         $selector = $this->selector->normalizeNthArguments($selector, $protectedNthIndices);
         $selector = $this->selector->normalizeSelectorAttributes($selector);
@@ -56,17 +56,19 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
             $ruleCtx->selector       = $selector;
             $ruleCtx->omitOwnRuleOutput = false;
         } else {
-            $insideKeyframes = $scope->isInsideKeyframes();
+            $insideKeyframes = $scope->ruleExecutionState()->isInsideKeyframes();
 
             // Normalize scientific notation in keyframe selectors (13E+1% → 13e+1%)
             if ($insideKeyframes) {
                 $selector = $this->normalizeScientificNotation($selector);
-                $selector = implode(', ', $this->selector->splitTopLevelSelectorList($selector));
+                $selector = implode(
+                    ', ',
+                    $this->selector->splitTopLevelSelectorList($selector),
+                );
             }
 
-            $scopeParentSelector = $scope->getStringVariable('__parent_selector')?->value;
-            $atRootVar           = $scope->getAstVariable('__at_root_context');
-            $isAtRootContext     = $atRootVar instanceof BooleanNode && $atRootVar->value;
+            $scopeParentSelector = $scope->ruleExecutionState()->parentSelector();
+            $isAtRootContext     = $scope->ruleExecutionState()->atRootContext() === true;
 
             if (
                 $isAtRootContext
@@ -74,24 +76,31 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
                 && str_contains($selector, '&')
                 && ! str_contains($scopeParentSelector, '%')
             ) {
-                $selector = $this->selector->resolveNestedSelector($selector, $scopeParentSelector);
+                $selector = $this->selector->resolveNestedSelector(
+                    $selector,
+                    $scopeParentSelector,
+                );
             }
 
             $ruleCtx->parentSelector = $selector;
             $ruleCtx->selector       = $this->selector->normalizeSelectorList(
-                $insideKeyframes ? $selector : $this->selector->applyExtendsToSelector($selector),
+                $insideKeyframes ? $selector : $this->selector->applyExtendsToSelector(
+                    $selector,
+                ),
             );
 
             $trimmedSelector = trim($ruleCtx->selector);
 
-            $ruleCtx->omitOwnRuleOutput = $this->selector->hasBogusTopLevelCombinatorSequence($ruleCtx->selector)
+            $ruleCtx->omitOwnRuleOutput = $this->selector->hasBogusTopLevelCombinatorSequence(
+                $ruleCtx->selector,
+            )
                 || $this->selector->hasBogusSelectorPseudoCombinator($ruleCtx->selector)
                 || str_ends_with($trimmedSelector, '>')
                 || str_ends_with($trimmedSelector, '+')
                 || str_ends_with($trimmedSelector, '~');
 
             if ($ruleCtx->omitOwnRuleOutput) {
-                $this->context->logWarning(
+                $this->diagnostics->warning(
                     implode(', ', [
                         "The selector \"$selector\" uses multiple consecutive combinators",
                         'which is deprecated and will be an error in a future release.',
@@ -101,7 +110,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
             }
 
             if ($this->selector->hasAdjacentCompoundSelectors($diagnosticSelector)) {
-                $this->context->logWarning(
+                $this->diagnostics->warning(
                     "The selector \"$diagnosticSelector\" uses adjacent compound selectors "
                     . '(e.g. "[attr]a"). This is not valid CSS and will be an error in a future release. '
                     . 'Add a combinator or whitespace between the compound selectors.',
@@ -119,7 +128,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
             }
         }
 
-        $scope->setVariableLocal('__parent_selector', new StringNode($ruleCtx->parentSelector));
+        $scope->ruleExecutionState()->setParentSelector($ruleCtx->parentSelector);
 
         return null;
     }

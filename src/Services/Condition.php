@@ -4,45 +4,31 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services;
 
-use Bugo\Iris\LiteralParser;
-use Bugo\Iris\Spaces\RgbColor;
-use Bugo\SCSS\Builtins\Color\Conversion\CssColorFunctionConverter;
-use Bugo\SCSS\Builtins\Color\Support\CssNamedColors;
-use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
-use Bugo\SCSS\CompilerContext;
-use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
+use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\FunctionRefNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Parser\SourceSpan;
+use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Utils\StringHelper;
-use Bugo\SCSS\Utils\UnitConverter;
+use Bugo\SCSS\States\ConditionCacheState;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\Truthiness;
+use Closure;
 
-use function abs;
 use function array_key_exists;
 use function array_map;
 use function count;
 use function ctype_alnum;
 use function ctype_alpha;
-use function ctype_xdigit;
 use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
-use function round;
 use function str_contains;
 use function str_starts_with;
 use function strlen;
@@ -52,42 +38,30 @@ use function trim;
 
 final readonly class Condition
 {
+    /** @param Closure(): ConditionCacheState $cache */
     public function __construct(
-        private CompilerContext $ctx,
-        private ParserInterface $parser,
+        private Closure $cache,
+        private CompilerFrontend $parser,
         private Text $text,
         private AstValueEvaluatorInterface $valueEvaluator,
-        private AstValueFormatterInterface $valueFormatter,
+        private ValueComparator $comparator,
+        private VariableResolver $variables,
+        private ColorValueConverter $colors = new ColorValueConverter(),
     ) {}
 
-    public function evaluate(string $condition, Environment $env, ?int $line = null): bool
-    {
+    public function evaluate(
+        string $condition,
+        Environment $env,
+        ?int $line = null,
+        ?AstNode $origin = null,
+    ): bool {
         $parsed = $this->parse($condition);
 
-        return $this->evaluateParsed($parsed, $env, $line);
-    }
-
-    public function isTruthy(AstNode $value): bool
-    {
-        return $this->ctx->valueFactory->fromAst($value)->isTruthy();
-    }
-
-    public function compare(AstNode $left, string $operator, AstNode $right, Environment $env): bool
-    {
-        if ($operator === '==' || $operator === '!=') {
-            $equals = $this->areValuesEqual($left, $right, $env);
-
-            return $operator === '==' ? $equals : ! $equals;
-        }
-
-        if ($left instanceof NumberNode && $right instanceof NumberNode) {
-            return $this->compareNumbers($left, $operator, $right);
-        }
-
-        return $this->compareValues(
-            $this->toSassValueForFormatting($left, $env)->toCss(),
-            $operator,
-            $this->toSassValueForFormatting($right, $env)->toCss(),
+        return $this->evaluateParsed(
+            $parsed,
+            $env,
+            $line,
+            $this->parser->sourceFor($origin, $condition),
         );
     }
 
@@ -96,15 +70,16 @@ final readonly class Condition
      */
     public function splitTopLevelByOperator(string $condition, string $operator): array
     {
+        $cache = ($this->cache)();
         $cacheKey = $operator . "\0" . $condition;
 
-        if (array_key_exists($cacheKey, $this->ctx->conditionCacheState->split)) {
-            return $this->ctx->conditionCacheState->split[$cacheKey];
+        if (array_key_exists($cacheKey, $cache->split)) {
+            return $cache->split[$cacheKey];
         }
 
         $parts = $this->text->splitTopLevelByOperator($condition, $operator);
 
-        $this->ctx->conditionCacheState->split[$cacheKey] = $parts;
+        $cache->split[$cacheKey] = $parts;
 
         return $parts;
     }
@@ -114,24 +89,26 @@ final readonly class Condition
      */
     private function parse(string $condition): array
     {
+        $cache = ($this->cache)();
+
         if (
-            array_key_exists($condition, $this->ctx->conditionCacheState->parsed)
-            && is_array($this->ctx->conditionCacheState->parsed[$condition])
+            array_key_exists($condition, $cache->parsed)
+            && is_array($cache->parsed[$condition])
         ) {
             /** @var array<string, mixed> $cached */
-            $cached = $this->ctx->conditionCacheState->parsed[$condition];
+            $cached = $cache->parsed[$condition];
 
             return $cached;
         }
 
         $normalized = trim($condition);
 
-        if ($normalized !== $condition && array_key_exists($normalized, $this->ctx->conditionCacheState->parsed)) {
-            $this->ctx->conditionCacheState->parsed[$condition] = $this->ctx->conditionCacheState->parsed[$normalized];
+        if ($normalized !== $condition && array_key_exists($normalized, $cache->parsed)) {
+            $cache->parsed[$condition] = $cache->parsed[$normalized];
 
-            if (is_array($this->ctx->conditionCacheState->parsed[$condition])) {
+            if (is_array($cache->parsed[$condition])) {
                 /** @var array<string, mixed> $cachedNormalized */
-                $cachedNormalized = $this->ctx->conditionCacheState->parsed[$condition];
+                $cachedNormalized = $cache->parsed[$condition];
 
                 return $cachedNormalized;
             }
@@ -142,7 +119,7 @@ final readonly class Condition
         if ($condition === '') {
             $node = ['type' => 'empty'];
 
-            $this->ctx->conditionCacheState->parsed[$condition] = $node;
+            $cache->parsed[$condition] = $node;
 
             return $node;
         }
@@ -150,7 +127,7 @@ final readonly class Condition
         if ($this->text->isWrappedBySingleOuterParentheses($condition)) {
             $node = $this->parse(substr($condition, 1, -1));
 
-            $this->ctx->conditionCacheState->parsed[$condition] = $node;
+            $cache->parsed[$condition] = $node;
 
             return $node;
         }
@@ -170,9 +147,10 @@ final readonly class Condition
                 $node = [
                     'type'  => 'or',
                     'items' => array_map($this->parse(...), $orParts),
+                    'text'  => $condition,
                 ];
 
-                $this->ctx->conditionCacheState->parsed[$condition] = $node;
+                $cache->parsed[$condition] = $node;
 
                 return $node;
             }
@@ -185,9 +163,10 @@ final readonly class Condition
                 $node = [
                     'type'  => 'and',
                     'items' => array_map($this->parse(...), $andParts),
+                    'text'  => $condition,
                 ];
 
-                $this->ctx->conditionCacheState->parsed[$condition] = $node;
+                $cache->parsed[$condition] = $node;
 
                 return $node;
             }
@@ -197,9 +176,10 @@ final readonly class Condition
             $node = [
                 'type' => 'not',
                 'item' => $this->parse(substr($condition, 4)),
+                'text' => $condition,
             ];
 
-            $this->ctx->conditionCacheState->parsed[$condition] = $node;
+            $cache->parsed[$condition] = $node;
 
             return $node;
         }
@@ -222,12 +202,14 @@ final readonly class Condition
                 'left'     => $leftRaw,
                 'operator' => $operator,
                 'right'    => $rightRaw,
+                'text'     => $condition,
             ]);
         }
 
         return $this->cacheAndReturn($condition, [
             'type' => 'value',
             'raw'  => $condition,
+            'text' => $condition,
         ]);
     }
 
@@ -237,7 +219,7 @@ final readonly class Condition
      */
     private function cacheAndReturn(string $condition, array $node): array
     {
-        $this->ctx->conditionCacheState->parsed[$condition] = $node;
+        ($this->cache)()->parsed[$condition] = $node;
 
         return $node;
     }
@@ -245,9 +227,16 @@ final readonly class Condition
     /**
      * @param array<string, mixed> $condition
      */
-    private function evaluateParsed(array $condition, Environment $env, ?int $line = null): bool
-    {
+    private function evaluateParsed(
+        array $condition,
+        Environment $env,
+        ?int $line,
+        ?SourceSpan $source,
+    ): bool {
         $type = 'empty';
+        if (isset($condition['text']) && is_string($condition['text'])) {
+            $source = $this->parser->locate($condition['text'], $source);
+        }
 
         if (isset($condition['type']) && is_string($condition['type'])) {
             $type = $condition['type'];
@@ -260,8 +249,19 @@ final readonly class Condition
         if ($type === 'or') {
             $orItems = $this->text->extractStringKeyedArrayItems($condition['items'] ?? null);
 
+            $offset = 0;
+
             foreach ($orItems as $item) {
-                if ($this->evaluateParsed($item, $env, $line)) {
+                if ($this->evaluateParsed(
+                    $item,
+                    $env,
+                    $line,
+                    $this->nextConditionSource(
+                        $item,
+                        $source,
+                        $offset,
+                    ),
+                )) {
                     return true;
                 }
             }
@@ -272,8 +272,19 @@ final readonly class Condition
         if ($type === 'and') {
             $andItems = $this->text->extractStringKeyedArrayItems($condition['items'] ?? null);
 
+            $offset = 0;
+
             foreach ($andItems as $item) {
-                if (! $this->evaluateParsed($item, $env, $line)) {
+                if (! $this->evaluateParsed(
+                    $item,
+                    $env,
+                    $line,
+                    $this->nextConditionSource(
+                        $item,
+                        $source,
+                        $offset,
+                    ),
+                )) {
                     return false;
                 }
             }
@@ -289,7 +300,12 @@ final readonly class Condition
                 $innerCondition = $condition['item'];
             }
 
-            return ! $this->evaluateParsed($innerCondition, $env, $line);
+            return ! $this->evaluateParsed(
+                $innerCondition,
+                $env,
+                $line,
+                $source?->slice(4),
+            );
         }
 
         if ($type === 'comparison') {
@@ -309,10 +325,15 @@ final readonly class Condition
                 $operator = $condition['operator'];
             }
 
-            $left  = $this->resolveValue($leftRaw, $env, $line);
-            $right = $this->resolveValue($rightRaw, $env, $line);
+            $left  = $this->resolveValue($leftRaw, $env, $line, $source);
+            $right = $this->resolveValue(
+                $rightRaw,
+                $env,
+                $line,
+                $source?->slice(strlen($leftRaw)),
+            );
 
-            return $this->compare($left, $operator, $right, $env);
+            return $this->comparator->compare($left, $operator, $right);
         }
 
         $rawValue = '';
@@ -321,456 +342,37 @@ final readonly class Condition
             $rawValue = $condition['raw'];
         }
 
-        $value = $this->resolveValue($rawValue, $env, $line);
+        $value = $this->resolveValue($rawValue, $env, $line, $source);
 
-        return $this->isTruthy($value);
+        return Truthiness::isTruthy($value);
     }
 
-    private function areValuesEqual(AstNode $left, AstNode $right, Environment $env): bool
-    {
-        if ($left instanceof NullNode && $right instanceof NullNode) {
-            return true;
-        }
-
-        if ($left instanceof BooleanNode && $right instanceof BooleanNode) {
-            return $left->value === $right->value;
-        }
-
-        if ($left instanceof NumberNode && $right instanceof NumberNode) {
-            return $this->areNumbersEqual($left, $right);
-        }
-
-        if ($left instanceof StringNode && $right instanceof StringNode) {
-            return $this->areStringsEqual($left, $right);
-        }
-
-        if ($left instanceof ColorNode && $right instanceof ColorNode) {
-            return $this->areColorsEqual($left, $right);
-        }
-
-        if ($left instanceof ListNode && $right instanceof ListNode) {
-            return $this->areListsEqual($left, $right, $env);
-        }
-
-        if ($left instanceof MapNode && $right instanceof MapNode) {
-            return $this->areMapsEqual($left, $right, $env);
-        }
-
-        if ($left instanceof FunctionRefNode && $right instanceof FunctionRefNode) {
-            return $this->areFunctionRefsEqual($left, $right);
-        }
-
-        if ($left instanceof MixinRefNode && $right instanceof MixinRefNode) {
-            return $this->areMixinRefsEqual($left, $right);
-        }
-
-        if ($left instanceof ModuleRefNode && $right instanceof ModuleRefNode) {
-            return $this->areModuleRefsEqual($left, $right);
-        }
-
-        if ($left instanceof FunctionNode && $right instanceof FunctionNode) {
-            return $this->areFunctionsEqual($left, $right, $env);
-        }
-
-        if ($this->areColorsCrossType($left, $right)) {
-            return true;
-        }
-
-        return false;
+    /** @param array<string, mixed> $condition */
+    private function nextConditionSource(
+        array $condition,
+        ?SourceSpan $source,
+        int &$offset,
+    ): ?SourceSpan {
+        return isset($condition['text']) && is_string($condition['text'])
+            ? $this->parser->nextSpan($condition['text'], $source, $offset)
+            : $source;
     }
 
-    private function areNumbersEqual(NumberNode $left, NumberNode $right): bool
+    private function resolveLiteralValue(string $value): SassValue
     {
-        if ($left->unit !== $right->unit) {
-            if ($left->unit === null || $right->unit === null) {
-                return false;
-            }
+        $cache = ($this->cache)();
 
-            if (! UnitConverter::compatible($left->unit, $right->unit)) {
-                return false;
-            }
-        }
-
-        $leftValue  = $this->normalizeNumberPrecision((float) $left->value);
-        $rightValue = $this->normalizeNumberPrecision((float) $right->value);
-
-        if ($left->unit !== $right->unit) {
-            $rightValue = $this->normalizeNumberPrecision(
-                UnitConverter::convert($rightValue, $right->unit, $left->unit),
-            );
-        }
-
-        return abs($leftValue - $rightValue) < 0.00000000001;
+        return $cache->literalValue[$value] ??= $this->parseLiteralValue($value);
     }
 
-    private function areStringsEqual(StringNode $left, StringNode $right): bool
+    private function parseLiteralValue(string $value): SassValue
     {
-        $leftNormalized  = strtolower(trim($left->value));
-        $rightNormalized = strtolower(trim($right->value));
-
-        return $leftNormalized === $rightNormalized;
-    }
-
-    private function areColorsEqual(ColorNode $left, ColorNode $right): bool
-    {
-        $leftRgb  = $this->resolveNamedColorToRgb($left);
-        $rightRgb = $this->resolveNamedColorToRgb($right);
-
-        if ($leftRgb === null || $rightRgb === null) {
-            return strtolower($left->value) === strtolower($right->value);
-        }
-
-        return $this->areRgbColorsEqual($leftRgb, $rightRgb);
-    }
-
-    private function areListsEqual(ListNode $left, ListNode $right, Environment $env): bool
-    {
-        if ($left->separator !== $right->separator) {
-            return false;
-        }
-
-        if ($left->bracketed !== $right->bracketed) {
-            return false;
-        }
-
-        if (count($left->items) !== count($right->items)) {
-            return false;
-        }
-
-        foreach ($left->items as $index => $leftItem) {
-            if (! $this->areValuesEqual($leftItem, $right->items[$index], $env)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function areMapsEqual(MapNode $left, MapNode $right, Environment $env): bool
-    {
-        if (count($left->pairs) !== count($right->pairs)) {
-            return false;
-        }
-
-        $remaining = $right->pairs;
-
-        foreach ($left->pairs as $leftPair) {
-            $matched = false;
-
-            foreach ($remaining as $index => $rightPair) {
-                if (! $this->areValuesEqual($leftPair->key, $rightPair->key, $env)) {
-                    continue;
-                }
-
-                if (! $this->areValuesEqual($leftPair->value, $rightPair->value, $env)) {
-                    return false;
-                }
-
-                unset($remaining[$index]);
-
-                $matched = true;
-
-                break;
-            }
-
-            if (! $matched) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function areFunctionsEqual(FunctionNode $left, FunctionNode $right, Environment $env): bool
-    {
-        if ($left === $right) {
-            return true;
-        }
-
-        if ($left->name !== $right->name) {
-            return false;
-        }
-
-        if (count($left->arguments) === count($right->arguments)) {
-            $allMatch = true;
-
-            foreach ($left->arguments as $index => $argument) {
-                if (! $this->areValuesEqual($argument, $right->arguments[$index], $env)) {
-                    $allMatch = false;
-
-                    break;
-                }
-            }
-
-            if ($allMatch) {
-                return true;
-            }
-        }
-
-        $nameLower = strtolower($left->name);
-
-        if (! $this->hasNoneChannel($left) && ! $this->hasNoneChannel($right) && $nameLower !== 'color') {
-            $leftRgb  = $this->resolveNamedColorToRgb($left);
-            $rightRgb = $this->resolveNamedColorToRgb($right);
-
-            if ($leftRgb !== null && $rightRgb !== null) {
-                return $this->areRgbColorsEqual($leftRgb, $rightRgb);
-            }
-        }
-
-        return false;
-    }
-
-    private function hasNoneChannel(FunctionNode $function): bool
-    {
-        foreach ($function->arguments as $argument) {
-            if ($argument instanceof ListNode) {
-                foreach ($argument->items as $item) {
-                    if ($this->isNoneChannelNode($item)) {
-                        return true;
-                    }
-                }
-            } elseif ($this->isNoneChannelNode($argument)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function isNoneChannelNode(AstNode $node): bool
-    {
-        return $node instanceof StringNode
-            && ! $node->quoted
-            && strtolower(trim($node->value)) === 'none';
-    }
-
-    private function hasSignificantMissingChannel(FunctionNode $function): bool
-    {
-        $name = strtolower($function->name);
-
-        if (! in_array($name, ['hsl', 'hsla', 'hwb'], true)) {
-            return $name !== 'color' && $this->hasNoneChannel($function);
-        }
-
-        $arguments = $function->arguments;
-
-        if (count($arguments) !== 1 || ! $arguments[0] instanceof ListNode) {
-            return $this->hasNoneChannel($function);
-        }
-
-        $items = $arguments[0]->items;
-
-        $valueOf = static function (int $index) use ($items): ?float {
-            $item = $items[$index] ?? null;
-
-            if (! $item instanceof NumberNode) {
-                return null;
-            }
-
-            return (float) $item->value;
-        };
-
-        foreach ($items as $index => $item) {
-            if (! $this->isNoneChannelNode($item)) {
-                continue;
-            }
-
-            if ($name === 'hsl' || $name === 'hsla') {
-                $isPowerless = match ($index) {
-                    0       => $valueOf(1) === 0.0 || $valueOf(2) === 0.0 || $valueOf(2) === 100.0,
-                    1       => $valueOf(2) === 0.0 || $valueOf(2) === 100.0,
-                    2       => $valueOf(1) === 0.0,
-                    default => false,
-                };
-            } else {
-                $whiteness = $valueOf(1);
-                $blackness = $valueOf(2);
-
-                $isPowerless = match ($index) {
-                    0       => $whiteness !== null && $blackness !== null && $whiteness + $blackness >= 100.0,
-                    default => false,
-                };
-            }
-
-            if (! $isPowerless) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function areFunctionRefsEqual(FunctionRefNode $left, FunctionRefNode $right): bool
-    {
-        if ($left->lockedDefinition !== null && $right->lockedDefinition !== null) {
-            return $left->lockedDefinition === $right->lockedDefinition;
-        }
-
-        if ($left->lockedDefinition === null && $right->lockedDefinition === null) {
-            return $left->name === $right->name && $left->module === $right->module;
-        }
-
-        return false;
-    }
-
-    private function areMixinRefsEqual(MixinRefNode $left, MixinRefNode $right): bool
-    {
-        if ($left->lockedDefinition !== null && $right->lockedDefinition !== null) {
-            return $left->lockedDefinition === $right->lockedDefinition;
-        }
-
-        if ($left->lockedDefinition === null && $right->lockedDefinition === null) {
-            return $left->name === $right->name;
-        }
-
-        return false;
-    }
-
-    private function areModuleRefsEqual(ModuleRefNode $left, ModuleRefNode $right): bool
-    {
-        if ($left->builtinName !== null || $right->builtinName !== null) {
-            return $left->builtinName === $right->builtinName;
-        }
-
-        return $left->scope !== null && $left->scope === $right->scope;
-    }
-
-    private function areColorsCrossType(AstNode $left, AstNode $right): bool
-    {
-        if (
-            ($left instanceof FunctionNode && $this->hasSignificantMissingChannel($left))
-            || ($right instanceof FunctionNode && $this->hasSignificantMissingChannel($right))
-        ) {
-            return false;
-        }
-
-        $leftRgb  = $this->resolveNamedColorToRgb($left);
-        $rightRgb = $this->resolveNamedColorToRgb($right);
-
-        if ($leftRgb === null || $rightRgb === null) {
-            return false;
-        }
-
-        return $this->areRgbColorsEqual($leftRgb, $rightRgb);
-    }
-
-    private function resolveNamedColorToRgb(AstNode $node): ?RgbColor
-    {
-        if ($node instanceof ColorNode) {
-            $literalParser = new LiteralParser();
-            $parsed        = $literalParser->toRgb($node->value);
-
-            if ($parsed === null) {
-                return null;
-            }
-
-            return RgbChannelScale::toByte($parsed);
-        }
-
-        if ($node instanceof FunctionNode) {
-            $converter = new CssColorFunctionConverter();
-            $rgba      = $converter->tryConvertToRgba($node);
-
-            if ($rgba === null) {
-                return null;
-            }
-
-            return new RgbColor(
-                r: $rgba->rValue() * 255.0,
-                g: $rgba->gValue() * 255.0,
-                b: $rgba->bValue() * 255.0,
-                a: $rgba->a,
-            );
-        }
-
-        return null;
-    }
-
-    private function areRgbColorsEqual(RgbColor $left, RgbColor $right): bool
-    {
-        $epsilon = 0.000000001;
-
-        return abs($left->rValue() - $right->rValue()) < $epsilon
-            && abs($left->gValue() - $right->gValue()) < $epsilon
-            && abs($left->bValue() - $right->bValue()) < $epsilon
-            && abs($left->a - $right->a) < $epsilon;
-    }
-
-    private function compareNumbers(NumberNode $left, string $operator, NumberNode $right): bool
-    {
-        $leftValue  = $this->normalizeNumberPrecision((float) $left->value);
-        $rightValue = $this->normalizeNumberPrecision((float) $right->value);
-
-        if (! UnitConverter::compatible($left->unit, $right->unit)) {
-            throw new IncompatibleUnitsException(
-                (string) new SassNumber($left->value, $left->unit),
-                (string) new SassNumber($right->value, $right->unit),
-            );
-        }
-
-        if ($left->unit !== $right->unit) {
-            $rightValue = $this->normalizeNumberPrecision(
-                UnitConverter::convert($rightValue, $right->unit, $left->unit),
-            );
-        }
-
-        return match ($operator) {
-            '>='    => $leftValue >= $rightValue,
-            '<='    => $leftValue <= $rightValue,
-            '>'     => $leftValue > $rightValue,
-            '<'     => $leftValue < $rightValue,
-            default => false,
-        };
-    }
-
-    private function normalizeNumberPrecision(float $value): float
-    {
-        return round($value, 11);
-    }
-
-    private function compareValues(mixed $left, string $operator, mixed $right): bool
-    {
-        return match ($operator) {
-            '>='    => $left >= $right,
-            '<='    => $left <= $right,
-            '>'     => $left > $right,
-            '<'     => $left < $right,
-            default => false,
-        };
-    }
-
-    private function toSassValueForFormatting(AstNode $node, Environment $env): SassValue
-    {
-        return $this->ctx->valueFactory->fromAst(
-            $node,
-            fn(AstNode $inner): string => $this->valueFormatter->format($inner, $env),
-        );
-    }
-
-    private function resolveLiteralValue(string $value): AstNode
-    {
-        if (
-            array_key_exists($value, $this->ctx->conditionCacheState->literalValue)
-            && $this->ctx->conditionCacheState->literalValue[$value] instanceof AstNode
-        ) {
-            return $this->ctx->conditionCacheState->literalValue[$value];
-        }
-
         if ($value === 'true' || $value === 'false') {
-            $literal = $this->ctx->valueFactory->createBooleanNode($value === 'true');
-
-            $this->ctx->conditionCacheState->literalValue[$value] = $literal;
-
-            return $literal;
+            return SassBoolean::fromBool($value === 'true');
         }
 
         if ($value === 'null') {
-            $literal = $this->ctx->valueFactory->createNullNode();
-
-            $this->ctx->conditionCacheState->literalValue[$value] = $literal;
-
-            return $literal;
+            return SassNull::instance();
         }
 
         $numberLiteral = $this->parseNumberLiteral($value);
@@ -778,62 +380,41 @@ final readonly class Condition
         if ($numberLiteral !== null) {
             [$numberRaw, $unit] = $numberLiteral;
 
-            $number  = is_numeric($numberRaw) ? (float) $numberRaw : 0.0;
-            $literal = new NumberNode($number, $unit !== '' ? $unit : null);
+            $number = is_numeric($numberRaw) ? (float) $numberRaw : 0.0;
 
-            $this->ctx->conditionCacheState->literalValue[$value] = $literal;
-
-            return $literal;
-        }
-
-        if ($this->isHexColorLiteral($value)) {
-            $literal = new ColorNode($value);
-
-            $this->ctx->conditionCacheState->literalValue[$value] = $literal;
-
-            return $literal;
+            return new SassNumber($number, $unit !== '' ? $unit : null);
         }
 
         if (StringHelper::isQuoted($value)) {
-            $unquoted = StringHelper::unquote($value);
-            $literal  = new StringNode($unquoted, true);
-
-            $this->ctx->conditionCacheState->literalValue[$value] = $literal;
-
-            return $literal;
+            return new SassString(StringHelper::unquote($value), true);
         }
 
-        if (isset(CssNamedColors::NAMED_HEX[strtolower($value)])) {
-            $literal = new ColorNode($value);
-
-            $this->ctx->conditionCacheState->literalValue[$value] = $literal;
-
-            return $literal;
-        }
-
-        $literal = new StringNode($value);
-
-        $this->ctx->conditionCacheState->literalValue[$value] = $literal;
-
-        return $literal;
+        return $this->colors->fromLiteral($value) ?? new SassString($value);
     }
 
-    private function resolveValue(string $raw, Environment $env, ?int $line = null): AstNode
-    {
+    private function resolveValue(
+        string $raw,
+        Environment $env,
+        ?int $line,
+        ?SourceSpan $source,
+    ): SassValue {
         $value = trim($raw);
 
         if ($value === '&') {
-            return $this->valueEvaluator->evaluate(new StringNode('&'), $env);
+            return ParentSelectorValue::fromSelector(
+                $env->getCurrentScope()->ruleExecutionState()->parentSelector(),
+            );
         }
 
-        if (str_starts_with($value, '$') && $this->isBareVariableReference($value)) {
-            return $this->valueEvaluator->evaluate(new VariableReferenceNode(substr($value, 1)), $env);
+        $startsWithVariable = str_starts_with($value, '$');
+        if ($startsWithVariable && $this->isBareVariableReference($value)) {
+            return $this->variables->resolve(substr($value, 1), $env);
         }
 
-        if (str_contains($value, '(') || str_contains($value, '&') || str_starts_with($value, '$')) {
-            $valueNode = $this->parser->parseInlineExpression($value);
+        if ($startsWithVariable || str_contains($value, '(') || str_contains($value, '&')) {
+            $valueNode = $this->parser->parseIn($value, $source);
 
-            if ($line !== null && $valueNode instanceof FunctionNode) {
+            if ($source === null && $line !== null && $valueNode instanceof FunctionNode) {
                 $valueNode = $valueNode->withLine($line);
             }
 
@@ -849,15 +430,10 @@ final readonly class Condition
     {
         $length = strlen($value);
 
-        // Bytes >= 0x80 belong to Unicode identifiers; ASCII bytes must be name characters.
         for ($i = 1; $i < $length; $i++) {
             $char = $value[$i];
 
-            if ($char >= "\x80") {
-                continue;
-            }
-
-            if (! ctype_alnum($char) && $char !== '-' && $char !== '_') {
+            if ($char < "\x80" && ! ctype_alnum($char) && $char !== '-' && $char !== '_') {
                 return false;
             }
         }
@@ -870,8 +446,10 @@ final readonly class Condition
      */
     private function splitComparison(string $condition): ?array
     {
-        if (array_key_exists($condition, $this->ctx->conditionCacheState->comparison)) {
-            return $this->ctx->conditionCacheState->comparison[$condition];
+        $cache = ($this->cache)();
+
+        if (array_key_exists($condition, $cache->comparison)) {
+            return $cache->comparison[$condition];
         }
 
         $length = strlen($condition);
@@ -881,7 +459,11 @@ final readonly class Condition
             $operator       = null;
             $operatorLength = 0;
 
-            if ((in_array($char, ['=', '!', '<', '>'], true)) && $i + 1 < $length && $condition[$i + 1] === '=') {
+            if ((in_array(
+                $char,
+                ['=', '!', '<', '>'],
+                true,
+            )) && $i + 1 < $length && $condition[$i + 1] === '=') {
                 $operator       = $char . '=';
                 $operatorLength = 2;
             } elseif ($char === '<' || $char === '>') {
@@ -902,12 +484,12 @@ final readonly class Condition
 
             $comparison = [$left, $operator, $right];
 
-            $this->ctx->conditionCacheState->comparison[$condition] = $comparison;
+            $cache->comparison[$condition] = $comparison;
 
             return $comparison;
         }
 
-        $this->ctx->conditionCacheState->comparison[$condition] = null;
+        $cache->comparison[$condition] = null;
 
         return null;
     }
@@ -929,28 +511,12 @@ final readonly class Condition
             $unitLength = strlen($unit);
 
             for ($i = 0; $i < $unitLength; $i++) {
-                if (! ctype_alpha($unit[$i]) && $unit[$i] !== '%') {
+                if ($unit[$i] >= "\x80" || (! ctype_alpha($unit[$i]) && $unit[$i] !== '%')) {
                     return null;
                 }
             }
         }
 
         return [$numberRaw, $unit];
-    }
-
-    private function isHexColorLiteral(string $value): bool
-    {
-        if (! str_starts_with($value, '#')) {
-            return false;
-        }
-
-        $hex    = substr($value, 1);
-        $length = strlen($hex);
-
-        if (! in_array($length, [3, 4, 6, 8], true)) {
-            return false;
-        }
-
-        return ctype_xdigit($hex);
     }
 }

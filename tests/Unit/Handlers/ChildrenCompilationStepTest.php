@@ -11,57 +11,61 @@ use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\TraversalContext;
+use Bugo\SCSS\Values\SassString;
 use Tests\Support\RuntimeFactory;
 
 describe('ChildrenCompilationStep', function () {
-    it('restores the saved position for a preserved comment on the rule opening line', function () {
-        $compilerContext = new CompilerContext();
-        $compilerContext->sourceMapState->startCollection();
+    it(
+        'restores the saved position for a preserved comment on the rule opening line',
+        function () {
+            $compilerContext = new CompilerContext();
+            $compilerContext->session()->sourceMapState->startCollection();
 
-        $runtime = RuntimeFactory::createRuntime(
-            context: $compilerContext,
-        );
-        $context = RuntimeFactory::context();
+            $runtime = RuntimeFactory::createRuntime(context: $compilerContext);
+            $context = RuntimeFactory::context();
 
-        $step = new ChildrenCompilationStep(
-            $runtime->dispatcher(),
-            $runtime->evaluation(),
-            $runtime->render(),
-            $runtime->deferredChunks(),
-        );
+            $step = new ChildrenCompilationStep(
+                $runtime->dispatcher(),
+                $runtime->render(),
+                $runtime->deferredChunks(),
+            );
 
-        $ruleCtx = new RuleCompilationContext(
-            node: new RuleNode('.parent', [
-                new CommentNode('keep', true, 1),
-            ]),
-            outerCtx: $context,
-            prefix: '',
-            childCtx: new TraversalContext($context->env, 1),
-        );
-        $ruleCtx->selector = '.parent';
+            $ruleCtx = new RuleCompilationContext(
+                node: new RuleNode('.parent', [new CommentNode('keep', true, 1)]),
+                outerCtx: $context,
+                prefix: '',
+                childCtx: new TraversalContext($context->env, 1),
+            );
+            $ruleCtx->selector = '.parent';
 
-        expect($step->execute($ruleCtx))->toBeNull()
-            ->and($ruleCtx->output)->toBe('.parent { /*!keep*/')
-            ->and($ruleCtx->hasRenderedChildren)->toBeTrue();
-    });
+            expect($step->execute($ruleCtx))->toBeNull()
+                ->and($ruleCtx->output)->toBe('.parent { /*!keep*/')
+                ->and($ruleCtx->hasRenderedChildren)->toBeTrue();
+        },
+    );
 
-    it('treats a non-array at-rule stack as not being inside keyframes', function () {
+    it('does not let a Sass variable suppress media bubbling as keyframes', function () {
         $runtime = RuntimeFactory::createRuntime();
         $context = RuntimeFactory::context();
-        $context->env->getCurrentScope()->setVariableLocal('__at_rule_stack', 'oops');
+        $context->env->getCurrentScope()->setVariable(
+            '__at_rule_stack',
+            new SassString('oops'),
+        );
 
         $step = new ChildrenCompilationStep(
             $runtime->dispatcher(),
-            $runtime->evaluation(),
             $runtime->render(),
             $runtime->deferredChunks(),
         );
 
-        $media = new DirectiveNode('media', '(min-width: 1)', [
-            new RuleNode('.inner', [
-                new DeclarationNode('color', new StringNode('red')),
-            ]),
-        ], true);
+        $media = new DirectiveNode(
+            'media',
+            '(min-width: 1)',
+            [
+                new RuleNode('.inner', [new DeclarationNode('color', new StringNode('red'))]),
+            ],
+            true,
+        );
 
         $ruleCtx = new RuleCompilationContext(
             node: new RuleNode('.host', [$media]),

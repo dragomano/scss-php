@@ -100,27 +100,30 @@ describe('Sass Color Module Feature', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('compiles color.mix() in oklch with increasing and decreasing hue interpolation', function () {
-            $scss = <<<'SCSS'
-            @use "sass:color";
-            .increasing { value: color.mix(oklch(80% 20% 300deg), oklch(50% 10% 120deg), $method: oklch increasing hue); }
-            .decreasing { value: color.mix(oklch(80% 20% 300deg), oklch(50% 10% 120deg), $method: oklch decreasing hue); }
-            SCSS;
+        it(
+            'compiles color.mix() in oklch with increasing and decreasing hue interpolation',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:color";
+                .increasing { value: color.mix(oklch(80% 20% 300deg), oklch(50% 10% 120deg), $method: oklch increasing hue); }
+                .decreasing { value: color.mix(oklch(80% 20% 300deg), oklch(50% 10% 120deg), $method: oklch decreasing hue); }
+                SCSS;
 
-            $css = $this->compiler->compileString($scss);
+                $css = $this->compiler->compileString($scss);
 
-            $expected = /** @lang text */ <<<'CSS'
-            .increasing {
-              value: oklch(65% 0.06 30deg);
-            }
+                $expected = /** @lang text */ <<<'CSS'
+                .increasing {
+                  value: oklch(65% 0.06 30deg);
+                }
 
-            .decreasing {
-              value: oklch(65% 0.06 210deg);
-            }
-            CSS;
+                .decreasing {
+                  value: oklch(65% 0.06 210deg);
+                }
+                CSS;
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('compiles color.mix() in oklch with missing channels preserved', function () {
             $scss = <<<'SCSS'

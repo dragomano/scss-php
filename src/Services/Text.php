@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\SassThrowable;
-use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\ParserInterface;
+use Bugo\SCSS\Output\ValueSerializerInterface;
+use Bugo\SCSS\Parser\SourceSpan;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Support\StringHelper;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Style;
 use Bugo\SCSS\Utils\MediaQuery;
-use Bugo\SCSS\Utils\StringEscapeDecoder;
-use Bugo\SCSS\Utils\StringHelper;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
 use function count;
 use function ctype_alpha;
@@ -27,7 +27,6 @@ use function is_array;
 use function is_string;
 use function ltrim;
 use function max;
-use function rtrim;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
@@ -42,38 +41,36 @@ use function trim;
 final readonly class Text
 {
     public function __construct(
-        private ParserInterface $parser,
+        private CompilerFrontend $parser,
         private AstValueEvaluatorInterface $valueEvaluator,
-        private AstValueFormatterInterface $valueFormatter,
+        private ValueSerializerInterface $valueSerializer,
+        private Interpolation $interpolation,
+        private Style $style,
+        private VariableResolver $variables,
     ) {}
 
-    public function interpolateText(string $text, Environment $env): string
+    private function formatValue(SassValue $value): string
     {
-        if (! str_contains($text, '#{')) {
-            return $text;
-        }
-
-        $resolved  = $text;
-        $maxPasses = 10;
-
-        for ($pass = 0; $pass < $maxPasses; $pass++) {
-            $previous = $resolved;
-            $resolved = $this->replaceInterpolations($resolved, $env);
-
-            if ($resolved === $previous) {
-                break;
-            }
-        }
-
-        return $resolved;
+        return $value instanceof SassNull
+            ? ''
+            : $this->valueSerializer->serialize($value, $this->style);
     }
 
-    public function resolveSupportsCondition(string $condition, Environment $env): string
-    {
+    public function resolveSupportsCondition(
+        string $condition,
+        Environment $env,
+        ?AstNode $origin = null,
+    ): string {
         $resolved = $this->unwrapRedundantSupportsParentheses($condition);
-        $resolved = $this->interpolateText($resolved, $env);
+        $resolved = $this->interpolation->interpolateText($resolved, $env, $origin);
         $resolved = $this->normalizeCssLogicalOperators($resolved);
-        $resolved = $this->normalizeSupportsFeatureDeclarations($resolved, $env);
+
+        $resolved = $this->normalizeSupportsFeatureDeclarations(
+            $resolved,
+            $env,
+            $this->parser->sourceFor($origin, $resolved),
+        );
+
         $resolved = trim($resolved);
 
         if (
@@ -88,30 +85,31 @@ final readonly class Text
         return trim($this->renderSupportsExpression($parsed, true));
     }
 
-    public function resolveDirectivePrelude(string $prelude, Environment $env): string
-    {
+    public function resolveDirectivePrelude(
+        string $prelude,
+        Environment $env,
+        ?AstNode $origin = null,
+    ): string {
         $prelude  = $this->normalizeCssLogicalOperators($prelude);
         $prelude  = $this->collapseNegatedGeneralQueries($prelude);
 
         $resolved = str_contains($prelude, '#{')
-            ? $this->interpolateText($prelude, $env)
+            ? $this->interpolation->interpolateText($prelude, $env, $origin)
             : $prelude;
 
         $resolved = $this->replaceVariableReferencesInText($resolved, $env);
 
-        return $this->stripPreludeComments($resolved);
+        return CssCommentRemover::stripPrelude($resolved);
     }
 
     public function normalizeMediaQueryPrelude(string $prelude): string
     {
         $prelude = $this->unwrapRedundantNotParentheses($prelude);
-
-        $padded = $this->padMediaQueryOperators($prelude);
-
+        $padded  = $this->padMediaQueryOperators($prelude);
         $queries = MediaQuery::parseList($padded);
 
         if ($queries === null) {
-            $stripped = $this->stripAllComments($padded);
+            $stripped = CssCommentRemover::stripAll($padded);
 
             if ($stripped !== '') {
                 $queries = MediaQuery::parseList($stripped);
@@ -123,8 +121,12 @@ final readonly class Text
         return MediaQuery::serializeList($queries);
     }
 
-    public function evaluateMediaFeatureOperands(string $prelude, Environment $env): string
-    {
+    public function evaluateMediaFeatureOperands(
+        string $prelude,
+        Environment $env,
+        ?AstNode $origin = null,
+    ): string {
+        $source = $this->parser->sourceFor($origin, $prelude);
         $length = strlen($prelude);
         $result = '';
         $index  = 0;
@@ -139,220 +141,66 @@ final readonly class Text
             }
 
             $start = $index + 1;
-            $depth = 1;
-            $close = -1;
+            $close = $this->findMatchingParenthesis($prelude, $index);
 
-            for ($i = $start; $i < $length; $i++) {
-                if ($prelude[$i] === '(') {
-                    $depth++;
-
-                    continue;
-                }
-
-                if ($prelude[$i] === ')') {
-                    $depth--;
-
-                    if ($depth === 0) {
-                        $close = $i;
-
-                        break;
-                    }
-                }
-            }
-
-            if ($close === -1) {
+            if ($close === null) {
                 $result .= substr($prelude, $index);
 
                 break;
             }
 
             $inner   = substr($prelude, $start, $close - $start);
-            $result .= '(' . $this->evaluateFeatureGroup($inner, $env) . ')';
-            $index   = $close + 1;
+
+            $result .= '('
+                . $this->evaluateFeatureGroup(
+                    $inner,
+                    $env,
+                    $source?->slice($start, $close - $start),
+                )
+                . ')';
+
+            $index = $close + 1;
         }
 
         return $result;
     }
 
-    public function collapseWhitespaceInPrelude(string $prelude): string
-    {
-        if (str_contains($prelude, "\n") || str_contains($prelude, "\r")) {
-            return $prelude;
-        }
-
-        return $this->collapseWhitespace($prelude);
-    }
-
     public function normalizePlainCssMediaQueryPrelude(string $prelude): string
     {
-        return $this->normalizeMediaQueryPrelude($this->normalizeCssLogicalOperators($prelude));
+        return $this->normalizeMediaQueryPrelude(
+            $this->normalizeCssLogicalOperators($prelude),
+        );
     }
 
-    public function normalizeCssImportQuery(string $import, Environment $env): string
-    {
+    public function normalizeCssImportQuery(
+        string $import,
+        Environment $env,
+        bool $canonicalCompressedSyntax = false,
+        ?AstNode $origin = null,
+    ): string {
         [$source, $query] = $this->splitCssImportSourceAndQuery($import);
+
+        if ($canonicalCompressedSyntax) {
+            if (str_starts_with(strtolower($source), 'url(') && str_ends_with($source, ')')) {
+                $url    = StringHelper::unquote(trim(substr($source, 4, -1)));
+                $source = '"' . StringEscapeDecoder::encodeQuotedContent($url, '"') . '"';
+            }
+
+            return $source
+                . ($query === '' ? '' : $this->normalizeImportQueryMedia(
+                    $query,
+                    $env,
+                    $origin,
+                ));
+        }
 
         if ($query === '') {
             return $import;
         }
 
-        $normalized = $this->normalizeImportQueryMedia($query, $env);
+        $normalized = $this->normalizeImportQueryMedia($query, $env, $origin);
 
         return $source . ($normalized === '' ? '' : ' ' . $normalized);
-    }
-
-    public function stripAllComments(string $text): string
-    {
-        $result = '';
-        $length = strlen($text);
-        $i      = 0;
-
-        while ($i < $length) {
-            if ($text[$i] === '/' && ($text[$i + 1] ?? '') === '*') {
-                $end = strpos($text, '*/', $i + 2);
-
-                if ($end === false) {
-                    break;
-                }
-
-                $i = $end + 2;
-
-                continue;
-            }
-
-            $result .= $text[$i];
-            $i++;
-        }
-
-        return trim($result);
-    }
-
-    public function stripLeadingComments(string $text): string
-    {
-        $text = ltrim($text);
-
-        while (str_starts_with($text, '/*')) {
-            $end = strpos($text, '*/', 2);
-
-            if ($end === false) {
-                $text = '';
-
-                break;
-            }
-
-            $text = ltrim(substr($text, $end + 2));
-        }
-
-        return $text;
-    }
-
-    public function stripCommentsExceptTrailing(string $text): string
-    {
-        $trimmed = rtrim($text);
-
-        if (str_ends_with($trimmed, '*/')) {
-            $open = $this->findLoudCommentOpen($trimmed, strlen($trimmed));
-
-            if ($open !== false) {
-                $head   = substr($trimmed, 0, $open);
-                $tail   = substr($trimmed, $open);
-                $result = '';
-                $length = strlen($head);
-                $i      = 0;
-
-                while ($i < $length) {
-                    if ($head[$i] === '/' && ($head[$i + 1] ?? '') === '*') {
-                        $i = (int) strpos($head, '*/', $i + 2) + 2;
-
-                        continue;
-                    }
-
-                    $result .= $head[$i];
-
-                    $i++;
-                }
-
-                if (trim($result) !== '') {
-                    return $result . $tail;
-                }
-            }
-        }
-
-        return $this->stripAllComments($text);
-    }
-
-    public function replaceInterpolations(string $value, Environment $env, bool $decoded = false): string
-    {
-        if (! $decoded) {
-            $value = StringEscapeDecoder::protectHashes($value);
-        }
-
-        $result = '';
-        $length = strlen($value);
-        $index  = 0;
-
-        while ($index < $length) {
-            $pos = strpos($value, '#{', $index);
-
-            if ($pos === false) {
-                $result .= substr($value, $index);
-
-                break;
-            }
-
-            if ($pos > $index) {
-                $result .= substr($value, $index, $pos - $index);
-            }
-
-            $start  = $pos + 2;
-            $cursor = $start;
-            $depth  = 1;
-
-            while ($cursor < $length && $depth > 0) {
-                $char = $value[$cursor];
-
-                if ($char === '/' && ($value[$cursor + 1] ?? '') === '*') {
-                    $commentEnd = strpos($value, '*/', $cursor + 2);
-
-                    $cursor = $commentEnd === false ? $length : $commentEnd + 2;
-
-                    continue;
-                }
-
-                if ($char === '"' || $char === "'") {
-                    $cursor = StringEscapeDecoder::skipQuotedChunk($value, $cursor);
-
-                    continue;
-                }
-
-                if ($char === '\\' && $cursor + 1 < $length) {
-                    $cursor += 2;
-
-                    continue;
-                }
-
-                if ($char === '{') {
-                    $depth++;
-                } elseif ($char === '}') {
-                    $depth--;
-                }
-
-                $cursor++;
-            }
-
-            if ($depth !== 0) {
-                $result .= substr($value, $pos);
-
-                break;
-            }
-
-            $expr  = trim(substr($value, $start, $cursor - $start - 1));
-            $index = $cursor;
-
-            $result .= $this->resolveInterpolationExpression($expr, $env);
-        }
-
-        return $result;
     }
 
     public function replaceVariableReferencesInText(string $value, Environment $env): string
@@ -388,13 +236,13 @@ final readonly class Text
             }
 
             $name     = substr($value, $pos + 1, $nameLen);
-            $resolved = $this->valueEvaluator->evaluate(new VariableReferenceNode($name), $env);
+            $resolved = $this->variables->resolve($name, $env);
             $index    = $pos + 1 + $nameLen;
 
-            if ($resolved instanceof StringNode) {
+            if ($resolved instanceof SassString) {
                 $result .= $resolved->value;
             } else {
-                $result .= $this->valueFormatter->format($resolved, $env);
+                $result .= $this->formatValue($resolved);
             }
         }
 
@@ -415,24 +263,31 @@ final readonly class Text
             return $cache[$cacheKey];
         }
 
-        $parts  = [];
-        $start  = 0;
-        $depth  = 0;
-        $length = strlen($condition);
-        $needle = ' ' . $operator . ' ';
-
+        $parts        = [];
+        $start        = 0;
+        $depth        = 0;
+        $length       = strlen($condition);
+        $needle       = ' ' . $operator . ' ';
         $needleLength = strlen($needle);
 
         for ($i = 0; $i < $length; $i++) {
             $char = $condition[$i];
 
-            if (in_array($char, ['(', '[', '{'], true)) {
+            if (in_array(
+                $char,
+                ['(', '[', '{'],
+                true,
+            )) {
                 $depth++;
 
                 continue;
             }
 
-            if (in_array($char, [')', ']', '}'], true)) {
+            if (in_array(
+                $char,
+                [')', ']', '}'],
+                true,
+            )) {
                 $depth--;
 
                 continue;
@@ -447,17 +302,15 @@ final readonly class Text
             }
 
             $parts[] = trim(substr($condition, $start, $i - $start));
-
-            $start = $i + $needleLength;
-            $i     = $start - 1;
+            $start   = $i + $needleLength;
+            $i       = $start - 1;
         }
 
         if ($start === 0) {
             $result = [trim($condition)];
         } else {
             $parts[] = trim(substr($condition, $start));
-
-            $result = $parts;
+            $result  = $parts;
         }
 
         $cache[$cacheKey] = $result;
@@ -517,147 +370,6 @@ final readonly class Text
         return $depth === 0;
     }
 
-    /**
-     * @return array{name: string, value: string}|null
-     */
-    public function parseColonSeparatedPair(string $input): ?array
-    {
-        $input = trim($input);
-
-        if ($input === '') {
-            return null;
-        }
-
-        $colonPosition = strpos($input, ':');
-
-        if ($colonPosition === false) {
-            return null;
-        }
-
-        $name  = trim(substr($input, 0, $colonPosition));
-        $value = trim(substr($input, $colonPosition + 1));
-
-        return ['name' => $name, 'value' => $value];
-    }
-
-    private function findLoudCommentOpen(string $text, int $end): int|false
-    {
-        $open   = false;
-        $i      = 0;
-        $length = strlen($text);
-
-        while ($i < $length) {
-            if ($text[$i] === '/' && ($text[$i + 1] ?? '') === '*') {
-                $close = strpos($text, '*/', $i + 2);
-
-                if ($close === false) {
-                    break;
-                }
-
-                if ($close + 2 <= $end && ltrim(substr($text, $close + 2, $end - $close - 2)) === '') {
-                    $open = $i;
-                }
-
-                $i = $close + 2;
-
-                continue;
-            }
-
-            $i++;
-        }
-
-        return $open;
-    }
-
-    private function stripPreludeComments(string $text): string
-    {
-        $text   = StringHelper::trimPreservingEscapeTerminator($text);
-        $length = strlen($text);
-
-        if ($length === 0) {
-            return '';
-        }
-
-        /** @var list<array{text: string, comment: bool, significant: bool}> $chunks */
-        $chunks = [];
-        $i      = 0;
-
-        while ($i < $length) {
-            $isLoud = $text[$i] === '/' && ($text[$i + 1] ?? '') === '*';
-
-            if (! $isLoud) {
-                $start = $i;
-
-                while ($i < $length && ! ($text[$i] === '/' && ($text[$i + 1] ?? '') === '*')) {
-                    $i++;
-                }
-
-                $chunks[] = [
-                    'text'        => substr($text, $start, $i - $start),
-                    'comment'     => false,
-                    'significant' => trim(substr($text, $start, $i - $start)) !== '',
-                ];
-
-                continue;
-            }
-
-            $end = strpos($text, '*/', $i + 2);
-
-            if ($end === false) {
-                $chunks[] = [
-                    'text'        => substr($text, $i),
-                    'comment'     => true,
-                    'significant' => false,
-                ];
-
-                break;
-            }
-
-            $chunks[] = [
-                'text'        => substr($text, $i, $end + 2 - $i),
-                'comment'     => true,
-                'significant' => false,
-            ];
-
-            $i = $end + 2;
-        }
-
-        $count            = count($chunks);
-        $afterSignificant = false;
-        $hasValueAfter    = [];
-
-        for ($index = $count - 1; $index >= 0; $index--) {
-            $hasValueAfter[$index] = $afterSignificant;
-
-            if (! $chunks[$index]['comment'] && $chunks[$index]['significant']) {
-                $afterSignificant = true;
-            }
-        }
-
-        /** @var list<string> $kept */
-        $kept      = [];
-        $valueSeen = false;
-
-        foreach ($chunks as $index => $chunk) {
-            if (! $chunk['comment']) {
-                if (! $chunk['significant']) {
-                    continue;
-                }
-
-                $kept[]    = StringHelper::trimPreservingEscapeTerminator($chunk['text']);
-                $valueSeen = true;
-
-                continue;
-            }
-
-            if ($valueSeen && ! $hasValueAfter[$index]) {
-                $kept[] = $chunk['text'];
-            }
-        }
-
-        return implode(' ', $kept);
-    }
-
     private function unwrapRedundantSupportsParentheses(string $condition): string
     {
         $result = '';
@@ -678,6 +390,7 @@ final readonly class Text
 
             if ($char !== '(') {
                 $result .= $char;
+
                 $index++;
 
                 continue;
@@ -698,9 +411,11 @@ final readonly class Text
                 continue;
             }
 
-            $inner = $this->unwrapRedundantSupportsParentheses(
-                substr($condition, $index + 1, $closePos - $index - 1),
-            );
+            $inner = $this->unwrapRedundantSupportsParentheses(substr(
+                $condition,
+                $index + 1,
+                $closePos - $index - 1,
+            ), );
 
             $result .= $this->isWrappedBySingleOuterParentheses(trim($inner))
                 ? trim($inner)
@@ -792,9 +507,17 @@ final readonly class Text
             $word = substr($prelude, $start, $i - $start);
 
             if (
-                ! in_array(strtolower($word), ['and', 'or', 'not'], true)
+                ! in_array(
+                    strtolower($word),
+                    ['and', 'or', 'not'],
+                    true,
+                )
                 || $start === 0
-                || in_array($prelude[$start - 1], [')', ']'], true) === false
+                || in_array(
+                    $prelude[$start - 1],
+                    [')', ']'],
+                    true,
+                ) === false
             ) {
                 $result .= $word;
 
@@ -838,8 +561,11 @@ final readonly class Text
         return [substr($trimmed, 0, $end), trim(substr($trimmed, $end))];
     }
 
-    private function normalizeImportQueryMedia(string $query, Environment $env): string
-    {
+    private function normalizeImportQueryMedia(
+        string $query,
+        Environment $env,
+        ?AstNode $origin,
+    ): string {
         $protected = [];
         $result    = '';
         $length    = strlen($query);
@@ -882,12 +608,15 @@ final readonly class Text
             $index   = $close + 1;
         }
 
-        $normalized = $this->normalizeMediaQueryPrelude(
-            $this->evaluateMediaFeatureOperands(
-                $this->resolveDirectivePrelude($result, $env),
+        $normalized = $this->normalizeMediaQueryPrelude($this->evaluateMediaFeatureOperands(
+            $this->resolveDirectivePrelude(
+                $result,
                 $env,
+                $origin,
             ),
-        );
+            $env,
+            $origin,
+        ), );
 
         foreach ($protected as $sentinel => $text) {
             $normalized = str_replace('(' . $sentinel . ')', '(' . $text . ')', $normalized);
@@ -932,7 +661,7 @@ final readonly class Text
             return '';
         }
 
-        $resolved = trim($this->interpolateText($inner, $env));
+        $resolved = trim($this->interpolation->interpolateText($inner, $env));
         $resolved = trim($this->replaceVariableReferencesInText($resolved, $env));
 
         if (StringHelper::isQuoted($resolved)) {
@@ -942,8 +671,11 @@ final readonly class Text
         return $resolved;
     }
 
-    private function normalizeSupportsFeatureDeclarations(string $condition, Environment $env): string
-    {
+    private function normalizeSupportsFeatureDeclarations(
+        string $condition,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
         $result = '';
         $offset = 0;
         $length = strlen($condition);
@@ -971,7 +703,14 @@ final readonly class Text
             if ($this->isSupportsFunctionCall($condition, $openPos)) {
                 $result .= $before . '(' . $this->stripLeadingSilentComment($inner) . ')';
             } else {
-                $result .= $before . '(' . $this->normalizeSupportsGroup($inner, $env) . ')';
+                $result .= $before
+                    . '('
+                    . $this->normalizeSupportsGroup(
+                        $inner,
+                        $env,
+                        $source?->slice($openPos + 1, $closePos - $openPos - 1),
+                    )
+                    . ')';
             }
 
             $offset = $closePos + 1;
@@ -1023,9 +762,12 @@ final readonly class Text
         return ctype_alpha($preceding) || $preceding === '_' || $preceding === '-';
     }
 
-    private function normalizeSupportsGroup(string $inner, Environment $env): string
-    {
-        $declaration = $this->normalizeSupportsDeclarationInner($inner, $env);
+    private function normalizeSupportsGroup(
+        string $inner,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
+        $declaration = $this->normalizeSupportsDeclarationInner($inner, $env, $source);
 
         if ($declaration !== null) {
             return $declaration;
@@ -1034,7 +776,11 @@ final readonly class Text
         $stripped = $this->stripLeadingCommentAndWhitespace($inner);
 
         if (str_starts_with($stripped, '(') || $this->startsWithNot($stripped)) {
-            return $this->normalizeSupportsFeatureDeclarations($stripped, $env);
+            return $this->normalizeSupportsFeatureDeclarations(
+                $stripped,
+                $env,
+                $this->parser->locate($stripped, $source),
+            );
         }
 
         return $stripped;
@@ -1081,10 +827,12 @@ final readonly class Text
         return substr($inner, $newlinePos);
     }
 
-    private function normalizeSupportsDeclarationInner(string $inner, Environment $env): ?string
-    {
-        $trimmed = ltrim($inner);
-
+    private function normalizeSupportsDeclarationInner(
+        string $inner,
+        Environment $env,
+        ?SourceSpan $source,
+    ): ?string {
+        $trimmed  = ltrim($inner);
         $colonPos = $this->findTopLevelColon($trimmed);
 
         if ($colonPos === null) {
@@ -1116,9 +864,13 @@ final readonly class Text
             return null;
         }
 
-        return $this->resolveSupportsDeclarationPart($name, $env)
+        return $this->resolveSupportsDeclarationPart($name, $env, $source)
             . ': '
-            . $this->resolveSupportsDeclarationPart($value, $env);
+            . $this->resolveSupportsDeclarationPart(
+                $value,
+                $env,
+                $this->parser->locate($trimmed, $source)?->slice($colonPos + 1),
+            );
     }
 
     private function findTopLevelColon(string $text): ?int
@@ -1147,13 +899,16 @@ final readonly class Text
         return null;
     }
 
-    private function resolveSupportsDeclarationPart(string $part, Environment $env): string
-    {
+    private function resolveSupportsDeclarationPart(
+        string $part,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
         if (! $this->hasTopLevelArithmeticOperator($part)) {
             return $this->replaceVariableReferencesInText($part, $env);
         }
 
-        $evaluated = $this->formatSupportsExpression($part, $env);
+        $evaluated = $this->formatSupportsExpression($part, $env, $source);
 
         if ($evaluated !== null && ! $this->hasTopLevelArithmeticOperator($evaluated)) {
             return $evaluated;
@@ -1169,12 +924,15 @@ final readonly class Text
         return $resolved;
     }
 
-    private function formatSupportsExpression(string $expression, Environment $env): ?string
-    {
+    private function formatSupportsExpression(
+        string $expression,
+        Environment $env,
+        ?SourceSpan $source,
+    ): ?string {
         try {
-            $node = $this->parser->parseInlineExpression($expression);
+            $node = $this->parser->parseIn($expression, $source);
 
-            return $this->valueFormatter->format($this->valueEvaluator->evaluate($node, $env), $env);
+            return $this->formatValue($this->valueEvaluator->evaluate($node, $env));
         } catch (SassThrowable) {
             return null;
         }
@@ -1212,7 +970,11 @@ final readonly class Text
                 && isset($text[$i + 1])
                 && $text[$i - 1] === ' '
                 && $text[$i + 1] === ' '
-                && in_array($char, ['+', '-', '*', '/', '%'], true)
+                && in_array(
+                    $char,
+                    ['+', '-', '*', '/', '%'],
+                    true,
+                )
             ) {
                 return true;
             }
@@ -1299,7 +1061,12 @@ final readonly class Text
         for ($i = 1; $i < $nameLength; $i++) {
             $char = $name[$i];
 
-            if (! ctype_alpha($char) && ! ctype_digit($char) && $char !== '_' && $char !== '-') {
+            if (
+                ! ctype_alpha($char)
+                && ! ctype_digit($char)
+                && $char !== '_'
+                && $char !== '-'
+            ) {
                 return false;
             }
         }
@@ -1313,8 +1080,7 @@ final readonly class Text
     private function parseSupportsExpression(string $expression): array
     {
         $expression = trim($expression);
-
-        $orParts = $this->splitTopLevelByOperator($expression, 'or');
+        $orParts    = $this->splitTopLevelByOperator($expression, 'or');
 
         if (count($orParts) > 1) {
             return $this->makeSupportsBinaryNode('or', $orParts);
@@ -1436,8 +1202,14 @@ final readonly class Text
 
             if (
                 $childType === 'not'
-                || ($type === 'or' && $childType === 'and')
-                || ($type === 'and' && $childType === 'or')
+                || (
+                    $type === 'or'
+                    && $childType === 'and'
+                )
+                || (
+                    $type === 'and'
+                    && $childType === 'or'
+                )
             ) {
                 $needsParentheses = true;
             }
@@ -1458,52 +1230,13 @@ final readonly class Text
         return $text;
     }
 
-    private function resolveInterpolationExpression(string $expr, Environment $env): string
-    {
-        if ($expr === '') {
-            return '';
-        }
-
-        if (str_contains($expr, '#{')) {
-            if ($this->isInterpolatedStringTemplate($expr)) {
-                return $this->interpolateQuotedTemplate($expr, $env);
-            }
-
-            $expr = $this->substituteNestedInterpolationsAsLiterals($expr, $env);
-        }
-
-        if ($expr[0] === '$') {
-            $name = substr($expr, 1);
-
-            if ($this->isVariableName($name)) {
-                $value = $this->valueEvaluator->evaluate(new VariableReferenceNode($name), $env);
-
-                return $this->formatInterpolationValue($value, $env);
-            }
-        }
-
-        if ($this->isSingleQuotedString($expr)) {
-            return StringEscapeDecoder::decodeLiteral(substr($expr, 1, -1));
-        }
-
-        $valueNode = $this->parser->parseInlineExpression($expr);
-
-        $isBareAmpersand = $valueNode instanceof StringNode
-            && $valueNode->value === '&'
-            && ! $valueNode->isSelectorValue;
-
-        if ($valueNode instanceof StringNode && $valueNode->value === $expr && ! $isBareAmpersand) {
-            return $expr;
-        }
-
-        $evaluated = $this->valueEvaluator->evaluate($valueNode, $env);
-
-        return $this->formatInterpolationValue($evaluated, $env);
-    }
-
-    private function evaluateFeatureGroup(string $inner, Environment $env): string
-    {
-        $inner = trim($inner);
+    private function evaluateFeatureGroup(
+        string $inner,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
+        $inner  = trim($inner);
+        $source = $this->parser->locate($inner, $source);
 
         if (
             StringHelper::isQuoted($inner)
@@ -1512,17 +1245,33 @@ final readonly class Text
             return StringHelper::unquote($inner);
         }
 
-        foreach (['<=', '>=', '<', '>', '='] as $operator) {
-            [$parts, $ops] = $this->splitMediaFeatureByOperator($inner, $operator);
+        [$parts, $ops] = $this->splitMediaFeatureRange($inner);
 
-            if (count($parts) < 2) {
-                continue;
-            }
-
-            $result = $this->evaluateFeatureOperand($parts[0], $env);
+        if ($ops !== []) {
+            $offset = 0;
+            $result = $this->evaluateFeatureOperand(
+                $parts[0],
+                $env,
+                $this->parser->nextSpan(
+                    $parts[0],
+                    $source,
+                    $offset,
+                ),
+            );
 
             for ($i = 1, $n = count($parts); $i < $n; $i++) {
-                $result .= ' ' . $ops[$i - 1] . ' ' . $this->evaluateFeatureOperand($parts[$i], $env);
+                $result .= ' '
+                    . $ops[$i - 1]
+                    . ' '
+                    . $this->evaluateFeatureOperand(
+                        $parts[$i],
+                        $env,
+                        $this->parser->nextSpan(
+                            $parts[$i],
+                            $source,
+                            $offset,
+                        ),
+                    );
             }
 
             return $result;
@@ -1534,23 +1283,32 @@ final readonly class Text
             $name  = trim(substr($inner, 0, $colonPos));
             $value = trim(substr($inner, $colonPos + 1));
 
-            return $name . ': ' . $this->evaluateFeatureOperand($value, $env);
+            return $name
+                . ': '
+                . $this->evaluateFeatureOperand(
+                    $value,
+                    $env,
+                    $source?->slice($colonPos + 1),
+                );
         }
 
         return $inner;
     }
 
-    private function evaluateFeatureOperand(string $operand, Environment $env): string
-    {
+    private function evaluateFeatureOperand(
+        string $operand,
+        Environment $env,
+        ?SourceSpan $source,
+    ): string {
         $trimmed = trim($operand);
 
         if (! $this->shouldEvaluateFeatureOperand($trimmed)) {
             return $trimmed;
         }
 
-        $valueNode = $this->parser->parseInlineExpression($trimmed);
+        $valueNode = $this->parser->parseIn($trimmed, $source);
         $evaluated = $this->valueEvaluator->evaluate($valueNode, $env);
-        $formatted = $this->valueFormatter->format($evaluated, $env);
+        $formatted = $this->formatValue($evaluated);
 
         if (trim($formatted) !== '') {
             return $formatted;
@@ -1561,56 +1319,27 @@ final readonly class Text
 
     private function shouldEvaluateFeatureOperand(string $operand): bool
     {
-        if ($operand === '' || ctype_digit($operand)) {
-            return false;
-        }
-
-        if (
-            StringHelper::isQuoted($operand)
-            && $this->findQuotedLiteralEnd($operand, 0) === strlen($operand)
-        ) {
-            return false;
-        }
-
-        if ($operand[0] === '(' || $operand[0] === '[') {
-            return true;
-        }
-
-        $length = strlen($operand);
-        $quote  = '';
+        $length     = strlen($operand);
+        $quote      = '';
+        $whitespace = [' ', "\t", "\n", "\r", "\f"];
 
         for ($i = 0; $i < $length; $i++) {
+            if (StringHelper::consumeQuotedChar($operand, $i, $quote)) {
+                continue;
+            }
+
             $char = $operand[$i];
-
-            if ($quote !== '') {
-                if ($char === '\\') {
-                    $i++;
-
-                    continue;
-                }
-
-                if ($char === $quote) {
-                    $quote = '';
-                }
-
-                continue;
-            }
-
-            if ($char === '"' || $char === "'") {
-                $quote = $char;
-
-                continue;
-            }
-
             if ($char === '(' || $char === '[' || $char === '+' || $char === '*') {
                 return true;
             }
 
             if (
-                ($char === '-' || $char === '/')
+                ($char === '-'
+                    || $char === '/')
                 && $i > 0
-                && ctype_space($operand[$i - 1])
-                && ($i + 1 < $length && ctype_space($operand[$i + 1]))
+                && $i + 1 < $length
+                && in_array($operand[$i - 1], $whitespace, true)
+                && in_array($operand[$i + 1], $whitespace, true)
             ) {
                 return true;
             }
@@ -1620,9 +1349,9 @@ final readonly class Text
     }
 
     /**
-     * @return array{0: list<string>, 1: list<string>}
+     * @return array{0: non-empty-list<string>, 1: list<string>}
      */
-    private function splitMediaFeatureByOperator(string $text, string $operator): array
+    private function splitMediaFeatureRange(string $text): array
     {
         $length   = strlen($text);
         $parts    = [];
@@ -1631,7 +1360,6 @@ final readonly class Text
         $brackets = 0;
         $quote    = '';
         $start    = 0;
-        $opLength = strlen($operator);
 
         for ($i = 0; $i < $length; $i++) {
             $char = $text[$i];
@@ -1664,20 +1392,33 @@ final readonly class Text
                 continue;
             }
 
-            if ($depth !== 0 || $brackets !== 0) {
+            if ($depth !== 0 || $brackets !== 0 || ! in_array(
+                $char,
+                ['<', '>', '='],
+                true,
+            )) {
                 continue;
             }
 
-            if (substr($text, $i, $opLength) === $operator) {
-                $before = $i > 0 ? $text[$i - 1] : ' ';
-                $after  = $text[$i + $opLength] ?? '';
+            $opLength = $char !== '=' && ($text[$i + 1] ?? '') === '=' ? 2 : 1;
+            $before   = $i > 0 ? $text[$i - 1] : ' ';
+            $after    = $text[$i + $opLength] ?? '';
 
-                if ((ctype_space($before) || $before === '(') && ($after === ' ' || $after === '(')) {
-                    $parts[] = trim(substr($text, $start, $i - $start));
-                    $ops[]   = $operator;
-                    $start   = $i + $opLength;
-                    $i       = $start - 1;
-                }
+            if (
+                $before < "\x80"
+                && (
+                    ctype_space($before)
+                    || $before === '('
+                )
+                && (
+                    $after === ' '
+                    || $after === '('
+                )
+            ) {
+                $parts[] = trim(substr($text, $start, $i - $start));
+                $ops[]   = substr($text, $i, $opLength);
+                $start   = $i + $opLength;
+                $i       = $start - 1;
             }
         }
 
@@ -1688,289 +1429,6 @@ final readonly class Text
         $parts[] = trim(substr($text, $start));
 
         return [$parts, $ops];
-    }
-
-    private function interpolateQuotedTemplate(string $expr, Environment $env): string
-    {
-        $length      = strlen($expr);
-        $result      = '';
-        $staticStart = 1;
-        $index       = 1;
-
-        while ($index < $length - 1) {
-            if ($expr[$index] === '\\' && $index + 1 < $length) {
-                $index += 2;
-
-                continue;
-            }
-
-            if ($expr[$index] !== '#' || ($expr[$index + 1] ?? '') !== '{') {
-                $index++;
-
-                continue;
-            }
-
-            $cursor = $index + 2;
-            $depth  = 1;
-
-            while ($cursor < $length && $depth > 0) {
-                if ($expr[$cursor] === '{') {
-                    $depth++;
-                } elseif ($expr[$cursor] === '}') {
-                    $depth--;
-                }
-
-                $cursor++;
-            }
-
-            if ($depth !== 0) {
-                break;
-            }
-
-            $result .= StringEscapeDecoder::decodeLiteral(substr($expr, $staticStart, $index - $staticStart));
-            $result .= $this->resolveInterpolationExpression(trim(substr($expr, $index + 2, $cursor - $index - 3)), $env);
-
-            $index       = $cursor;
-            $staticStart = $cursor;
-        }
-
-        $result .= StringEscapeDecoder::decodeLiteral(substr($expr, $staticStart, $length - 1 - $staticStart));
-
-        return $result;
-    }
-
-    private function substituteNestedInterpolationsAsLiterals(string $expr, Environment $env): string
-    {
-        $length = strlen($expr);
-        $index  = 0;
-        $result = '';
-        $quote  = '';
-
-        while ($index < $length) {
-            $pos = strpos($expr, '#{', $index);
-
-            if ($pos === false) {
-                $result .= substr($expr, $index);
-
-                break;
-            }
-
-            $result .= substr($expr, $index, $pos - $index);
-
-            $quote = $this->quoteStateBefore($expr, $index, $pos, $quote);
-
-            $start  = $pos + 2;
-            $cursor = $start;
-            $depth  = 1;
-
-            while ($cursor < $length && $depth > 0) {
-                if ($expr[$cursor] === '{') {
-                    $depth++;
-                } elseif ($expr[$cursor] === '}') {
-                    $depth--;
-                }
-
-                $cursor++;
-            }
-
-            if ($depth !== 0) {
-                $result .= substr($expr, $pos);
-
-                break;
-            }
-
-            $inner    = trim(substr($expr, $start, $cursor - $start - 1));
-            $index    = $cursor;
-            $resolved = $this->resolveInterpolationExpression($inner, $env);
-
-            $result .= $quote !== ''
-                ? $resolved
-                : '"' . StringEscapeDecoder::encodeQuotedContent($resolved, '"') . '"';
-        }
-
-        return $result;
-    }
-
-    private function quoteStateBefore(string $expr, int $from, int $until, string $initial): string
-    {
-        $quote = $initial;
-        $index = $from;
-
-        while ($index < $until) {
-            $char = $expr[$index];
-
-            if ($char === '\\') {
-                $index += 2;
-
-                continue;
-            }
-
-            if ($quote === '') {
-                if ($char === '"' || $char === "'") {
-                    $quote = $char;
-                }
-            } elseif ($char === $quote) {
-                $quote = '';
-            }
-
-            $index++;
-        }
-
-        return $quote;
-    }
-
-    private function isInterpolatedStringTemplate(string $expr): bool
-    {
-        $length = strlen($expr);
-        $quote  = $expr[0];
-
-        if (($quote !== '"' && $quote !== "'") || $expr[$length - 1] !== $quote) {
-            return false;
-        }
-
-        $index = 1;
-
-        while ($index < $length - 1) {
-            $char = $expr[$index];
-
-            if ($char === '\\') {
-                $index += 2;
-
-                continue;
-            }
-
-            if ($char === '#' && ($expr[$index + 1] ?? '') === '{') {
-                $depth  = 1;
-                $index += 2;
-
-                while ($index < $length && $depth > 0) {
-                    if ($expr[$index] === '{') {
-                        $depth++;
-                    } elseif ($expr[$index] === '}') {
-                        $depth--;
-                    }
-
-                    $index++;
-                }
-
-                continue;
-            }
-
-            if ($char === $quote) {
-                return false;
-            }
-
-            $index++;
-        }
-
-        return true;
-    }
-
-    private function isSingleQuotedString(string $expr): bool
-    {
-        $length = strlen($expr);
-
-        if ($length < 2) {
-            return false;
-        }
-
-        $quote = $expr[0];
-
-        if ($quote !== '"' && $quote !== "'") {
-            return false;
-        }
-
-        if ($expr[$length - 1] !== $quote) {
-            return false;
-        }
-
-        for ($i = 1; $i < $length - 1; $i++) {
-            $char = $expr[$i];
-
-            if ($char === '\\') {
-                $i++;
-
-                continue;
-            }
-
-            if ($char === $quote) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function formatInterpolationValue(AstNode $value, Environment $env): string
-    {
-        if ($value instanceof StringNode) {
-            return $value->value;
-        }
-
-        if ($value instanceof ListNode || $value instanceof ArgumentListNode) {
-            $parts = [];
-            $kept  = [];
-
-            foreach ($value->items as $item) {
-                if ($item instanceof NullNode) {
-                    continue;
-                }
-
-                $kept[]  = $item;
-                $parts[] = $item instanceof StringNode
-                    ? StringEscapeDecoder::encodeUnquotedContent($item->value)
-                    : $this->formatInterpolationValue($item, $env);
-            }
-
-            $separator = match ($value->separator) {
-                'comma' => ', ',
-                'slash' => ' / ',
-                default => ' ',
-            };
-
-            $formatted = $separator === ' '
-                ? $this->joinInterpolationParts($kept, $parts)
-                : implode($separator, $parts);
-
-            if ($value->bracketed) {
-                return '[' . $formatted . ']';
-            }
-
-            return $formatted;
-        }
-
-        return $this->valueFormatter->format($value, $env);
-    }
-
-    /**
-     * @param array<int, AstNode> $items
-     * @param list<string> $parts
-     */
-    private function joinInterpolationParts(array $items, array $parts): string
-    {
-        $formatted = '';
-        $previous  = null;
-
-        foreach ($parts as $index => $part) {
-            $current = $items[$index] ?? null;
-
-            if ($previous !== null && ! $this->isPreservedSlashDivision($previous) && ! $this->isPreservedSlashDivision($current)) {
-                $formatted .= ' ';
-            }
-
-            $formatted .= $part;
-            $previous   = $current;
-        }
-
-        return $formatted;
-    }
-
-    private function isPreservedSlashDivision(?AstNode $node): bool
-    {
-        return $node instanceof StringNode
-            && ! $node->quoted
-            && $node->value === '/'
-            && $node->isSlashOperator;
     }
 
     private function collapsePlusConcatenation(string $value): string
@@ -2075,26 +1533,13 @@ final readonly class Text
         return $result;
     }
 
-    private function isVariableName(string $name): bool
-    {
-        if ($name === '') {
-            return false;
-        }
-
-        $length = strlen($name);
-
-        for ($i = 0; $i < $length; $i++) {
-            if (! $this->isVariableNameChar($name[$i])) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private function isVariableNameChar(string $char): bool
     {
-        return ctype_alpha($char) || ctype_digit($char) || $char === '_' || $char === '-' || $char === '.';
+        return ctype_alpha($char)
+            || ctype_digit($char)
+            || $char === '_'
+            || $char === '-'
+            || $char === '.';
     }
 
     private function hasTopLevelLogicalOperator(string $condition): bool
@@ -2131,7 +1576,16 @@ final readonly class Text
                 continue;
             }
 
-            if ($char === '{' && ($interpolationDepth > 0 || ($index > 0 && $value[$index - 1] === '#'))) {
+            if (
+                $char === '{'
+                && (
+                    $interpolationDepth > 0
+                    || (
+                        $index > 0
+                        && $value[$index - 1] === '#'
+                    )
+                )
+            ) {
                 $interpolationDepth++;
             } elseif ($char === '}' && $interpolationDepth > 0) {
                 $interpolationDepth--;
@@ -2161,7 +1615,11 @@ final readonly class Text
 
             $word = substr($value, $start, $index - $start);
 
-            $result .= in_array(strtolower($word), ['and', 'or', 'not'], true)
+            $result .= in_array(
+                strtolower($word),
+                ['and', 'or', 'not'],
+                true,
+            )
                 ? strtolower($word)
                 : $word;
         }
@@ -2198,9 +1656,11 @@ final readonly class Text
                 $close = $this->findMatchingParenthesis($prelude, $index);
 
                 if ($close !== null) {
-                    $inner = $this->collapseNegatedGeneralQueries(
-                        substr($prelude, $index + 1, $close - $index - 1),
-                    );
+                    $inner = $this->collapseNegatedGeneralQueries(substr(
+                        $prelude,
+                        $index + 1,
+                        $close - $index - 1,
+                    ), );
 
                     $collapsed = $this->collapseNegatedGroupContent($inner);
 
@@ -2232,7 +1692,11 @@ final readonly class Text
         $trimmed = trim($inner);
         $length  = strlen($trimmed);
 
-        if ($length < 5 || strtolower(substr($trimmed, 0, 3)) !== 'not' || strspn($trimmed, " \t\r\n", 3) === 3) {
+        if (
+            $length < 5
+            || strtolower(substr($trimmed, 0, 3)) !== 'not'
+            || strspn($trimmed, " \t\r\n", 3) === 3
+        ) {
             return $inner;
         }
 
@@ -2288,39 +1752,13 @@ final readonly class Text
 
     private function startsWithNot(string $text): bool
     {
-        $collapsed = $this->collapseWhitespace($text);
+        $collapsed = CssPreludeWhitespace::collapse($text);
 
         return str_starts_with(strtolower($collapsed), 'not ');
     }
 
     private function stripNotPrefix(string $text): string
     {
-        return trim(substr($this->collapseWhitespace($text), 4));
-    }
-
-    private function collapseWhitespace(string $text): string
-    {
-        $result  = '';
-        $length  = strlen($text);
-        $pending = false;
-
-        for ($i = 0; $i < $length; $i++) {
-            $char = $text[$i];
-
-            if ($char === ' ' || $char === "\n" || $char === "\r" || $char === "\t") {
-                $pending = true;
-
-                continue;
-            }
-
-            if ($pending && $result !== '') {
-                $result .= ' ';
-            }
-
-            $pending = false;
-            $result .= $char;
-        }
-
-        return $result;
+        return trim(substr(CssPreludeWhitespace::collapse($text), 4));
     }
 }

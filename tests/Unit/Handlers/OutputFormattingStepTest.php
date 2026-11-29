@@ -21,39 +21,61 @@ describe('OutputFormattingStep', function () {
         );
     });
 
-    it('hoists early non-nested group starts from the popped level into leading chunks', function () {
-        $outputState = $this->runtime->render()->outputState();
-        $earlyChunk  = new GroupStartChunk(new RawChunk('.early {}'), isEarly: true);
+    it(
+        'hoists early non-nested group starts from the popped level into leading chunks',
+        function () {
+            $outputState = $this->runtime->render()->outputState();
+            $earlyChunk  = new GroupStartChunk(new RawChunk('.early {}'), isEarly: true);
 
-        $outputState->deferral->atRootStack   = [[], [$earlyChunk]];
-        $outputState->deferral->bubblingStack = [[], []];
+            $outputState->deferral->atRootStack   = [[], [$earlyChunk]];
+            $outputState->deferral->bubblingStack = [[], []];
 
-        $ruleCtx  = new RuleCompilationContext(new RuleNode('.a', []), $this->ctx, '', $this->ctx);
-        $expected = /** @lang text */ <<<'CSS'
-        .early {}
-        CSS;
+            $ruleCtx  = new RuleCompilationContext(
+                new RuleNode(
+                    '.a',
+                    [],
+                ),
+                $this->ctx,
+                '',
+                $this->ctx,
+            );
+            $expected = /** @lang text */ <<<'CSS'
+            .early {}
+            CSS;
 
-        expect($this->step->execute($ruleCtx))->toBe($expected . "\n")
-            ->and($ruleCtx->leadingRootChunks)->toEqual([$earlyChunk])
-            ->and($ruleCtx->trailingRootChunks)->toBe([]);
-    });
+            expect($this->step->execute($ruleCtx))->toBe($expected . "\n")
+                ->and($ruleCtx->leadingRootChunks)->toEqual([$earlyChunk])
+                ->and($ruleCtx->trailingRootChunks)->toBe([]);
+        },
+    );
 
-    it('keeps nested group starts and plain chunks in trailing root chunks while hoisting', function () {
-        $outputState = $this->runtime->render()->outputState();
-        $nestedChunk = new GroupStartChunk(new RawChunk('.nested {}'), isNested: true);
-        $plainChunk  = new RawChunk('.plain {}');
+    it(
+        'keeps nested group starts and plain chunks in trailing root chunks while hoisting',
+        function () {
+            $outputState = $this->runtime->render()->outputState();
+            $nestedChunk = new GroupStartChunk(new RawChunk('.nested {}'), isNested: true);
+            $plainChunk  = new RawChunk('.plain {}');
 
-        $outputState->deferral->atRootStack   = [[], [$nestedChunk, $plainChunk]];
-        $outputState->deferral->bubblingStack = [[], []];
+            $outputState->deferral->atRootStack   = [[], [$nestedChunk, $plainChunk]];
+            $outputState->deferral->bubblingStack = [[], []];
 
-        $ruleCtx  = new RuleCompilationContext(new RuleNode('.a', []), $this->ctx, '', $this->ctx);
-        $expected = /** @lang text */ <<<'CSS'
-        .nested {}
-        CSS;
+            $ruleCtx  = new RuleCompilationContext(
+                new RuleNode(
+                    '.a',
+                    [],
+                ),
+                $this->ctx,
+                '',
+                $this->ctx,
+            );
+            $expected = /** @lang text */ <<<'CSS'
+            .nested {}
+            CSS;
 
-        expect($this->step->execute($ruleCtx))
-            ->toBe($expected . "\n" . Render::CONTINUATION_MARK . ".plain {}\n")
-            ->and($ruleCtx->leadingRootChunks)->toBe([])
-            ->and($ruleCtx->trailingRootChunks)->toEqual([$nestedChunk, $plainChunk]);
-    });
+            expect($this->step->execute($ruleCtx))
+                ->toBe($expected . "\n" . Render::CONTINUATION_MARK . ".plain {}\n")
+                ->and($ruleCtx->leadingRootChunks)->toBe([])
+                ->and($ruleCtx->trailingRootChunks)->toEqual([$nestedChunk, $plainChunk]);
+        },
+    );
 });

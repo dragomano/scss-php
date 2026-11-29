@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
+use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
-use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MapPair;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Values\AstValueComparator;
+use Bugo\SCSS\Values\AstValueDescriber;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\SassValueType;
 
-use function array_filter;
+use function array_diff_key;
 use function array_map;
 use function array_slice;
-use function array_values;
 use function count;
-use function get_debug_type;
 use function implode;
+use function in_array;
 
 final class SassMapModule extends AbstractModule
 {
@@ -47,18 +49,30 @@ final class SassMapModule extends AbstractModule
     ];
 
     /**
-     * @var array<string, array<int, string>>
+     * @var array<string, array<string, bool>>
      */
-    private const PARAMETER_NAMES = [
-        'deep-merge'  => ['map1', 'map2'],
-        'deep-remove' => ['map', 'key'],
-        'get'         => ['map', 'key'],
-        'has-key'     => ['map', 'key'],
-        'keys'        => ['map'],
-        'merge'       => ['map1', 'map2'],
-        'remove'      => ['map', 'key'],
-        'set'         => ['map', 'key', 'value'],
-        'values'      => ['map'],
+    private const PARAMETERS = [
+        'deep-merge'  => ['map1' => true, 'map2' => true],
+        'deep-remove' => ['map' => true, 'key' => true],
+        'get'         => ['map' => true, 'key' => true],
+        'has-key'     => ['map' => true, 'key' => true],
+        'keys'        => ['map' => true],
+        'merge'       => ['map1' => true, 'map2' => true],
+        'remove'      => ['map' => true, 'key' => false],
+        'set'         => ['map' => true, 'key' => true, 'value' => true],
+        'values'      => ['map' => true],
+    ];
+
+    /** @var array<string, array<int, string>> */
+    private const VARIADIC_ARGUMENT_ERRORS = [
+        'merge' => [
+            1 => 'Expected $args to contain a key.',
+            2 => 'Expected $args to contain a map.',
+        ],
+        'set' => [
+            1 => 'Expected $args to contain a key.',
+            2 => 'Expected $args to contain a value.',
+        ],
     ];
 
     public function getName(): string
@@ -77,468 +91,288 @@ final class SassMapModule extends AbstractModule
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
      */
-    public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context = null): AstNode
-    {
-        $previousDisplayName = $this->beginBuiltinCall($name, $context);
+    public function call(
+        string $name,
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context = null,
+    ): SassValue {
+        $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
-            if ($named !== []) {
-                $positional = $this->mergeNamedArguments($positional, $named, self::PARAMETER_NAMES[$name] ?? []);
+            $parameters = self::PARAMETERS[$name] ?? null;
+
+            $hasVariadicArguments = in_array(
+                $name,
+                ['deep-remove', 'get', 'has-key', 'merge', 'remove', 'set'],
+                true,
+            );
+
+            $requiredPositionalErrors = [];
+
+            $isVariadicOverload = in_array(
+                $name,
+                ['merge', 'set'],
+                true,
+            )
+                && (
+                    count($positional) + count($named) !== count($parameters ?? [])
+                    || array_diff_key($named, $parameters ?? []) !== []
+                );
+
+            if ($isVariadicOverload) {
+                $parameters               = array_slice(
+                    $parameters ?? [],
+                    0,
+                    1,
+                    true,
+                );
+                $requiredPositionalErrors = self::VARIADIC_ARGUMENT_ERRORS[$name];
             }
 
+            $binding = BuiltinArgumentBinder::bind(
+                $positional,
+                $named,
+                $parameters,
+                variadic: $hasVariadicArguments,
+            );
+
+            if ($hasVariadicArguments) {
+                $map = $this->asMap($binding->positional[0], 'map.' . $name);
+
+                foreach ($requiredPositionalErrors as $position => $message) {
+                    if (! isset($positional[$position])) {
+                        throw new BuiltinArgumentException($message);
+                    }
+                }
+
+                if ($name === 'merge') {
+                    $map2 = $this->asMap(
+                        $binding->positional[count($binding->positional) - 1],
+                        'map.merge',
+                    );
+
+                    $positional = $binding->validatedPositional();
+
+                    return $this->merge($positional, $context, $map, $map2);
+                }
+
+                $positional = $binding->validatedPositional();
+
+                return match ($name) {
+                    'deep-remove' => $this->deepRemove($positional, $map),
+                    'get'         => $this->get($positional, $context, $map),
+                    'has-key'     => $this->hasKey($positional, $context, $map),
+                    'remove'      => $this->remove($positional, $context, $map),
+                    'set'         => $this->set($positional, $context, $map),
+                };
+            }
+
+            $positional = $binding->validatedPositional();
+
             return match ($name) {
-                'deep-merge'  => $this->deepMerge($positional, $named),
-                'deep-remove' => $this->deepRemove($positional),
-                'get'         => $this->get($positional, $context),
-                'has-key'     => $this->hasKey($positional, $context),
+                'deep-merge'  => $this->deepMerge($positional),
                 'keys'        => $this->keys($positional, $context),
-                'merge'       => $this->merge($positional, $context),
-                'remove'      => $this->remove($positional, $context),
-                'set'         => $this->set($positional, $context),
                 'values'      => $this->values($positional, $context),
                 default       => throw new UnknownSassFunctionException('map', $name),
             };
         } finally {
-            $this->endBuiltinCall($previousDisplayName);
+            $this->endBuiltinCall($previousContext);
         }
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
      */
-    private function deepMerge(array $positional, array $named): AstNode
+    private function deepMerge(array $positional): SassValue
     {
-        $map1 = $positional[0] ?? $named['map1'] ?? null;
-        $map2 = $positional[1] ?? $named['map2'] ?? null;
+        $map1 = $positional[0];
+        $map2 = $positional[1];
 
-        if ($map1 === null || $map2 === null) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.deep-merge'),
-                'two map arguments',
-            );
-        }
-
-        return $this->deepMergeMaps(
-            $this->asMap($map1, 'map.deep-merge'),
+        return $this->asMap($map1, 'map.deep-merge')->deepMerge(
             $this->asMap($map2, 'map.deep-merge'),
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function deepRemove(array $positional): AstNode
+    private function deepRemove(array $positional, SassMap $map): SassValue
     {
-        if (count($positional) < 2) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.deep-remove'),
-                'map and key path',
-            );
-        }
+        return $map->withoutPath($positional[1], ...array_slice($positional, 2));
+    }
 
-        return $this->removeNested(
-            $this->asMap($positional[0], 'map.deep-remove'),
-            array_slice($positional, 1),
+    /**
+     * @param array<int, SassValue> $positional
+     */
+    private function get(
+        array $positional,
+        ?BuiltinCallContext $context,
+        SassMap $map,
+    ): SassValue {
+        $this->warnAboutDeprecatedMapFunction($context, 'get', $positional);
+
+        return $map->getPath(
+            $positional[1],
+            ...array_slice($positional, 2),
+        ) ?? SassNull::instance();
+    }
+
+    /**
+     * @param array<int, SassValue> $positional
+     */
+    private function hasKey(
+        array $positional,
+        ?BuiltinCallContext $context,
+        SassMap $map,
+    ): SassValue {
+        $this->warnAboutDeprecatedMapFunction($context, 'has-key', $positional);
+
+        return SassBoolean::fromBool(
+            $map->hasPath($positional[1], ...array_slice($positional, 2)),
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function get(array $positional, ?BuiltinCallContext $context): AstNode
+    private function keys(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        $map = $positional[0] ?? null;
-
-        if ($map === null) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.get'),
-                'map and key arguments',
-            );
-        }
-
-        $this->warnAboutDeprecatedMapFunction($context, 'get', $positional);
-
-        $current = $this->asMap($map, 'map.get');
-        $allKeys = array_slice($positional, 1);
-
-        if ($allKeys === []) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.get'),
-                'map and key arguments',
-            );
-        }
-
-        return $this->findByKeyPath($current, $allKeys) ?? $this->nullNode();
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     */
-    private function hasKey(array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        if (count($positional) < 2) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.has-key'),
-                'map and key arguments',
-            );
-        }
-
-        $this->warnAboutDeprecatedMapFunction($context, 'has-key', $positional);
-
-        $map = $this->asMap($positional[0], 'map.has-key');
-
-        return $this->boolNode($this->findByKeyPath($map, array_slice($positional, 1)) !== null);
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     */
-    private function keys(array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        if (count($positional) < 1) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.keys'),
-                'a map argument',
-            );
-        }
-
         $this->warnAboutDeprecatedMapFunction($context, 'keys', $positional);
 
         $map = $this->asMap($positional[0], 'map.keys');
 
-        return new ListNode(array_map(
-            fn(MapPair $pair): AstNode => $pair->key,
-            $map->pairs,
-        ), 'comma');
+        return $map->keys();
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function merge(array $positional, ?BuiltinCallContext $context): AstNode
-    {
+    private function merge(
+        array $positional,
+        ?BuiltinCallContext $context,
+        SassMap $map1,
+        SassMap $map2,
+    ): SassValue {
         $argumentCount = count($positional);
-
-        if ($argumentCount < 2) {
-            throw MissingFunctionArgumentsException::count(
-                $this->builtinErrorContext('map.merge'),
-                2,
-                true,
-            );
-        }
 
         $this->warnAboutDeprecatedMapFunction($context, 'merge', $positional);
 
-        $map1 = $this->asMap($positional[0], 'map.merge');
-
         if ($argumentCount === 2) {
-            return $this->mergeTwo($map1, $this->asMap($positional[1], 'map.merge'));
+            return $map1->merge($map2);
         }
 
-        $map2 = $this->asMap($positional[$argumentCount - 1], 'map.merge');
-        $path = array_slice($positional, 1, -1);
-
-        return $this->modifyNested($map1, $path, function (AstNode $existing) use ($map2): MapNode {
-            if ($existing instanceof MapNode) {
-                return $this->mergeTwo($existing, $map2);
-            }
-
-            return $map2;
-        });
+        return $map1->mergeAt(
+            $map2,
+            $positional[1],
+            ...array_slice(
+                $positional,
+                2,
+                -1,
+            ),
+        );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function remove(array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        if (count($positional) < 1) {
-            throw MissingFunctionArgumentsException::required(
-                $this->builtinErrorContext('map.remove'),
-                'map',
-            );
-        }
-
+    private function remove(
+        array $positional,
+        ?BuiltinCallContext $context,
+        SassMap $map,
+    ): SassValue {
         $this->warnAboutDeprecatedMapFunction($context, 'remove', $positional);
 
-        $map = $this->asMap($positional[0], 'map.remove');
-
-        if (count($positional) === 1) {
-            return $map;
-        }
-
-        $removeKeys = array_slice($positional, 1);
-
-        $result = array_filter(
-            $map->pairs,
-            function (MapPair $pair) use ($removeKeys): bool {
-                foreach ($removeKeys as $removeKey) {
-                    if (AstValueComparator::equals($pair->key, $removeKey)) {
-                        return false;
-                    }
-                }
-
-                return true;
-            },
-        );
-
-        return new MapNode(array_values($result));
+        return $map->withoutKeys(...array_slice($positional, 1));
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function set(array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        if (count($positional) < 3) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.set'),
-                'map, key path and value',
-            );
-        }
-
+    private function set(
+        array $positional,
+        ?BuiltinCallContext $context,
+        SassMap $map,
+    ): SassValue {
         $this->warnAboutDeprecatedMapFunction($context, 'set', $positional);
 
-        $map   = $this->asMap($positional[0], 'map.set');
         $value = $positional[count($positional) - 1];
-        $path  = array_slice($positional, 1, -1);
 
-        return $this->modifyNested($map, $path, fn(AstNode $existing) => $value);
+        return $map->withPathValue(
+            $value,
+            $positional[1],
+            ...array_slice(
+                $positional,
+                2,
+                -1,
+            ),
+        );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
-    private function values(array $positional, ?BuiltinCallContext $context): AstNode
+    private function values(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        if (count($positional) < 1) {
-            throw new MissingFunctionArgumentsException(
-                $this->builtinErrorContext('map.values'),
-                'a map argument',
-            );
-        }
-
         $this->warnAboutDeprecatedMapFunction($context, 'values', $positional);
 
         $map = $this->asMap($positional[0], 'map.values');
 
-        return new ListNode(array_map(
-            fn(MapPair $pair): AstNode => $pair->value,
-            $map->pairs,
-        ), 'comma');
+        return $map->values();
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function warnAboutDeprecatedMapFunction(
         ?BuiltinCallContext $context,
         string $name,
         array $positional,
     ): void {
-        if (! $this->isGlobalBuiltinCall()) {
+        if (! ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true)) {
             return;
         }
 
-        $this->warnAboutDeprecatedBuiltinFunctionWithSingleSuggestion(
-            $context,
-            $this->deprecatedMapSuggestion($name, $positional),
-            'map.' . $name,
+        $suggestions = $this->deprecatedMapSuggestion($name, $positional);
+
+        $context?->warnAboutDeprecatedBuiltinFunction(
+            $this->activeBuiltinContext->builtinDisplayName ?? 'map.' . $name,
+            $suggestions,
         );
     }
 
     /**
-     * @param array<int, AstNode> $positional
+     * @param array<int, SassValue> $positional
      */
     private function deprecatedMapSuggestion(string $name, array $positional): string
     {
-        $arguments = $positional;
-        $rawArguments = $this->activeBuiltinContext?->rawArguments;
+        $rawArguments = $this->activeBuiltinContext?->rawPositionalArguments();
 
-        if ($rawArguments !== null) {
-            $arguments = $this->rawPositionalArguments($rawArguments);
-        }
+        $arguments = $rawArguments === null
+            ? array_map((new ValueSerializer())->serialize(...), $positional)
+            : AstValueDescriber::describeArguments($rawArguments);
 
-        return 'map.' . $name . '(' . implode(', ', $this->describeBuiltinArguments($arguments)) . ')';
+        return 'map.'
+            . $name
+            . '('
+            . implode(', ', $arguments)
+            . ')';
     }
 
-    private function mergeTwo(MapNode $left, MapNode $right): MapNode
+    private function asMap(SassValue $value, string $context): SassMap
     {
-        $result = [];
-
-        foreach ($left->pairs as $pair) {
-            $result[] = $pair;
+        if ($value instanceof SassList && $value->isEmptyAndUnbracketed()) {
+            return new SassMap([]);
         }
 
-        foreach ($right->pairs as $rightPair) {
-            $replaced = false;
-
-            foreach ($result as $idx => $existing) {
-                if (AstValueComparator::equals($existing->key, $rightPair->key)) {
-                    $result[$idx] = new MapPair($existing->key, $rightPair->value);
-                    $replaced     = true;
-
-                    break;
-                }
-            }
-
-            if (! $replaced) {
-                $result[] = $rightPair;
-            }
-        }
-
-        return new MapNode($result);
-    }
-
-    private function deepMergeMaps(MapNode $left, MapNode $right): MapNode
-    {
-        $result = [];
-
-        foreach ($left->pairs as $pair) {
-            $result[] = $pair;
-        }
-
-        foreach ($right->pairs as $rightPair) {
-            $matched = false;
-
-            foreach ($result as $idx => $existing) {
-                if (AstValueComparator::equals($existing->key, $rightPair->key)) {
-                    if ($existing->value instanceof MapNode && $rightPair->value instanceof MapNode) {
-                        $result[$idx] = new MapPair(
-                            $existing->key,
-                            $this->deepMergeMaps($existing->value, $rightPair->value),
-                        );
-                    } else {
-                        $result[$idx] = new MapPair($existing->key, $rightPair->value);
-                    }
-
-                    $matched = true;
-
-                    break;
-                }
-            }
-
-            if (! $matched) {
-                $result[] = $rightPair;
-            }
-        }
-
-        return new MapNode($result);
-    }
-
-    /**
-     * @param array<int, AstNode> $path
-     */
-    private function removeNested(MapNode $map, array $path): MapNode
-    {
-        $key   = $path[0];
-        $tail  = array_slice($path, 1);
-        $pairs = $map->pairs;
-
-        foreach ($pairs as $idx => $pair) {
-            if (! AstValueComparator::equals($pair->key, $key)) {
-                continue;
-            }
-
-            if ($tail === []) {
-                unset($pairs[$idx]);
-
-                return new MapNode(array_values($pairs));
-            }
-
-            if ($pair->value instanceof MapNode) {
-                $pairs[$idx] = new MapPair($pair->key, $this->removeNested($pair->value, $tail));
-
-                return new MapNode($pairs);
-            }
-
-            return $map;
-        }
-
-        return $map;
-    }
-
-    /**
-     * @param array<int, AstNode> $path
-     * @param callable(AstNode): AstNode $modify
-     */
-    private function modifyNested(MapNode $map, array $path, callable $modify): MapNode
-    {
-        $key   = $path[0];
-        $tail  = array_slice($path, 1);
-        $pairs = $map->pairs;
-
-        foreach ($pairs as $idx => $pair) {
-            if (AstValueComparator::equals($pair->key, $key)) {
-                if ($tail === []) {
-                    $pairs[$idx] = new MapPair($pair->key, $modify($pair->value));
-
-                    return new MapNode($pairs);
-                }
-
-                if ($pair->value instanceof MapNode) {
-                    $pairs[$idx] = new MapPair($pair->key, $this->modifyNested($pair->value, $tail, $modify));
-
-                    return new MapNode($pairs);
-                }
-
-                $pairs[$idx] = new MapPair($pair->key, $this->modifyNested(new MapNode([]), $tail, $modify));
-
-                return new MapNode($pairs);
-            }
-        }
-
-        if ($tail === []) {
-            $pairs[] = new MapPair($key, $modify(new MapNode([])));
-
-            return new MapNode($pairs);
-        }
-
-        $pairs[] = new MapPair($key, $this->modifyNested(new MapNode([]), $tail, $modify));
-
-        return new MapNode($pairs);
-    }
-
-    /**
-     * @param array<int, AstNode> $keys
-     */
-    private function findByKeyPath(MapNode $map, array $keys): ?AstNode
-    {
-        $current = $map;
-
-        foreach ($keys as $key) {
-            if (! $current instanceof MapNode) {
-                return null;
-            }
-
-            $current = $this->findByKey($current, $key);
-        }
-
-        return $current;
-    }
-
-    private function findByKey(MapNode $map, AstNode $key): ?AstNode
-    {
-        foreach ($map->pairs as $pair) {
-            if (AstValueComparator::equals($pair->key, $key)) {
-                return $pair->value;
-            }
-        }
-
-        return null;
-    }
-
-    private function asMap(AstNode $value, string $context): MapNode
-    {
-        if (! ($value instanceof MapNode)) {
+        if (! ($value instanceof SassMap)) {
             throw new InvalidArgumentTypeException(
                 $this->builtinErrorContext($context),
                 'map',
-                get_debug_type($value),
+                SassValueType::diagnosticName($value),
             );
         }
 

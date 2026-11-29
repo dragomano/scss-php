@@ -30,9 +30,12 @@ describe('SelectorHelper', function () {
             expect(SelectorHelper::splitList(''))->toBe([]);
         });
 
-        it('returns array with empty string when filterEmpty is false and input is empty', function () {
-            expect(SelectorHelper::splitList('', filterEmpty: false))->toBe(['']);
-        });
+        it(
+            'returns array with empty string when filterEmpty is false and input is empty',
+            function () {
+                expect(SelectorHelper::splitList('', filterEmpty: false))->toBe(['']);
+            },
+        );
 
         it('reindexes array after filtering', function () {
             $result = SelectorHelper::splitList('a,,b');
@@ -47,14 +50,22 @@ describe('SelectorHelper', function () {
     });
 
     describe('resolveNested()', function () {
-        it('returns selector unchanged when selector list is non-empty but parent list becomes empty after filtering', function () {
-            expect(SelectorHelper::resolveNested('.child, .icon', ', ,'))->toBe('.child, .icon');
-        });
+        it(
+            'returns selector unchanged when selector list is non-empty but parent list becomes empty after filtering',
+            function () {
+                expect(SelectorHelper::resolveNested('.child, .icon', ', ,'))->toBe(
+                    '.child, .icon',
+                );
+            },
+        );
 
-        it('prefixes family-parent selectors and replaces ampersand when resolving selector lists', function () {
-            expect(SelectorHelper::resolveNested('&:hover, .icon', '.button, .link'))
-                ->toBe('.button:hover, .button .icon, .link:hover, .link .icon');
-        });
+        it(
+            'prefixes family-parent selectors and replaces ampersand when resolving selector lists',
+            function () {
+                expect(SelectorHelper::resolveNested('&:hover, .icon', '.button, .link'))
+                    ->toBe('.button:hover, .button .icon, .link:hover, .link .icon');
+            },
+        );
 
         it('returns selector unchanged when no ampersand and no commas', function () {
             expect(SelectorHelper::resolveNested('.child', '.parent'))->toBe('.child');
@@ -90,7 +101,9 @@ describe('SelectorHelper', function () {
 
         it('expands ampersand variants with quotes, brackets, parens and escapes', function () {
             expect(SelectorHelper::resolveNested('&[a=\'\\q\']> &', 'p, q'))
-                ->toBe('p[a=\'\\q\'] > p, p[a=\'\\q\'] > q, q[a=\'\\q\'] > p, q[a=\'\\q\'] > q');
+                ->toBe(
+                    'p[a=\'\\q\'] > p, p[a=\'\\q\'] > q, q[a=\'\\q\'] > p, q[a=\'\\q\'] > q',
+                );
         });
 
         it('tracks parenthesized regions when counting and splitting ampersands', function () {
@@ -108,12 +121,15 @@ describe('SelectorHelper', function () {
     });
 
     describe('splitComponents()', function () {
-        it('keeps quoted attribute values, parentheses groups and depth as single components', function () {
-            expect(SelectorHelper::splitComponents('x[a=\'c"d\'] (g h)i'))->toBe([
-                'x[a=\'c"d\']',
-                '(g h)i',
-            ]);
-        });
+        it(
+            'keeps quoted attribute values, parentheses groups and depth as single components',
+            function () {
+                expect(SelectorHelper::splitComponents('x[a=\'c"d\'] (g h)i'))->toBe([
+                    'x[a=\'c"d\']',
+                    '(g h)i',
+                ]);
+            },
+        );
 
         it('treats escaped characters inside quotes as part of the value', function () {
             expect(SelectorHelper::splitComponents('x[a=\'c\\=d\'] y'))->toBe([

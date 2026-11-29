@@ -9,7 +9,12 @@ use Bugo\SCSS\Runtime\Scope;
 describe('CallableDefinitionMap', function () {
     beforeEach(function () {
         $this->map = new CallableDefinitionMap();
-        $this->def = new CallableDefinition([], [], new Scope(), 1);
+        $this->def = new CallableDefinition(
+            [],
+            [],
+            new Scope(),
+            1,
+        );
     });
 
     it('returns null for unknown name', function () {
@@ -33,7 +38,12 @@ describe('CallableDefinitionMap', function () {
     });
 
     it('set() overwrites existing definition', function () {
-        $other = new CallableDefinition([], [], new Scope(), 5);
+        $other = new CallableDefinition(
+            [],
+            [],
+            new Scope(),
+            5,
+        );
 
         $this->map->set('myfn', $this->def);
         $this->map->set('myfn', $other);
@@ -42,8 +52,18 @@ describe('CallableDefinitionMap', function () {
     });
 
     it('getIterator() yields all stored definitions', function () {
-        $defA = new CallableDefinition([], [], new Scope(), 1);
-        $defB = new CallableDefinition([], [], new Scope(), 2);
+        $defA = new CallableDefinition(
+            [],
+            [],
+            new Scope(),
+            1,
+        );
+        $defB = new CallableDefinition(
+            [],
+            [],
+            new Scope(),
+            2,
+        );
 
         $this->map->set('a', $defA);
         $this->map->set('b', $defB);

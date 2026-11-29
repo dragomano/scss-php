@@ -5,35 +5,46 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Builtins;
 
 use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\NamedArgumentNode;
+use Bugo\SCSS\Exceptions\ModuleResolutionException;
+use Bugo\SCSS\Parser\Support\NameHelper;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
-use Bugo\SCSS\Utils\NameHelper;
+use Bugo\SCSS\Runtime\BuiltinFunctionBinding;
+use Bugo\SCSS\Runtime\CallableDefinition;
+use Bugo\SCSS\Runtime\ForwardedBuiltinModule;
+use Bugo\SCSS\Runtime\ModuleForwardRule;
+use Bugo\SCSS\Runtime\ModuleMemberKind;
+use Bugo\SCSS\Runtime\ResolvedCallArguments;
+use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\States\BuiltinModuleBindings;
 use Bugo\SCSS\Utils\NameNormalizer;
 use Bugo\SCSS\Values\SassCalculation;
-use Closure;
+use Bugo\SCSS\Values\SassValue;
+use Generator;
+use LogicException;
+use WeakMap;
 
 use function in_array;
-use function is_string;
 use function str_starts_with;
+use function strtolower;
 use function substr;
 
+/**
+ * @phpstan-type BuiltinFunctionOrigin array{module: ModuleInterface, moduleName: string, name: string}
+ * @psalm-type BuiltinFunctionOrigin array{module: ModuleInterface, moduleName: string, name: string}
+ */
 final class FunctionRegistry
 {
     /** @var array<string, ModuleInterface> */
     private array $modules = [];
 
-    /** @var array<string, class-string<ModuleInterface>|Closure(): ModuleInterface> */
-    private array $moduleFactories = [];
-
-    /** @var array<string, string> */
-    private array $moduleAliases = [];
-
     /** @var array<string, array{0: string, 1: string}> */
     private array $globalAliases = [];
 
-    /** @var array<int, string> */
-    private array $starModules = [];
+    /** @var array<string, array<'module'|'global', array<string, BuiltinFunctionBinding>>> */
+    private array $functionBindings = [];
+
+    /** @var WeakMap<BuiltinFunctionBinding, ModuleInterface> */
+    private WeakMap $boundModules;
 
     private bool $allDefaultModulesLoaded = false;
 
@@ -50,11 +61,14 @@ final class FunctionRegistry
     /**
      * @param iterable<ModuleInterface> $modules
      */
-    public function __construct(iterable $modules = [])
-    {
-        foreach (self::DEFAULT_MODULE_CLASSES as $moduleName => $class) {
-            $this->moduleFactories[$moduleName] = $class;
-        }
+    public function __construct(
+        iterable $modules = [],
+        private BuiltinModuleBindings $moduleBindings = new BuiltinModuleBindings(),
+    ) {
+        /** @var WeakMap<BuiltinFunctionBinding, ModuleInterface> $boundModules */
+        $boundModules = new WeakMap();
+
+        $this->boundModules = $boundModules;
 
         foreach ($modules as $module) {
             $this->registerModule($module);
@@ -64,20 +78,31 @@ final class FunctionRegistry
     public function registerModule(ModuleInterface $module): void
     {
         $moduleName = $module->getName();
+        $registered = $this->modules[$moduleName] ?? null;
+
+        if ($registered !== null && $registered !== $module) {
+            unset($this->functionBindings[$moduleName]);
+
+            foreach ($this->globalAliases as $alias => [$owner]) {
+                if ($owner === $moduleName) {
+                    unset($this->globalAliases[$alias]);
+                }
+            }
+        }
 
         $this->modules[$moduleName] = $module;
 
-        $this->allDefaultModulesLoaded = $this->allDefaultModulesLoaded || $this->areAllDefaultModulesLoaded();
+        $this->allDefaultModulesLoaded = $this->allDefaultModulesLoaded
+            || $this->areAllDefaultModulesLoaded();
 
         foreach ($module->getGlobalAliases() as $global => $function) {
             $this->globalAliases[$this->normalizeName($global)] = [$moduleName, $function];
         }
     }
 
-    public function reset(): void
+    public function bindModules(BuiltinModuleBindings $bindings): void
     {
-        $this->moduleAliases = [];
-        $this->starModules   = [];
+        $this->moduleBindings = $bindings;
     }
 
     public function registerUse(string $path, ?string $namespace): void
@@ -95,65 +120,72 @@ final class FunctionRegistry
         $alias = $namespace ?? $moduleName;
 
         if ($alias === '*') {
-            if (! in_array($moduleName, $this->starModules, true)) {
-                $this->starModules[] = $moduleName;
+            if (! in_array($moduleName, $this->moduleBindings->starModules, true)) {
+                $this->moduleBindings->starModules[] = $moduleName;
             }
 
             return;
         }
 
-        $this->moduleAliases[$alias] = $moduleName;
+        $this->moduleBindings->aliases[$alias] = $moduleName;
     }
 
-    /**
-     * @param array<int, AstNode|NamedArgumentNode> $arguments
-     */
-    public function tryCall(string $name, array $arguments, ?BuiltinCallContext $context = null): ?AstNode
-    {
-        [$positional, $named] = $this->splitArguments($arguments);
-
+    public function tryCall(
+        string $name,
+        ResolvedCallArguments $arguments,
+        ?BuiltinCallContext $context = null,
+    ): ?SassValue {
         $callContext = $this->withBuiltinDisplayName($context, $name);
 
         if (NameHelper::hasNamespace($name)) {
             $parts = NameHelper::splitNamespacedName($name);
             $alias = $parts['namespace'];
 
-            $function   = $this->normalizeName($parts['member']);
-            $moduleName = $this->moduleAliases[$alias] ?? null;
+            $moduleName = $this->moduleBindings->aliases[$alias] ?? null;
 
             if ($moduleName === null) {
                 return null;
             }
 
-            $module = $this->loadModule($moduleName);
+            $module   = $this->loadModule($moduleName);
+            $function = $this->findModuleFunction($module, $parts['member']);
 
-            if (! in_array($function, $module->getFunctions(), true)) {
+            if ($function === null) {
                 return null;
             }
 
             try {
-                return $module->call($function, $positional, $named, $callContext);
-            } catch (DeferToCssFunctionException $e) {
-                if ($moduleName === 'color') {
-                    return null;
-                }
-
-                throw $e;
+                return $module->call(
+                    $function,
+                    $arguments->positional,
+                    $arguments->named,
+                    $callContext,
+                );
+            } catch (DeferToCssFunctionException $deferToCssFunctionException) {
+                return $this->resolveCssDeferral(
+                    $deferToCssFunctionException,
+                    $moduleName === 'color',
+                );
             }
         }
 
-        $target = $this->resolveGlobalAlias($name) ?? $this->resolveStarModuleFunction($name);
+        $target = $this->resolveStarModuleFunction($name);
+
+        if ($target !== null) {
+            $callContext = $this->withBuiltinDisplayName(
+                $context,
+                $target[0] . '.' . $target[1],
+            );
+        } else {
+            $target = $this->resolveGlobalAlias($name);
+
+            if ($target === null && SassCalculation::isCalculationFunctionName($name)) {
+                $target = $this->resolveGlobalAlias(strtolower($name));
+            }
+        }
 
         if ($target === null) {
-            if (! SassCalculation::isCalculationFunctionName($name)) {
-                return null;
-            }
-
-            $target = $this->resolveGlobalAlias(strtolower($name));
-
-            if ($target === null) {
-                return null;
-            }
+            return null;
         }
 
         [$moduleName, $function] = $target;
@@ -161,53 +193,166 @@ final class FunctionRegistry
         $module = $this->loadModule($moduleName);
 
         try {
-            return $module->call($function, $positional, $named, $callContext);
-        } catch (DeferToCssFunctionException) {
-            return null;
+            return $module->call(
+                $function,
+                $arguments->positional,
+                $arguments->named,
+                $callContext,
+            );
+        } catch (DeferToCssFunctionException $deferToCssFunctionException) {
+            return $this->resolveCssDeferral($deferToCssFunctionException, true);
         }
     }
 
-    /**
-     * @param array<int, AstNode|NamedArgumentNode> $arguments
-     */
-    public function tryCallForwardedBuiltin(
-        string $moduleName,
-        string $function,
-        array $arguments,
+    public function tryCallBinding(
+        BuiltinFunctionBinding $binding,
+        ResolvedCallArguments $arguments,
         ?BuiltinCallContext $context = null,
-    ): ?AstNode {
-        $module = $this->getModule($moduleName);
+    ): ?SassValue {
+        $module = $this->boundModules[$binding] ?? null;
 
         if ($module === null) {
-            return null;
+            throw new LogicException(
+                'Builtin function binding was not created by this registry.',
+            );
         }
 
-        $normalizedFunction = $this->normalizeName($function);
-        $matchedFunction    = null;
-
-        foreach ($module->getFunctions() as $candidate) {
-            if ($this->normalizeName($candidate) === $normalizedFunction) {
-                $matchedFunction = $candidate;
-
-                break;
-            }
-        }
-
-        if ($matchedFunction === null) {
-            return null;
-        }
-
-        [$positional, $named] = $this->splitArguments($arguments);
+        $callContext = $this->withBuiltinDisplayName(
+            $context,
+            $binding->globalName ?? $binding->module . '.' . $binding->name,
+        );
 
         try {
             return $module->call(
-                $matchedFunction,
-                $positional,
-                $named,
-                $this->withBuiltinDisplayName($context, $matchedFunction),
+                $binding->name,
+                $arguments->positional,
+                $arguments->named,
+                $callContext,
             );
-        } catch (DeferToCssFunctionException) {
+        } catch (DeferToCssFunctionException $deferToCssFunctionException) {
+            return $this->resolveCssDeferral(
+                $deferToCssFunctionException,
+                $binding->globalName !== null || $binding->module === 'color',
+            );
+        }
+    }
+
+    public function resolveForwardedBuiltinFunctionBinding(
+        string $moduleName,
+        string $function,
+    ): ?BuiltinFunctionBinding {
+        $module = $this->getModule($moduleName);
+
+        return $module === null ? null : $this->moduleFunctionBinding($module, $function);
+    }
+
+    public function resolveForwardedFunctionBinding(
+        Scope $scope,
+        string $function,
+    ): ?BuiltinFunctionBinding {
+        $forwards = $scope->getForwardedBuiltins();
+
+        if ($forwards === []) {
             return null;
+        }
+
+        $origin = $this->findForwardedFunctionOrigin($forwards, $function);
+
+        return $origin === null
+            ? null
+            : $this->functionBinding($origin['moduleName'], $origin['name']);
+    }
+
+    /**
+     * @param list<ForwardedBuiltinModule>|null $forwards
+     * @return array<string, BuiltinFunctionBinding>
+     */
+    public function forwardedFunctionBindings(
+        Scope $scope,
+        ?array $forwards = null,
+        ?ModuleForwardRule $rule = null,
+    ): array {
+        $bindings = [];
+
+        foreach ($this->forwardedFunctionOrigins(
+            $scope,
+            $forwards,
+            $rule,
+        ) as $name => $origin) {
+            $binding = $this->functionBinding($origin['moduleName'], $origin['name']);
+
+            if (isset($bindings[$name]) && $bindings[$name] !== $binding) {
+                throw ModuleResolutionException::forwardedMemberConflict(
+                    $name,
+                    ModuleMemberKind::Function,
+                );
+            }
+
+            $bindings[$name] = $binding;
+        }
+
+        return $bindings;
+    }
+
+    /** @return array<string, BuiltinFunctionBinding> */
+    public function moduleFunctionBindings(string $moduleName): array
+    {
+        $module   = $this->getModule($moduleName);
+        $bindings = [];
+
+        foreach ($module?->getFunctions() ?? [] as $name) {
+            if (! NameNormalizer::isPrivate($name)) {
+                $bindings[NameNormalizer::normalize($name)] = $this->functionBinding(
+                    $moduleName,
+                    $name,
+                );
+            }
+        }
+
+        return $bindings;
+    }
+
+    /** @return array<string, CallableDefinition|BuiltinFunctionBinding> */
+    public function moduleFunctionExports(Scope $scope, ?ModuleForwardRule $rule = null): array
+    {
+        return $this->userFunctionExports($scope, $rule)
+            + $this->forwardedFunctionBindings($scope, rule: $rule);
+    }
+
+    public function validateFunctionForward(
+        Scope $from,
+        Scope $to,
+        ModuleForwardRule $rule,
+    ): void {
+        $functions = $this->userFunctionExports($from, $rule);
+
+        foreach ($this->forwardedFunctionOrigins($from, rule: $rule) as $name => $origin) {
+            if (isset($functions[$name]) && $functions[$name] !== $origin) {
+                throw ModuleResolutionException::forwardedMemberConflict(
+                    $name,
+                    ModuleMemberKind::Function,
+                );
+            }
+
+            $functions[$name] = $origin;
+        }
+
+        if (! $to->hasForwardedFunctionSources()) {
+            return;
+        }
+
+        $forwards = $to->getForwardedBuiltins();
+
+        foreach ($functions as $name => $function) {
+            $existing = $to->findForwardedFunction($name)
+                ?? $this->findForwardedFunctionOrigin($forwards, $name);
+
+            if ($existing !== null && $existing !== $function) {
+                throw ModuleResolutionException::forwardedMemberConflict(
+                    $name,
+                    ModuleMemberKind::Function,
+                );
+            }
         }
     }
 
@@ -220,22 +365,46 @@ final class FunctionRegistry
                 return false;
             }
 
-            $normalizedName = $this->normalizeName($functionName);
-
-            foreach ($module->getFunctions() as $function) {
-                if ($this->normalizeName($function) === $normalizedName) {
-                    return true;
-                }
-            }
-
-            return false;
+            return $this->findModuleFunction($module, $functionName) !== null;
         }
 
         if (isset($this->globalAliases[$this->normalizeName($functionName)])) {
             return true;
         }
 
-        return $this->resolveGlobalAlias($functionName) !== null;
+        return $this->resolveGlobalAlias($functionName) !== null
+            || $this->resolveStarModuleFunction($functionName) !== null;
+    }
+
+    public function resolveBuiltinFunctionBinding(
+        string $functionName,
+        ?string $moduleAlias = null,
+    ): ?BuiltinFunctionBinding {
+        if ($moduleAlias !== null) {
+            $module = $this->resolveModuleByAlias($moduleAlias);
+
+            if ($module === null) {
+                return null;
+            }
+
+            return $this->moduleFunctionBinding($module, $functionName);
+        }
+
+        $star = $this->resolveStarModuleFunction($functionName);
+
+        if ($star !== null) {
+            return $this->functionBinding($star[0], $star[1]);
+        }
+
+        $global = $this->resolveGlobalAlias($functionName);
+
+        return $global === null
+            ? null
+            : $this->functionBinding(
+                $global[0],
+                $global[1],
+                $this->normalizeName($functionName),
+            );
     }
 
     /**
@@ -248,51 +417,38 @@ final class FunctionRegistry
         return $module?->getFunctions();
     }
 
-    /**
-     * @return array<string, AstNode>|null
-     */
-    public function moduleVariablesByAlias(string $alias): ?array
+    /** @return array<string, SassValue> */
+    public function moduleVariables(string $moduleName): array
     {
-        $module = $this->resolveModuleByAlias($alias);
+        $module = $this->getModule($moduleName);
 
-        return $module?->getVariables();
+        return $module?->getVariables() ?? [];
     }
 
     public function isBuiltinAlias(string $alias): bool
     {
-        return isset($this->moduleAliases[$alias]);
+        return isset($this->moduleBindings->aliases[$alias]);
     }
 
     public function resolveModuleAlias(string $alias): ?string
     {
-        return $this->moduleAliases[$alias] ?? null;
+        return $this->moduleBindings->aliases[$alias] ?? null;
     }
 
-    /**
-     * @param array<int, AstNode|NamedArgumentNode> $arguments
-     * @return array{0: array<int, AstNode>, 1: array<string, AstNode>}
-     */
-    private function splitArguments(array $arguments): array
-    {
-        $positional = [];
-        $named      = [];
-
-        foreach ($arguments as $argument) {
-            if ($argument instanceof NamedArgumentNode) {
-                $named[$argument->name] = $argument->value;
-
-                continue;
-            }
-
-            $positional[] = $argument;
+    private function resolveCssDeferral(
+        DeferToCssFunctionException $exception,
+        bool $canDefer,
+    ): null {
+        if (! $canDefer) {
+            throw $exception;
         }
 
-        return [$positional, $named];
+        return null;
     }
 
     private function hasModule(string $moduleName): bool
     {
-        return isset($this->modules[$moduleName]) || isset($this->moduleFactories[$moduleName]);
+        return isset($this->modules[$moduleName]) || isset(self::DEFAULT_MODULE_CLASSES[$moduleName]);
     }
 
     private function areAllDefaultModulesLoaded(): bool
@@ -321,8 +477,8 @@ final class FunctionRegistry
             return $this->modules[$moduleName];
         }
 
-        $factory = $this->moduleFactories[$moduleName];
-        $module  = is_string($factory) ? new $factory() : $factory();
+        $class  = self::DEFAULT_MODULE_CLASSES[$moduleName];
+        $module = new $class();
 
         $this->registerModule($module);
 
@@ -331,7 +487,7 @@ final class FunctionRegistry
 
     private function resolveModuleByAlias(string $alias): ?ModuleInterface
     {
-        return $this->getModule($this->moduleAliases[$alias] ?? $alias);
+        return $this->getModule($this->moduleBindings->aliases[$alias] ?? $alias);
     }
 
     /**
@@ -339,19 +495,162 @@ final class FunctionRegistry
      */
     private function resolveStarModuleFunction(string $functionName): ?array
     {
-        $normalizedName = $this->normalizeName($functionName);
+        $target = null;
 
-        foreach ($this->starModules as $moduleName) {
-            $module = $this->loadModule($moduleName);
+        foreach ($this->moduleBindings->starModules as $moduleName) {
+            $module   = $this->loadModule($moduleName);
+            $function = $this->findModuleFunction($module, $functionName);
+
+            if ($function !== null) {
+                $candidate = [$moduleName, $function];
+
+                if ($target !== null && $target !== $candidate) {
+                    throw ModuleResolutionException::ambiguousMember(
+                        $functionName,
+                        ModuleMemberKind::Function,
+                    );
+                }
+
+                $target = $candidate;
+            }
+        }
+
+        return $target;
+    }
+
+    /**
+     * @param list<ForwardedBuiltinModule>|null $forwards
+     * @return Generator<string, BuiltinFunctionOrigin>
+     */
+    private function forwardedFunctionOrigins(
+        Scope $scope,
+        ?array $forwards = null,
+        ?ModuleForwardRule $rule = null,
+    ): Generator {
+        foreach ($forwards ?? $scope->getForwardedBuiltins() as $forwarded) {
+            $module = $this->getModule($forwarded->module);
+
+            if ($module === null) {
+                continue;
+            }
+
+            $moduleName = $module->getName();
 
             foreach ($module->getFunctions() as $function) {
-                if ($this->normalizeName($function) === $normalizedName) {
-                    return [$moduleName, $function];
+                $name = $forwarded->exportCallableName($function);
+
+                if ($name === null || $scope->findModuleFunction($name) !== null) {
+                    continue;
                 }
+
+                if ($rule !== null) {
+                    if (! $rule->allows($name, false)) {
+                        continue;
+                    }
+
+                    $name = NameNormalizer::normalize($rule->exportName($name));
+                }
+
+                yield $name => [
+                    'module'     => $module,
+                    'moduleName' => $moduleName,
+                    'name'       => $function,
+                ];
+            }
+        }
+    }
+
+    /** @return array<string, CallableDefinition> */
+    private function userFunctionExports(Scope $scope, ?ModuleForwardRule $rule): array
+    {
+        $functions = [];
+
+        foreach ($scope->getModuleFunctions() as $name => $definition) {
+            if ($rule === null || $rule->allows($name, false)) {
+                $functions[NameNormalizer::normalize(
+                    $rule?->exportName($name) ?? $name,
+                )] = $definition;
+            }
+        }
+
+        return $functions;
+    }
+
+    /**
+     * @param list<ForwardedBuiltinModule> $forwards
+     * @return BuiltinFunctionOrigin|null
+     */
+    private function findForwardedFunctionOrigin(array $forwards, string $function): ?array
+    {
+        foreach ($forwards as $forwarded) {
+            $name = $forwarded->resolveCallableName($function);
+
+            if ($name === null) {
+                continue;
+            }
+
+            $module = $this->getModule($forwarded->module);
+
+            if ($module === null) {
+                continue;
+            }
+
+            $matchedFunction = $this->findModuleFunction($module, $name);
+
+            if ($matchedFunction !== null) {
+                return [
+                    'module'     => $module,
+                    'moduleName' => $module->getName(),
+                    'name'       => $matchedFunction,
+                ];
             }
         }
 
         return null;
+    }
+
+    private function findModuleFunction(ModuleInterface $module, string $functionName): ?string
+    {
+        $normalizedName = $this->normalizeName($functionName);
+
+        foreach ($module->getFunctions() as $function) {
+            if ($this->normalizeName($function) === $normalizedName) {
+                return $function;
+            }
+        }
+
+        return null;
+    }
+
+    private function moduleFunctionBinding(
+        ModuleInterface $module,
+        string $function,
+    ): ?BuiltinFunctionBinding {
+        $matchedFunction = $this->findModuleFunction($module, $function);
+
+        return $matchedFunction === null
+            ? null
+            : $this->functionBinding($module->getName(), $matchedFunction);
+    }
+
+    private function functionBinding(
+        string $moduleName,
+        string $function,
+        ?string $globalName = null,
+    ): BuiltinFunctionBinding {
+        $kind    = $globalName === null ? 'module' : 'global';
+        $key     = $globalName ?? $function;
+        $binding = $this->functionBindings[$moduleName][$kind][$key] ?? null;
+
+        if ($binding === null) {
+            $binding = new BuiltinFunctionBinding($moduleName, $function, $globalName);
+
+            $this->functionBindings[$moduleName][$kind][$key] = $binding;
+
+            $this->boundModules[$binding] = $this->loadModule($moduleName);
+        }
+
+        return $binding;
     }
 
     /**
@@ -374,8 +673,10 @@ final class FunctionRegistry
         return $this->globalAliases[$functionName] ?? null;
     }
 
-    private function withBuiltinDisplayName(?BuiltinCallContext $context, string $name): BuiltinCallContext
-    {
+    private function withBuiltinDisplayName(
+        ?BuiltinCallContext $context,
+        string $name,
+    ): BuiltinCallContext {
         if ($context !== null) {
             return $context->withBuiltinDisplayName($name);
         }

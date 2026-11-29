@@ -7,53 +7,56 @@ use Tests\Support\ArrayLogger;
 use Tests\Support\MemoryLoader;
 
 describe('Module CSS output', function () {
-    it('reads wildcard module variables after another module updates their origin', function () {
-        $loader = new MemoryLoader([
-            '/_config.scss' => '$utilities: () !default;',
-            '/_api.scss' => <<<'SCSS'
-            @use "config" as *;
-            @mixin generate {
-              @each $name, $value in $utilities {
-                .#{$name} { display: $value; }
-              }
-              @if $utilities != () {
-                @property --so { syntax: "<number>"; inherits: false; initial-value: 1; }
-              }
-            }
-            SCSS,
-            '/_utilities.scss' => <<<'SCSS'
+    it(
+        'reads wildcard module variables after another module updates their origin',
+        function () {
+            $loader = new MemoryLoader([
+                '/_config.scss' => '$utilities: () !default;',
+                '/_api.scss' => <<<'SCSS'
+                @use "config" as *;
+                @mixin generate {
+                  @each $name, $value in $utilities {
+                    .#{$name} { display: $value; }
+                  }
+                  @if $utilities != () {
+                    @property --so { syntax: "<number>"; inherits: false; initial-value: 1; }
+                  }
+                }
+                SCSS,
+                '/_utilities.scss' => <<<'SCSS'
+                @use "config";
+                config.$utilities: ("sm\\:d-flex": flex, "\\32 xl\\:d-block": block);
+                SCSS,
+            ]);
+
+            $compiler = new Compiler(loader: $loader);
+
+            $source = <<<'SCSS'
             @use "config";
-            config.$utilities: ("sm\\:d-flex": flex, "\\32 xl\\:d-block": block);
-            SCSS,
-        ]);
+            @use "api";
+            @use "utilities";
+            @include api.generate;
+            SCSS;
 
-        $compiler = new Compiler(loader: $loader);
+            $expected = /** @lang text */ <<<'CSS'
+            .sm\:d-flex {
+              display: flex;
+            }
 
-        $source = <<<'SCSS'
-        @use "config";
-        @use "api";
-        @use "utilities";
-        @include api.generate;
-        SCSS;
+            .\32 xl\:d-block {
+              display: block;
+            }
 
-        $expected = /** @lang text */ <<<'CSS'
-        .sm\:d-flex {
-          display: flex;
-        }
+            @property --so {
+              syntax: "<number>";
+              inherits: false;
+              initial-value: 1;
+            }
+            CSS;
 
-        .\32 xl\:d-block {
-          display: block;
-        }
-
-        @property --so {
-          syntax: "<number>";
-          inherits: false;
-          initial-value: 1;
-        }
-        CSS;
-
-        expect($compiler->compileString($source))->toEqualCss($expected);
-    });
+            expect($compiler->compileString($source))->toEqualCss($expected);
+        },
+    );
 
     it('allows local shadows of live wildcard module variables', function () {
         $loader = new MemoryLoader([

@@ -4,42 +4,37 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
-use Bugo\Iris\Serializers\Serializer;
+use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
+use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\ArgumentListNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\FunctionRefNode;
 use Bugo\SCSS\Nodes\ListNode;
 use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Parser;
+use LogicException;
 
-use function array_values;
-use function strrpos;
+use function max;
+use function str_contains;
 use function strtolower;
-use function substr;
-use function trim;
 
 final readonly class ValueFactory
 {
     public function __construct(
-        private Serializer $colorSerializer = new Serializer(),
-        private bool $compressed = false,
+        private ColorValueConverter $colors = new ColorValueConverter(),
+        private ?ExpressionParserInterface $expressions = null,
     ) {}
 
     /**
      * @param null|callable(AstNode): string $formatter
      */
-    public function fromAst(
-        AstNode $node,
-        ?callable $formatter = null,
-        bool $compactSlash = true,
-    ): SassValue {
+    public function fromAst(AstNode $node, ?callable $formatter = null): SassValue
+    {
         if ($node instanceof BooleanNode) {
             return SassBoolean::fromBool($node->value);
         }
@@ -49,38 +44,86 @@ final readonly class ValueFactory
         }
 
         if ($node instanceof NumberNode) {
-            return new SassNumber($node->value, $node->unit, $this->compressed);
+            return new SassNumber(
+                $node->value,
+                $node->unit,
+                $node->isLiteral,
+                $node->parenthesized,
+            );
         }
 
         if ($node instanceof ColorNode) {
-            return new SassColor($node->value, $this->colorSerializer, $this->compressed);
+            $color = $this->colors->fromLiteral($node->value);
+
+            if ($color !== null) {
+                return $color;
+            }
+
+            if (str_contains($node->value, '(')) {
+                $parsed = ($this->expressions ?? new Parser())->parseInlineExpression(
+                    $node->value,
+                );
+
+                if ($parsed instanceof FunctionNode) {
+                    $value = $this->fromAst($parsed, $formatter);
+
+                    if ($value instanceof SassColor) {
+                        return new SassColor(
+                            $value->space,
+                            $value->channels,
+                            $value->alpha,
+                            representation: $node->value,
+                        );
+                    }
+                }
+            }
+
+            return new SassString($node->value);
         }
 
         if ($node instanceof StringNode) {
-            return new SassString($node->value, $node->quoted);
-        }
+            if (! $node->quoted && $node->isSlashOperator && $node->value === '/') {
+                return new SassSlashOperator();
+            }
 
-        if ($node instanceof FunctionRefNode) {
-            return new SassFunctionRef($this->callableDisplayName($node->name));
+            return new SassString($node->value, $node->quoted, $node->isSpecialString);
         }
 
         if ($node instanceof ListNode || $node instanceof ArgumentListNode) {
             $items = [];
 
             foreach ($node->items as $item) {
-                $items[] = $this->fromAst($item, $formatter, $compactSlash)->toCss();
+                $items[] = $this->fromAst($item, $formatter);
             }
 
-            $separator = $node->separator;
+            if ($node instanceof ArgumentListNode) {
+                $keywords = [];
 
-            if ($separator === 'space' && $compactSlash) {
-                $items = SlashOperatorCompactor::compact($node->items, $items);
+                foreach ($node->keywords as $name => $value) {
+                    $keywords[$name] = $this->fromAst($value, $formatter);
+                }
+
+                return new SassArgumentList(
+                    $items,
+                    $node->separator,
+                    $node->bracketed,
+                    $keywords,
+                );
             }
 
-            return new SassList(array_values($items), $separator, $node->bracketed);
+            return new SassList(
+                $items,
+                $node->separator,
+                $node->bracketed,
+                $node->parenthesized,
+            );
         }
 
         if ($node instanceof MapNode) {
+            if ($node->isEmptyList && $node->pairs === []) {
+                return new SassList();
+            }
+
             $pairs = [];
 
             foreach ($node->pairs as $pair) {
@@ -94,38 +137,7 @@ final readonly class ValueFactory
         }
 
         if ($node instanceof FunctionNode) {
-            if ($node->capturedScope !== null && $node->arguments === []) {
-                return new SassFunctionRef($this->callableDisplayName($node->name));
-            }
-
-            $isCalculation = SassCalculation::isCalculationFunctionName($node->name);
-            $arguments     = [];
-
-            $compactSlashArguments = $compactSlash && ! $isCalculation;
-
-            if (
-                $compactSlashArguments
-                && strtolower($node->name) === 'color'
-                && ! $this->isColorFromSyntax($node)
-            ) {
-                $compactSlashArguments = false;
-            }
-
-            foreach ($node->arguments as $argument) {
-                $arguments[] = $this->fromAst($argument, $formatter, $compactSlashArguments);
-            }
-
-            $name = $isCalculation ? strtolower($node->name) : $node->name;
-
-            return new SassCalculation($name, $arguments);
-        }
-
-        if ($node instanceof MixinRefNode) {
-            return new SassMixin($this->callableDisplayName($node->name));
-        }
-
-        if ($node instanceof ModuleRefNode) {
-            return new SassModule($node->builtinName);
+            return $this->fromFunction($node, $formatter);
         }
 
         if ($formatter !== null) {
@@ -135,40 +147,71 @@ final readonly class ValueFactory
             return new SassString($formatted);
         }
 
-        return SassBoolean::fromBool(true);
+        throw new LogicException('Cannot construct a Sass value from ' . $node::class . '.');
     }
 
-    public function createBooleanNode(bool $value): BooleanNode
+    /**
+     * @param null|callable(AstNode): string $formatter
+     */
+    private function fromFunction(FunctionNode $node, ?callable $formatter): SassValue
     {
-        return new BooleanNode($value);
-    }
+        $isCalculation = SassCalculation::isCalculationFunctionName($node->name);
+        $arguments     = [];
 
-    public function createNullNode(): NullNode
-    {
-        return new NullNode();
-    }
-
-    private function callableDisplayName(string $name): string
-    {
-        $offset = strrpos($name, '.');
-
-        if ($offset === false) {
-            return $name;
+        foreach ($node->arguments as $argument) {
+            $arguments[] = $isCalculation
+                ? $this->fromCalculationArgument($argument, $formatter)
+                : $this->fromAst($argument, $formatter);
         }
 
-        return substr($name, $offset + 1);
-    }
+        $name = $isCalculation ? strtolower($node->name) : $node->name;
 
-    private function isColorFromSyntax(FunctionNode $node): bool
-    {
-        $first = $node->arguments[0] ?? null;
-
-        if ($first instanceof ListNode) {
-            $first = $first->items[0] ?? null;
+        if ($isCalculation) {
+            return new SassCalculation($name, $arguments);
         }
 
-        return $first instanceof StringNode
-            && ! $first->quoted
-            && strtolower(trim($first->value)) === 'from';
+        $cssFunction = new SassCssFunction($name, $arguments);
+
+        return $this->colors->fromFunction($cssFunction) ?? $cssFunction;
+    }
+
+    /**
+     * @param null|callable(AstNode): string $formatter
+     */
+    private function fromCalculationArgument(
+        AstNode $node,
+        ?callable $formatter,
+    ): SassValue {
+        if ($node instanceof ListNode) {
+            $items = [];
+
+            foreach ($node->items as $item) {
+                $operator = $item instanceof StringNode && ! $item->quoted
+                    ? CalculationOperator::tryFrom($item->value)
+                    : null;
+
+                $items[] = $operator ?? $this->fromCalculationArgument($item, $formatter);
+            }
+
+            $value = (new CalculationExpressionBuilder())->build(
+                $items,
+                $node->separator,
+                $node->bracketed,
+            );
+
+            return $node->parenthesized > 0 ? new SassCalculationGroup(
+                $value,
+                $node->parenthesized,
+            ) : $value;
+        }
+
+        $value = $this->fromAst($node, $formatter);
+
+        $parenthesized = $node instanceof NumberNode || $node instanceof FunctionNode ? max(
+            $node->parenthesized,
+            0,
+        ) : 0;
+
+        return $parenthesized > 0 ? new SassCalculationGroup($value, $parenthesized) : $value;
     }
 }

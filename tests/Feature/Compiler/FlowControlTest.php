@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 use Tests\Support\ArrayLogger;
 use Tests\Support\MemoryLoader;
 
@@ -95,35 +95,32 @@ describe('Compiler', function () {
               @return 0;
             }
 
-            .small {
-              width: fit(4, 10);
+            .fits {
+              width: fit(4, 8);
             }
-
-            .big {
+            .too-small {
               width: fit(4, 6);
             }
             SCSS;
 
             $expected = /** @lang text */ <<<'CSS'
-            .small {
+            .fits {
               width: 8;
             }
 
-            .big {
+            .too-small {
               width: 0;
             }
             CSS;
 
-            $css = $this->compiler->compileString($source);
-
-            expect($css)->toEqualCss($expected);
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
 
         it('treats unicode variable names as bare references in conditions', function () {
             $source = <<<'SCSS'
             $цвет: firebrick;
 
-            .x {
+            .example {
               @if $цвет {
                 color: $цвет;
               }
@@ -131,75 +128,82 @@ describe('Compiler', function () {
             SCSS;
 
             $expected = /** @lang text */ <<<'CSS'
-            .x {
+            .example {
               color: firebrick;
-            }
-            CSS;
-
-            $css = $this->compiler->compileString($source);
-
-            expect($css)->toEqualCss($expected);
-        });
-
-        it('propagates !default reassignment from an @if block to the enclosing scope', function () {
-            $source = <<<'SCSS'
-            $map: null !default;
-
-            @if true {
-              $map: (a: 1, b: 2) !default;
-            }
-
-            .first {
-              v: map-get($map, a);
-            }
-
-            .second {
-              @each $key, $value in $map {
-                --item-#{$key}: #{$value};
-              }
-            }
-            SCSS;
-
-            $expected = /** @lang text */ <<<'CSS'
-            .first {
-              v: 1;
-            }
-
-            .second {
-              --item-a: 1;
-              --item-b: 2;
             }
             CSS;
 
             expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
 
-        it('runs no iterations when @each receives null', function () {
+        it(
+            'propagates default reassignment from a flow control block to its enclosing scope',
+            function () {
+                $source = <<<'SCSS'
+                @use 'sass:map';
+                @use 'sass:meta';
+
+                $tokens: null !default;
+                $preserved: 4px;
+
+                @if true {
+                  $tokens: (a: 1, b: 2) !default;
+                  $preserved: 8px !default;
+                  $branch-only: 11px !default;
+                }
+
+                .values {
+                  first: map.get($tokens, a);
+                  preserved: $preserved;
+                  visible: meta.variable-exists(branch-only);
+                }
+
+                .tokens {
+                  @each $key, $value in $tokens {
+                    --item-#{$key}: #{$value};
+                  }
+                }
+                SCSS;
+
+                $expected = /** @lang text */ <<<'CSS'
+                .values {
+                  first: 1;
+                  preserved: 4px;
+                  visible: false;
+                }
+
+                .tokens {
+                  --item-a: 1;
+                  --item-b: 2;
+                }
+                CSS;
+
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
+
+        it('skips each loops over null and keeps null entries in lists', function () {
             $source = <<<'SCSS'
-            .pair {
-              count: 1;
+            $missing: null;
 
+            .result {
               @each $key, $value in null {
-                --#{$key}: #{$value};
+                --pair-#{$key}: #{$value};
               }
-            }
 
-            .single {
-              count: 2;
+              @each $item in $missing {
+                --single: #{$item};
+              }
 
-              @each $item in null {
-                --item: #{$item};
+              @each $item in (null,) {
+                listed: $item == null;
               }
             }
             SCSS;
 
             $expected = /** @lang text */ <<<'CSS'
-            .pair {
-              count: 1;
-            }
-
-            .single {
-              count: 2;
+            .result {
+              listed: true;
             }
             CSS;
 
@@ -285,34 +289,37 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('bubbles declarations and nested selectors from SCSS media blocks inside rules', function () {
-            $source = <<<'SCSS'
-            .article-container {
-              @media (max-width: 767px) {
-                grid-template-columns: 1fr !important;
+        it(
+            'bubbles declarations and nested selectors from SCSS media blocks inside rules',
+            function () {
+                $source = <<<'SCSS'
+                .article-container {
+                  @media (max-width: 767px) {
+                    grid-template-columns: 1fr !important;
 
-                .featured-article,
-                .article {
-                  grid-column: span 1 !important;
+                    .featured-article,
+                    .article {
+                      grid-column: span 1 !important;
+                    }
+                  }
                 }
-              }
-            }
-            SCSS;
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            @media (max-width: 767px) {
-              .article-container {
-                grid-template-columns: 1fr !important;
-              }
-              .article-container .featured-article,
-              .article-container .article {
-                grid-column: span 1 !important;
-              }
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                @media (max-width: 767px) {
+                  .article-container {
+                    grid-template-columns: 1fr !important;
+                  }
+                  .article-container .featured-article,
+                  .article-container .article {
+                    grid-column: span 1 !important;
+                  }
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
         it('bubbles declarations from SCSS nested selectors inside media queries', function () {
             $source = <<<'SCSS'
@@ -353,7 +360,9 @@ describe('Compiler', function () {
             }
             CSS;
 
-            expect($this->compiler->compileString($source, Syntax::SASS))->toEqualCss($expected);
+            expect($this->compiler->compileString($source, Syntax::SASS))->toEqualCss(
+                $expected,
+            );
         });
 
         it('evaluates if(sass(...)) conditions lazily across and-operands', function () {
@@ -377,41 +386,47 @@ describe('Compiler', function () {
             expect($this->compiler->compileString($source))->toEqualCss($expected);
         });
 
-        it('unwraps parenthesized sass(...) if conditions already resolved during evaluation', function () {
-            $source = <<<'SCSS'
-            $enable-feature: true;
+        it(
+            'unwraps parenthesized sass(...) if conditions already resolved during evaluation',
+            function () {
+                $source = <<<'SCSS'
+                $enable-feature: true;
 
-            .a {
-              width: if((sass($enable-feature)): 1px; else: 2px);
-            }
-            SCSS;
+                .a {
+                  width: if((sass($enable-feature)): 1px; else: 2px);
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .a {
-              width: 1px;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .a {
+                  width: 1px;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
-        it('unwraps sass wrappers restored by variable evaluation inside if conditions', function () {
-            $source = <<<'SCSS'
-            $c: (sass(true));
+        it(
+            'unwraps sass wrappers restored by variable evaluation inside if conditions',
+            function () {
+                $source = <<<'SCSS'
+                $c: (sass(true));
 
-            .a {
-              width: if(sass($c): 1px; else: 2px);
-            }
-            SCSS;
+                .a {
+                  width: if(sass($c): 1px; else: 2px);
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .a {
-              width: 1px;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .a {
+                  width: 1px;
+                }
+                CSS;
 
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        });
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        );
 
         it('picks the if(sass(...)) true branch when the guarded variable exists', function () {
             $loader = new MemoryLoader([

@@ -19,8 +19,8 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Nodes\Visitable;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Selector\BubblingNodeNormalizer;
+use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\Render;
 
 use function count;
@@ -32,21 +32,36 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
 {
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
-        private Evaluator $evaluation,
         private Render $render,
         private DeferredChunkManager $chunks,
+        private ?AtRootCompiler $inPlaceAtRoot = null,
     ) {}
 
     public function execute(RuleCompilationContext $ruleCtx): ?string
     {
-        $childCtx    = $ruleCtx->childCtx;
-        $selector    = $ruleCtx->parentSelector !== '' ? $ruleCtx->parentSelector : $ruleCtx->selector;
+        $lastRenderedLine = $ruleCtx->node->layoutOpenBraceLine();
+
+        $this->compileChildren($ruleCtx->node->children, $ruleCtx, $lastRenderedLine);
+
+        return null;
+    }
+
+    /** @param array<int, AstNode> $children */
+    private function compileChildren(
+        array $children,
+        RuleCompilationContext $ruleCtx,
+        int &$lastRenderedLine,
+    ): void {
+        $childCtx = $ruleCtx->childCtx;
+
+        $selector = $ruleCtx->parentSelector !== ''
+            ? $ruleCtx->parentSelector
+            : $ruleCtx->selector;
+
         $scope       = $ruleCtx->outerCtx->env->getCurrentScope();
         $outputState = $this->render->outputState();
 
-        $lastRenderedLine = $ruleCtx->node->openBraceLine ?: $ruleCtx->node->line;
-
-        foreach ($ruleCtx->node->children as $child) {
+        foreach ($children as $child) {
             $inlinesBody = $child instanceof IncludeNode || $child instanceof ImportNode;
 
             if (
@@ -68,17 +83,27 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
             }
 
             if ($child instanceof AtRootNode) {
-                $this->chunks->collectRuleAtRootChunk(
-                    $ruleCtx->leadingRootChunks,
-                    $ruleCtx->trailingRootChunks,
-                    $child,
-                    $ruleCtx->outerCtx,
-                );
+                if ($this->inPlaceAtRoot?->retainsRule($child, $childCtx->env)) {
+                    $childCtx->env->enterScope();
+                    $childCtx->env->getCurrentScope()
+                        ->ruleExecutionState()
+                        ->setAtRootContext(true);
+
+                    try {
+                        $this->compileChildren($child->body, $ruleCtx, $lastRenderedLine);
+                    } finally {
+                        $childCtx->env->exitScope();
+                    }
+                } else {
+                    $this->chunks->collectRuleAtRootChunk($ruleCtx, $child);
+                }
 
                 continue;
             }
 
-            if ($this->evaluation->isBubblingAtRuleNode($child) && ! $scope->isInsideKeyframes()) {
+            if (BubblingNodeNormalizer::isBubbling(
+                $child,
+            ) && ! $scope->ruleExecutionState()->isInsideKeyframes()) {
                 if ($ruleCtx->hasRenderedChildren) {
                     $ruleCtx->output = $this->render->trimTrailingNewlines($ruleCtx->output);
 
@@ -96,7 +121,10 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
 
                     if ($interleavedChunk !== null) {
                         if ($ruleCtx->output !== '') {
-                            $this->render->appendChunk($ruleCtx->output, "\n" . Render::CONTINUATION_MARK);
+                            $this->render->appendChunk(
+                                $ruleCtx->output,
+                                "\n" . Render::CONTINUATION_MARK,
+                            );
                         }
 
                         $this->chunks->appendResolvedChunk($ruleCtx->output, $interleavedChunk);
@@ -137,46 +165,61 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
             $atRootStackIndex    = count($outputState->deferral->atRootStack) - 1;
 
             if ($inlinesBody) {
-                $scope->setVariableLocal('__parent_rule_has_rendered_children', $ruleCtx->hasRenderedChildren);
-                $scope->setVariableLocal('__include_block_was_split', false);
+                $ruleState = $scope->ruleExecutionState();
+                $ruleState->setParentRuleHasRenderedChildren($ruleCtx->hasRenderedChildren);
+                $ruleState->setIncludeBlockWasSplit(false);
             }
 
             if ($atRootStackIndex >= 0) {
-                $deferredAtRootCount = count($outputState->deferral->atRootStack[$atRootStackIndex]);
+                $deferredAtRootCount = count(
+                    $outputState->deferral->atRootStack[$atRootStackIndex],
+                );
             }
 
             $this->assertCompilableRuleChild($child);
 
             $savedPosition = null;
 
-            if ($this->render->collectSourceMappings() && ! $child instanceof DeclarationNode) {
+            if (
+                $this->render->collectSourceMappings()
+                && ! $child instanceof DeclarationNode
+            ) {
                 $savedPosition = $this->render->savePosition();
             }
 
-            /** @var Visitable $child */
             $compiled = $this->render->trimAndAdjustState(
                 $this->dispatcher->compileWithContext($child, $childCtx),
             );
 
             if ($compiled !== '' && ! $ruleCtx->omitOwnRuleOutput) {
-                if ($child instanceof CommentNode && $child->line === $lastRenderedLine) {
+                if (
+                    $child instanceof CommentNode
+                    && $child->layoutLine() === $lastRenderedLine
+                ) {
                     $this->renderRuleOpeningIfNeeded($ruleCtx);
 
                     if ($savedPosition !== null) {
                         $this->render->restorePosition($savedPosition);
                     }
 
-                    $this->render->appendChunk($ruleCtx->output, ' ' . ltrim($compiled), $child);
+                    $this->render->appendChunk(
+                        $ruleCtx->output,
+                        ' ' . ltrim($compiled),
+                        $child,
+                    );
                 } elseif ($child instanceof DeclarationNode) {
                     $this->renderRuleOpeningIfNeeded($ruleCtx);
 
                     $this->render->appendChunk($ruleCtx->output, "\n");
                     $this->render->appendChunk($ruleCtx->output, $compiled, $child);
 
-                    $lastRenderedLine = $child->line;
+                    $lastRenderedLine = $child->layoutLine();
                 } else {
                     if ($savedPosition !== null) {
-                        $deferredChunk = $this->render->createDeferredChunk($compiled, $savedPosition);
+                        $deferredChunk = $this->render->createDeferredChunk(
+                            $compiled,
+                            $savedPosition,
+                        );
 
                         $this->render->restorePosition($savedPosition);
 
@@ -205,13 +248,11 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
                 );
             }
 
-            if ($inlinesBody && $scope->hasVariable('__include_block_was_split') && $scope->getVariable('__include_block_was_split') === true) {
+            if ($inlinesBody && $scope->ruleExecutionState()->includeBlockWasSplit()) {
                 $ruleCtx->hasRenderedChildren                = false;
                 $ruleCtx->containsStandaloneNestedRuleChunks = true;
             }
         }
-
-        return null;
     }
 
     private function assertCompilableRuleChild(AstNode $child): void

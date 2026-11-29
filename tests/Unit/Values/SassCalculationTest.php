@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Values\SassCalculation;
 use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
 
 describe('SassCalculation', function () {
     describe('isCalculationFunctionName()', function () {
@@ -38,48 +40,41 @@ describe('SassCalculation', function () {
         });
     });
 
-    describe('toCss()', function () {
+    describe('serialize()', function () {
         it('renders function name with empty parens for no arguments', function () {
             $calc = new SassCalculation('calc');
 
-            expect($calc->toCss())->toBe('calc()');
+            expect((new ValueSerializer())->serialize($calc))->toBe('calc()');
         });
 
         it('renders string arguments joined by comma', function () {
-            $calc = new SassCalculation('calc', ['100%', '+', '20px']);
+            $calc = new SassCalculation('calc', [
+                new SassString('100%'),
+                new SassString('+'),
+                new SassString('20px'),
+            ]);
 
-            expect($calc->toCss())->toBe('calc(100%, +, 20px)');
+            expect((new ValueSerializer())->serialize($calc))->toBe('calc(100%, +, 20px)');
         });
 
-        it('renders SassValue arguments via toCss()', function () {
+        it('serializes SassValue arguments', function () {
             $num  = new SassNumber(10, 'px');
-            $calc = new SassCalculation('min', [$num, '20px']);
+            $calc = new SassCalculation('min', [$num, new SassString('20px')]);
 
-            expect($calc->toCss())->toBe('min(10px, 20px)');
-        });
-
-        it('renders modern color function with alpha as slash-separated', function () {
-            $calc = new SassCalculation('hwb', ['1', '2', '3', '0.5']);
-
-            expect($calc->toCss())->toBe('hwb(1 2 3 / 0.5)');
-        });
-
-        it('renders color() with more than four channels', function () {
-            $calc = new SassCalculation('color', ['red', 'green', 'blue', 'alpha', '1']);
-
-            expect($calc->toCss())->toBe('color(red green blue alpha / 1)');
+            expect((new ValueSerializer())->serialize($calc))->toBe('min(10px, 20px)');
         });
     });
 
-    describe('isTruthy()', function () {
-        it('always returns true', function () {
-            expect((new SassCalculation('calc'))->isTruthy())->toBeTrue();
-        });
+    it('serializes its data through the output serializer', function () {
+        $calc = new SassCalculation('calc', [new SassNumber(1, 'px')]);
+
+        expect((new ValueSerializer())->serialize($calc))->toBe('calc(1px)');
     });
 
-    it('__toString() delegates to toCss()', function () {
-        $calc = new SassCalculation('calc', ['1px']);
-
-        expect((string) $calc)->toBe('calc(1px)');
-    });
+    it('rejects ordinary css calls and colors as calculations', function (string $name) {
+        expect(fn() => new SassCalculation($name))->toThrow(
+            InvalidArgumentException::class,
+            'Unknown calculation function: ' . $name,
+        );
+    })->with(['custom', 'hwb', 'color', '']);
 });

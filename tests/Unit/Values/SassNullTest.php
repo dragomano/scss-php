@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Values\SassNull;
 
 describe('SassNull', function () {
@@ -13,14 +14,10 @@ describe('SassNull', function () {
     });
 
     it('toCss() returns "null"', function () {
-        expect(SassNull::instance()->toCss())->toBe('null');
-    });
-
-    it('isTruthy() returns false', function () {
-        expect(SassNull::instance()->isTruthy())->toBeFalse();
+        expect((new ValueSerializer())->serialize(SassNull::instance()))->toBe('null');
     });
 
     it('__toString() returns "null"', function () {
-        expect((string) SassNull::instance())->toBe('null');
+        expect((new ValueSerializer())->serialize(SassNull::instance()))->toBe('null');
     });
 });

@@ -19,14 +19,25 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
-use Bugo\SCSS\Nodes\Visitable;
+use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Context;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\AstValueEvaluatorInterface;
+use Bugo\SCSS\Services\AtRootCompiler;
+use Bugo\SCSS\Services\CallableParameterBinder;
+use Bugo\SCSS\Services\CallArgumentResolver;
+use Bugo\SCSS\Services\DiagnosticService;
+use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\Interpolation;
+use Bugo\SCSS\Services\MetaModuleConfiguration;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Services\VariableAssignment;
+use Bugo\SCSS\States\CallableDepth;
 use Bugo\SCSS\Style;
+use Closure;
 
 use function implode;
 use function str_starts_with;
@@ -42,31 +53,65 @@ final readonly class BlockNodeHandler
 
     private OutputFormattingStep $outputFormattingStep;
 
+    /** @param Closure(): CallableDepth $callableDepth */
     public function __construct(
         private NodeDispatcherInterface $dispatcher,
-        private Context $context,
-        private Evaluator $evaluation,
+        private Style $style,
+        CallableParameterBinder $parameterBinder,
+        AstValueEvaluatorInterface $defaultValues,
+        CallArgumentResolver $callArguments,
         FunctionRegistry $registry,
         private Module $module,
+        Closure $callableDepth,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
+        private ModuleVariableAssignerInterface $moduleVariableAssigner,
+        DiagnosticService $diagnostics,
+        Interpolation $interpolation,
+        ImportedCssQualifier $importedCss,
+        private Text $text,
+        private AtRootCompiler $atRoot,
+        private VariableAssignment $variables,
+        MetaModuleConfiguration $moduleConfiguration,
+        bool $dartSassCompatibility = false,
     ) {
         $this->mixin = new MixinHandler(
-            $this->evaluation,
+            $parameterBinder,
+            $defaultValues,
+            $callArguments,
             $registry,
             $this->module,
+            $callableDepth,
             $this->selector,
             $this->chunks,
+            $importedCss,
+            $this->render,
+            $moduleConfiguration,
+            $dartSassCompatibility,
         );
 
         $this->compilationSteps = [
-            new SelectorResolutionStep($this->evaluation, $this->selector, $this->render, $this->context),
+            new SelectorResolutionStep(
+                $interpolation,
+                $this->selector,
+                $this->render,
+                $diagnostics,
+            ),
             new NestedPropertyCheckStep($this->chunks, $this->render),
-            new ChildrenCompilationStep($this->dispatcher, $this->evaluation, $this->render, $this->chunks),
+            new ChildrenCompilationStep(
+                $this->dispatcher,
+                $this->render,
+                $this->chunks,
+                $dartSassCompatibility ? $this->atRoot : null,
+            ),
         ];
 
-        $this->outputFormattingStep = new OutputFormattingStep($this->render, $this->selector, $this->chunks);
+        $this->outputFormattingStep = new OutputFormattingStep(
+            $this->render,
+            $this->selector,
+            $this->chunks,
+        );
     }
 
     public function handleInclude(IncludeNode $node, TraversalContext $ctx): string
@@ -87,6 +132,10 @@ final readonly class BlockNodeHandler
         $outputState->deferral->atRootStack[]        = [];
         $outputState->deferral->bubblingStack[]      = [];
         $outputState->deferral->currentRuleHasOutput = false;
+
+        if ($outputState->deferral->atRootStyleRuleCount !== null) {
+            $outputState->deferral->atRootStyleRuleCount++;
+        }
 
         $ruleCtx = new RuleCompilationContext(
             node: $node,
@@ -114,24 +163,25 @@ final readonly class BlockNodeHandler
     {
         $output         = '';
         $prefix         = $this->render->indentPrefix($ctx->indent);
-        $condition      = $this->selector->resolveSupportsCondition($node->condition, $ctx->env);
+        $condition      = $this->text->resolveSupportsCondition(
+            $node->condition,
+            $ctx->env,
+            $node,
+        );
         $headerPosition = $this->render->savePosition();
 
         $this->render->appendChunk($output, $prefix . '@supports ' . $condition . ' {');
 
-        $parentAtRuleStack = $this->selector->getCurrentAtRuleStack($ctx->env);
+        $parentAtRuleStack = $ctx->env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [];
 
         $currentAtRuleStack   = $parentAtRuleStack;
-        $currentAtRuleStack[] = [
-            'type'      => 'supports',
-            'condition' => trim($condition),
-        ];
+        $currentAtRuleStack[] = AtRuleContextEntry::supports(trim($condition));
 
         $outputState = $this->render->outputState();
         $outputState->deferral->atRuleStack[] = [];
 
         $ctx->env->enterScope();
-        $ctx->env->getCurrentScope()->setVariableLocal('__at_rule_stack', $currentAtRuleStack);
+        $ctx->env->getCurrentScope()->ruleExecutionState()->setAtRuleStack($currentAtRuleStack);
 
         $childCtx = new TraversalContext($ctx->env, $ctx->indent + 1);
 
@@ -143,10 +193,13 @@ final readonly class BlockNodeHandler
         try {
             foreach ($node->body as $child) {
                 if ($child instanceof VariableDeclarationNode) {
-                    $ctx->env->getCurrentScope()->setVariable(
+                    $scope = $ctx->env->getCurrentScope();
+
+                    $this->variables->assign(
                         $child->name,
-                        $this->evaluation->evaluateValue($child->value, $ctx->env),
-                        $child->global,
+                        $child->value,
+                        $child->global ? $scope->getGlobalScope() : $scope,
+                        $ctx->env,
                         $child->default,
                         $child->line,
                     );
@@ -155,7 +208,7 @@ final readonly class BlockNodeHandler
                 }
 
                 if ($child instanceof ModuleVarDeclarationNode) {
-                    $this->module->assignModuleVariable($child, $ctx->env);
+                    $this->moduleVariableAssigner->assign($child, $ctx->env);
 
                     continue;
                 }
@@ -164,7 +217,6 @@ final readonly class BlockNodeHandler
                     $this->render->appendChunk($output, "\n");
                 }
 
-                /** @var Visitable $child */
                 $compiled = $this->render->trimAndAdjustState(
                     $this->dispatcher->compileWithContext($child, $childCtx),
                 );
@@ -185,7 +237,7 @@ final readonly class BlockNodeHandler
             $ctx->env->exitScope();
         }
 
-        $outsideChunks = $this->selector->drainDeferredAtRuleEscapes();
+        $outsideChunks = $this->atRoot->drainEscapes();
 
         if ($hasContent) {
             if (! $collectMappings) {
@@ -200,7 +252,7 @@ final readonly class BlockNodeHandler
                 $separator = $this->render->outputSeparator();
                 $outside   = implode($separator, $outsideChunks);
 
-                if ($this->context->options()->style === Style::EXPANDED) {
+                if ($this->style === Style::EXPANDED) {
                     return $outside . "\n";
                 }
 
@@ -218,7 +270,7 @@ final readonly class BlockNodeHandler
             $output .= $separator . implode($separator, $outsideChunks);
         }
 
-        if ($this->context->options()->style === Style::EXPANDED) {
+        if ($this->style === Style::EXPANDED) {
             if ($this->render->collectSourceMappings()) {
                 $dummy = '';
 

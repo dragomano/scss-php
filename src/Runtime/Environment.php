@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Runtime;
 
-use Bugo\SCSS\Nodes\AstNode;
-
 use function array_pop;
 use function count;
 
@@ -14,12 +12,18 @@ final class Environment
     /** @var array<int, Scope> */
     private array $scopeStack = [];
 
-    public function __construct(private Scope $currentScope = new Scope()) {}
+    public function __construct(
+        private Scope $currentScope = new Scope(),
+        public readonly ArgumentListKeywordAccess $keywordAccess = new ArgumentListKeywordAccess(),
+    ) {}
 
-    public function enterScope(?Scope $parent = null): void
+    public function enterScope(?Scope $parent = null, ?string $callableDirectory = null): void
     {
         $this->scopeStack[] = $this->currentScope;
-        $this->currentScope = $this->createChildScope($parent);
+        $this->currentScope = new Scope(
+            $parent ?? $this->currentScope,
+            callableDirectory: $callableDirectory,
+        );
     }
 
     public function exitScope(): void
@@ -47,21 +51,22 @@ final class Environment
         return $this->currentScope->getGlobalScope();
     }
 
-    public function findAstVariableInStackGlobals(string $name): ?AstNode
+    public function findVariableBinding(string $name): VariableEntry|RawVariableBinding|null
     {
-        for ($i = count($this->scopeStack) - 1; $i >= 0; $i--) {
-            $value = $this->scopeStack[$i]->getGlobalScope()->getAstVariable($name);
+        $entry = $this->currentScope->findVariableBinding($name);
 
-            if ($value !== null) {
-                return $value;
+        if ($entry !== null) {
+            return $entry;
+        }
+
+        for ($i = count($this->scopeStack) - 1; $i >= 0; $i--) {
+            $entry = $this->scopeStack[$i]->getGlobalScope()->findVariableBinding($name);
+
+            if ($entry !== null) {
+                return $entry;
             }
         }
 
         return null;
-    }
-
-    private function createChildScope(?Scope $parent): Scope
-    {
-        return new Scope($parent ?? $this->currentScope);
     }
 }

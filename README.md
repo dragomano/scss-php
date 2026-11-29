@@ -31,7 +31,7 @@ composer require bugo/scss-php
 require __DIR__ . '/vendor/autoload.php';
 
 use Bugo\SCSS\Compiler;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 
 $compiler = new Compiler();
 
@@ -93,6 +93,46 @@ echo "CSS compiled!\n";
 ```
 
 If `sourceMapFile` is set, the compiler writes the source map itself and appends a `sourceMappingURL` comment to the returned CSS.
+
+### CSS output profiles
+
+`DefaultOutputProfile` uses the standard presentation rules for each output style. Select the bundled `CustomOutputProfile` to use the project's additional compressed-output reductions. Its expanded output uses the default rules.
+
+Implement `OutputProfileInterface` to provide rules by style and optionally transform the assembled CSS. In this example, expanded CSS gets a banner and compressed CSS uses the bundled `Custom` rules.
+
+```php
+use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OutputProfileInterface;
+use Bugo\SCSS\Output\OutputProfileRules;
+use Bugo\SCSS\Output\OutputProfiles;
+use Bugo\SCSS\Style;
+
+final readonly class BannerProfile implements OutputProfileInterface
+{
+    public function rulesFor(Style $style): OutputProfileRules
+    {
+        return new OutputProfileRules(
+            transformCss: static fn(string $css): string => "/*! My application */\n" . $css,
+        );
+    }
+
+    public function cacheKey(Style $style): string
+    {
+        return 'my-application-banner:1';
+    }
+}
+
+$options = new CompilerOptions(
+    style: Style::COMPRESSED,
+    profiles: new OutputProfiles(
+        expanded: new BannerProfile(),
+        compressed: new CustomOutputProfile(),
+    ),
+);
+```
+
+Use `OutputProfiles::both(new BannerProfile())` to select the same profile for both styles. For cached compilation, return a distinct `cacheKey()` for every configuration or revision that changes the output. The callback receives assembled CSS before charset and source-map metadata are added.
 
 ### Caching compiled files with PSR-16
 

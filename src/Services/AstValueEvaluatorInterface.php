@@ -6,8 +6,9 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Runtime\Environment;
+use Bugo\SCSS\Values\SassValue;
 
 interface AstValueEvaluatorInterface
 {
-    public function evaluate(AstNode $node, Environment $env): AstNode;
+    public function evaluate(AstNode $node, Environment $env): SassValue;
 }

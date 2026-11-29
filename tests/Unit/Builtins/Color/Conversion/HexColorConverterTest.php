@@ -92,4 +92,14 @@ describe('HexColorConverter', function () {
 
         expect($result?->value)->toBe('#ff000080');
     });
+
+    it('leaves a raw perceptual color intact to avoid rounding its channels', function () {
+        $color = new FunctionNode('oklab', [
+            new NumberNode(0.5),
+            new NumberNode(0.1),
+            new NumberNode(0.2),
+        ]);
+
+        expect($this->converter->tryConvert($color))->toBeNull();
+    });
 });

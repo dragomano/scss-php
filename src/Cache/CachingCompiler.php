@@ -6,7 +6,7 @@ namespace Bugo\SCSS\Cache;
 
 use Bugo\SCSS\CompilerInterface;
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 use Psr\SimpleCache\CacheInterface;
 use Psr\SimpleCache\InvalidArgumentException;
 
@@ -22,6 +22,8 @@ use function is_string;
 
 final readonly class CachingCompiler implements CompilerInterface
 {
+    private const SOURCE_MAP_CACHE_VERSION = 'source-map-v4';
+
     public function __construct(
         private CompilerInterface $inner,
         private CacheInterface $cache,
@@ -30,8 +32,11 @@ final readonly class CachingCompiler implements CompilerInterface
         private int $ttl = 0,
     ) {}
 
-    public function compileString(string $source, ?Syntax $syntax = null, string $sourceFile = ''): string
-    {
+    public function compileString(
+        string $source,
+        ?Syntax $syntax = null,
+        string $sourceFile = '',
+    ): string {
         return $this->inner->compileString($source, $syntax, $sourceFile);
     }
 
@@ -71,10 +76,15 @@ final readonly class CachingCompiler implements CompilerInterface
         $parts = [
             $path,
             $this->options->style->name,
+            hash('sha256', $this->options->outputProfileKey),
             $this->options->outputFile,
             $this->options->sourceMapFile ?? '',
             $this->options->includeSources ? '1' : '0',
         ];
+
+        if ($this->options->sourceMapFile !== null) {
+            $parts[] = self::SOURCE_MAP_CACHE_VERSION;
+        }
 
         return 'scss_' . hash('xxh32', implode('|', $parts));
     }
@@ -95,7 +105,9 @@ final readonly class CachingCompiler implements CompilerInterface
 
     private function readSourceMap(): ?string
     {
-        if ($this->options->sourceMapFile === null || ! file_exists($this->options->sourceMapFile)) {
+        if ($this->options->sourceMapFile === null || ! file_exists(
+            $this->options->sourceMapFile,
+        )) {
             return null;
         }
 

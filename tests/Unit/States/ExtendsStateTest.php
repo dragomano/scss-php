@@ -16,7 +16,9 @@ describe('ExtendsState', function () {
 
         expect($previous)->toBeArray()
             ->and($previous['extendMap'])->toBe([])
-            ->and($state->extendMap)->toBe(['.a' => [0 => ['source' => '.b', 'priority' => 1]]]);
+            ->and($state->extendMap)->toBe(
+                ['.a' => [0 => ['source' => '.b', 'priority' => 1]]],
+            );
     });
 
     it('falls back to the plain module scope when the import root has no entry', function () {
@@ -29,7 +31,9 @@ describe('ExtendsState', function () {
         $previous = $state->enterImportModuleScope('root.scss', 'mod');
 
         expect($previous)->toBeArray()
-            ->and($state->extendMap)->toBe(['.a' => [0 => ['source' => '.b', 'priority' => 1]]]);
+            ->and($state->extendMap)->toBe(
+                ['.a' => [0 => ['source' => '.b', 'priority' => 1]]],
+            );
     });
 
     it('returns null when no module scope is registered', function () {

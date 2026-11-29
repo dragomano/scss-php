@@ -10,11 +10,10 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
+use Bugo\SCSS\Values\SassArgumentList;
 
 final readonly class ArgumentListNodeStrategy implements EvaluationStrategyInterface
 {
-    use LazilyEvaluatesItems;
-
     public function __construct(private ValueEvaluatorInterface $evaluateValue) {}
 
     public function supports(AstNode $node): bool
@@ -22,38 +21,24 @@ final readonly class ArgumentListNodeStrategy implements EvaluationStrategyInter
         return $node instanceof ArgumentListNode;
     }
 
-    public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        EvaluationOptions $options,
+    ): SassArgumentList {
         /** @var ArgumentListNode $node */
-        $default = EvaluationOptions::default();
+        $default  = EvaluationOptions::default();
+        $items    = [];
+        $keywords = [];
 
-        $items = self::lazilyEvaluateItems(
-            $node->items,
-            fn(AstNode $item): AstNode => $this->evaluateValue->evaluate($item, $env, $default),
-        );
-
-        $keywords = null;
-
-        foreach ($node->keywords as $name => $keywordValue) {
-            $evaluatedKeywordValue = $this->evaluateValue->evaluate($keywordValue, $env, $default);
-
-            if ($keywords !== null) {
-                $keywords[$name] = $evaluatedKeywordValue;
-            } elseif ($evaluatedKeywordValue !== $keywordValue) {
-                $keywords        = $node->keywords;
-                $keywords[$name] = $evaluatedKeywordValue;
-            }
+        foreach ($node->items as $item) {
+            $items[] = $this->evaluateValue->evaluate($item, $env, $default);
         }
 
-        if ($items === null && $keywords === null) {
-            return $node;
+        foreach ($node->keywords as $name => $item) {
+            $keywords[$name] = $this->evaluateValue->evaluate($item, $env, $default);
         }
 
-        return new ArgumentListNode(
-            $items ?? $node->items,
-            $node->separator,
-            $node->bracketed,
-            $keywords ?? $node->keywords,
-        );
+        return new SassArgumentList($items, $node->separator, $node->bracketed, $keywords);
     }
 }

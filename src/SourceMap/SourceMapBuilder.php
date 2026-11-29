@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\SourceMap;
 
-use Bugo\SCSS\Nodes\Visitable;
+use Bugo\SCSS\Nodes\SourcePosition;
 
 use function abs;
 use function count;
 use function intdiv;
-use function is_numeric;
 use function max;
 use function min;
 use function strlen;
@@ -57,43 +56,36 @@ final class SourceMapBuilder
         array &$mappings,
         int $generatedLine,
         int $generatedColumn,
-        int $sourceLine,
-        int $sourceColumn,
+        SourcePosition $original,
+        int $sourceIndex = 0,
     ): void {
         $mappings[] = new SourceMapMapping(
             new SourceMapPosition($generatedLine, $generatedColumn),
-            new SourceMapPosition(
-                max(1, $sourceLine),
-                max(0, $sourceColumn - 1),
-            ),
-            0,
+            new SourceMapPosition(max(1, $original->line), max(0, $original->column - 1)),
+            $sourceIndex,
         );
     }
 
     /**
      * @param array<int, SourceMapMapping> $mappings
      */
-    public function appendMapping(array &$mappings, int $generatedLine, int $generatedColumn, Visitable $origin): void
-    {
-        $originData   = (array) $origin;
-        $originLine   = $originData['line'] ?? null;
-        $originColumn = $originData['column'] ?? null;
-
-        if (! is_numeric($originLine) || ! is_numeric($originColumn)) {
+    public function appendMapping(
+        array &$mappings,
+        int $generatedLine,
+        int $generatedColumn,
+        ?SourcePosition $original,
+        int $sourceIndex = 0,
+    ): void {
+        if ($original === null || $original->line < 1) {
             return;
         }
 
-        if ((int) $originLine < 1) {
-            return;
-        }
-
-        $mappings[] = new SourceMapMapping(
-            new SourceMapPosition($generatedLine, $generatedColumn),
-            new SourceMapPosition(
-                max(1, (int) $originLine),
-                max(0, (int) $originColumn - 1),
-            ),
-            0,
+        $this->appendRawMapping(
+            $mappings,
+            $generatedLine,
+            $generatedColumn,
+            $original,
+            $sourceIndex,
         );
     }
 
@@ -109,7 +101,9 @@ final class SourceMapBuilder
 
         $lineShift   = substr_count($prefix, "\n");
         $lastNewline = strrpos($prefix, "\n");
-        $columnShift = $lastNewline === false ? strlen($prefix) : strlen($prefix) - $lastNewline - 1;
+        $columnShift = $lastNewline === false ? strlen($prefix) : strlen(
+            $prefix,
+        ) - $lastNewline - 1;
 
         foreach ($mappings as $index => $mapping) {
             $line   = $mapping->generated->line;
@@ -129,8 +123,11 @@ final class SourceMapBuilder
      * @param array<int, SourceMapMapping> $mappings
      * @return array<int, SourceMapMapping>
      */
-    public function remapMappingsAfterOptimization(array $mappings, string $before, string $after): array
-    {
+    public function remapMappingsAfterOptimization(
+        array $mappings,
+        string $before,
+        string $after,
+    ): array {
         if ($mappings === []) {
             return [];
         }
@@ -144,10 +141,19 @@ final class SourceMapBuilder
             $line   = $mapping->generated->line;
             $column = $mapping->generated->column;
 
-            $oldOffset = $this->lineColumnToOffsetUsingLineStarts($beforeLineStarts, $beforeLength, $line, $column);
+            $oldOffset = $this->lineColumnToOffsetUsingLineStarts(
+                $beforeLineStarts,
+                $beforeLength,
+                $line,
+                $column,
+            );
+
             $newOffset = $oldToNewOffsets[$oldOffset] ?? 0;
 
-            [$newLine, $newColumn] = $this->offsetToLineColumnUsingLineStarts($afterLineStarts, $newOffset);
+            [$newLine, $newColumn] = $this->offsetToLineColumnUsingLineStarts(
+                $afterLineStarts,
+                $newOffset,
+            );
 
             $mappings[$index] = $mapping->withGeneratedPosition(
                 new SourceMapPosition($newLine, $newColumn),
@@ -172,20 +178,21 @@ final class SourceMapBuilder
         while ($i < $oldLength && $j < $newLength) {
             if ($before[$i] === $after[$j]) {
                 $map[$i] = $j;
+
                 $i++;
                 $j++;
 
                 continue;
             }
 
-            $deletion  = strpos($before, $after[$j], $i);
-            $insertion = strpos($after, $before[$i], $j);
-
-            $deleteSkip = $deletion === false ? PHP_INT_MAX : $deletion - $i;
+            $deletion   = strpos($before, $after[$j], $i);
+            $insertion  = strpos($after, $before[$i], $j);
+            $deleteSkip = $deletion  === false ? PHP_INT_MAX : $deletion - $i;
             $insertSkip = $insertion === false ? PHP_INT_MAX : $insertion - $j;
 
             if ($deleteSkip === PHP_INT_MAX && $insertSkip === PHP_INT_MAX) {
                 $map[$i] = $j;
+
                 $i++;
                 $j++;
 
@@ -195,6 +202,7 @@ final class SourceMapBuilder
             if ($deleteSkip <= $insertSkip) {
                 while ($i < $deletion) {
                     $map[$i] = $j;
+
                     $i++;
                 }
 
@@ -206,6 +214,7 @@ final class SourceMapBuilder
 
         while ($i < $oldLength) {
             $map[$i] = $newLength;
+
             $i++;
         }
 
@@ -269,8 +278,12 @@ final class SourceMapBuilder
     /**
      * @param array<int, int> $lineStarts
      */
-    private function lineColumnToOffsetUsingLineStarts(array $lineStarts, int $textLength, int $line, int $column): int
-    {
+    private function lineColumnToOffsetUsingLineStarts(
+        array $lineStarts,
+        int $textLength,
+        int $line,
+        int $column,
+    ): int {
         if ($line <= 1) {
             return max(0, min($column, $textLength));
         }

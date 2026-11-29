@@ -6,22 +6,20 @@ namespace Tests\Support;
 
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\LoadedFile;
-use Bugo\SCSS\LoaderInterface;
+use Bugo\SCSS\RelativeLoaderInterface;
 use Symfony\Component\Filesystem\Path;
 
 /**
  * Loads files from an in-memory map instead of the real filesystem.
  * Resolves URLs with the same candidate rules as the filesystem Loader.
  */
-final class MemoryLoader implements LoaderInterface
+final class MemoryLoader implements RelativeLoaderInterface
 {
     /** @var array<string, string> */
     private array $files;
 
     /** @var array<int, string> */
     private array $searchPaths;
-
-    private ?string $importDirectory = null;
 
     /**
      * @param array<string, string> $files map of virtual path => content
@@ -55,25 +53,19 @@ final class MemoryLoader implements LoaderInterface
         array_unshift($this->searchPaths, $path);
     }
 
-    public function setImportDirectory(?string $directory): ?string
-    {
-        $previous = $this->importDirectory;
-
-        $this->importDirectory = $directory === null ? null : $this->normalizePath($directory);
-
-        return $previous;
-    }
-
-    public function load(string $url, bool $fromImport = false): LoadedFile
-    {
+    public function load(
+        string $url,
+        bool $fromImport = false,
+        ?string $importDirectory = null,
+    ): LoadedFile {
         if (str_starts_with($url, 'sass:')) {
             return new LoadedFile($url, '');
         }
 
         $url = rtrim($url, '/\\');
 
-        $searchPaths = $this->importDirectory !== null
-            ? [$this->importDirectory, ...$this->searchPaths]
+        $searchPaths = $importDirectory !== null && ! Path::isAbsolute($url)
+            ? [$this->normalizePath($importDirectory), ...$this->searchPaths]
             : $this->searchPaths;
 
         foreach ($searchPaths as $dir) {
@@ -118,15 +110,33 @@ final class MemoryLoader implements LoaderInterface
 
         foreach (['.scss', '.sass', '.css'] as $extension) {
             if (str_ends_with($base, $extension)) {
-                $prefix = substr($base, 0, -strlen($extension));
+                $prefix = substr(
+                    $base,
+                    0,
+                    -strlen($extension),
+                );
 
                 $candidates = [];
 
                 if ($fromImport) {
-                    $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $prefix, '.import' . $extension));
+                    $candidates = array_merge(
+                        $candidates,
+                        $this->suffixedCandidates(
+                            $dir,
+                            $prefix,
+                            '.import' . $extension,
+                        ),
+                    );
                 }
 
-                return array_merge($candidates, $this->suffixedCandidates($dir, $prefix, $extension));
+                return array_merge(
+                    $candidates,
+                    $this->suffixedCandidates(
+                        $dir,
+                        $prefix,
+                        $extension,
+                    ),
+                );
             }
         }
 
@@ -151,12 +161,26 @@ final class MemoryLoader implements LoaderInterface
 
         if ($fromImport) {
             foreach (['.import.sass', '.import.scss', '.import.css'] as $suffix) {
-                $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $name, $suffix));
+                $candidates = array_merge(
+                    $candidates,
+                    $this->suffixedCandidates(
+                        $dir,
+                        $name,
+                        $suffix,
+                    ),
+                );
             }
         }
 
         foreach (['.sass', '.scss', '.css'] as $suffix) {
-            $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $name, $suffix));
+            $candidates = array_merge(
+                $candidates,
+                $this->suffixedCandidates(
+                    $dir,
+                    $name,
+                    $suffix,
+                ),
+            );
         }
 
         return $candidates;

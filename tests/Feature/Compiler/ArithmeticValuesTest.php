@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
 use Bugo\SCSS\Exceptions\UndefinedOperationException;
-use Bugo\SCSS\Syntax;
+use Bugo\SCSS\Parser\Syntax;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {
@@ -15,6 +15,71 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
+        it('keeps modulo and remainder as numeric values at infinite operands', function () {
+            $source = <<<'SCSS'
+            @use "sass:meta";
+            .test {
+              positive-modulo: calc(infinity) % calc(infinity);
+              negative-modulo: calc(-infinity) % calc(-infinity);
+              opposite-modulo: -5 % calc(infinity);
+              numeric-type: meta.type-of(-5 % calc(infinity));
+              positive-mod: mod(5, calc(infinity));
+              negative-mod: mod(-5, calc(-infinity));
+              infinite-rem: rem(calc(infinity), calc(-infinity));
+              negative-infinite-rem: rem(calc(-infinity), calc(infinity));
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              positive-modulo: calc(NaN);
+              negative-modulo: calc(NaN);
+              opposite-modulo: calc(NaN);
+              numeric-type: number;
+              positive-mod: 5;
+              negative-mod: -5;
+              infinite-rem: calc(infinity);
+              negative-infinite-rem: calc(-infinity);
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
+
+        it('preserves remainder zero signs and compares infinities numerically', function () {
+            $source = <<<'SCSS'
+            @use "sass:math";
+            .test {
+              positive-zero-negative: math.div(1, rem(0, -3));
+              negative-zero-positive: math.div(1, rem(-0.0, 3));
+              negative-zero-negative: math.div(1, rem(-0.0, -3));
+              exact-positive-negative: math.div(1, rem(6, -3));
+              exact-negative-positive: math.div(1, rem(-6, 3));
+              exact-negative-negative: math.div(1, rem(-6, -3));
+              infinity-equal: calc(infinity) == calc(infinity);
+              negative-infinity-equal: calc(-infinity) == calc(-infinity);
+              converted-infinity-equal: calc(infinity * 1in) == calc(infinity * 1px);
+              nan-equal: calc(NaN) == calc(NaN);
+            }
+            SCSS;
+
+            $expected = /** @lang text */ <<<'CSS'
+            .test {
+              positive-zero-negative: calc(-infinity);
+              negative-zero-positive: calc(-infinity);
+              negative-zero-negative: calc(infinity);
+              exact-positive-negative: calc(-infinity);
+              exact-negative-positive: calc(-infinity);
+              exact-negative-negative: calc(infinity);
+              infinity-equal: true;
+              negative-infinity-equal: true;
+              converted-infinity-equal: true;
+              nan-equal: false;
+            }
+            CSS;
+
+            expect($this->compiler->compileString($source))->toEqualCss($expected);
+        });
 
         it('formats scientific notation numbers in declarations', function () {
             $scss = <<<'SASS'
@@ -74,7 +139,10 @@ describe('Compiler', function () {
             SASS;
 
             expect(fn() => $this->compiler->compileString($scss, Syntax::SASS))
-                ->toThrow(IncompatibleUnitsException::class, '1in and 1s have incompatible units.');
+                ->toThrow(
+                    IncompatibleUnitsException::class,
+                    '1in and 1s have incompatible units.',
+                );
         });
 
         it('throws for sassscript arithmetic with calculation values', function () {
@@ -87,7 +155,10 @@ describe('Compiler', function () {
             SASS;
 
             expect(fn() => $this->compiler->compileString($scss, Syntax::SASS))
-                ->toThrow(UndefinedOperationException::class, 'Undefined operation "calc(100% + 10px) * 2".');
+                ->toThrow(
+                    UndefinedOperationException::class,
+                    'Undefined operation "calc(100% + 10px) * 2".',
+                );
         });
 
         it('evaluates modulo inside legacy max() function calls', function () {
@@ -143,54 +214,58 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('evaluates arithmetic segment after identifier token in declaration values', function () {
-            $scss = <<<'SASS'
+        it(
+            'evaluates arithmetic segment after identifier token in declaration values',
+            function () {
+                $scss = <<<'SASS'
+                @use 'sass:math';
+
+                $transition-speed: math.div(1s, 50px);
+
+                .slider {
+                  transition: left (120px - 10px) * $transition-speed;
+                }
+                SASS;
+
+                $expected = /** @lang text */ <<<'CSS'
+                .slider {
+                  transition: left 2.2s;
+                }
+                CSS;
+
+                $css = $this->compiler->compileString($scss, Syntax::SASS);
+
+                expect($css)->toEqualCss($expected);
+            },
+        );
+
+        it('builds calc from a concatenation chain with a spaced unquote result', function () {
+            $source = <<<'SCSS'
             @use 'sass:math';
+            @use 'sass:meta';
+            @use 'sass:string';
 
-            $transition-speed: math.div(1s, 50px);
-
-            .slider {
-              transition: left (120px - 10px) * $transition-speed;
-            }
-            SASS;
-
-            $expected = /** @lang text */ <<<'CSS'
-            .slider {
-              transition: left 2.2s;
-            }
-            CSS;
-
-            $css = $this->compiler->compileString($scss, Syntax::SASS);
-
-            expect($css)->toEqualCss($expected);
-        });
-
-        it('builds calc values from unquote concat chains like the bootstrap add helper', function () {
-            $scss = <<<'SCSS'
-            @function add($value1, $value2, $return-calc: true) {
-              @if type-of($value1) == number and type-of($value2) == number and comparable($value1, $value2) {
-                @return $value1 + $value2;
+            @function add($first, $second, $return-calc: true) {
+              @if meta.type-of($first) == number and meta.type-of($second) == number and math.compatible($first, $second) {
+                @return $first + $second;
               }
 
-              @return if($return-calc == true, calc(#{$value1} + #{$value2}), $value1 + unquote(" + ") + $value2);
+              @return if($return-calc, calc(#{$first} + #{$second}), $first + string.unquote(' + ') + $second);
             }
 
-            $input-height: add(1.5 * 1em, add(0.75rem * 2, 2px, false));
-
             .form-control {
-              height: $input-height;
+              height: add(1.5 * 1em, add(0.75rem * 2, 2px, false));
             }
             SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .form-control {
-              height: calc(1.5em + 1.5rem + 2px);
-            }
-            CSS;
-
-            $css = $this->compiler->compileString($scss);
-
-            expect($css)->toEqualCss($expected);
+            expect($this->compiler->compileString($source))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                .form-control {
+                  height: calc(1.5em + 1.5rem + 2px);
+                }
+                CSS,
+            );
         });
     });
 });

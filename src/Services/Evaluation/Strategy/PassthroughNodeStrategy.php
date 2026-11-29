@@ -7,28 +7,31 @@ namespace Bugo\SCSS\Services\Evaluation\Strategy;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\BooleanNode;
 use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\MixinRefNode;
-use Bugo\SCSS\Nodes\ModuleRefNode;
 use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
+use Bugo\SCSS\Values\SassValue;
+use Bugo\SCSS\Values\ValueFactory;
 
 final readonly class PassthroughNodeStrategy implements EvaluationStrategyInterface
 {
+    public function __construct(private ValueFactory $values = new ValueFactory()) {}
+
     public function supports(AstNode $node): bool
     {
         return $node instanceof BooleanNode
             || $node instanceof ColorNode
-            || $node instanceof MixinRefNode
-            || $node instanceof ModuleRefNode
             || $node instanceof NullNode
             || $node instanceof NumberNode;
     }
 
-    public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
-    {
-        return $node;
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        EvaluationOptions $options,
+    ): SassValue {
+        return $this->values->fromAst($node);
     }
 }

@@ -28,7 +28,11 @@ describe('Loader', function () {
 
         it('loads CSS file by module name without extension', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-loader-css-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $path = $tmpDir . '/_base.css';
             file_put_contents($path, 'body { color: red; }');
@@ -54,7 +58,11 @@ describe('Loader', function () {
         it('loads directory index file by module name', function () {
             $tmpDir    = sys_get_temp_dir() . '/dart-sass-loader-index-' . uniqid('', true);
             $moduleDir = $tmpDir . '/foundation';
-            mkdir($moduleDir, 0777, true);
+            mkdir(
+                $moduleDir,
+                0777,
+                true,
+            );
 
             $path = $moduleDir . '/_index.scss';
             file_put_contents($path, '$radius: 4px;');
@@ -82,12 +90,18 @@ describe('Loader', function () {
         });
 
         it('throws exception for missing file', function () {
-            expect(fn() => $this->loader->load('missing.scss'))->toThrow(ModuleResolutionException::class);
+            expect(fn() => $this->loader->load('missing.scss'))->toThrow(
+                ModuleResolutionException::class,
+            );
         });
 
         it('ignores import-only files when not loading from @import', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-loader-import-only-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $path = $tmpDir . '/_theme.import.scss';
             file_put_contents($path, '$import-only: true;');
@@ -107,40 +121,61 @@ describe('Loader', function () {
             }
         });
 
-        it('returns null when file_get_contents fails for an otherwise readable file path', function () {
-            $tmpDir = sys_get_temp_dir() . '/dart-sass-loader-read-fail-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
-
-            $path = $tmpDir . '/broken.scss';
-            file_put_contents($path, '.broken {}');
-
-            try {
-                $loader = new Loader(
-                    [$tmpDir],
-                    fileReader: static fn(string $resolvedPath): string|false => str_ends_with($resolvedPath, 'broken.scss')
-                        ? false
-                        : file_get_contents($resolvedPath),
+        it(
+            'returns null when file_get_contents fails for an otherwise readable file path',
+            function () {
+                $tmpDir = sys_get_temp_dir() . '/dart-sass-loader-read-fail-' . uniqid(
+                    '',
+                    true,
+                );
+                mkdir(
+                    $tmpDir,
+                    0777,
+                    true,
                 );
 
-                expect(fn() => $loader->load('broken.scss'))
-                    ->toThrow(ModuleResolutionException::class);
-            } finally {
-                if (file_exists($path)) {
-                    unlink($path);
-                }
+                $path = $tmpDir . '/broken.scss';
+                file_put_contents($path, '.broken {}');
 
-                if (is_dir($tmpDir)) {
-                    rmdir($tmpDir);
+                try {
+                    $loader = new Loader(
+                        [$tmpDir],
+                        fileReader: static fn(string $resolvedPath): string|false => str_ends_with(
+                            $resolvedPath,
+                            'broken.scss',
+                        )
+                            ? false
+                            : file_get_contents($resolvedPath),
+                    );
+
+                    expect(fn() => $loader->load('broken.scss'))
+                        ->toThrow(ModuleResolutionException::class);
+                } finally {
+                    if (file_exists($path)) {
+                        unlink($path);
+                    }
+
+                    if (is_dir($tmpDir)) {
+                        rmdir($tmpDir);
+                    }
                 }
-            }
-        });
+            },
+        );
 
         it('rejects path traversal outside configured include paths', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-loader-traversal-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $victimDir  = sys_get_temp_dir() . '/dart-sass-loader-victim-' . uniqid('', true);
-            mkdir($victimDir, 0777, true);
+            mkdir(
+                $victimDir,
+                0777,
+                true,
+            );
 
             $victimFile = $victimDir . '/secret.scss';
             file_put_contents($victimFile, '$secret: 42;');
@@ -170,8 +205,16 @@ describe('Loader', function () {
             $workDir = sys_get_temp_dir() . '/dart-sass-loader-cwd-' . uniqid('', true);
             $loadDir = sys_get_temp_dir() . '/dart-sass-loader-loadpath-' . uniqid('', true);
 
-            mkdir($workDir, 0777, true);
-            mkdir($loadDir, 0777, true);
+            mkdir(
+                $workDir,
+                0777,
+                true,
+            );
+            mkdir(
+                $loadDir,
+                0777,
+                true,
+            );
 
             $cwdPath  = $workDir . '/style.scss';
             $loadPath = $loadDir . '/style.scss';
@@ -213,81 +256,38 @@ describe('Loader', function () {
         });
     });
 
-    describe('setImportDirectory()', function () {
-        it('resolves relative import directories without other search paths', function () {
+    describe('load() with an import directory', function () {
+        it('resolves a relative import directory without other search paths', function () {
             $loader = new Loader(workDir: static fn(): string|false => false);
-            $loader->setImportDirectory('tests/fixtures');
 
-            $result = $loader->load('theme');
-
-            expect($result->content)->toContain('$primary-color');
+            expect($loader->load('theme', importDirectory: 'tests/fixtures')->content)
+                ->toContain('$primary-color');
         });
 
-        it('resolves symlinked import directories without other search paths', function () {
-            $link = sys_get_temp_dir() . '/dart-sass-loader-importdir-link-' . uniqid('', true);
+        it('resolves a symlinked import directory without other search paths', function () {
+            $link = sys_get_temp_dir() . '/dart-sass-import-link-' . uniqid('', true);
             symlink(__DIR__ . '/../fixtures', $link);
 
             try {
                 $loader = new Loader(workDir: static fn(): string|false => false);
-                $loader->setImportDirectory($link);
 
-                $result = $loader->load('theme');
-
-                expect($result->content)->toContain('$primary-color');
+                expect($loader->load('theme', importDirectory: $link)->content)->toContain(
+                    '$primary-color',
+                );
             } finally {
                 unlink($link);
             }
-        })->skip(PHP_OS_FAMILY === 'Windows', 'Directory symlinks require extra privileges on Windows');
+        })->skip(
+            PHP_OS_FAMILY === 'Windows',
+            'Directory symlinks require extra privileges on Windows',
+        );
 
-        it('uses include paths when the import directory does not exist', function () {
-            $this->loader->setImportDirectory(__DIR__ . '/missing-import-directory');
-
-            $result = $this->loader->load('theme');
-
-            expect($result->content)->toContain('$primary-color');
-        });
-
-        it('prioritizes the import directory over other search paths', function () {
-            $tmpDirA = sys_get_temp_dir() . '/dart-sass-loader-importdir-a-' . uniqid('', true);
-            $tmpDirB = sys_get_temp_dir() . '/dart-sass-loader-importdir-b-' . uniqid('', true);
-
-            mkdir($tmpDirA, 0777, true);
-            mkdir($tmpDirB, 0777, true);
-
-            $fileName = '_partial.scss';
-            $pathA    = $tmpDirA . '/' . $fileName;
-            $pathB    = $tmpDirB . '/' . $fileName;
-
-            file_put_contents($pathA, '.from-a { color: red; }');
-            file_put_contents($pathB, '.from-b { color: blue; }');
-
-            try {
-                $loader = new Loader([$tmpDirA]);
-
-                $previous = $loader->setImportDirectory($tmpDirB);
-
-                $result = $loader->load('partial', true);
-
-                $loader->setImportDirectory($previous);
-
-                expect($result->content)->toContain('.from-b');
-            } finally {
-                if (file_exists($pathA)) {
-                    unlink($pathA);
-                }
-
-                if (file_exists($pathB)) {
-                    unlink($pathB);
-                }
-
-                if (is_dir($tmpDirA)) {
-                    rmdir($tmpDirA);
-                }
-
-                if (is_dir($tmpDirB)) {
-                    rmdir($tmpDirB);
-                }
-            }
+        it('falls back to include paths when the import directory does not exist', function () {
+            expect($this->loader->load(
+                'theme',
+                importDirectory: __DIR__ . '/missing-import-directory',
+            )->content, )
+                ->toContain('$primary-color');
         });
     });
 
@@ -304,8 +304,16 @@ describe('Loader', function () {
             $tmpDirA = sys_get_temp_dir() . '/dart-sass-loader-a-' . uniqid('', true);
             $tmpDirB = sys_get_temp_dir() . '/dart-sass-loader-b-' . uniqid('', true);
 
-            mkdir($tmpDirA, 0777, true);
-            mkdir($tmpDirB, 0777, true);
+            mkdir(
+                $tmpDirA,
+                0777,
+                true,
+            );
+            mkdir(
+                $tmpDirB,
+                0777,
+                true,
+            );
 
             $fileName = '_priority.scss';
             $pathA    = $tmpDirA . '/' . $fileName;
@@ -344,8 +352,16 @@ describe('Loader', function () {
             $tmpDirA = sys_get_temp_dir() . '/dart-sass-loader-readd-a-' . uniqid('', true);
             $tmpDirB = sys_get_temp_dir() . '/dart-sass-loader-readd-b-' . uniqid('', true);
 
-            mkdir($tmpDirA, 0777, true);
-            mkdir($tmpDirB, 0777, true);
+            mkdir(
+                $tmpDirA,
+                0777,
+                true,
+            );
+            mkdir(
+                $tmpDirB,
+                0777,
+                true,
+            );
 
             $fileName = '_priority.scss';
             $pathA    = $tmpDirA . '/' . $fileName;
@@ -394,7 +410,9 @@ describe('Loader', function () {
             $result = $loader->load('_theme.scss');
 
             expect($result->path)->toContain('tests')
-                ->and(str_replace('\\', '/', $result->path))->toEndWith('tests/fixtures/_theme.scss');
+                ->and(str_replace('\\', '/', $result->path))->toEndWith(
+                    'tests/fixtures/_theme.scss',
+                );
         });
 
         it('loads from cwd when it is already included as a search path', function () {

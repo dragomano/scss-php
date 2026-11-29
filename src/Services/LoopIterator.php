@@ -13,12 +13,8 @@ final readonly class LoopIterator
     /**
      * @param callable(int $i): bool $body Return false to stop iterating.
      */
-    public function forLoop(
-        int $from,
-        int $to,
-        bool $inclusive,
-        callable $body,
-    ): void {
+    public function forLoop(int $from, int $to, bool $inclusive, callable $body): void
+    {
         $step = $from <= $to ? 1 : -1;
 
         if (! $inclusive) {
@@ -42,10 +38,8 @@ final readonly class LoopIterator
      * @param callable(): bool $condition
      * @param callable(): bool $body Return false to stop iterating.
      */
-    public function whileLoop(
-        callable $condition,
-        callable $body,
-    ): void {
+    public function whileLoop(callable $condition, callable $body): void
+    {
         $iterations = 0;
 
         while ($condition()) {

@@ -4,25 +4,56 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Builtins;
 
-use Bugo\SCSS\Builtins\Color\ColorModuleComponents;
-use Bugo\SCSS\Builtins\Color\ColorModuleFactory;
-use Bugo\SCSS\Builtins\Color\Conversion\ColorSpaceConverter;
-use Bugo\SCSS\Builtins\Color\Operations\ColorChannelInspector;
-use Bugo\SCSS\Builtins\Color\Operations\ColorConstructorEvaluator;
-use Bugo\SCSS\Builtins\Color\Operations\ColorFunctionEvaluator;
-use Bugo\SCSS\Builtins\Color\Support\ColorModuleContext;
+use Bugo\Iris\Converters\ModelConverter;
+use Bugo\Iris\Spaces\RgbColor;
+use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
+use Bugo\SCSS\Builtins\Color\Support\ColorConstructorArguments;
+use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
+use Bugo\SCSS\Exceptions\DeferToCssFunctionException;
+use Bugo\SCSS\Exceptions\DuplicateArgumentException;
+use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
+use Bugo\SCSS\Exceptions\InvalidColorChannelsException;
+use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\UnknownColorChannelException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\BooleanNode;
-use Bugo\SCSS\Nodes\ColorNode;
-use Bugo\SCSS\Nodes\NullNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
+use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
+use Bugo\SCSS\Values\ColorModifier;
+use Bugo\SCSS\Values\CssValueValidator;
+use Bugo\SCSS\Values\LegacyColorModifier;
+use Bugo\SCSS\Values\SassBoolean;
+use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 
+use function abs;
+use function array_key_first;
+use function array_keys;
+use function array_map;
+use function array_values;
 use function count;
-use function implode;
-use function is_finite;
+use function ctype_alnum;
+use function ctype_alpha;
+use function explode;
+use function in_array;
+use function min;
+use function round;
+use function rtrim;
+use function sprintf;
+use function strlen;
+use function strpos;
+use function strtolower;
+use function strval;
+use function substr;
+use function trim;
 
 final class SassColorModule extends AbstractModule
 {
@@ -97,38 +128,32 @@ final class SassColorModule extends AbstractModule
         'whiteness',
     ];
 
-    private const GLOBAL_ALIASES = [
-        'rgba' => 'legacy-rgba',
+    private const OPTIONS = [
+        'channel'        => ['channel', 'space'],
+        'is-missing'     => ['channel'],
+        'is-powerless'   => ['channel', 'space'],
+        'invert'         => ['weight', 'space'],
+        'complement'     => ['space'],
+        'mix'            => ['color2', 'weight', 'method'],
+        'is-in-gamut'    => ['space'],
+        'to-gamut'       => ['space', 'method'],
+        'to-space'       => ['space'],
+        'same'           => ['color2'],
+        'adjust-hue'     => ['degrees'],
+        'darken'         => ['amount'],
+        'lighten'        => ['amount'],
+        'saturate'       => ['amount'],
+        'desaturate'     => ['amount'],
+        'fade-in'        => ['amount'],
+        'fade-out'       => ['amount'],
+        'opacify'        => ['amount'],
+        'transparentize' => ['amount'],
     ];
 
-    private readonly ColorSpaceConverter $spaceConverter;
-
-    private readonly ColorChannelInspector $channelInspector;
-
-    private readonly ColorFunctionEvaluator $functions;
-
-    private readonly ColorConstructorEvaluator $constructors;
-
-    /** @var array<string, AstNode> */
-    private array $colorResultCache = [];
-
-    public function __construct(?ColorModuleComponents $components = null)
-    {
-        $context = new ColorModuleContext(
-            errorCtx: fn(string $function): string => $this->builtinErrorContext($function),
-            isGlobalBuiltinCall: fn(): bool => $this->isGlobalBuiltinCall(),
-            warn: function (?BuiltinCallContext $callContext, string $message, bool $multipleSuggestions = false): void {
-                $this->warnAboutDeprecatedBuiltinFunction($callContext, $message, 'color', $multipleSuggestions);
-            },
-        );
-
-        $services = (new ColorModuleFactory())->create($context, $components);
-
-        $this->spaceConverter   = $services->spaceConverter;
-        $this->channelInspector = $services->channelInspector;
-        $this->functions        = $services->functions;
-        $this->constructors     = $services->constructors;
-    }
+    public function __construct(
+        private readonly ColorValueConverter $colors = new ColorValueConverter(),
+        private readonly ColorChannelSchema $schema = new ColorChannelSchema(),
+    ) {}
 
     public function getName(): string
     {
@@ -142,240 +167,806 @@ final class SassColorModule extends AbstractModule
 
     public function getGlobalAliases(): array
     {
-        return $this->globalAliases(self::GLOBAL_FUNCTIONS, self::GLOBAL_ALIASES);
+        return $this->globalAliases(self::GLOBAL_FUNCTIONS);
+    }
+
+    public function call(
+        string $name,
+        array $positional,
+        array $named,
+        ?BuiltinCallContext $context = null,
+    ): SassValue {
+        $previousContext = $this->beginBuiltinCall($name, $context);
+
+        try {
+            if (ColorChannelSchema::spaceForFunction($name) !== null) {
+                return $this->construct($name, $positional, $named);
+            }
+
+            if (in_array(
+                $name,
+                [
+                    'adjust',
+                    'adjust-color',
+                    'change',
+                    'change-color',
+                    'scale',
+                    'scale-color',
+                ],
+                true,
+            )) {
+                return $this->modify($name, $positional, $named);
+            }
+
+            $filter = $this->cssFilter(
+                $name,
+                array_values($positional),
+                $named,
+            );
+            if ($filter !== null) {
+                return $filter;
+            }
+
+            if (
+                $name === 'mix'
+                && (
+                    ! isset($positional[0])
+                    && ! isset($named['color1'])
+                    || ! isset($positional[1])
+                    && ! isset($named['color2'])
+                )
+            ) {
+                throw MissingFunctionArgumentsException::required(
+                    $this->builtinCallReference($name),
+                    'color',
+                );
+            }
+
+            $parameters = [$name === 'mix' || $name === 'same' ? 'color1' : 'color' => true];
+
+            foreach (self::OPTIONS[$name] ?? [] as $option) {
+                $parameters[$option] = in_array(
+                    $option,
+                    [
+                        'channel',
+                        'color2',
+                        'amount',
+                        'degrees',
+                    ],
+                    true,
+                )
+                    || ($name === 'to-space' && $option === 'space');
+            }
+
+            $args = BuiltinArgumentBinder::bind(
+                $positional,
+                $named,
+                $parameters,
+            )->validatedPositional();
+
+            $color = $this->requireColor($args[0], $name);
+
+            return match ($name) {
+                'alpha', 'opacity' => $this->deprecatedChannel($color, 'alpha'),
+                'red', 'green', 'blue' => $this->deprecatedChannel($color, $name, 'rgb'),
+                'hue', 'saturation', 'lightness' => $this->deprecatedChannel(
+                    $color,
+                    $name,
+                    'hsl',
+                ),
+                'blackness', 'whiteness' => $this->deprecatedChannel($color, $name, 'hwb'),
+                'channel' => $color->channel(
+                    $this->requireText($args[1], $name),
+                    $this->optionalText($args[2] ?? null, $name),
+                ),
+                'space' => new SassString($color->space),
+                'is-legacy' => SassBoolean::fromBool(
+                    ColorChannelSchema::isLegacySpace($color->space),
+                ),
+                'is-missing' => SassBoolean::fromBool(
+                    $color->isMissing($this->requireText($args[1], $name)),
+                ),
+                'is-powerless' => SassBoolean::fromBool($color->isPowerless($this->requireText(
+                    $args[1],
+                    $name,
+                ), $this->optionalText($args[2] ?? null, $name)), ),
+                'is-in-gamut' => SassBoolean::fromBool(
+                    $color->isInGamut($this->optionalText($args[1] ?? null, $name)),
+                ),
+                'to-gamut' => $color->toGamut(
+                    $this->optionalText($args[1] ?? null, $name),
+                    $this->optionalText($args[2] ?? null, $name) ?? 'local-minde',
+                ),
+                'to-space' => $this->toSpace($color, $args[1]),
+                'invert' => $color->invert(
+                    $this->optionalNumber(
+                        $args[1] ?? null,
+                        $name,
+                        100.0,
+                    ),
+                    $this->optionalText($args[2] ?? null, $name),
+                ),
+                'complement' => $color->adjust(
+                    ['hue' => 180.0],
+                    $this->optionalText($args[1] ?? null, $name),
+                ),
+                'grayscale' => $this->isLegacy($color) ? $color->change(
+                    ['saturation' => 0.0],
+                    'hsl',
+                ) : $color->change(['chroma' => 0.0], 'oklch'),
+                'adjust-hue' => $this->legacyAdjustment($color, $name, 'hue', $args[1]),
+                'darken', 'lighten' => $this->legacyAdjustment(
+                    $color,
+                    $name,
+                    'lightness',
+                    $args[1],
+                ),
+                'desaturate', 'saturate' => $this->legacyAdjustment(
+                    $color,
+                    $name,
+                    'saturation',
+                    $args[1],
+                ),
+                'fade-in', 'opacify', 'fade-out', 'transparentize' => $this->legacyAdjustment(
+                    $color,
+                    $name,
+                    'alpha',
+                    $args[1],
+                ),
+                'same' => SassBoolean::fromBool(
+                    $color->same($this->requireColor($args[1], $name)),
+                ),
+                'mix' => $this->mix(
+                    $color,
+                    $this->requireColor($args[1], $name),
+                    $args,
+                ),
+                'ie-hex-str' => $this->hex($color),
+                default => throw new UnknownSassFunctionException('color', $name),
+            };
+        } finally {
+            $this->endBuiltinCall($previousContext);
+        }
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param list<SassValue> $positional
+     * @param array<array-key, SassValue> $named
      */
-    public function call(string $name, array $positional, array $named, ?BuiltinCallContext $context = null): AstNode
+    private function cssFilter(string $name, array $positional, array $named): ?SassCssFunction
     {
-        $cacheKey = $context?->logWarning === null
-            ? $this->colorCacheKey($name, $positional, $named)
-            : null;
-
-        if ($cacheKey !== null && isset($this->colorResultCache[$cacheKey])) {
-            return clone $this->colorResultCache[$cacheKey];
+        if (! in_array(
+            $name,
+            ['alpha', 'opacity', 'invert', 'grayscale', 'saturate'],
+            true,
+        )) {
+            return null;
         }
 
-        $result = $this->dispatch($name, $positional, $named, $context);
+        $global = $this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true;
+        $first  = $positional[0] ?? null;
 
-        if ($cacheKey !== null && $this->isCacheableResult($result)) {
-            if (count($this->colorResultCache) >= 4096) {
-                $this->colorResultCache = [];
+        if (
+            $global
+            && $name === 'saturate'
+            && $positional === []
+            && isset($named['amount'])
+            && count($named) === 1
+        ) {
+            CssValueValidator::validateArguments([$named['amount']]);
+
+            return new SassCssFunction($name, [$named['amount']]);
+        }
+
+        if ($first === null || $first instanceof SassColor || $named !== []) {
+            return null;
+        }
+
+        if ($name === 'alpha' && ! $global && $this->isMicrosoftFilter($positional)) {
+            $context = $this->activeBuiltinContext;
+            $context?->warn(
+                (new ValueSerializer())->serialize(new SassCssFunction('alpha', $positional)),
+            );
+
+            throw new DeferToCssFunctionException('Emit the alpha() filter as CSS.');
+        }
+
+        if (! $global && ! (
+            ($name === 'opacity' && $first instanceof SassNumber && $first->unit === null && count(
+                $positional,
+            ) === 1)
+            || (in_array(
+                $name,
+                ['invert', 'grayscale'],
+                true,
+            ) && ! $first instanceof SassCssFunction && ! $first instanceof SassCalculation)
+        )) {
+            return null;
+        }
+
+        CssValueValidator::validateArguments($positional);
+
+        throw new DeferToCssFunctionException($this->builtinCallReference(
+            $name,
+        ) . ' should be emitted as a CSS function.', );
+    }
+
+    /** @param list<SassValue> $arguments */
+    private function isMicrosoftFilter(array $arguments): bool
+    {
+        foreach ($arguments as $argument) {
+            if (! $argument instanceof SassString || $argument->quoted) {
+                return false;
             }
 
-            $this->colorResultCache[$cacheKey] = clone $result;
+            $equals = strpos($argument->value, '=');
+            if ($equals === false) {
+                return false;
+            }
+
+            $name = rtrim(substr($argument->value, 0, $equals));
+            if ($name === '') {
+                return false;
+            }
+
+            for ($index = 0, $length = strlen($name); $index < $length; $index++) {
+                $char = $name[$index];
+                if ($char !== '-' && $char !== '_'
+                    && ($char >= "\x80" || ! ($index === 0 ? ctype_alpha($char) : ctype_alnum(
+                        $char,
+                    )))
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
+     */
+    private function construct(string $name, array $positional, array $named): SassValue
+    {
+        $space     = ColorChannelSchema::spaceForFunction($name, caseSensitive: true);
+        $arguments = $this->bindConstructor($name, $space, $positional, $named);
+        $isRgb     = $space === 'rgb';
+
+        if ($isRgb && count($arguments) === 2) {
+            return $this->rgbWithAlpha($name, $arguments[0], $arguments[1]);
+        }
+
+        $result = (new ColorConstructorArguments(
+            $this->schema,
+            new ValueSerializer(),
+        ))->evaluate(
+            $name,
+            $arguments,
+            $this->builtinErrorContext($name),
+        );
+
+        if (
+            $isRgb
+            && $named !== []
+            && count($arguments) >= 3
+            && $result instanceof SassCssFunction
+        ) {
+            return new SassCssFunction(
+                $result->name,
+                $result->arguments,
+                $result->parenthesized,
+                compressColor: true,
+            );
         }
 
         return $result;
     }
 
     /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
+     * @return non-empty-list<SassValue>
      */
-    private function dispatch(string $name, array $positional, array $named, ?BuiltinCallContext $context): AstNode
-    {
-        $previousDisplayName = $this->beginBuiltinCall($name, $context);
+    private function bindConstructor(
+        string $name,
+        ?string $space,
+        array $positional,
+        array $named,
+    ): array {
+        $count  = count($positional) + count($named);
+        $legacy = ColorChannelSchema::isLegacySpace($space ?? '');
 
-        if (! isset($positional[0]) && isset($named['color'])) {
-            $positional[0] = $named['color'];
+        $channelsOnly = $space === 'hwb'
+            && ($this->activeBuiltinContext?->isGlobalBuiltinCall() ?? true);
 
-            unset($named['color']);
-        }
+        $parameter = $space === 'color' ? 'description' : 'channels';
 
-        if (! isset($positional[1]) && isset($named['amount'])) {
-            $positional[1] = $named['amount'];
-
-            unset($named['amount']);
-        }
-
-        if (! isset($positional[1]) && isset($named['degrees'])) {
-            $positional[1] = $named['degrees'];
-
-            unset($named['degrees']);
-        }
-
-        foreach (['color', 'channel'] as $index => $argument) {
-            if (! isset($positional[$index]) && isset($named[$argument])) {
-                $positional[$index] = $named[$argument];
-
-                unset($named[$argument]);
-            }
-        }
-
-        try {
-            return match ($name) {
-                'adjust-hue'             => $this->functions->adjustHue($positional, $context),
-                'adjust', 'adjust-color' => $this->functions->adjustColor($positional, $named),
-                'alpha', 'opacity'       => $this->channelInspector->channelAlpha($positional, $name, $context),
-                'blackness',
-                'blue',
-                'green',
-                'hue',
-                'lightness',
-                'red',
-                'saturation',
-                'whiteness'              => $this->deprecatedChannelFunction($name, $positional, $context),
-                'change', 'change-color' => $this->functions->changeColor($positional, $named),
-                'channel'                => $this->channelInspector->channel($positional, $named),
-                'color'                  => $this->constructors->colorFunction($positional),
-                'complement'             => $this->functions->complement($positional, $named),
-                'darken',
-                'desaturate',
-                'lighten',
-                'saturate'               => $this->legacyChannelAdjustment($name, $positional, $context),
-                'grayscale'              => $this->functions->grayscale($positional),
-                'hsl'                    => $this->constructors->hslFunction($positional, $named),
-                'hsla'                   => $this->constructors->hslaFunction($positional, $named),
-                'hwb'                    => $this->constructors->hwbFunction($positional, $named),
-                'ie-hex-str'             => $this->constructors->ieHexStr($positional),
-                'invert'                 => $this->functions->invert($positional, $named),
-                'is-in-gamut'            => $this->channelInspector->isInGamut($positional, $named),
-                'is-legacy'              => $this->channelInspector->isLegacy($positional),
-                'is-missing'             => $this->channelInspector->isMissing($positional),
-                'is-powerless'           => $this->channelInspector->isPowerless($positional, $named),
-                'lab'                    => $this->constructors->labFunction($positional),
-                'lch'                    => $this->constructors->lchFunction($positional),
-                'legacy-rgba'            => $this->constructors->legacyRgbaFunction($positional, $named),
-                'mix'                    => $this->functions->mix($positional, $named),
-                'oklab'                  => $this->constructors->oklabFunction($positional),
-                'oklch'                  => $this->constructors->oklchFunction($positional),
-                'opacify',
-                'fade-in',
-                'transparentize',
-                'fade-out'               => $this->legacyAlphaAdjustment($name, $positional, $context),
-                'rgb'                    => $this->constructors->rgbFunction($positional, $named),
-                'rgba'                   => $this->constructors->rgbaFunction($positional, $named),
-                'same'                   => $this->functions->same($positional, $named),
-                'scale', 'scale-color'   => $this->functions->scaleColor($positional, $named),
-                'space'                  => $this->channelInspector->space($positional),
-                'to-gamut'               => $this->spaceConverter->toGamut($positional, $named),
-                'to-space'               => $this->spaceConverter->toSpace($positional),
-                default                  => throw new UnknownSassFunctionException('color', $name),
-            };
-        } finally {
-            $this->endBuiltinCall($previousDisplayName);
-        }
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     * @param array<string, AstNode> $named
-     */
-    private function colorCacheKey(string $name, array $positional, array $named): ?string
-    {
-        $parts = [$name];
-
-        foreach ($positional as $argument) {
-            $token = $this->cacheToken($argument);
-
-            if ($token === null) {
-                return null;
-            }
-
-            $parts[] = $token;
-        }
-
-        foreach ($named as $key => $argument) {
-            $token = $this->cacheToken($argument);
-
-            if ($token === null) {
-                return null;
-            }
-
-            $parts[] = $key . '=' . $token;
-        }
-
-        return implode('|', $parts);
-    }
-
-    private function cacheToken(AstNode $node): ?string
-    {
-        return match (true) {
-            $node instanceof NumberNode  => is_finite((float) $node->value)
-                ? 'n' . (string) $node->value . ':' . ($node->unit ?? '')
-                : null,
-            $node instanceof ColorNode   => 'c' . $node->value,
-            $node instanceof StringNode  => 's' . ($node->quoted ? 'q' : 'u') . $node->value,
-            $node instanceof BooleanNode => 'b' . ($node->value ? '1' : '0'),
-            $node instanceof NullNode    => 'x',
-            default                      => null,
-        };
-    }
-
-    private function isCacheableResult(AstNode $node): bool
-    {
-        return $node instanceof ColorNode
-            || $node instanceof NumberNode
-            || $node instanceof StringNode
-            || $node instanceof BooleanNode
-            || $node instanceof NullNode;
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     */
-    private function deprecatedChannelFunction(string $name, array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        return match ($name) {
-            'red', 'green', 'blue' => $this->channelInspector->deprecatedChannelValue(
-                $positional,
-                'rgb',
-                $name,
-                $name,
-                $context,
-            ),
-            'hue', 'saturation', 'lightness' => $this->channelInspector->deprecatedChannelValue(
-                $positional,
-                'hsl',
-                $name,
-                $name,
-                $context,
-            ),
-            'whiteness', 'blackness' => $this->channelInspector->deprecatedChannelValue(
-                $positional,
-                'hwb',
-                $name,
-                $name,
-                $context,
-            ),
-            default => throw new UnknownSassFunctionException('color', $name),
-        };
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     */
-    private function legacyAlphaAdjustment(string $name, array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        $direction = $name === 'opacify' || $name === 'fade-in' ? 1 : -1;
-
-        return $this->functions->adjustAlphaChannel($positional, $direction, $name, $context);
-    }
-
-    /**
-     * @param array<int, AstNode> $positional
-     */
-    private function legacyChannelAdjustment(string $name, array $positional, ?BuiltinCallContext $context): AstNode
-    {
-        [$channel, $direction, $allowCssDefer] = match ($name) {
-            'lighten'    => ['lightness', 1, false],
-            'darken'     => ['lightness', -1, false],
-            'saturate'   => ['saturation', 1, true],
-            'desaturate' => ['saturation', -1, true],
-            default      => throw new UnknownSassFunctionException('color', $name),
+        [$parameters, $required] = match (true) {
+            ! $legacy || $channelsOnly => [[$parameter], 1],
+            $count >= 3 => [match ($space) {
+                'rgb'   => ['red', 'green', 'blue', 'alpha'],
+                'hwb'   => ['hue', 'whiteness', 'blackness', 'alpha'],
+                default => ['hue', 'saturation', 'lightness', 'alpha'],
+            }, 3],
+            $count === 2 && $space === 'rgb' => [['color', 'alpha'], 2],
+            $count === 2 && $space === 'hsl' => [['hue', 'saturation'], 2],
+            default => [['channels'], 1],
         };
 
-        return $this->functions->adjustColorChannelByPercent(
-            $positional,
-            $channel,
-            $direction,
-            $name,
-            $allowCssDefer,
+        if (count($positional) > count($parameters)) {
+            throw InvalidColorChannelsException::constructorArguments(
+                count($positional),
+                count($parameters),
+            );
+        }
+
+        $arguments = [];
+        foreach ($parameters as $index => $slot) {
+            if (isset($positional[$index], $named[$slot])) {
+                throw InvalidColorChannelsException::duplicateArgument($slot);
+            }
+
+            $value = $positional[$index] ?? $named[$slot] ?? null;
+            if ($value === null && $index < $required) {
+                throw MissingFunctionArgumentsException::required(
+                    $this->builtinErrorContext($name),
+                    $slot,
+                );
+            }
+
+            if ($value !== null) {
+                $arguments[] = $value;
+            }
+
+            unset($named[$slot]);
+        }
+
+        if ($named !== []) {
+            throw InvalidColorChannelsException::unknownArgument(
+                (string) array_key_first($named),
+            );
+        }
+
+        /** @var non-empty-list<SassValue> $arguments The first parameter is always required. */
+        return $arguments;
+    }
+
+    private function rgbWithAlpha(string $name, SassValue $input, SassValue $alpha): SassValue
+    {
+        $channelsThatExpand = ['var', 'attr'];
+
+        $channels = new ColorConstructorArguments($this->schema, new ValueSerializer());
+
+        if (! $input instanceof SassColor) {
+            if (
+                ! $channels->isCall($input, $channelsThatExpand)
+                && ! $channels->isCall($alpha, $channelsThatExpand)
+            ) {
+                throw new MissingFunctionArgumentsException(
+                    $this->builtinErrorContext($name),
+                    'color arguments',
+                );
+            }
+
+            CssValueValidator::validateArguments([$input, $alpha]);
+
+            return new SassCssFunction($name, [$input, $alpha]);
+        }
+
+        if (! ColorChannelSchema::isLegacySpace($input->space)) {
+            throw new UnsupportedColorSpaceException(
+                $input->space,
+                $this->builtinCallReference($name),
+            );
+        }
+
+        $color = $input->toSpace('rgb');
+        if ($alpha instanceof SassCalculation
+            || ($alpha instanceof SassCssFunction && SassCalculation::isCalculationFunctionName(
+                $alpha->name,
+            ))
+            || $channels->isCall(
+                $alpha,
+                ['attr', 'calc', 'clamp', 'env', 'if', 'max', 'min', 'var'],
+            )
+        ) {
+            CssValueValidator::validateArguments([$alpha]);
+
+            return new SassCssFunction($name, [
+                new SassNumber($color->channels[0] ?? 0.0),
+                new SassNumber($color->channels[1] ?? 0.0),
+                new SassNumber($color->channels[2] ?? 0.0),
+                $alpha,
+            ]);
+        }
+
+        if (! $alpha instanceof SassNumber) {
+            throw new MissingFunctionArgumentsException(
+                $this->builtinErrorContext($name),
+                'number arguments',
+            );
+        }
+
+        $decoded = ColorChannelDecoder::decodeConstructor(
+            $alpha->value,
+            $alpha->unit,
+            'alpha',
+            'alpha',
+        );
+
+        return $color->change(['alpha' => ColorChannelDecoder::clamp($decoded, 1.0)]);
+    }
+
+    /**
+     * @param array<int, SassValue> $positional
+     * @param array<array-key, SassValue> $named
+     */
+    private function modify(string $name, array $positional, array $named): SassColor
+    {
+        if (count($positional) > 1) {
+            throw InvalidColorChannelsException::positionalArguments();
+        }
+
+        if (isset($named['color']) && isset($positional[0])) {
+            throw new DuplicateArgumentException('color');
+        }
+
+        $context = $this->builtinErrorContext($name);
+
+        $input = $positional[0]
+            ?? $named['color']
+            ?? throw MissingFunctionArgumentsException::required($context, 'color');
+
+        if (! $input instanceof SassColor) {
+            throw new MissingFunctionArgumentsException($context, 'color arguments');
+        }
+
+        $color     = $input;
+        $spaceName = $named['space'] ?? null;
+
+        if ($spaceName instanceof SassString && $spaceName->quoted) {
+            throw InvalidColorChannelsException::quotedSpace();
+        }
+
+        $requested = $this->optionalText($spaceName, $name);
+
+        unset($named['space'], $named['color']);
+
+        $space = (new ColorModifier())->resolveSpace(
+            $color->space,
+            array_map(strval(...), array_keys($named)),
+            $requested,
             $context,
         );
+
+        $mode = match ($name) {
+            'scale',
+            'scale-color'  => 'scale',
+            'change',
+            'change-color' => 'change',
+            default        => 'adjust',
+        };
+
+        $channels = [];
+        foreach ($named as $key => $value) {
+            $channel = strtolower((string) $key);
+            $index   = $this->schema->indexForSpace($space, $channel);
+
+            if ($index === null) {
+                throw new UnknownColorChannelException($space, $channel);
+            }
+
+            if (
+                $mode === 'change'
+                && $value instanceof SassString
+                && ! $value->quoted
+                && strtolower($value->value) === 'none'
+            ) {
+                $channels[$channel] = null;
+
+                continue;
+            }
+
+            if (! $value instanceof SassNumber) {
+                throw new MissingFunctionArgumentsException(
+                    $this->builtinErrorContext('color'),
+                    'number arguments',
+                );
+            }
+
+            $type = $index === 3
+                ? 'alpha'
+                : ColorChannelSchema::SPACE_CHANNEL_TYPES[$space][$index];
+
+            $channels[$channel] = ColorChannelDecoder::decodeModification(
+                $value->value,
+                $value->unit,
+                $type,
+                $channel,
+                $mode,
+                $space,
+            );
+        }
+
+        if ($mode === 'change') {
+            return $color->change($channels, $requested);
+        }
+
+        /** @var array<string, float> $channels Only change can store missing channels. */
+
+        return $mode === 'scale'
+            ? $color->scale($channels, $requested)
+            : $color->adjust($channels, $requested);
+    }
+
+    /** @param array<int, SassValue> $arguments */
+    private function mix(SassColor $left, SassColor $right, array $arguments): SassColor
+    {
+        $method = $arguments[3] ?? SassNull::instance();
+
+        [$space, $hue] = $method instanceof SassNull ? [null, null] : $this->mixMethod($method);
+
+        return $left->mix(
+            $right,
+            $this->optionalNumber(
+                $arguments[2] ?? null,
+                'mix',
+                50.0,
+            ),
+            $space,
+            $hue,
+        );
+    }
+
+    /** @return array{string, ?string} */
+    private function mixMethod(SassValue $method): array
+    {
+        if (
+            $method instanceof SassList
+            && (
+                $method->bracketed
+                || $method->separator !== 'space'
+            )
+        ) {
+            throw InvalidColorChannelsException::mixMethod();
+        }
+
+        $parts = [];
+        foreach ($method instanceof SassList ? $method->items : [$method] as $item) {
+            if (! $item instanceof SassString || $item->quoted) {
+                throw InvalidColorChannelsException::mixMethod();
+            }
+
+            foreach (explode(' ', strtolower(trim($item->value))) as $part) {
+                if ($part !== '') {
+                    $parts[] = $part;
+                }
+            }
+        }
+
+        return match (true) {
+            count($parts) === 1 => [$parts[0], null],
+            count($parts) === 3 && $parts[2] === 'hue' => [$parts[0], $parts[1]],
+            default => throw InvalidColorChannelsException::mixMethod(),
+        };
+    }
+
+    private function isLegacy(SassColor $value): bool
+    {
+        return ColorChannelSchema::isLegacySpace($value->space);
+    }
+
+    private function legacyAdjustment(
+        SassColor $color,
+        string $function,
+        string $channel,
+        SassValue $value,
+    ): SassColor {
+        $amount = $this->requireNumber($value, $function);
+        if ($channel === 'hue' && $value instanceof SassNumber) {
+            $amount = ColorChannelDecoder::decode($amount, $value->unit, 'hue');
+        }
+
+        if (in_array(
+            $function,
+            ['darken', 'desaturate', 'fade-out', 'transparentize'],
+            true,
+        )) {
+            $amount = -$amount;
+        }
+
+        $this->warnLegacyAdjustment($color, $function, $channel, $amount);
+
+        if (! $this->isLegacy($color)) {
+            return $color->adjust([$channel => $amount]);
+        }
+
+        [$channels, $alpha] = (new LegacyColorModifier())->adjust(
+            $color->space,
+            $color->channels,
+            $color->alpha,
+            $channel,
+            $amount,
+            $color->originSrgbChannels,
+        );
+
+        return new SassColor($color->space, $channels, $alpha);
+    }
+
+    private function deprecatedChannel(
+        SassColor $color,
+        string $channel,
+        ?string $space = null,
+    ): SassNumber {
+        $context = $this->activeBuiltinContext;
+
+        if (
+            $context !== null
+            && $context->logWarning !== null
+            && (
+                $space !== null
+                || $context->isGlobalBuiltinCall()
+            )
+        ) {
+            $source = (new ValueSerializer())->serialize($color);
+
+            $suggestion = 'color.channel(' . $source . ', "' . $channel . '"'
+                . ($space === null ? '' : ', $space: ' . $space) . ')';
+
+            $context->warnAboutDeprecatedBuiltinFunction(
+                $context->builtinDisplayName ?? $channel,
+                $suggestion,
+            );
+        }
+
+        $value = $color->channel($channel, $space);
+
+        return $space === 'rgb' ? new SassNumber(round($value->value)) : $value;
+    }
+
+    private function warnLegacyAdjustment(
+        SassColor $color,
+        string $function,
+        string $channel,
+        float $amount,
+    ): void {
+        $context = $this->activeBuiltinContext;
+        if ($context === null || $context->logWarning === null) {
+            return;
+        }
+
+        $serializer = new ValueSerializer();
+        $source     = $serializer->serialize($color);
+
+        $unit = match ($channel) {
+            'alpha' => null,
+            'hue'   => 'deg',
+            default => '%',
+        };
+
+        $text   = $serializer->serialize(new SassNumber($amount, $unit));
+        $adjust = "color.adjust($source, \$$channel: $text)";
+
+        if ($channel === 'hue') {
+            $context->warnAboutDeprecatedBuiltinFunction(
+                $context->builtinDisplayName ?? $function,
+                $adjust,
+            );
+
+            return;
+        }
+
+        $max     = $channel === 'alpha' ? 1.0 : 100.0;
+        $current = $color->alpha ?? 0.0;
+
+        if ($channel !== 'alpha') {
+            $rgb = $color->toSpace('rgb');
+
+            $hsl = (new ModelConverter())->rgbToHslColor(
+                RgbChannelScale::toNormalized(new RgbColor(
+                    $rgb->channels[0] ?? 0.0,
+                    $rgb->channels[1] ?? 0.0,
+                    $rgb->channels[2] ?? 0.0,
+                    $rgb->alpha ?? 0.0,
+                ), ),
+            );
+
+            $current = $channel === 'lightness' ? $hsl->lValue() : $hsl->sValue();
+        }
+
+        $remaining = $amount < 0.0 ? $current : $max - $current;
+
+        $scale = abs($remaining) < 0.000001
+            ? 0.0
+            : min(100.0, abs($amount) / $remaining * 100.0);
+
+        $scale = $amount < 0.0 ? -$scale : $scale;
+
+        $text = $serializer->serialize(new SassNumber($scale, '%'));
+
+        $context->warnAboutDeprecatedBuiltinFunction(
+            $context->builtinDisplayName ?? $function,
+            "color.scale($source, \$$channel: $text), or " . $adjust,
+            true,
+        );
+    }
+
+    private function hex(SassColor $color): SassString
+    {
+        $rgb = $color->toSpace('rgb');
+
+        return new SassString(sprintf(
+            '#%02X%02X%02X%02X',
+            (int) round(255.0 * ($rgb->alpha ?? 0.0)),
+            (int) round($rgb->channels[0] ?? 0.0),
+            (int) round($rgb->channels[1] ?? 0.0),
+            (int) round($rgb->channels[2] ?? 0.0),
+        ));
+    }
+
+    private function requireColor(SassValue $value, string $function): SassColor
+    {
+        if ($value instanceof SassColor) {
+            return $value;
+        }
+
+        $color = $value instanceof SassString && ! $value->quoted
+            ? $this->colors->fromLiteral($value->value)
+            : null;
+
+        return $color ?? throw new MissingFunctionArgumentsException(
+            $this->builtinCallReference($function),
+            'color arguments',
+        );
+    }
+
+    private function toSpace(SassColor $color, SassValue $argument): SassColor
+    {
+        $space = ColorChannelSchema::canonicalSpace($this->requireText($argument, 'to-space'));
+        if (! isset(ColorChannelSchema::SPACE_CHANNEL_TYPES[$space])) {
+            throw new UnsupportedColorSpaceException(
+                $space,
+                $this->builtinCallReference('to-space'),
+            );
+        }
+
+        return $color->toSpace($space);
+    }
+
+    private function requireText(SassValue $value, string $function): string
+    {
+        if (! $value instanceof SassString) {
+            throw new InvalidArgumentTypeException(
+                $this->builtinErrorContext($function),
+                'string',
+                $value::class,
+            );
+        }
+
+        return $value->value;
+    }
+
+    private function optionalText(?SassValue $value, string $function): ?string
+    {
+        return $value === null ? null : $this->requireText($value, $function);
+    }
+
+    private function requireNumber(SassValue $value, string $function): float
+    {
+        if (! $value instanceof SassNumber) {
+            throw new MissingFunctionArgumentsException(
+                $this->builtinErrorContext($function),
+                'number arguments',
+            );
+        }
+
+        return (float) $value->value;
+    }
+
+    private function optionalNumber(?SassValue $value, string $function, float $default): float
+    {
+        return $value === null ? $default : $this->requireNumber($value, $function);
     }
 }

@@ -22,14 +22,4 @@ final class OutputState
         $this->extends  = new ExtendsState();
         $this->deferral = new DeferralState();
     }
-
-    public function reset(): void
-    {
-        $this->cssImports         = [];
-        $this->hoistCssImports    = false;
-        $this->nestedPropertyName = null;
-
-        $this->extends->reset();
-        $this->deferral->reset();
-    }
 }

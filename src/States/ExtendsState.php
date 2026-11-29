@@ -8,9 +8,9 @@ namespace Bugo\SCSS\States;
  * @phpstan-type ExtendsBox array{
  *     rawParts: array<int, string>,
  *     selectors: array<int, string>,
- *     breaks: array<int, bool>,
+ *     lineBreaks: array<string, true>,
+ *     originalLineBreaks: array<string, bool>,
  *     originals: array<int, string>,
- *     originalBreaks?: array<string, bool>,
  *     context: string
  * }
  * @phpstan-type ExtendsScope array{
@@ -23,9 +23,9 @@ namespace Bugo\SCSS\States;
  * @psalm-type ExtendsBox=array{
  *     rawParts: array<int, string>,
  *     selectors: array<int, string>,
- *     breaks: array<int, bool>,
+ *     lineBreaks: array<string, true>,
+ *     originalLineBreaks: array<string, bool>,
  *     originals: array<int, string>,
- *     originalBreaks?: array<string, bool>,
  *     context: string
  * }
  * @psalm-type ExtendsScope=array{
@@ -55,7 +55,7 @@ final class ExtendsState
      *     boxId: int,
      *     rawParts: array<int, string>,
      *     resolvedParts: array<int, string>,
-     *     lineBreaks?: array<string, bool>,
+     *     lineBreaks: array<string, bool>,
      *     context: string
      * }|array{
      *     type: 'extend',
@@ -172,14 +172,5 @@ final class ExtendsState
         $this->extendSequence   = 0;
         $this->boxes            = [];
         $this->orderedExtends   = null;
-    }
-
-    public function reset(): void
-    {
-        $this->resetCollection();
-
-        $this->moduleScopes       = [];
-        $this->moduleScopesImport = [];
-        $this->orderedExtends     = null;
     }
 }

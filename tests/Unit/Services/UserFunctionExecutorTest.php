@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\ArgumentNode;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\EachNode;
 use Bugo\SCSS\Nodes\ElseIfNode;
@@ -28,29 +26,37 @@ use Bugo\SCSS\Services\EachLoopBinderInterface;
 use Bugo\SCSS\Services\LoopIterator;
 use Bugo\SCSS\Services\UserFunctionExecutor;
 use Bugo\SCSS\Services\VariableDeclarationApplierInterface;
+use Bugo\SCSS\States\CallableDepth;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNumber;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SassValue;
 use Tests\Support\RuntimeFactory;
 
 describe('UserFunctionExecutor', function () {
     beforeEach(function () {
         $this->diagnostics = [];
 
-        $evaluateValue = function (AstNode $node, Environment $env): AstNode {
+        $evaluateValue = function (AstNode $node, Environment $env): SassValue {
             if ($node instanceof VariableReferenceNode) {
-                $resolved = $env->getCurrentScope()->getAstVariable($node->name);
+                $resolved = $env->getCurrentScope()->findVariableEntry($node->name)?->value;
 
-                return $resolved ?? new StringNode('');
+                return $resolved ?? new SassString('');
             }
 
-            return $node;
+            return (new \Bugo\SCSS\Values\ValueFactory())->fromAst($node);
         };
 
+        $callDepth = new CallableDepth();
+
         $this->executor = new UserFunctionExecutor(
+            static fn(): CallableDepth => $callDepth,
             RuntimeFactory::createRuntime()->condition(),
             new CallableParameterBinder(),
             new class ($evaluateValue) implements AstValueEvaluatorInterface {
                 public function __construct(private readonly Closure $evaluateValue) {}
 
-                public function evaluate(AstNode $node, Environment $env): AstNode
+                public function evaluate(AstNode $node, Environment $env): SassValue
                 {
                     return ($this->evaluateValue)($node, $env);
                 }
@@ -62,20 +68,25 @@ describe('UserFunctionExecutor', function () {
                 }
             },
             new class implements EachLoopBinderInterface {
-                public function items(AstNode $iterableValue): array
+                public function items(SassValue $iterableValue): array
                 {
-                    return $iterableValue instanceof ListNode ? $iterableValue->items : [$iterableValue];
+                    return $iterableValue instanceof SassList ? $iterableValue->items : [
+                        $iterableValue,
+                    ];
                 }
 
-                public function assign(array $variables, AstNode $item, Environment $env): void
-                {
+                public function assign(
+                    array $variables,
+                    SassValue $item,
+                    Environment $env,
+                ): void {
                     $env->getCurrentScope()->setVariable($variables[0] ?? 'item', $item);
                 }
             },
             new class ($evaluateValue) implements AstValueEvaluatorInterface {
                 public function __construct(private readonly Closure $evaluateValue) {}
 
-                public function evaluate(AstNode $node, Environment $env): AstNode
+                public function evaluate(AstNode $node, Environment $env): SassValue
                 {
                     return ($this->evaluateValue)($node, $env);
                 }
@@ -83,8 +94,12 @@ describe('UserFunctionExecutor', function () {
             new class ($this) implements DiagnosticDirectiveHandlerInterface {
                 public function __construct(private readonly object $testCase) {}
 
-                public function handle(DiagnosticType $type, AstNode $message, Environment $env, ?AstNode $statement = null): void
-                {
+                public function handle(
+                    DiagnosticType $type,
+                    AstNode $message,
+                    Environment $env,
+                    ?AstNode $statement = null,
+                ): void {
                     $this->testCase->diagnostics[] = $type->directive();
                 }
             },
@@ -94,47 +109,99 @@ describe('UserFunctionExecutor', function () {
 
     it('returns from each loops when the body yields a result', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new EachNode(['item'], new ListNode([new StringNode('a')]), [
-                new ReturnNode(new StringNode('done')),
-            ]),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new EachNode(
+                    ['item'],
+                    new ListNode([new StringNode('a')]),
+                    [
+                        new ReturnNode(new StringNode('done')),
+                    ],
+                ),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $result = $this->executor->executeDefinition('each-fn', $function, [], [], $env);
+        $result = $this->executor->executeDefinition(
+            'each-fn',
+            $function,
+            [],
+            [],
+            $env,
+        );
 
-        expect($result)->toBeInstanceOf(StringNode::class);
+        expect($result)->toBeInstanceOf(SassString::class);
 
-        if (! $result instanceof StringNode) {
-            throw new RuntimeException('Expected result to be StringNode.');
+        if (! $result instanceof SassString) {
+            throw new RuntimeException('Expected result to be SassString.');
         }
 
         expect($result->value)->toBe('done');
     });
 
-    it('adjusts exclusive for-loop upper bounds and throws after too many iterations', function () {
-        $env = new Environment();
-        $function = new CallableDefinition([], [
-            new ForNode('i', new NumberNode(1), new NumberNode(10002), false, []),
-        ], $env->getCurrentScope(), 1);
+    it(
+        'adjusts exclusive for-loop upper bounds and throws after too many iterations',
+        function () {
+            $env = new Environment();
+            $function = new CallableDefinition(
+                [],
+                [
+                    new ForNode(
+                        'i',
+                        new NumberNode(1),
+                        new NumberNode(10002),
+                        false,
+                        [],
+                    ),
+                ],
+                $env->getCurrentScope(),
+                1,
+            );
 
-        expect(fn() => $this->executor->executeDefinition('for-fn', $function, [], [], $env))
-            ->toThrow(MaxIterationsExceededException::class);
-    });
+            expect(fn() => $this->executor->executeDefinition(
+                'for-fn',
+                $function,
+                [],
+                [],
+                $env,
+            ), )
+                ->toThrow(MaxIterationsExceededException::class);
+        },
+    );
 
     it('returns from for loops when the body yields a result', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new ForNode('i', new NumberNode(1), new NumberNode(2), true, [
-                new ReturnNode(new StringNode('loop-result')),
-            ]),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new ForNode(
+                    'i',
+                    new NumberNode(1),
+                    new NumberNode(2),
+                    true,
+                    [
+                        new ReturnNode(new StringNode('loop-result')),
+                    ],
+                ),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $result = $this->executor->executeDefinition('for-return', $function, [], [], $env);
+        $result = $this->executor->executeDefinition(
+            'for-return',
+            $function,
+            [],
+            [],
+            $env,
+        );
 
-        expect($result)->toBeInstanceOf(StringNode::class);
+        expect($result)->toBeInstanceOf(SassString::class);
 
-        if (! $result instanceof StringNode) {
-            throw new RuntimeException('Expected result to be StringNode.');
+        if (! $result instanceof SassString) {
+            throw new RuntimeException('Expected result to be SassString.');
         }
 
         expect($result->value)->toBe('loop-result');
@@ -142,18 +209,35 @@ describe('UserFunctionExecutor', function () {
 
     it('preserves units in for-loop variable', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new ForNode('i', new NumberNode(1, 'px'), new NumberNode(3, 'px'), true, [
-                new ReturnNode(new VariableReferenceNode('i')),
-            ]),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new ForNode(
+                    'i',
+                    new NumberNode(1, 'px'),
+                    new NumberNode(3, 'px'),
+                    true,
+                    [
+                        new ReturnNode(new VariableReferenceNode('i')),
+                    ],
+                ),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $result = $this->executor->executeDefinition('for-units', $function, [], [], $env);
+        $result = $this->executor->executeDefinition(
+            'for-units',
+            $function,
+            [],
+            [],
+            $env,
+        );
 
-        expect($result)->toBeInstanceOf(NumberNode::class);
+        expect($result)->toBeInstanceOf(SassNumber::class);
 
-        if (! $result instanceof NumberNode) {
-            throw new RuntimeException('Expected result to be NumberNode.');
+        if (! $result instanceof SassNumber) {
+            throw new RuntimeException('Expected result to be SassNumber.');
         }
 
         expect($result->value)->toBe(1)
@@ -162,9 +246,14 @@ describe('UserFunctionExecutor', function () {
 
     it('throws after too many while-loop iterations', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new WhileNode('true', []),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new WhileNode('true', []),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
         expect(fn() => $this->executor->executeDefinition('while-fn', $function, [], [], $env))
             ->toThrow(MaxIterationsExceededException::class);
@@ -172,18 +261,27 @@ describe('UserFunctionExecutor', function () {
 
     it('returns from while loops when the body yields a result', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new WhileNode('true', [
-                new ReturnNode(new StringNode('while-result')),
-            ]),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new WhileNode('true', [new ReturnNode(new StringNode('while-result'))]),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $result = $this->executor->executeDefinition('while-return', $function, [], [], $env);
+        $result = $this->executor->executeDefinition(
+            'while-return',
+            $function,
+            [],
+            [],
+            $env,
+        );
 
-        expect($result)->toBeInstanceOf(StringNode::class);
+        expect($result)->toBeInstanceOf(SassString::class);
 
-        if (! $result instanceof StringNode) {
-            throw new RuntimeException('Expected result to be StringNode.');
+        if (! $result instanceof SassString) {
+            throw new RuntimeException('Expected result to be SassString.');
         }
 
         expect($result->value)->toBe('while-result');
@@ -191,18 +289,29 @@ describe('UserFunctionExecutor', function () {
 
     it('handles warn and error diagnostics inside user function bodies', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new WarnNode(new StringNode('careful')),
-            new ErrorNode(new StringNode('fatal')),
-            new ReturnNode(new StringNode('done')),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new WarnNode(new StringNode('careful')),
+                new ErrorNode(new StringNode('fatal')),
+                new ReturnNode(new StringNode('done')),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $result = $this->executor->executeDefinition('diag-fn', $function, [], [], $env);
+        $result = $this->executor->executeDefinition(
+            'diag-fn',
+            $function,
+            [],
+            [],
+            $env,
+        );
 
-        expect($result)->toBeInstanceOf(StringNode::class);
+        expect($result)->toBeInstanceOf(SassString::class);
 
-        if (! $result instanceof StringNode) {
-            throw new RuntimeException('Expected result to be StringNode.');
+        if (! $result instanceof SassString) {
+            throw new RuntimeException('Expected result to be SassString.');
         }
 
         expect($this->diagnostics)->toBe(['warn', 'error']);
@@ -210,20 +319,35 @@ describe('UserFunctionExecutor', function () {
 
     it('returns from executed else-if branches', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new IfNode('false', [], [
-                new ElseIfNode('true', [
-                    new ReturnNode(new StringNode('elseif-result')),
-                ]),
-            ]),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new IfNode(
+                    'false',
+                    [],
+                    [
+                        new ElseIfNode('true', [
+                            new ReturnNode(new StringNode('elseif-result')),
+                        ]),
+                    ],
+                ),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $result = $this->executor->executeDefinition('if-fn', $function, [], [], $env);
+        $result = $this->executor->executeDefinition(
+            'if-fn',
+            $function,
+            [],
+            [],
+            $env,
+        );
 
-        expect($result)->toBeInstanceOf(StringNode::class);
+        expect($result)->toBeInstanceOf(SassString::class);
 
-        if (! $result instanceof StringNode) {
-            throw new RuntimeException('Expected result to be StringNode.');
+        if (! $result instanceof SassString) {
+            throw new RuntimeException('Expected result to be SassString.');
         }
 
         expect($result->value)->toBe('elseif-result');
@@ -231,74 +355,72 @@ describe('UserFunctionExecutor', function () {
 
     it('skips else body after executing a non-returning else-if branch', function () {
         $env = new Environment();
-        $function = new CallableDefinition([], [
-            new IfNode('false', [], [
-                new ElseIfNode('true', [
-                    new WarnNode(new StringNode('elseif-warn')),
-                ]),
-            ], [
-                new ReturnNode(new StringNode('else-result')),
-            ]),
-            new ReturnNode(new StringNode('after-if')),
-        ], $env->getCurrentScope(), 1);
+        $function = new CallableDefinition(
+            [],
+            [
+                new IfNode(
+                    'false',
+                    [],
+                    [
+                        new ElseIfNode('true', [new WarnNode(new StringNode('elseif-warn'))]),
+                    ],
+                    [new ReturnNode(new StringNode('else-result'))],
+                ),
+                new ReturnNode(new StringNode('after-if')),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $result = $this->executor->executeDefinition('if-elseif-continue', $function, [], [], $env);
+        $result = $this->executor->executeDefinition(
+            'if-elseif-continue',
+            $function,
+            [],
+            [],
+            $env,
+        );
 
-        expect($result)->toBeInstanceOf(StringNode::class);
+        expect($result)->toBeInstanceOf(SassString::class);
 
-        if (! $result instanceof StringNode) {
-            throw new RuntimeException('Expected result to be StringNode.');
+        if (! $result instanceof SassString) {
+            throw new RuntimeException('Expected result to be SassString.');
         }
 
         expect($result->value)->toBe('after-if')
             ->and($this->diagnostics)->toBe(['warn']);
     });
 
-    it('builds rest argument lists using only unmatched named arguments', function () {
-        $env   = new Environment();
-        $scope = $env->getCurrentScope();
+    it('uses zero as loop boundary when evaluated bounds are not numbers', function () {
+        $env = new Environment();
+        $function = new CallableDefinition(
+            [],
+            [
+                new ForNode(
+                    'i',
+                    new StringNode('oops'),
+                    new NumberNode(0),
+                    true,
+                    [
+                        new ReturnNode(new VariableReferenceNode('i')),
+                    ],
+                ),
+            ],
+            $env->getCurrentScope(),
+            1,
+        );
 
-        $this->executor->bindParametersToCurrentScope(
-            [
-                new ArgumentNode('first'),
-                new ArgumentNode('rest', rest: true),
-            ],
-            [new StringNode('positional'), new StringNode('tail')],
-            [
-                'first' => new StringNode('named-first'),
-                'extra' => new StringNode('named-extra'),
-            ],
-            $scope,
+        $result = $this->executor->executeDefinition(
+            'fallback-boundary',
+            $function,
+            [],
+            [],
             $env,
         );
 
-        $rest = $scope->getAstVariable('rest');
+        expect($result)->toBeInstanceOf(SassNumber::class);
 
-        expect($rest)->toBeInstanceOf(ArgumentListNode::class);
-
-        if (! $rest instanceof ArgumentListNode) {
-            throw new RuntimeException('Expected rest value to be ArgumentListNode.');
-        }
-
-        expect($rest->items)->toHaveCount(1)
-            ->and($rest->keywords)->toHaveKey('extra')
-            ->and($rest->keywords)->not->toHaveKey('first');
-    });
-
-    it('uses zero as loop boundary when evaluated bounds are not numbers', function () {
-        $env = new Environment();
-        $function = new CallableDefinition([], [
-            new ForNode('i', new StringNode('oops'), new NumberNode(0), true, [
-                new ReturnNode(new VariableReferenceNode('i')),
-            ]),
-        ], $env->getCurrentScope(), 1);
-
-        $result = $this->executor->executeDefinition('fallback-boundary', $function, [], [], $env);
-
-        expect($result)->toBeInstanceOf(NumberNode::class);
-
-        if (! $result instanceof NumberNode) {
-            throw new RuntimeException('Expected result to be NumberNode.');
+        if (! $result instanceof SassNumber) {
+            throw new RuntimeException('Expected result to be SassNumber.');
         }
 
         expect($result->value)->toBe(0);

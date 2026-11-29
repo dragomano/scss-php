@@ -6,20 +6,26 @@ namespace Bugo\SCSS\States;
 
 use Bugo\SCSS\LoadedFile;
 use Bugo\SCSS\Nodes\RootNode;
+use Bugo\SCSS\Output\OutputChunk;
+use Bugo\SCSS\Runtime\ConfigurationIdentity;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Values\SassValue;
 
 final class ModuleState
 {
+    /** @var list<array{target: Scope, exports: Scope|null}> */
+    public array $inlineForwardContexts = [];
+
     /** @var array<string, LoadedModule> */
     private array $loadedModules = [];
 
-    /** @var array<string, string> */
-    private array $idToNamespace = [];
+    /** @var array<string, LoadedModule> */
+    private array $modulesById = [];
 
     /** @var array<string, LoadedModule> */
     public array $importedModules = [];
 
-    /** @var array<string, array{id?: string, scope: Scope, css: string}> */
+    /** @var array<string, array{id?: string, scope: Scope, css: OutputChunk}> */
     public array $forwardedModules = [];
 
     /** @var array<string, bool> */
@@ -36,8 +42,6 @@ final class ModuleState
 
     public int $importEvaluationDepth = 0;
 
-    public int $callDepth = 0;
-
     public bool $hasUseDirective = false;
 
     /** @var array<string, bool> */
@@ -51,9 +55,11 @@ final class ModuleState
 
     public string $currentModuleId = '';
 
+    public ?string $importDirectory = null;
+
     public string $currentImportRoot = '';
 
-    /** @var array<string, array<string, string>> */
+    /** @var array<string, array<string, OutputChunk>> */
     public array $branchModuleCss = [];
 
     /** @var array<string, array<string, bool>> */
@@ -71,12 +77,27 @@ final class ModuleState
 
     public int $branchSessionDepth = 0;
 
-    public function registerModule(string $namespace, string $id, Scope $scope, string $css): void
-    {
-        $module = new LoadedModule($id, $scope, $css);
+    private ?ConfigurationIdentity $configurationIdentity = null;
 
-        $this->loadedModules[$namespace] = $module;
-        $this->idToNamespace[$id]        = $namespace;
+    /** @param array<string, SassValue> $configuration */
+    public function forwardCacheKey(string $path, array $configuration): string
+    {
+        if ($configuration === []) {
+            return $path;
+        }
+
+        $this->configurationIdentity ??= new ConfigurationIdentity();
+
+        return $path . "\0" . $this->configurationIdentity->key($configuration);
+    }
+
+    public function registerModule(
+        string $namespace,
+        string $id,
+        Scope $scope,
+        OutputChunk $css,
+    ): void {
+        $this->addByNamespace($namespace, new LoadedModule($id, $scope, $css));
     }
 
     public function getByNamespace(string $namespace): ?LoadedModule
@@ -86,14 +107,12 @@ final class ModuleState
 
     public function getById(string $id): ?LoadedModule
     {
-        $namespace = $this->idToNamespace[$id] ?? null;
-
-        return $namespace !== null ? ($this->loadedModules[$namespace] ?? null) : null;
+        return $this->modulesById[$id] ?? null;
     }
 
     public function findByScope(Scope $scope): ?LoadedModule
     {
-        foreach ($this->loadedModules as $module) {
+        foreach ($this->modulesById as $module) {
             if ($module->scope === $scope) {
                 return $module;
             }
@@ -109,12 +128,22 @@ final class ModuleState
 
     public function addByNamespace(string $namespace, LoadedModule $module): void
     {
-        $this->loadedModules[$namespace]  = $module;
-        $this->idToNamespace[$module->id] = $namespace;
+        $this->loadedModules[$namespace] = $module;
+        $this->addById($module);
     }
 
-    public function prefetchModule(string $parentId, string $url, string $path, string $content, RootNode $ast): void
+    public function addById(LoadedModule $module): void
     {
+        $this->modulesById[$module->id] = $module;
+    }
+
+    public function prefetchModule(
+        string $parentId,
+        string $url,
+        string $path,
+        string $content,
+        RootNode $ast,
+    ): void {
         $this->prefetchedFiles[$parentId . "\0" . $url] = new LoadedFile($path, $content);
 
         $this->prefetchedAsts[$path] = $ast;
@@ -156,30 +185,5 @@ final class ModuleState
         $this->emittedForwardCss = $snapshot['forward'];
         $this->emittedUseCss     = $snapshot['use'];
         $this->emittedModuleCss  = $snapshot['module'];
-    }
-
-    public function reset(): void
-    {
-        $this->loadedModules         = [];
-        $this->idToNamespace         = [];
-        $this->importedModules       = [];
-        $this->forwardedModules      = [];
-        $this->emittedForwardCss     = [];
-        $this->emittedUseCss         = [];
-        $this->emittedModuleCss      = [];
-        $this->anonymousUseModules   = [];
-        $this->importEvaluationDepth = 0;
-        $this->callDepth             = 0;
-        $this->loadingFiles          = [];
-        $this->hasUseDirective       = false;
-        $this->prefetchedFiles       = [];
-        $this->prefetchedAsts        = [];
-        $this->currentModuleId       = '';
-        $this->currentImportRoot     = '';
-        $this->branchModuleCss       = [];
-        $this->branchCompileFiles    = [];
-        $this->branchEmittedCss      = [];
-        $this->importEmittedSnapshot = null;
-        $this->branchSessionDepth    = 0;
     }
 }

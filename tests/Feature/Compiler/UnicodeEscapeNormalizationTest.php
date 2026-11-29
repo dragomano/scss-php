@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 
 describe('Unicode escape normalization', function () {
-    it('replaces invalid escapes in identifiers hashes and interpolations', function () {
+    it('replaces invalid escapes in identifiers, hashes, and interpolations', function () {
         $source = <<<'SCSS'
         $value: \0xyz;
         a {
@@ -55,6 +55,27 @@ describe('Unicode escape normalization', function () {
           interpolated: \0 ;
           tab: \9 ;
           newline: \a ;
+        }
+        CSS;
+
+        expect((new Compiler())->compileString($source))->toEqualCss($expected);
+    });
+
+    it('serializes the highest Unicode code points as escapes', function () {
+        $source = <<<'SCSS'
+        @use 'sass:string';
+        a {
+          quoted: '\10FFFFa';
+          unquoted: string.unquote('\10FFFE');
+          interpolated: #{'\10FFFF'};
+        }
+        SCSS;
+
+        $expected = /** @lang text */ <<<'CSS'
+        a {
+          quoted: "\10ffff a";
+          unquoted: \10fffe;
+          interpolated: \10ffff;
         }
         CSS;
 

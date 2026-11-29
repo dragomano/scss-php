@@ -18,11 +18,18 @@ use Bugo\SCSS\Nodes\NullNode;
 use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Runtime\AtRuleContextEntry;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
+use Bugo\SCSS\Services\DeclarationValueEvaluator;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
-use Bugo\SCSS\Services\Text;
+use Bugo\SCSS\Services\VariableResolver;
+use Bugo\SCSS\Values\NamedColorCompressor;
+use Bugo\SCSS\Values\SassColor;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassString;
+use Bugo\SCSS\Values\SlashList;
 
 use function array_key_last;
 use function array_map;
@@ -30,7 +37,6 @@ use function array_slice;
 use function explode;
 use function implode;
 use function in_array;
-use function is_array;
 use function ltrim;
 use function max;
 use function min;
@@ -45,20 +51,27 @@ use function trim;
 final readonly class DeclarationNodeHandler
 {
     public function __construct(
-        private Evaluator $evaluation,
+        private DeclarationValueEvaluator $declarationValues,
         private Render $render,
-        private Text $text,
+        private Interpolation $interpolation,
+        private ArithmeticListEvaluatorInterface $arithmeticLists,
+        private NamedColorCompressor $colors,
+        private VariableResolver $variables,
     ) {}
 
     public function handle(DeclarationNode $node, TraversalContext $ctx): string
     {
         if ($this->shouldRejectBareDeclarationInCurrentContext($ctx)) {
-            throw new SassErrorException('Expected identifier.', sourceLine: $node->line, sourceColumn: $node->column);
+            throw new SassErrorException(
+                'Expected identifier.',
+                sourceLine: $node->line,
+                sourceColumn: $node->column,
+            );
         }
 
         $prefix   = $this->render->indentPrefix($ctx->indent);
         $property = str_contains($node->property, '#{')
-            ? $this->text->interpolateText($node->property, $ctx->env)
+            ? $this->interpolation->interpolateText($node->property, $ctx->env, $node)
             : $node->property;
 
         $nestedPropertyName = $this->render->outputState()->nestedPropertyName;
@@ -72,13 +85,13 @@ final readonly class DeclarationNodeHandler
             && strtolower($property) === 'result'
         ) {
             if (str_contains($node->property, '#{')) {
-                $evaluatedValue = $this->evaluation->evaluateDeclarationValue(
+                $evaluatedValue = $this->declarationValues->evaluateDeclarationValue(
                     $node->value,
                     $property,
                     $ctx->env,
                 );
 
-                $value = $this->evaluation->format($evaluatedValue, $ctx->env);
+                $value = $this->render->formatValue($evaluatedValue);
 
                 return $prefix . $property . ': ' . $value . ';';
             }
@@ -86,7 +99,7 @@ final readonly class DeclarationNodeHandler
             $value = $this->formatRawCssValue($node->value);
 
             if (str_contains($value, '#{')) {
-                $value = $this->text->interpolateText($value, $ctx->env);
+                $value = $this->interpolation->interpolateText($value, $ctx->env, $node->value);
             }
 
             return $prefix . $property . ': ' . $value . ';';
@@ -98,10 +111,14 @@ final readonly class DeclarationNodeHandler
         }
 
         if (str_starts_with($property, '--') && $node->value instanceof StringNode) {
-            $value = $this->reindentCustomPropertyValue($node->value->value, $node->column - 1, $prefix);
+            $value = $this->reindentCustomPropertyValue(
+                $node->value->value,
+                $node->layoutColumn() - 1,
+                $prefix,
+            );
 
             if (str_contains($value, '#{')) {
-                $value = $this->text->interpolateText($value, $ctx->env);
+                $value = $this->interpolation->interpolateText($value, $ctx->env, $node->value);
             }
 
             $important = $node->important ? ' !important' : '';
@@ -113,82 +130,64 @@ final readonly class DeclarationNodeHandler
                 $value     = ltrim($value);
             }
 
-            return $prefix . $property . ':' . $separator . $value . $important . $semicolon;
+            return $prefix . $property . ':' . $separator . $this->render->preserveCssFragment(
+                $value,
+            ) . $important . $semicolon;
         }
 
-        $evaluatedValue = $this->evaluation->evaluateDeclarationValue($node->value, $property, $ctx->env);
+        $evaluatedValue = $this->declarationValues->evaluateDeclarationValue(
+            $node->value,
+            $property,
+            $ctx->env,
+        );
 
-        $valueOrigin = null;
-        if ($this->render->collectSourceMappings()
-            && $node->value instanceof VariableReferenceNode
-            && ($evaluatedValue instanceof StringNode || $evaluatedValue instanceof ColorNode)
-            && $evaluatedValue->line > 0
+        if ($evaluatedValue instanceof SassList
+            && (! $this->declarationValues->shouldUseCompactSlashSpacing($property)
+                || ! $this->containsReadySlash($evaluatedValue))
         ) {
-            $valueOrigin = $evaluatedValue;
+            $evaluatedValue = $this->arithmeticLists->evaluate(
+                $evaluatedValue,
+                false,
+                $ctx->env,
+            ) ?? $evaluatedValue;
         }
 
-        if (
-            $evaluatedValue instanceof ListNode
-            && ! (
-                $this->evaluation->shouldUseCompactSlashSpacing($property)
-                && $this->evaluation->containsSlashToken($evaluatedValue)
-            )
-        ) {
-            $strictArithmetic = $this->evaluation->evaluateArithmeticList($evaluatedValue, false, $ctx->env);
-
-            if ($strictArithmetic instanceof AstNode) {
-                $evaluatedValue = $strictArithmetic;
-            }
-        }
-
-        if ($this->evaluation->isSassNullValue($evaluatedValue)) {
+        if ($evaluatedValue instanceof SassNull) {
             return '';
         }
 
-        if ($this->evaluation->shouldCompressNamedColorForProperty($property)) {
-            $evaluatedValue = $this->evaluation->compressNamedColorsForOutput($evaluatedValue);
+        if ($this->declarationValues->shouldCompressNamedColorForProperty($property)) {
+            $evaluatedValue = $this->colors->compress($evaluatedValue);
         }
 
-        $formattedValue = null;
-
-        $reparsedValue = ! $evaluatedValue instanceof StringNode
-            ? $this->evaluation->tryEvaluateFormattedDeclarationExpression(
-                $property,
-                $evaluatedValue,
-                $ctx->env,
-                $formattedValue,
-            )
-            : null;
-
-        if ($reparsedValue instanceof AstNode) {
-            $evaluatedValue = $reparsedValue;
-        }
-
-        $val = $reparsedValue === null && $formattedValue !== null
-            ? $formattedValue
-            : $this->evaluation->format($evaluatedValue, $ctx->env);
-        $val = $this->evaluation->normalizeDeclarationSlashSpacing($property, $val);
-
-        if (str_contains($val, '#{')) {
-            $val = $this->text->interpolateText($val, $ctx->env);
-        }
+        $val = $this->render->formatValue($evaluatedValue);
+        $val = $this->declarationValues->normalizeDeclarationSlashSpacing($property, $val);
 
         $important = $node->important ? ' !important' : '';
 
-        if ($valueOrigin !== null) {
-            $this->render->addPendingValueMapping(
-                strlen($prefix . $property . ': '),
-                $valueOrigin->line,
-                $valueOrigin->column,
-                $node,
-            );
+        if (
+            $this->render->collectSourceMappings()
+            && $node->value instanceof VariableReferenceNode
+            && (
+                $evaluatedValue instanceof SassString
+                || $evaluatedValue instanceof SassColor
+            )
+        ) {
+            $position = $this->variables->sourcePosition($node->value->name, $ctx->env);
+            if ($position !== null) {
+                $this->render->addPendingValueMapping(
+                    strlen($prefix . $property . ': '),
+                    $position,
+                    $node,
+                );
+            }
         }
 
         if (
             $important === ''
             && (
                 $val === ''
-                || ($val === '()' && $evaluatedValue instanceof ListNode)
+                || ($val === '()' && $evaluatedValue instanceof SassList)
             )
         ) {
             return '';
@@ -197,8 +196,22 @@ final readonly class DeclarationNodeHandler
         return $prefix . $property . ': ' . $val . $important . ';';
     }
 
-    private function reindentCustomPropertyValue(string $value, int $propertyColumn, string $prefix): string
+    private function containsReadySlash(SassList $list): bool
     {
+        foreach ($list->items as $item) {
+            if (SlashList::isValueToken($item)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function reindentCustomPropertyValue(
+        string $value,
+        int $propertyColumn,
+        string $prefix,
+    ): string {
         $lines   = explode("\n", $value);
         $minimum = max(0, $propertyColumn);
 
@@ -225,36 +238,33 @@ final readonly class DeclarationNodeHandler
     private function shouldRejectBareDeclarationInCurrentContext(TraversalContext $ctx): bool
     {
         $scope = $ctx->env->getCurrentScope();
+        $ruleState = $scope->ruleExecutionState();
 
-        if (! $scope->hasVariable('__flow_control_declaration_guard')) {
+        if (! $ruleState->declarationsAreGuarded()) {
             return false;
         }
 
-        if ($scope->getVariable('__flow_control_declaration_guard') !== true) {
+        if ($ruleState->parentSelector() !== null) {
             return false;
         }
 
-        if ($scope->hasVariable('__parent_selector')) {
-            return false;
-        }
+        $stack = $ruleState->atRuleStack();
 
-        if (! $scope->hasVariable('__at_rule_stack')) {
+        if ($stack === null || $stack === []) {
             return true;
         }
 
-        $stack = $scope->getVariable('__at_rule_stack');
+        $entry = $stack[array_key_last($stack)];
 
-        if (! is_array($stack) || $stack === []) {
+        if ($entry->type !== 'directive') {
             return true;
         }
 
-        $entry = $stack[array_key_last($stack)] ?? null;
-
-        if (! $entry instanceof AtRuleContextEntry || $entry->type !== 'directive') {
-            return true;
-        }
-
-        return ! in_array(strtolower($entry->name ?? ''), ['font-face', 'page', 'property', 'counter-style'], true);
+        return ! in_array(
+            strtolower($entry->name ?? ''),
+            ['font-face', 'page', 'property', 'counter-style'],
+            true,
+        );
     }
 
     private function containsSassKeyword(AstNode $node): bool
@@ -285,7 +295,9 @@ final readonly class DeclarationNodeHandler
 
         if ($node instanceof MapNode) {
             foreach ($node->pairs as $pair) {
-                if ($this->containsSassKeyword($pair->key) || $this->containsSassKeyword($pair->value)) {
+                if ($this->containsSassKeyword($pair->key) || $this->containsSassKeyword(
+                    $pair->value,
+                )) {
                     return true;
                 }
             }
@@ -306,17 +318,16 @@ final readonly class DeclarationNodeHandler
             $node instanceof FunctionNode          => $this->formatRawFunctionNode($node),
             $node instanceof MapNode               => $this->formatRawMapNode($node),
             $node instanceof VariableReferenceNode => '$' . $node->name,
-            $node instanceof NamedArgumentNode     => '$' . $node->name . ': ' . $this->formatRawCssValue($node->value),
+            $node instanceof NamedArgumentNode     => '$' . $node->name . ': ' . $this->formatRawCssValue(
+                $node->value,
+            ),
             default                                => '',
         };
     }
 
     private function formatRawListNode(ListNode $node): string
     {
-        $items = array_map(
-            $this->formatRawCssValue(...),
-            $node->items,
-        );
+        $items = array_map($this->formatRawCssValue(...), $node->items);
 
         $separator = $node->separator === 'comma' ? ', ' : ' ';
         $open      = $node->bracketed ? '[' : '';
@@ -327,10 +338,7 @@ final readonly class DeclarationNodeHandler
 
     private function formatRawFunctionNode(FunctionNode $node): string
     {
-        $args = array_map(
-            $this->formatRawCssValue(...),
-            $node->arguments,
-        );
+        $args = array_map($this->formatRawCssValue(...), $node->arguments);
 
         return $node->name . '(' . implode(', ', $args) . ')';
     }
@@ -338,7 +346,11 @@ final readonly class DeclarationNodeHandler
     private function formatRawMapNode(MapNode $node): string
     {
         $pairs = array_map(
-            fn(MapPair $pair): string => $this->formatRawCssValue($pair->key) . ': ' . $this->formatRawCssValue($pair->value),
+            fn(MapPair $pair): string => $this->formatRawCssValue(
+                $pair->key,
+            ) . ': ' . $this->formatRawCssValue(
+                $pair->value,
+            ),
             $node->pairs,
         );
 

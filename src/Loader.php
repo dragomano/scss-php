@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS;
 
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
+use Bugo\SCSS\Services\ModuleUrl;
 use Closure;
 use Symfony\Component\Filesystem\Path;
 
@@ -23,15 +24,12 @@ use function str_ends_with;
 use function str_starts_with;
 use function strlen;
 use function strrpos;
-use function strtolower;
 use function substr;
 
-final class Loader implements LoaderInterface
+final class Loader implements RelativeLoaderInterface
 {
-    /** @var array<int, string> */
+    /** @var list<string> */
     private array $includePaths = [];
-
-    private ?string $importDirectory = null;
 
     /** @var Closure(): (string|false) */
     private readonly Closure $workDir;
@@ -82,30 +80,43 @@ final class Loader implements LoaderInterface
         }
     }
 
-    public function setImportDirectory(?string $directory): ?string
-    {
-        $previous = $this->importDirectory;
-
-        $this->importDirectory = $directory;
-
-        return $previous;
-    }
-
-    public function load(string $url, bool $fromImport = false): LoadedFile
-    {
+    public function load(
+        string $url,
+        bool $fromImport = false,
+        ?string $importDirectory = null,
+    ): LoadedFile {
         if (str_starts_with($url, 'sass:')) {
             return new LoadedFile($url, '');
         }
 
-        if ($loaded = $this->tryLoadFile($url, $fromImport)) {
+        $paths     = $this->resolveSearchPaths();
+        $directory = $importDirectory !== null ? realpath($importDirectory) : false;
+
+        if ($directory !== false) {
+            array_unshift($paths, $directory);
+        }
+
+        $searchFromImporter = $directory !== false && ! Path::isAbsolute($url);
+
+        if (! $searchFromImporter && ($loaded = $this->tryLoadFile(
+            $url,
+            $fromImport,
+            $paths,
+        ))) {
             return $loaded;
         }
 
-        foreach ($this->resolveSearchPaths() as $dir) {
-            foreach ($this->resolveCandidates($url, $fromImport) as $candidate) {
+        $candidates = $this->resolveCandidates($url, $fromImport);
+
+        if ($searchFromImporter && ! in_array($url, $candidates, true)) {
+            $candidates[] = $url;
+        }
+
+        foreach ($paths as $dir) {
+            foreach ($candidates as $candidate) {
                 $fullPath = Path::join($dir, $candidate);
 
-                if ($loaded = $this->tryLoadFile($fullPath, $fromImport)) {
+                if ($loaded = $this->tryLoadFile($fullPath, $fromImport, $paths)) {
                     return $loaded;
                 }
             }
@@ -114,16 +125,20 @@ final class Loader implements LoaderInterface
         throw ModuleResolutionException::importNotFound($url);
     }
 
-    private function tryLoadFile(string $path, bool $fromImport): ?LoadedFile
+    /** @param list<string> $paths */
+    private function tryLoadFile(string $path, bool $fromImport, array $paths): ?LoadedFile
     {
-        if (! $fromImport && $this->isImportOnlyPath($path)) {
+        if (! $fromImport && ModuleUrl::isImportOnly($path)) {
             return null;
         }
 
         if (is_file($path) && is_readable($path)) {
             $resolvedPath = realpath($path);
 
-            if ($resolvedPath === false || ! $this->isWithinAllowedPaths($resolvedPath)) {
+            if ($resolvedPath === false || ! $this->isWithinAllowedPaths(
+                $resolvedPath,
+                $paths,
+            )) {
                 return null;
             }
 
@@ -139,9 +154,10 @@ final class Loader implements LoaderInterface
         return null;
     }
 
-    private function isWithinAllowedPaths(string $resolvedPath): bool
+    /** @param list<string> $paths */
+    private function isWithinAllowedPaths(string $resolvedPath, array $paths): bool
     {
-        foreach ($this->resolveSearchPaths() as $root) {
+        foreach ($paths as $root) {
             if (Path::isBasePath($root, $resolvedPath)) {
                 return true;
             }
@@ -162,15 +178,33 @@ final class Loader implements LoaderInterface
 
         foreach (['.scss', '.sass', '.css'] as $extension) {
             if (str_ends_with($base, $extension)) {
-                $prefix = substr($base, 0, -strlen($extension));
+                $prefix = substr(
+                    $base,
+                    0,
+                    -strlen($extension),
+                );
 
                 $candidates = [];
 
                 if ($fromImport) {
-                    $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $prefix, '.import' . $extension));
+                    $candidates = array_merge(
+                        $candidates,
+                        $this->suffixedCandidates(
+                            $dir,
+                            $prefix,
+                            '.import' . $extension,
+                        ),
+                    );
                 }
 
-                return array_merge($candidates, $this->suffixedCandidates($dir, $prefix, $extension));
+                return array_merge(
+                    $candidates,
+                    $this->suffixedCandidates(
+                        $dir,
+                        $prefix,
+                        $extension,
+                    ),
+                );
             }
         }
 
@@ -195,12 +229,26 @@ final class Loader implements LoaderInterface
 
         if ($fromImport) {
             foreach (['.import.sass', '.import.scss', '.import.css'] as $suffix) {
-                $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $name, $suffix));
+                $candidates = array_merge(
+                    $candidates,
+                    $this->suffixedCandidates(
+                        $dir,
+                        $name,
+                        $suffix,
+                    ),
+                );
             }
         }
 
         foreach (['.sass', '.scss', '.css'] as $suffix) {
-            $candidates = array_merge($candidates, $this->suffixedCandidates($dir, $name, $suffix));
+            $candidates = array_merge(
+                $candidates,
+                $this->suffixedCandidates(
+                    $dir,
+                    $name,
+                    $suffix,
+                ),
+            );
         }
 
         return $candidates;
@@ -222,35 +270,22 @@ final class Loader implements LoaderInterface
     }
 
     /**
-     * @return array<int, string>
+     * @return list<string>
      */
     private function resolveSearchPaths(): array
     {
-        $importDirectory = $this->importDirectory !== null ? realpath($this->importDirectory) : false;
-        $paths           = $importDirectory !== false ? [$importDirectory] : [];
-        $cwd             = ($this->workDir)();
+        $cwd = ($this->workDir)();
 
-        if (is_string($cwd)) {
-            $resolvedCwd = realpath($cwd);
-
-            if ($resolvedCwd !== false && ! in_array($resolvedCwd, $paths, true)) {
-                $paths[] = $resolvedCwd;
-            }
+        if (! is_string($cwd)) {
+            return $this->includePaths;
         }
 
-        foreach ($this->includePaths as $includePath) {
-            if (! in_array($includePath, $paths, true)) {
-                $paths[] = $includePath;
-            }
+        $resolvedCwd = realpath($cwd);
+
+        if ($resolvedCwd === false || in_array($resolvedCwd, $this->includePaths, true)) {
+            return $this->includePaths;
         }
 
-        return $paths;
-    }
-
-    private function isImportOnlyPath(string $path): bool
-    {
-        $normalized = strtolower($path);
-
-        return str_ends_with($normalized, '.import.scss') || str_ends_with($normalized, '.import.sass');
+        return [$resolvedCwd, ...$this->includePaths];
     }
 }

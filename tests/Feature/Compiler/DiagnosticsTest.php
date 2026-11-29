@@ -5,8 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Style;
-use Bugo\SCSS\Syntax;
 use Tests\Support\ArrayLogger;
 
 describe('Compiler', function () {
@@ -45,13 +45,17 @@ describe('Compiler', function () {
                 ->and($this->logger->records[0]['context']['directive'] ?? null)->toBe('debug')
                 ->and($this->logger->records[0]['context']['file'] ?? null)->toBe('input.scss')
                 ->and($this->logger->records[0]['context']['line'] ?? null)->toBe(2)
-                ->and($this->logger->records[0]['context']['column'] ?? null)->toBeGreaterThan(0)
+                ->and($this->logger->records[0]['context']['column'] ?? null)->toBeGreaterThan(
+                    0,
+                )
                 ->and($this->logger->records[1]['level'])->toBe('warning')
                 ->and($this->logger->records[1]['message'])->toBe('careful')
                 ->and($this->logger->records[1]['context']['directive'] ?? null)->toBe('warn')
                 ->and($this->logger->records[1]['context']['file'] ?? null)->toBe('input.scss')
                 ->and($this->logger->records[1]['context']['line'] ?? null)->toBe(3)
-                ->and($this->logger->records[1]['context']['column'] ?? null)->toBeGreaterThan(0);
+                ->and($this->logger->records[1]['context']['column'] ?? null)->toBeGreaterThan(
+                    0,
+                );
         });
 
         it('evaluates inline if() expressions in @debug messages', function () {
@@ -80,33 +84,38 @@ describe('Compiler', function () {
                 ->and($this->logger->records[2]['message'])->toBe('hungry');
         });
 
-        it('partially evaluates inline if() conditions when sass and css conditions are mixed', function () {
-            $compiler = new Compiler(
-                options: new CompilerOptions(verboseLogging: true),
-                logger: $this->logger,
-            );
+        it(
+            'partially evaluates inline if() conditions when sass and css conditions are mixed',
+            function () {
+                $compiler = new Compiler(
+                    options: new CompilerOptions(verboseLogging: true),
+                    logger: $this->logger,
+                );
 
-            $source = <<<'SASS'
-            $support-widescreen: true;
-            @debug if(
-              sass($support-widescreen) and media(width >= 3000px): big;
-              else: small
-            );
+                $source = <<<'SASS'
+                $support-widescreen: true;
+                @debug if(
+                  sass($support-widescreen) and media(width >= 3000px): big;
+                  else: small
+                );
 
-            $support-widescreen: false;
-            @debug if(
-              sass($support-widescreen) and media(width >= 3000px): big;
-              else: small
-            );
-            SASS;
+                $support-widescreen: false;
+                @debug if(
+                  sass($support-widescreen) and media(width >= 3000px): big;
+                  else: small
+                );
+                SASS;
 
-            $css = $compiler->compileString($source, Syntax::SASS);
+                $css = $compiler->compileString($source, Syntax::SASS);
 
-            expect($css)->toBe('')
-                ->and($this->logger->records)->toHaveCount(2)
-                ->and($this->logger->records[0]['message'])->toBe('if(media(width >= 3000px): big; else: small)')
-                ->and($this->logger->records[1]['message'])->toBe('small');
-        });
+                expect($css)->toBe('')
+                    ->and($this->logger->records)->toHaveCount(2)
+                    ->and($this->logger->records[0]['message'])->toBe(
+                        'if(media(width >= 3000px): big; else: small)',
+                    )
+                    ->and($this->logger->records[1]['message'])->toBe('small');
+            },
+        );
 
         it('applies sass number precision for debug output and comparison', function () {
             $compiler = new Compiler(
@@ -150,50 +159,57 @@ describe('Compiler', function () {
                 ->and($this->logger->records[1]['message'])->toBe('test');
         });
 
-        it('keeps quoted string case conversion unquoted in @debug output while preserving CSS quotes', function () {
-            $compiler = new Compiler(
-                options: new CompilerOptions(verboseLogging: true),
-                logger: $this->logger,
-            );
+        it(
+            'keeps quoted string case conversion unquoted in @debug output while preserving CSS quotes',
+            function () {
+                $compiler = new Compiler(
+                    options: new CompilerOptions(verboseLogging: true),
+                    logger: $this->logger,
+                );
 
-            $source = <<<'SCSS'
-            @use "sass:string";
+                $source = <<<'SCSS'
+                @use "sass:string";
 
-            .test {
-              upper: string.to-upper-case("hello");
-              lower: string.to-lower-case("HELLO");
-            }
+                .test {
+                  upper: string.to-upper-case("hello");
+                  lower: string.to-lower-case("HELLO");
+                }
 
-            @debug string.to-upper-case("hello");
-            @debug string.to-lower-case("HELLO");
-            @debug to-upper-case("ab");
-            @debug to-lower-case("AB");
-            SCSS;
+                @debug string.to-upper-case("hello");
+                @debug string.to-lower-case("HELLO");
+                @debug to-upper-case("ab");
+                @debug to-lower-case("AB");
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .test {
-              upper: "HELLO";
-              lower: "hello";
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .test {
+                  upper: "HELLO";
+                  lower: "hello";
+                }
+                CSS;
 
-            $css = $compiler->compileString($source);
+                $css = $compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected)
-                ->and($this->logger->records)->toHaveCount(6)
-                ->and($this->logger->records[0]['message'])->toBe('HELLO')
-                ->and($this->logger->records[0]['context']['line'] ?? null)->toBe(8)
-                ->and($this->logger->records[1]['message'])->toBe('hello')
-                ->and($this->logger->records[1]['context']['line'] ?? null)->toBe(9)
-                ->and($this->logger->records[2]['message'])->toBe('to-upper-case() is deprecated. Suggestion: string.to-upper-case("ab")')
-                ->and($this->logger->records[2]['context']['line'] ?? null)->toBe(10)
-                ->and($this->logger->records[3]['message'])->toBe('AB')
-                ->and($this->logger->records[3]['context']['line'] ?? null)->toBe(10)
-                ->and($this->logger->records[4]['message'])->toBe('to-lower-case() is deprecated. Suggestion: string.to-lower-case("AB")')
-                ->and($this->logger->records[4]['context']['line'] ?? null)->toBe(11)
-                ->and($this->logger->records[5]['message'])->toBe('ab')
-                ->and($this->logger->records[5]['context']['line'] ?? null)->toBe(11);
-        });
+                expect($css)->toEqualCss($expected)
+                    ->and($this->logger->records)->toHaveCount(6)
+                    ->and($this->logger->records[0]['message'])->toBe('HELLO')
+                    ->and($this->logger->records[0]['context']['line'] ?? null)->toBe(8)
+                    ->and($this->logger->records[1]['message'])->toBe('hello')
+                    ->and($this->logger->records[1]['context']['line'] ?? null)->toBe(9)
+                    ->and($this->logger->records[2]['message'])->toBe(
+                        'to-upper-case() is deprecated. Suggestion: string.to-upper-case("ab")',
+                    )
+                    ->and($this->logger->records[2]['context']['line'] ?? null)->toBe(10)
+                    ->and($this->logger->records[3]['message'])->toBe('AB')
+                    ->and($this->logger->records[3]['context']['line'] ?? null)->toBe(10)
+                    ->and($this->logger->records[4]['message'])->toBe(
+                        'to-lower-case() is deprecated. Suggestion: string.to-lower-case("AB")',
+                    )
+                    ->and($this->logger->records[4]['context']['line'] ?? null)->toBe(11)
+                    ->and($this->logger->records[5]['message'])->toBe('ab')
+                    ->and($this->logger->records[5]['context']['line'] ?? null)->toBe(11);
+            },
+        );
 
         it('keeps unquoted interpolated identifier fragments in @debug output', function () {
             $compiler = new Compiler(
@@ -455,70 +471,83 @@ describe('Compiler', function () {
             expect($css)->toBe('')
                 ->and($this->logger->records)->toHaveCount(3)
                 ->and($this->logger->records[0]['level'])->toBe('debug')
-                ->and($this->logger->records[0]['message'])->toBe('input.scss:3 >>> breakfast burrito')
+                ->and($this->logger->records[0]['message'])->toBe(
+                    'input.scss:3 >>> breakfast burrito',
+                )
                 ->and($this->logger->records[1]['level'])->toBe('debug')
                 ->and($this->logger->records[1]['message'])->toBe('input.scss:4 >>> null')
                 ->and($this->logger->records[2]['level'])->toBe('debug')
                 ->and($this->logger->records[2]['message'])->toBe('input.scss:5 >>> hungry');
         });
 
-        it('partially evaluates inline if() conditions when sass and css conditions are mixed in default mode', function () {
-            $compiler = new Compiler(logger: $this->logger);
+        it(
+            'partially evaluates inline if() conditions when sass and css conditions are mixed in default mode',
+            function () {
+                $compiler = new Compiler(logger: $this->logger);
 
-            $source = <<<'SASS'
-            $support-widescreen: true;
-            @debug if(
-              sass($support-widescreen) and media(width >= 3000px): big;
-              else: small
-            );
+                $source = <<<'SASS'
+                $support-widescreen: true;
+                @debug if(
+                  sass($support-widescreen) and media(width >= 3000px): big;
+                  else: small
+                );
 
-            $support-widescreen: false;
-            @debug if(
-              sass($support-widescreen) and media(width >= 3000px): big;
-              else: small
-            );
-            SASS;
+                $support-widescreen: false;
+                @debug if(
+                  sass($support-widescreen) and media(width >= 3000px): big;
+                  else: small
+                );
+                SASS;
 
-            $css = $compiler->compileString($source, Syntax::SASS);
+                $css = $compiler->compileString($source, Syntax::SASS);
 
-            expect($css)->toBe('')
-                ->and($this->logger->records)->toHaveCount(2)
-                ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> if(media(width >= 3000px): big; else: small)')
-                ->and($this->logger->records[1]['message'])->toBe('input.scss:5 >>> small');
-        });
+                expect($css)->toBe('')
+                    ->and($this->logger->records)->toHaveCount(2)
+                    ->and($this->logger->records[0]['message'])->toBe(
+                        'input.scss:2 >>> if(media(width >= 3000px): big; else: small)',
+                    )
+                    ->and($this->logger->records[1]['message'])->toBe('input.scss:8 >>> small');
+            },
+        );
 
-        it('logs @debug directives in sass syntax with inline comments in default mode', function () {
-            $compiler = new Compiler(logger: $this->logger);
+        it(
+            'logs @debug directives in sass syntax with inline comments in default mode',
+            function () {
+                $compiler = new Compiler(logger: $this->logger);
 
-            $source = <<<'SASS'
-            @debug 2; // first
-            @debug "test"; // second
-            SASS;
+                $source = <<<'SASS'
+                @debug 2; // first
+                @debug "test"; // second
+                SASS;
 
-            $css = $compiler->compileString($source, Syntax::SASS);
+                $css = $compiler->compileString($source, Syntax::SASS);
 
-            expect($css)->toBe('')
-                ->and($this->logger->records)->toHaveCount(2)
-                ->and($this->logger->records[0]['message'])->toBe('input.scss:1 >>> 2')
-                ->and($this->logger->records[1]['message'])->toBe('input.scss:2 >>> test');
-        });
+                expect($css)->toBe('')
+                    ->and($this->logger->records)->toHaveCount(2)
+                    ->and($this->logger->records[0]['message'])->toBe('input.scss:1 >>> 2')
+                    ->and($this->logger->records[1]['message'])->toBe('input.scss:2 >>> test');
+            },
+        );
 
-        it('logs empty message for @warn when inline if() resolves to null in default mode', function () {
-            $compiler = new Compiler(logger: $this->logger);
+        it(
+            'logs empty message for @warn when inline if() resolves to null in default mode',
+            function () {
+                $compiler = new Compiler(logger: $this->logger);
 
-            $source = <<<'SCSS'
-            $hungry: true;
-            @warn if(not sass($hungry): skip lunch);
-            SCSS;
+                $source = <<<'SCSS'
+                $hungry: true;
+                @warn if(not sass($hungry): skip lunch);
+                SCSS;
 
-            $css = $compiler->compileString($source);
+                $css = $compiler->compileString($source);
 
-            expect($css)->toBe('')
-                ->and($this->logger->records)->toHaveCount(1)
-                ->and($this->logger->records[0]['level'])->toBe('warning')
-                ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> ')
-                ->and($this->logger->records[0]['context'])->toBe([]);
-        });
+                expect($css)->toBe('')
+                    ->and($this->logger->records)->toHaveCount(1)
+                    ->and($this->logger->records[0]['level'])->toBe('warning')
+                    ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> ')
+                    ->and($this->logger->records[0]['context'])->toBe([]);
+            },
+        );
 
         it('emits deprecation warning for legacy Sass if() comma syntax', function () {
             $compiler = new Compiler(logger: $this->logger);
@@ -534,11 +563,15 @@ describe('Compiler', function () {
             expect($css)->toBe('')
                 ->and($this->logger->records)->toHaveCount(4)
                 ->and($this->logger->records[0]['level'])->toBe('warning')
-                ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> The Sass if() syntax is deprecated in favor of the modern CSS syntax. Use `if(sass(true): 10px; else: 15px)` instead.')
+                ->and($this->logger->records[0]['message'])->toBe(
+                    'input.scss:2 >>> The Sass if() syntax is deprecated in favor of the modern CSS syntax. Use `if(sass(true): 10px; else: 15px)` instead.',
+                )
                 ->and($this->logger->records[1]['level'])->toBe('debug')
                 ->and($this->logger->records[1]['message'])->toBe('input.scss:2 >>> 10px')
                 ->and($this->logger->records[2]['level'])->toBe('warning')
-                ->and($this->logger->records[2]['message'])->toBe('input.scss:3 >>> The Sass if() syntax is deprecated in favor of the modern CSS syntax. Use `if(sass($x): red; else: blue)` instead.')
+                ->and($this->logger->records[2]['message'])->toBe(
+                    'input.scss:3 >>> The Sass if() syntax is deprecated in favor of the modern CSS syntax. Use `if(sass($x): red; else: blue)` instead.',
+                )
                 ->and($this->logger->records[3]['level'])->toBe('debug')
                 ->and($this->logger->records[3]['message'])->toBe('input.scss:3 >>> red');
         });
@@ -683,33 +716,38 @@ describe('Compiler', function () {
                 ->and($this->logger->records[4]['message'])->toBe('!important');
         });
 
-        it('emits deprecation warning and omits output for bogus multiple combinators', function () {
-            $compiler = new Compiler(
-                options: new CompilerOptions(verboseLogging: true),
-                logger: $this->logger,
-            );
+        it(
+            'emits deprecation warning and omits output for bogus multiple combinators',
+            function () {
+                $compiler = new Compiler(
+                    options: new CompilerOptions(verboseLogging: true),
+                    logger: $this->logger,
+                );
 
-            $source = <<<'SCSS'
-            a > + b { color: red; }
-            .ok { color: blue; }
-            SCSS;
+                $source = <<<'SCSS'
+                a > + b { color: red; }
+                .ok { color: blue; }
+                SCSS;
 
-            $css = $compiler->compileString($source);
+                $css = $compiler->compileString($source);
 
-            $expected = /** @lang text */ <<<'CSS'
-            .ok {
-              color: blue;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .ok {
+                  color: blue;
+                }
+                CSS;
 
-            expect($css)->toEqualCss($expected)
-                ->and($this->logger->records)->toHaveCount(1)
-                ->and($this->logger->records[0]['level'])->toBe('warning')
-                ->and($this->logger->records[0]['message'])->toContain('multiple consecutive combinators')
-                ->and($this->logger->records[0]['message'])->toContain('deprecated')
-                ->and($this->logger->records[0]['context']['line'])->toBe(1)
-                ->and($this->logger->records[0]['context']['file'])->toBe('input.scss');
-        });
+                expect($css)->toEqualCss($expected)
+                    ->and($this->logger->records)->toHaveCount(1)
+                    ->and($this->logger->records[0]['level'])->toBe('warning')
+                    ->and($this->logger->records[0]['message'])->toContain(
+                        'multiple consecutive combinators',
+                    )
+                    ->and($this->logger->records[0]['message'])->toContain('deprecated')
+                    ->and($this->logger->records[0]['context']['line'])->toBe(1)
+                    ->and($this->logger->records[0]['context']['file'])->toBe('input.scss');
+            },
+        );
 
         it('emits deprecation warning for adjacent compound selectors', function () {
             $compiler = new Compiler(
@@ -737,39 +775,46 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected)
                 ->and($this->logger->records)->toHaveCount(1)
                 ->and($this->logger->records[0]['level'])->toBe('warning')
-                ->and($this->logger->records[0]['message'])->toContain('adjacent compound selectors')
+                ->and($this->logger->records[0]['message'])->toContain(
+                    'adjacent compound selectors',
+                )
                 ->and($this->logger->records[0]['message'])->toContain('[class]a')
                 ->and($this->logger->records[0]['context']['line'])->toBe(1)
                 ->and($this->logger->records[0]['context']['file'])->toBe('input.scss');
         });
 
-        it('emits deprecation warning for adjacent compound selectors produced by interpolation', function () {
-            $compiler = new Compiler(
-                options: new CompilerOptions(verboseLogging: true),
-                logger: $this->logger,
-            );
+        it(
+            'emits deprecation warning for adjacent compound selectors produced by interpolation',
+            function () {
+                $compiler = new Compiler(
+                    options: new CompilerOptions(verboseLogging: true),
+                    logger: $this->logger,
+                );
 
-            $source = <<<'SCSS'
-            $tag: "a";
-            [class]#{$tag} { color: green; }
-            SCSS;
+                $source = <<<'SCSS'
+                $tag: "a";
+                [class]#{$tag} { color: green; }
+                SCSS;
 
-            $css = $compiler->compileString($source);
+                $css = $compiler->compileString($source);
 
-            $expected = /** @lang text */ <<<'CSS'
-            [class] a {
-              color: green;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                [class] a {
+                  color: green;
+                }
+                CSS;
 
-            expect($css)->toEqualCss($expected)
-                ->and($this->logger->records)->toHaveCount(1)
-                ->and($this->logger->records[0]['level'])->toBe('warning')
-                ->and($this->logger->records[0]['message'])->toContain('adjacent compound selectors')
-                ->and($this->logger->records[0]['message'])->toContain('[class]a')
-                ->and($this->logger->records[0]['context']['line'])->toBe(2)
-                ->and($this->logger->records[0]['context']['file'])->toBe('input.scss');
-        });
+                expect($css)->toEqualCss($expected)
+                    ->and($this->logger->records)->toHaveCount(1)
+                    ->and($this->logger->records[0]['level'])->toBe('warning')
+                    ->and($this->logger->records[0]['message'])->toContain(
+                        'adjacent compound selectors',
+                    )
+                    ->and($this->logger->records[0]['message'])->toContain('[class]a')
+                    ->and($this->logger->records[0]['context']['line'])->toBe(2)
+                    ->and($this->logger->records[0]['context']['file'])->toBe('input.scss');
+            },
+        );
 
         it('does not emit deprecation warning for valid compound selectors', function () {
             $compiler = new Compiler(

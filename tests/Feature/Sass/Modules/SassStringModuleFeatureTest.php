@@ -620,23 +620,41 @@ describe('Sass String Module Feature', function () {
         $this->compiler->compileString($scss);
 
         expect($this->logger->records)->toHaveCount(18)
-            ->and($this->logger->records[0]['message'])->toContain('str-index() is deprecated. Suggestion: string.index("Helvetica Neue", "Neue")')
+            ->and($this->logger->records[0]['message'])->toContain(
+                'str-index() is deprecated. Suggestion: string.index("Helvetica Neue", "Neue")',
+            )
             ->and($this->logger->records[1]['message'])->toContain('11')
-            ->and($this->logger->records[2]['message'])->toContain('str-insert() is deprecated. Suggestion: string.insert("Roboto Bold", " Mono", 7)')
+            ->and($this->logger->records[2]['message'])->toContain(
+                'str-insert() is deprecated. Suggestion: string.insert("Roboto Bold", " Mono", 7)',
+            )
             ->and($this->logger->records[3]['message'])->toContain('Roboto Mono Bold')
-            ->and($this->logger->records[4]['message'])->toContain('str-length() is deprecated. Suggestion: string.length("Helvetica Neue")')
+            ->and($this->logger->records[4]['message'])->toContain(
+                'str-length() is deprecated. Suggestion: string.length("Helvetica Neue")',
+            )
             ->and($this->logger->records[5]['message'])->toContain('14')
-            ->and($this->logger->records[6]['message'])->toContain('quote() is deprecated. Suggestion: string.quote(Helvetica)')
+            ->and($this->logger->records[6]['message'])->toContain(
+                'quote() is deprecated. Suggestion: string.quote(Helvetica)',
+            )
             ->and($this->logger->records[7]['message'])->toContain('Helvetica')
-            ->and($this->logger->records[8]['message'])->toContain('str-slice() is deprecated. Suggestion: string.slice("Helvetica Neue", 1, 10)')
+            ->and($this->logger->records[8]['message'])->toContain(
+                'str-slice() is deprecated. Suggestion: string.slice("Helvetica Neue", 1, 10)',
+            )
             ->and($this->logger->records[9]['message'])->toContain('Helvetica ')
-            ->and($this->logger->records[10]['message'])->toContain('to-lower-case() is deprecated. Suggestion: string.to-lower-case("AB")')
+            ->and($this->logger->records[10]['message'])->toContain(
+                'to-lower-case() is deprecated. Suggestion: string.to-lower-case("AB")',
+            )
             ->and($this->logger->records[11]['message'])->toContain('ab')
-            ->and($this->logger->records[12]['message'])->toContain('to-upper-case() is deprecated. Suggestion: string.to-upper-case("ab")')
+            ->and($this->logger->records[12]['message'])->toContain(
+                'to-upper-case() is deprecated. Suggestion: string.to-upper-case("ab")',
+            )
             ->and($this->logger->records[13]['message'])->toContain('AB')
-            ->and($this->logger->records[14]['message'])->toContain('unique-id() is deprecated. Suggestion: string.unique-id()')
+            ->and($this->logger->records[14]['message'])->toContain(
+                'unique-id() is deprecated. Suggestion: string.unique-id()',
+            )
             ->and($this->logger->records[15]['message'])->toContain('u1')
-            ->and($this->logger->records[16]['message'])->toContain('unquote() is deprecated. Suggestion: string.unquote("Helvetica")')
+            ->and($this->logger->records[16]['message'])->toContain(
+                'unquote() is deprecated. Suggestion: string.unquote("Helvetica")',
+            )
             ->and($this->logger->records[17]['message'])->toContain('Helvetica');
     });
 });

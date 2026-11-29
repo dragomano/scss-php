@@ -12,19 +12,22 @@ describe('Sass Color Module Feature', function () {
     });
 
     describe('color.alpha()', function () {
-        it('keeps color.alpha() and color.opacity() working without deprecation warnings', function () {
-            $scss = <<<'SCSS'
-            @use "sass:color";
-            @debug color.alpha(#e1d7d2);
-            @debug color.opacity(rgb(210 225 221 / 0.4));
-            SCSS;
+        it(
+            'keeps color.alpha() and color.opacity() working without deprecation warnings',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:color";
+                @debug color.alpha(#e1d7d2);
+                @debug color.opacity(rgb(210 225 221 / 0.4));
+                SCSS;
 
-            $this->compiler->compileString($scss);
+                $this->compiler->compileString($scss);
 
-            expect($this->logger->records)->toHaveCount(2)
-                ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> 1')
-                ->and($this->logger->records[1]['message'])->toBe('input.scss:3 >>> 0.4');
-        });
+                expect($this->logger->records)->toHaveCount(2)
+                    ->and($this->logger->records[0]['message'])->toBe('input.scss:2 >>> 1')
+                    ->and($this->logger->records[1]['message'])->toBe('input.scss:3 >>> 0.4');
+            },
+        );
     });
 
     describe('color.grayscale()', function () {
@@ -250,22 +253,25 @@ describe('Sass Color Module Feature', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('compiles color.scale() in oklch space and preserves native oklch output', function () {
-            $scss = <<<'SCSS'
-            @use "sass:color";
-            .color-scale { value: color.scale(oklch(80% 20% 120deg), $chroma: 50%, $alpha: -40%); }
-            SCSS;
+        it(
+            'compiles color.scale() in oklch space and preserves native oklch output',
+            function () {
+                $scss = <<<'SCSS'
+                @use "sass:color";
+                .color-scale { value: color.scale(oklch(80% 20% 120deg), $chroma: 50%, $alpha: -40%); }
+                SCSS;
 
-            $css = $this->compiler->compileString($scss);
+                $css = $this->compiler->compileString($scss);
 
-            $expected = /** @lang text */ <<<'CSS'
-            .color-scale {
-              value: oklch(80% 0.24 120deg / 0.6);
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .color-scale {
+                  value: oklch(80% 0.24 120deg / 0.6);
+                }
+                CSS;
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
     });
 
     describe('color.invert()', function () {

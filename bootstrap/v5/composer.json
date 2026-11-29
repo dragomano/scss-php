@@ -1,0 +1,19 @@
+{
+    "description": "Local test stand: compile Bootstrap 5 SCSS with bugo/scss-php",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "bugo/scss-php": "dev-main"
+                }
+            }
+        }
+    ],
+    "require": {
+        "bugo/scss-php": "@dev",
+        "twbs/bootstrap": "^5.3"
+    }
+}

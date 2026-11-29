@@ -2,11 +2,52 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\CompilerContext;
+use Bugo\SCSS\Output\RawChunk;
+use Bugo\SCSS\Runtime\CompilationSession;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\States\LoadedModule;
 use Bugo\SCSS\States\ModuleState;
 
 describe('ModuleState', function () {
+    it('keeps module identity independent of reused namespace aliases', function () {
+        $state = new ModuleState();
+        $first = new LoadedModule(
+            '/first/variables.scss',
+            new Scope(),
+            new RawChunk('first'),
+        );
+        $second = new LoadedModule(
+            '/second/variables.scss',
+            new Scope(),
+            new RawChunk('second'),
+        );
+
+        $state->addByNamespace('variables', $first);
+        $state->addByNamespace('variables', $second);
+
+        expect($state->getByNamespace('variables'))->toBe($second)
+            ->and($state->getById($first->id))->toBe($first)
+            ->and($state->getById($second->id))->toBe($second)
+            ->and($state->findByScope($first->scope))->toBe($first)
+            ->and($state->findByScope(new Scope()))->toBeNull();
+    });
+
+    it('stores a forwarded module by id without creating a namespace alias', function () {
+        $state = new ModuleState();
+        $module = new LoadedModule(
+            '/forwarded.scss',
+            new Scope(),
+            new RawChunk('forwarded'),
+        );
+
+        $state->addById($module);
+
+        expect($state->getById($module->id))->toBe($module)
+            ->and($state->hasNamespace('forwarded'))->toBeFalse()
+            ->and($state->findByScope($module->scope))->toBe($module);
+    });
+
     it('initializes with default values', function () {
         $state = new ModuleState();
 
@@ -17,24 +58,32 @@ describe('ModuleState', function () {
             ->and($state->emittedForwardCss)->toBe([])
             ->and($state->emittedUseCss)->toBe([])
             ->and($state->importEvaluationDepth)->toBe(0)
-            ->and($state->callDepth)->toBe(0)
             ->and($state->hasUseDirective)->toBeFalse()
             ->and($state->loadingFiles)->toBe([]);
     });
 
-    it('reset() restores default values', function () {
+    it('starts a clean compilation without modifying the previous module state', function () {
         $state = new ModuleState();
         $scope = new Scope();
 
-        $state->registerModule('mod', 'x', $scope, '');
+        $state->registerModule(
+            'mod',
+            'x',
+            $scope,
+            new RawChunk(''),
+        );
         $state->importEvaluationDepth = 3;
-        $state->callDepth = 5;
         $state->hasUseDirective = true;
         $state->loadingFiles['file.scss'] = true;
         $state->emittedForwardCss['x'] = true;
         $state->emittedUseCss['y'] = true;
 
-        $state->reset();
+        $ctx = new CompilerContext(currentSession: new CompilationSession(
+            moduleState: $state,
+        ), );
+
+        $previous = $ctx->enterCompilation('next.scss');
+        $state    = $ctx->session()->moduleState;
 
         expect($state->getByNamespace('mod'))->toBeNull()
             ->and($state->getById('x'))->toBeNull()
@@ -43,23 +92,19 @@ describe('ModuleState', function () {
             ->and($state->emittedForwardCss)->toBe([])
             ->and($state->emittedUseCss)->toBe([])
             ->and($state->importEvaluationDepth)->toBe(0)
-            ->and($state->callDepth)->toBe(0)
             ->and($state->hasUseDirective)->toBeFalse()
             ->and($state->loadingFiles)->toBe([]);
-    });
 
-    it('can track call depth', function () {
-        $state = new ModuleState();
+        $ctx->leaveCompilation($previous);
 
-        $state->callDepth++;
-        $state->callDepth++;
-
-        expect($state->callDepth)->toBe(2);
+        expect($ctx->session()->moduleState)->toBe($previous->moduleState)
+            ->and($ctx->session()->moduleState->getByNamespace('mod'))->toBeInstanceOf(
+                LoadedModule::class,
+            );
     });
 
     it('can track loading files', function () {
         $state = new ModuleState();
-
         $state->loadingFiles['style.scss'] = true;
 
         expect(isset($state->loadingFiles['style.scss']))->toBeTrue()
@@ -70,7 +115,12 @@ describe('ModuleState', function () {
         $state = new ModuleState();
         $scope = new Scope();
 
-        $state->registerModule('theme', '/tmp/_theme.scss', $scope, '.css {}');
+        $state->registerModule(
+            'theme',
+            '/tmp/_theme.scss',
+            $scope,
+            new RawChunk('.css {}'),
+        );
 
         $byNamespace = $state->getByNamespace('theme');
         $byId        = $state->getById('/tmp/_theme.scss');
@@ -78,7 +128,7 @@ describe('ModuleState', function () {
         expect($byNamespace)->toBeInstanceOf(LoadedModule::class)
             ->and($byNamespace?->id)->toBe('/tmp/_theme.scss')
             ->and($byNamespace?->scope)->toBe($scope)
-            ->and($byNamespace?->css)->toBe('.css {}')
+            ->and($byNamespace?->css->content())->toBe('.css {}')
             ->and($byId)->toBe($byNamespace);
     });
 
@@ -88,7 +138,12 @@ describe('ModuleState', function () {
 
         expect($state->hasNamespace('theme'))->toBeFalse();
 
-        $state->registerModule('theme', 'id', $scope, '');
+        $state->registerModule(
+            'theme',
+            'id',
+            $scope,
+            new RawChunk(''),
+        );
 
         expect($state->hasNamespace('theme'))->toBeTrue()
             ->and($state->hasNamespace('other'))->toBeFalse();
@@ -97,7 +152,11 @@ describe('ModuleState', function () {
     it('addByNamespace() re-registers a module under a different namespace', function () {
         $state  = new ModuleState();
         $scope  = new Scope();
-        $module = new LoadedModule('id', $scope, 'css');
+        $module = new LoadedModule(
+            'id',
+            $scope,
+            new RawChunk('css'),
+        );
 
         $state->addByNamespace('alias', $module);
 
@@ -126,7 +185,6 @@ describe('ModuleState', function () {
 
     it('restoreEmittedCssState() puts the snapshot back', function () {
         $state = new ModuleState();
-
         $state->emittedUseCss['inner'] = true;
 
         $state->restoreEmittedCssState([

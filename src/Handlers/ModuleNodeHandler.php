@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Handlers;
 
+use Bugo\SCSS\Builtins\FunctionRegistry;
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\Nodes\ForwardNode;
 use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\UseNode;
-use Bugo\SCSS\Output\RawChunk;
+use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Evaluator;
+use Bugo\SCSS\Services\BuiltinMixinResolver;
+use Bugo\SCSS\Services\ImportedCssQualifier;
+use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\ModuleExportMerger;
+use Bugo\SCSS\Services\ModuleUrl;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Bugo\SCSS\Services\Text;
 
 use function count;
 use function str_contains;
@@ -24,11 +30,15 @@ use function strlen;
 final readonly class ModuleNodeHandler
 {
     public function __construct(
-        private Evaluator $evaluation,
+        private Interpolation $interpolation,
         private Module $module,
+        private ModuleExportMerger $exports,
+        private FunctionRegistry $functionRegistry,
         private Render $render,
         private Selector $selector,
         private DeferredChunkManager $chunks,
+        private ImportedCssQualifier $importedCss,
+        private Text $text,
     ) {}
 
     public function handleForward(ForwardNode $node, TraversalContext $ctx): string
@@ -44,8 +54,8 @@ final readonly class ModuleNodeHandler
 
         $css = $moduleState->forwardedModules[$forwardKey]['css'];
 
-        if ($css !== '') {
-            $namespace = $this->module->deriveNamespaceFromUsePath($node->path);
+        if ($css->content() !== '') {
+            $namespace = ModuleUrl::deriveNamespace($node->path);
             $loaded    = $moduleState->getByNamespace($namespace);
 
             if ($loaded !== null) {
@@ -53,10 +63,10 @@ final readonly class ModuleNodeHandler
             }
         }
 
-        return $this->qualifyCssWithinParentSelector(
+        return $this->emit($this->qualifyCssWithinParentSelector(
             $css,
             $this->selector->getCurrentParentSelector($ctx->env),
-        ) ?? '';
+        ));
     }
 
     public function handleImport(ImportNode $node, TraversalContext $ctx): string
@@ -67,17 +77,37 @@ final readonly class ModuleNodeHandler
         $outputState     = $this->render->outputState();
 
         foreach ($node->imports as $import) {
-            $resolvedImport = $this->module->resolveImport($import);
+            $resolvedImport = ModuleUrl::classifyImport($import);
 
             if ($resolvedImport['type'] === 'css') {
                 /** @var array{type: 'css', raw: string} $resolvedImport */
-                $rawImport = $this->selector->normalizeCssImportQuery($resolvedImport['raw'], $ctx->env);
+                $canonicalSyntax = $this->render->usesCanonicalCompressedSyntax();
+
+                $quote = $import[0] ?? '';
+
+                $rawSource = $canonicalSyntax && ($quote === "'" || $quote === '"')
+                    ? $import : $resolvedImport['raw'];
+
+                $rawImport = $this->text->normalizeCssImportQuery(
+                    $rawSource,
+                    $ctx->env,
+                    $canonicalSyntax,
+                    $node,
+                );
 
                 if (str_contains($rawImport, '#{')) {
-                    $rawImport = $this->evaluation->interpolateText($rawImport, $ctx->env);
+                    $rawImport = $this->interpolation->interpolateText(
+                        $rawImport,
+                        $ctx->env,
+                        $node,
+                    );
                 }
 
-                $line = '@import ' . $rawImport . ';';
+                $separator = $canonicalSyntax ? '' : ' ';
+
+                $line = $this->render->preserveCssFragment(
+                    '@import' . $separator . $rawImport,
+                ) . ';';
 
                 if ($outputState->hoistCssImports && $ctx->indent === 0) {
                     $outputState->cssImports[] = $line;
@@ -86,10 +116,11 @@ final readonly class ModuleNodeHandler
                 }
 
                 if ($output !== '' && ! $endsWithNewline) {
-                    $output .= "\n";
+                    $this->render->appendChunk($output, "\n");
                 }
 
-                $output .= $prefix . $line;
+                $this->render->appendChunk($output, $prefix . $line);
+
                 $endsWithNewline = false;
 
                 continue;
@@ -105,9 +136,14 @@ final readonly class ModuleNodeHandler
             $parentSelector = $this->selector->getCurrentParentSelector($ctx->env);
             $inlined        = null;
 
-            if (($parentSelector !== null && $parentSelector !== '') || $this->isInsideMediaContext($ctx->env)) {
+            if (
+                ($parentSelector !== null
+                    && $parentSelector !== '')
+                || $this->isInsideMediaContext($ctx->env)
+            ) {
                 $inlined = $this->module->inlineImportedFile(
                     $path,
+                    $ctx->env->getCurrentScope(),
                     fn(array $children): string => $this->chunks->compileBodyChunks(
                         $children,
                         $ctx,
@@ -117,18 +153,18 @@ final readonly class ModuleNodeHandler
             }
 
             if ($inlined !== null) {
-                if ($inlined === '') {
+                if ($inlined->content() === '') {
                     continue;
                 }
 
                 if ($output !== '' && ! $endsWithNewline) {
-                    $output .= "\n";
+                    $this->render->appendChunk($output, "\n");
                 }
 
-                $output .= $inlined;
+                $this->render->appendOutputChunk($output, $inlined);
 
-                $inlinedLength   = strlen($inlined);
-                $endsWithNewline = $inlined[$inlinedLength - 1] === "\n";
+                $text            = $inlined->content();
+                $endsWithNewline = $text[strlen($text) - 1] === "\n";
 
                 continue;
             }
@@ -138,22 +174,32 @@ final readonly class ModuleNodeHandler
                 $ctx->env->getCurrentScope()->getConfiguredVariables(),
                 true,
                 true,
-                $this->module->extractAstVariables($ctx->env->getCurrentScope()->getVariables()),
-                $ctx->env->getCurrentScope()->getGlobalScope(),
+                $ctx->env->getCurrentScope()->getVariableEntries(),
+                $ctx->env->getGlobalScope(),
             );
 
             if (! ($data['cached'] ?? false)) {
-                $this->module->mergeScopeExports(
+                $this->exports->merge(
                     $data['scope'],
                     $ctx->env->getCurrentScope(),
                     trackImportedVariables: true,
                     rebaseClosures: true,
                 );
+
+                foreach ($this->functionRegistry->forwardedFunctionBindings(
+                    $data['scope'],
+                ) as $name => $binding) {
+                    $ctx->env->getCurrentScope()->importBuiltinFunction($name, $binding);
+                }
+
+                foreach (BuiltinMixinResolver::exports($data['scope']) as $name => $binding) {
+                    $ctx->env->getCurrentScope()->importBuiltinMixin($name, $binding);
+                }
             }
 
             $css = $data['css'];
 
-            if ($css === '') {
+            if ($css->content() === '') {
                 continue;
             }
 
@@ -163,14 +209,16 @@ final readonly class ModuleNodeHandler
                 continue;
             }
 
-            $css = $qualified;
-
             if ($output !== '' && ! $endsWithNewline) {
-                $output .= "\n";
+                $this->render->appendChunk($output, "\n");
             }
 
-            $indented = $this->render->indentLines($css, $prefix);
-            $output  .= $indented;
+            $indented = $this->render->indentLines($qualified->content(), $prefix);
+
+            $this->render->appendOutputChunk(
+                $output,
+                $this->render->transformOutput($qualified, $indented),
+            );
 
             $indentedLength  = strlen($indented);
             $endsWithNewline = $indentedLength > 0 && $indented[$indentedLength - 1] === "\n";
@@ -187,15 +235,14 @@ final readonly class ModuleNodeHandler
             return '';
         }
 
-        $namespace = $node->namespace ?? $this->module->deriveNamespaceFromUsePath($node->path);
+        $namespace = $node->namespace ?? ModuleUrl::deriveNamespace($node->path);
 
         if ($namespace === '*') {
-            return $css;
+            return $this->emit($css);
         }
 
         $moduleState = $this->module->state();
-
-        $loaded = $moduleState->getByNamespace($namespace);
+        $loaded      = $moduleState->getByNamespace($namespace);
 
         if ($loaded === null) {
             return '';
@@ -203,43 +250,63 @@ final readonly class ModuleNodeHandler
 
         $importRoot = $moduleState->currentImportRoot;
 
-        if ($importRoot !== '' && isset($this->render->outputState()->extends->moduleScopesImport[$importRoot][$loaded->id])) {
+        if (
+            $importRoot !== ''
+            && isset($this->render->outputState()->extends->moduleScopesImport[$importRoot][$loaded->id])
+        ) {
             if (isset($moduleState->branchEmittedCss[$importRoot][$loaded->id])) {
                 return '';
             }
 
             $moduleState->branchEmittedCss[$importRoot][$loaded->id] = true;
 
-            return $this->module->moduleCssInBranch($loaded->id, $importRoot);
+            return $this->emit($this->module->moduleCssInBranch($loaded->id, $importRoot));
         }
 
-        if (isset($moduleState->emittedUseCss[$loaded->id]) || isset($moduleState->emittedModuleCss[$loaded->id])) {
+        if (
+            isset($moduleState->emittedUseCss[$loaded->id])
+            || isset($moduleState->emittedModuleCss[$loaded->id])
+        ) {
             return '';
         }
 
         $moduleState->emittedUseCss[$loaded->id] = true;
         $moduleState->emittedModuleCss[$loaded->id] = true;
 
-        return $this->qualifyCssWithinParentSelector(
+        return $this->emit($this->qualifyCssWithinParentSelector(
             $loaded->css,
             $this->selector->getCurrentParentSelector($ctx->env),
-        ) ?? '';
+        ));
     }
 
-    private function qualifyCssWithinParentSelector(string $css, ?string $parentSelector): ?string
+    private function emit(?OutputChunk $chunk): string
     {
-        if ($css === '' || $parentSelector === null || $parentSelector === '') {
+        $output = '';
+
+        if ($chunk !== null) {
+            $this->render->appendOutputChunk($output, $chunk);
+        }
+
+        return $output;
+    }
+
+    private function qualifyCssWithinParentSelector(
+        OutputChunk $css,
+        ?string $parentSelector,
+    ): ?OutputChunk {
+        if ($css->content() === '' || $parentSelector === null || $parentSelector === '') {
             return $css;
         }
 
-        $qualifiedCss = $this->module->qualifyImportedCssWithParentSelector($css, $parentSelector);
+        $qualifiedCss = $this->importedCss->qualify($css->content(), $parentSelector);
         $stackIndex   = count($this->render->outputState()->deferral->atRootStack) - 1;
 
         if ($stackIndex < 0) {
-            return $qualifiedCss;
+            return $this->render->transformOutput($css, $qualifiedCss);
         }
 
-        $this->render->outputState()->deferral->atRootStack[$stackIndex][] = new RawChunk(
+        $this->render->outputState()->deferral->atRootStack[$stackIndex][] = $this->render->transformOutput(
+            $css,
             $this->render->trimTrailingNewlines($qualifiedCss),
         );
 
@@ -248,7 +315,7 @@ final readonly class ModuleNodeHandler
 
     private function isInsideMediaContext(Environment $env): bool
     {
-        foreach ($this->selector->getCurrentAtRuleStack($env) as $entry) {
+        foreach ($env->getCurrentScope()->ruleExecutionState()->atRuleStack() ?? [] as $entry) {
             if ($entry->type === 'directive' && $entry->name === 'media') {
                 return true;
             }

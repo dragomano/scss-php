@@ -14,11 +14,14 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
-
         it('supports @forward with @use namespace access', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $forwarderPath = $tmpDir . '/_entry.scss';
 
@@ -66,7 +69,11 @@ describe('Compiler', function () {
         it('supports @forward with as prefix-*', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $forwarderPath = $tmpDir . '/_entry.scss';
 
@@ -113,7 +120,11 @@ describe('Compiler', function () {
 
         it('supports @forward with configuration and !default override from @use', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $codePath  = $tmpDir . '/_code.scss';
             $listsPath = $tmpDir . '/_lists.scss';
@@ -171,7 +182,11 @@ describe('Compiler', function () {
         it('supports @forward hide for variables', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $forwarderPath = $tmpDir . '/_entry.scss';
 
@@ -189,7 +204,10 @@ describe('Compiler', function () {
                 SCSS;
 
                 expect(fn() => $compiler->compileString($source))
-                    ->toThrow(UndefinedSymbolException::class, "Undefined variable \$forward-color in module 'lib'.");
+                    ->toThrow(
+                        UndefinedSymbolException::class,
+                        "Undefined variable \$forward-color in module 'lib'.",
+                    );
             } finally {
                 if (file_exists($forwarderPath)) {
                     unlink($forwarderPath);
@@ -204,7 +222,11 @@ describe('Compiler', function () {
         it('supports @forward show for selected members', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $forwarderPath = $tmpDir . '/_entry.scss';
 

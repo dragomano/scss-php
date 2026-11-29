@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\Scope;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassString;
 
 describe('Environment', function () {
     beforeEach(function () {
@@ -37,7 +38,7 @@ describe('Environment', function () {
 
     it('nested scopes are isolated', function () {
         $this->env->enterScope();
-        $this->env->getCurrentScope()->setVariable('inner', new StringNode('only-inner'));
+        $this->env->getCurrentScope()->setVariable('inner', new SassString('only-inner'));
         $this->env->exitScope();
 
         expect($this->env->getCurrentScope()->hasVariable('inner'))->toBeFalse();
@@ -54,11 +55,13 @@ describe('Environment', function () {
 
     it('enterScope() with explicit parent uses provided parent', function () {
         $separate = new Scope();
-        $separate->setVariable('x', new StringNode('from-separate'));
+        $separate->setVariable('x', new SassString('from-separate'));
 
         $this->env->enterScope($separate);
 
-        expect($this->env->getCurrentScope()->getVariable('x'))->toBeInstanceOf(StringNode::class);
+        expect($this->env->getCurrentScope()->getVariable('x'))->toBeInstanceOf(
+            SassString::class,
+        );
 
         $this->env->exitScope();
     });
@@ -76,20 +79,64 @@ describe('Environment', function () {
 
     it('exitScope() falls back to current scope parent when stack is empty', function () {
         $root = new Scope();
-        $env = new Environment(new Scope($root));
+        $env  = new Environment(new Scope($root));
 
         $env->exitScope();
 
         expect($env->getCurrentScope())->toBe($root);
     });
 
-    it('findAstVariableInStackGlobals() returns variables kept in the global scope of stacked scopes', function () {
-        $this->env->getCurrentScope()->setVariable('x', new StringNode('global-value'));
+    it('findVariableBinding() falls back to the global scope of stacked scopes', function () {
+        $root = $this->env->getCurrentScope();
+        $root->setVariable(
+            'x',
+            new SassString('global-value'),
+            line: 6,
+        );
 
         $this->env->enterScope();
-        $this->env->enterScope();
+        $this->env->enterScope(new Scope());
 
-        expect($this->env->findAstVariableInStackGlobals('x'))->toBeInstanceOf(StringNode::class)
-            ->and($this->env->findAstVariableInStackGlobals('missing'))->toBeNull();
+        expect($this->env->findVariableBinding('x'))->toBe($root->findVariableEntry('x'))
+            ->and($this->env->findVariableBinding('x')?->line)->toBe(6)
+            ->and($this->env->findVariableBinding('missing'))->toBeNull();
     });
+
+    it(
+        'returns the nearest stacked global entry even when its value is Sass null',
+        function () {
+            $root = $this->env->getCurrentScope();
+            $root->setVariableLocal(
+                'some_value',
+                new SassString('outer'),
+                line: 2,
+            );
+
+            $nearer = new Scope();
+            $null   = SassNull::instance();
+
+            $nearer->setVariableLocal(
+                'some-value',
+                $null,
+                line: 9,
+            );
+
+            $this->env->enterScope($nearer);
+            $this->env->enterScope(new Scope());
+
+            expect($this->env->findVariableBinding('some_value'))->toBe(
+                $nearer->findVariableEntry('some-value'),
+            )
+                ->and($this->env->findVariableBinding('some_value')?->value)->toBe($null)
+                ->and($this->env->findVariableBinding('some_value')?->line)->toBe(9);
+
+            $this->env->exitScope();
+            $this->env->exitScope();
+            $this->env->enterScope(new Scope());
+
+            expect($this->env->findVariableBinding('some-value'))->toBe(
+                $root->findVariableEntry('some_value'),
+            );
+        },
+    );
 });

@@ -337,19 +337,39 @@ describe('Sass Map Module Feature', function () {
         $this->compiler->compileString($scss);
 
         expect($this->logger->records)->toHaveCount(14)
-            ->and($this->logger->records[0]['message'])->toContain('map-get() is deprecated. Suggestion: map.get($font-weights, "extra-bold")')
+            ->and($this->logger->records[0]['message'])->toContain(
+                'map-get() is deprecated. Suggestion: map.get($font-weights, "extra-bold")',
+            )
             ->and($this->logger->records[1]['message'])->toContain('null')
-            ->and($this->logger->records[2]['message'])->toContain('map-has-key() is deprecated. Suggestion: map.has-key($font-weights, "bolder")')
+            ->and($this->logger->records[2]['message'])->toContain(
+                'map-has-key() is deprecated. Suggestion: map.has-key($font-weights, "bolder")',
+            )
             ->and($this->logger->records[3]['message'])->toContain('false')
-            ->and($this->logger->records[4]['message'])->toContain('map-keys() is deprecated. Suggestion: map.keys($font-weights)')
-            ->and($this->logger->records[5]['message'])->toContain('"regular", "medium", "bold"')
-            ->and($this->logger->records[6]['message'])->toContain('map-merge() is deprecated. Suggestion: map.merge($light-weights, $heavy-weights)')
-            ->and($this->logger->records[7]['message'])->toContain('("lightest": 100, "light": 300, "medium": 500, "bold": 700)')
-            ->and($this->logger->records[8]['message'])->toContain('map-remove() is deprecated. Suggestion: map.remove($font-weights, "regular", "bold")')
+            ->and($this->logger->records[4]['message'])->toContain(
+                'map-keys() is deprecated. Suggestion: map.keys($font-weights)',
+            )
+            ->and($this->logger->records[5]['message'])->toContain(
+                '"regular", "medium", "bold"',
+            )
+            ->and($this->logger->records[6]['message'])->toContain(
+                'map-merge() is deprecated. Suggestion: map.merge($light-weights, $heavy-weights)',
+            )
+            ->and($this->logger->records[7]['message'])->toContain(
+                '("lightest": 100, "light": 300, "medium": 500, "bold": 700)',
+            )
+            ->and($this->logger->records[8]['message'])->toContain(
+                'map-remove() is deprecated. Suggestion: map.remove($font-weights, "regular", "bold")',
+            )
             ->and($this->logger->records[9]['message'])->toContain('("medium": 500)')
-            ->and($this->logger->records[10]['message'])->toContain('map-set() is deprecated. Suggestion: map.set($font-weights, "regular", 300)')
-            ->and($this->logger->records[11]['message'])->toContain('("regular": 300, "medium": 500, "bold": 700)')
-            ->and($this->logger->records[12]['message'])->toContain('map-values() is deprecated. Suggestion: map.values($font-weights)')
+            ->and($this->logger->records[10]['message'])->toContain(
+                'map-set() is deprecated. Suggestion: map.set($font-weights, "regular", 300)',
+            )
+            ->and($this->logger->records[11]['message'])->toContain(
+                '("regular": 300, "medium": 500, "bold": 700)',
+            )
+            ->and($this->logger->records[12]['message'])->toContain(
+                'map-values() is deprecated. Suggestion: map.values($font-weights)',
+            )
             ->and($this->logger->records[13]['message'])->toContain('400, 500, 700');
     });
 });

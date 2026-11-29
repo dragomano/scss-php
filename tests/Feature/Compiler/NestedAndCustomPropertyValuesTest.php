@@ -12,7 +12,6 @@ describe('Compiler', function () {
     });
 
     describe('compileString()', function () {
-
         it('compiles nested properties declared as property block', function () {
             $source = <<<'SCSS'
             .enlarge {
@@ -67,6 +66,77 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
+        it(
+            'preserves nested property prefixes through compilation workflows',
+            function (string $source, string $expected) {
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        )->with([
+            'base value and recursive property' => [
+                '.rule { font: 16px { family: serif; size: { adjust: .5; } } color: red; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font: 16px;
+                  font-family: serif;
+                  font-size-adjust: 0.5;
+                  color: red;
+                }
+                CSS,
+            ],
+            'interpolated name and flow control' => [
+                '$property: border; .rule { #{$property}: { width: 1px; @if true { left: { style: solid; } } } padding: 2px; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  border-width: 1px;
+                  border-left-style: solid;
+                  padding: 2px;
+                }
+                CSS,
+            ],
+            'include content and following declaration' => [
+                '@mixin nested { font: { @content; } } .rule { @include nested { size: 12px; } line-height: 1.5; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font-size: 12px;
+                  line-height: 1.5;
+                }
+                CSS,
+            ],
+            'each inside property block' => [
+                '.rule { font: { @each $name, $value in (size: 12px, family: serif) { #{$name}: $value; } } }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font-size: 12px;
+                  font-family: serif;
+                }
+                CSS,
+            ],
+            'property block and deferred sibling rule' => [
+                '.rule { @if true { font: { size: 12px; } &:hover { color: red; } } color: blue; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  font-size: 12px;
+                }
+                .rule:hover {
+                  color: red;
+                }
+                .rule {
+                  color: blue;
+                }
+                CSS,
+            ],
+            'mixin base value and following property' => [
+                '@mixin nested { margin: auto { left: 2px; } } .rule { @include nested; margin-right: 3px; }',
+                /** @lang text */ <<<'CSS'
+                .rule {
+                  margin: auto;
+                  margin-left: 2px;
+                  margin-right: 3px;
+                }
+                CSS,
+            ],
+        ]);
+
         it('omits declarations when inline if() resolves to null', function () {
             $source = <<<'SCSS'
             $rounded-corners: false;
@@ -88,7 +158,7 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('outputs modern css if() condition functions with nested colons verbatim', function () {
+        it('preserves nested colons in CSS if condition functions', function () {
             $source = <<<'SCSS'
             $width: 100px;
             $color: red;
@@ -103,49 +173,51 @@ describe('Compiler', function () {
             }
             SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .card {
-              color: if(media(min-width: 100px): red; else: blue);
-              padding: if(style(display: flex; display: grid): 1px; else: 2px);
-              border: if(media(min-width: 100px) and style(color: red): solid; else: none);
-              outline: if(unknown(a: 1, b: 2): red; else: blue);
-              background: if(media(feature(x: 1px)): red; else: blue);
-              shadow: if(unknown(a: (x[1])): red; else: blue);
-            }
-            CSS;
-
-            $css = $this->compiler->compileString($source);
-
-            expect($css)->toEqualCss($expected);
+            expect($this->compiler->compileString($source))->toEqualCss(
+                /** @lang text */
+                <<<'CSS'
+                .card {
+                  color: if(media(min-width: 100px): red; else: blue);
+                  padding: if(style(display: flex; display: grid): 1px; else: 2px);
+                  border: if(media(min-width: 100px) and style(color: red): solid; else: none);
+                  outline: if(unknown(a: 1, b: 2): red; else: blue);
+                  background: if(media(feature(x: 1px)): red; else: blue);
+                  shadow: if(unknown(a: (x[1])): red; else: blue);
+                }
+                CSS,
+            );
         });
 
-        it('keeps custom property values as raw css while interpolating #{} fragments', function () {
-            $source = <<<'SCSS'
-            $primary: #81899b;
-            $accent: #302e24;
-            $warn: #dfa612;
+        it(
+            'keeps custom property values as raw css while interpolating #{} fragments',
+            function () {
+                $source = <<<'SCSS'
+                $primary: #81899b;
+                $accent: #302e24;
+                $warn: #dfa612;
 
-            :root {
-              --primary: #{$primary};
-              --accent: #{$accent};
-              --warn: #{$warn};
-              --consumed-by-js: $primary;
-            }
-            SCSS;
+                :root {
+                  --primary: #{$primary};
+                  --accent: #{$accent};
+                  --warn: #{$warn};
+                  --consumed-by-js: $primary;
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            :root {
-              --primary: #81899b;
-              --accent: #302e24;
-              --warn: #dfa612;
-              --consumed-by-js: $primary;
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                :root {
+                  --primary: #81899b;
+                  --accent: #302e24;
+                  --warn: #dfa612;
+                  --consumed-by-js: $primary;
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('preserves quoted strings and escapes in custom property values', function () {
             $source = <<<'SCSS'
@@ -176,13 +248,22 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('preserves transform functions in declarations', function (string $source, string $expected) {
-            expect($this->compiler->compileString($source))->toEqualCss($expected);
-        })->with([
-            ['.test { transform: translate(10px, 20px); }', ".test {\n  transform: translate(10px, 20px);\n}"],
+        it(
+            'preserves transform functions in declarations',
+            function (string $source, string $expected) {
+                expect($this->compiler->compileString($source))->toEqualCss($expected);
+            },
+        )->with([
+            [
+                '.test { transform: translate(10px, 20px); }',
+                ".test {\n  transform: translate(10px, 20px);\n}",
+            ],
             ['.test { transform: rotate(45deg); }', ".test {\n  transform: rotate(45deg);\n}"],
             ['.test { transform: scale(1.5); }', ".test {\n  transform: scale(1.5);\n}"],
-            ['.test { transform: skew(30deg, 20deg); }', ".test {\n  transform: skew(30deg, 20deg);\n}"],
+            [
+                '.test { transform: skew(30deg, 20deg); }',
+                ".test {\n  transform: skew(30deg, 20deg);\n}",
+            ],
         ]);
 
         it('preserves CSS custom property values with urls and var()', function () {
@@ -266,25 +347,28 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('treats @function with css custom function name as plain css at-rule block', function () {
-            $source = <<<'SCSS'
-            $highlight: #ddf;
+        it(
+            'treats @function with css custom function name as plain css at-rule block',
+            function () {
+                $source = <<<'SCSS'
+                $highlight: #ddf;
 
-            @function --highlight() {
-              result: var(--highlight, #{$highlight});
-            }
-            SCSS;
+                @function --highlight() {
+                  result: var(--highlight, #{$highlight});
+                }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            @function --highlight() {
-              result: var(--highlight, #ddf);
-            }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                @function --highlight() {
+                  result: var(--highlight, #ddf);
+                }
+                CSS;
 
-            $css = $this->compiler->compileString($source);
+                $css = $this->compiler->compileString($source);
 
-            expect($css)->toEqualCss($expected);
-        });
+                expect($css)->toEqualCss($expected);
+            },
+        );
 
         it('preserves variable references in css custom function result', function () {
             $source = <<<'SCSS'

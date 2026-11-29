@@ -85,27 +85,33 @@ describe('ExpandedCssFormatter', function () {
             expect($this->formatter->format($source))->toBe($source);
         });
 
-        it('flattens nested rules followed by trailing whitespace inside the body', function () {
-            $source = /** @lang text */ <<<'SCSS'
-            .a { .b { width: 1px; } }
-            SCSS;
+        it(
+            'flattens nested rules followed by trailing whitespace inside the body',
+            function () {
+                $source = /** @lang text */ <<<'SCSS'
+                .a { .b { width: 1px; } }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .a .b { width: 1px; }
-            CSS;
+                $expected = /** @lang text */ <<<'CSS'
+                .a .b { width: 1px; }
+                CSS;
 
-            expect($this->formatter->format($source))->toBe($expected);
-        });
+                expect($this->formatter->format($source))->toBe($expected);
+            },
+        );
 
-        it('does not flatten a nested rule whose selector contains a closing brace in a string', function () {
-            $source = /** @lang text */ <<<'SCSS'
-            .a {
-              .b[data-x="}"] { width: 1px; }
-            }
-            SCSS;
+        it(
+            'does not flatten a nested rule whose selector contains a closing brace in a string',
+            function () {
+                $source = /** @lang text */ <<<'SCSS'
+                .a {
+                  .b[data-x="}"] { width: 1px; }
+                }
+                SCSS;
 
-            expect($this->formatter->format($source))->toBe($source);
-        });
+                expect($this->formatter->format($source))->toBe($source);
+            },
+        );
 
         it('keeps a single newline between consecutive font-face rules', function () {
             $source = /** @lang text */ <<<'SCSS'
@@ -124,7 +130,9 @@ describe('ExpandedCssFormatter', function () {
 
             $result = $this->formatter->format($source);
 
-            expect($result)->toContain("@keyframes spin { from { opacity: 0; } to { opacity: 1; } }\n.a");
+            expect($result)->toContain(
+                "@keyframes spin { from { opacity: 0; } to { opacity: 1; } }\n.a",
+            );
         });
 
         it('keeps a single newline after an inline comment', function () {
@@ -160,20 +168,23 @@ describe('ExpandedCssFormatter', function () {
             expect($this->formatter->format($source))->toBe($expected);
         });
 
-        it('does not treat a pseudo-class variant as such when the selector is a list', function () {
-            $source = /** @lang text */ <<<'SCSS'
-            .a, .b { width: 1px; }
-            .a:hover { width: 2px; }
-            SCSS;
+        it(
+            'does not treat a pseudo-class variant as such when the selector is a list',
+            function () {
+                $source = /** @lang text */ <<<'SCSS'
+                .a, .b { width: 1px; }
+                .a:hover { width: 2px; }
+                SCSS;
 
-            $expected = /** @lang text */ <<<'CSS'
-            .a, .b { width: 1px; }
+                $expected = /** @lang text */ <<<'CSS'
+                .a, .b { width: 1px; }
 
-            .a:hover { width: 2px; }
-            CSS;
+                .a:hover { width: 2px; }
+                CSS;
 
-            expect($this->formatter->format($source))->toBe($expected);
-        });
+                expect($this->formatter->format($source))->toBe($expected);
+            },
+        );
 
         it('keeps a single newline between merged media query continuations', function () {
             $source = /** @lang text */ <<<'SCSS'

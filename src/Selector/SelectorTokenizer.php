@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Selector;
 
-use Bugo\SCSS\Utils\StringEscapeDecoder;
+use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 
 use function array_fill;
 use function array_fill_keys;
@@ -50,7 +50,14 @@ use function trim;
  */
 final readonly class SelectorTokenizer
 {
-    private const SUBSELECTOR_PSEUDO_NAMES = ['is', 'matches', 'where', 'any', 'nth-child', 'nth-last-child'];
+    private const SUBSELECTOR_PSEUDO_NAMES = [
+        'is',
+        'matches',
+        'where',
+        'any',
+        'nth-child',
+        'nth-last-child',
+    ];
 
     private const SELECTOR_PSEUDO_ARGUMENT_NAMES = [
         'not', 'is', 'matches', 'any', 'where', 'has', 'host', 'host-context', 'slotted', 'current',
@@ -71,12 +78,16 @@ final readonly class SelectorTokenizer
         'nth-last-of-type',
     ];
 
-    private const NTH_RAW_PSEUDO_NAMES = [
-        'nth-of-type',
-        'nth-last-of-type',
-    ];
+    private const NTH_RAW_PSEUDO_NAMES = ['nth-of-type', 'nth-last-of-type'];
 
-    private const SELECTOR_LIST_PSEUDO_BASE_NAMES = ['not', 'is', 'matches', 'where', 'has', 'any'];
+    private const SELECTOR_LIST_PSEUDO_BASE_NAMES = [
+        'not',
+        'is',
+        'matches',
+        'where',
+        'has',
+        'any',
+    ];
 
     /**
      * @return array<int, string>
@@ -217,8 +228,11 @@ final readonly class SelectorTokenizer
     /**
      * @param array<int, string> $targetTokens
      */
-    public function replaceTokensInCompound(string $compound, array $targetTokens, string $replacement): ?string
-    {
+    public function replaceTokensInCompound(
+        string $compound,
+        array $targetTokens,
+        string $replacement,
+    ): ?string {
         $compoundTokens    = $this->tokenizeCompound($compound);
         $replacementTokens = $this->tokenizeCompound($replacement);
 
@@ -251,18 +265,20 @@ final readonly class SelectorTokenizer
                 $orderedTokens = [$replacementType];
 
                 foreach ($remainingTokens as $token) {
-                    if ($token !== $replacementType && ! in_array($token, $orderedTokens, true)) {
+                    if ($token !== $replacementType && ! in_array(
+                        $token,
+                        $orderedTokens,
+                        true,
+                    )) {
                         $orderedTokens[] = $token;
                     }
                 }
-
             } else {
                 foreach ($remainingTokens as $token) {
                     if (! in_array($token, $orderedTokens, true)) {
                         $orderedTokens[] = $token;
                     }
                 }
-
             }
 
             foreach ($replacementTokens as $token) {
@@ -365,7 +381,11 @@ final readonly class SelectorTokenizer
 
         foreach ($leftTokens as $token) {
             if (
-                in_array($token, ['', '*', '*|*'], true)
+                in_array(
+                    $token,
+                    ['', '*', '*|*'],
+                    true,
+                )
                 || $token === $leftType
                 || in_array($token, $mergedNonTypeTokens, true)
             ) {
@@ -377,7 +397,11 @@ final readonly class SelectorTokenizer
 
         foreach ($rightTokens as $token) {
             if (
-                in_array($token, ['', '*', '*|*'], true)
+                in_array(
+                    $token,
+                    ['', '*', '*|*'],
+                    true,
+                )
                 || $token === $rightType
                 || in_array($token, $mergedNonTypeTokens, true)
             ) {
@@ -428,7 +452,11 @@ final readonly class SelectorTokenizer
         $candidateIsUniversal = $this->isUniversalTypeToken($candidateType);
 
         foreach ($requiredTokens as $requiredToken) {
-            if (in_array($requiredToken, ['', '*', '*|*', $requiredType], true)) {
+            if (in_array(
+                $requiredToken,
+                ['', '*', '*|*', $requiredType],
+                true,
+            )) {
                 continue;
             }
 
@@ -454,7 +482,11 @@ final readonly class SelectorTokenizer
     {
         return $this->inspectTopLevelCombinators(
             $selector,
-            static fn(string $char): bool => in_array($char, ['>', '+', '~'], true),
+            static fn(string $char): bool => in_array(
+                $char,
+                ['>', '+', '~'],
+                true,
+            ),
         );
     }
 
@@ -462,7 +494,11 @@ final readonly class SelectorTokenizer
     {
         $selector = ltrim($selector);
 
-        return $selector !== '' && in_array($selector[0], ['>', '+', '~'], true);
+        return $selector !== '' && in_array(
+            $selector[0],
+            ['>', '+', '~'],
+            true,
+        );
     }
 
     public function hasBogusTopLevelCombinatorSequence(string $selector): bool
@@ -478,7 +514,11 @@ final readonly class SelectorTokenizer
         if ($this->inspectTopLevelCombinators(
             $selector,
             static function (string $char) use ($state): bool {
-                if (in_array($char, ['>', '+', '~'], true)) {
+                if (in_array(
+                    $char,
+                    ['>', '+', '~'],
+                    true,
+                )) {
                     if ($state->lastTokenWasCombinator) {
                         return true;
                     }
@@ -569,7 +609,11 @@ final readonly class SelectorTokenizer
 
                 $result .= $char;
 
-                if ($bracketDepth === 0 && $i + 1 < $length && ctype_alpha($selector[$i + 1])) {
+                if (
+                    $bracketDepth === 0
+                    && $i + 1 < $length
+                    && ctype_alpha($selector[$i + 1])
+                ) {
                     $result .= ' ';
                 }
 
@@ -761,7 +805,11 @@ final readonly class SelectorTokenizer
         foreach ([':is(', ':matches(', ':where(', ':not('] as $pseudo) {
             $offset = 0;
 
-            while (($start = strpos(strtolower($selector), $pseudo, $offset)) !== false) {
+            while (($start = strpos(
+                strtolower($selector),
+                $pseudo,
+                $offset,
+            )) !== false) {
                 $end   = $start + strlen($pseudo);
                 $close = strpos($selector, ')', $end);
 
@@ -782,7 +830,10 @@ final readonly class SelectorTokenizer
 
                 $argument = rtrim($argument);
 
-                if (str_ends_with($argument, '>') || str_ends_with($argument, '+') || str_ends_with($argument, '~')) {
+                if (str_ends_with($argument, '>') || str_ends_with(
+                    $argument,
+                    '+',
+                ) || str_ends_with($argument, '~')) {
                     return true;
                 }
 
@@ -830,7 +881,12 @@ final readonly class SelectorTokenizer
 
         while ($index < $length) {
             if ($selector[$index] === '[') {
-                $result .= $this->normalizeAttributeToken($this->readBracketGroup($selector, $index, '[', ']'));
+                $result .= $this->normalizeAttributeToken($this->readBracketGroup(
+                    $selector,
+                    $index,
+                    '[',
+                    ']',
+                ), );
 
                 continue;
             }
@@ -903,11 +959,19 @@ final readonly class SelectorTokenizer
 
             $this->readBracketGroup($selector, $index, '(', ')');
 
-            $inner           = substr($selector, $argumentStart + 1, $index - $argumentStart - 2);
+            $inner           = substr(
+                $selector,
+                $argumentStart + 1,
+                $index - $argumentStart - 2,
+            );
             $normalizedInner = $this->normalizePseudoArguments($inner);
 
             if ($this->isSelectorListPseudo($name)) {
-                $parts           = $this->splitAtTopLevel($normalizedInner, [','], handleQuotes: true);
+                $parts           = $this->splitAtTopLevel(
+                    $normalizedInner,
+                    [','],
+                    handleQuotes: true,
+                );
                 $normalizedInner = implode(', ', $parts);
             }
 
@@ -942,8 +1006,10 @@ final readonly class SelectorTokenizer
     /**
      * @param list<int> $protectedIndices
      */
-    public function normalizeNthArguments(string $selector, array $protectedIndices = []): string
-    {
+    public function normalizeNthArguments(
+        string $selector,
+        array $protectedIndices = [],
+    ): string {
         if (! str_contains($selector, 'nth-')) {
             return $selector;
         }
@@ -1089,7 +1155,13 @@ final readonly class SelectorTokenizer
             $types[] = $token;
         }
 
-        return array_merge($types, $ids, $classesAndAttributes, $pseudoClasses, $pseudoElements);
+        return array_merge(
+            $types,
+            $ids,
+            $classesAndAttributes,
+            $pseudoClasses,
+            $pseudoElements,
+        );
     }
 
     /**
@@ -1158,7 +1230,14 @@ final readonly class SelectorTokenizer
         foreach ($extenders as $extender) {
             $pseudoExtenders = $pseudoHandled ? null : $extenders;
 
-            foreach ($this->extendSelectorPartByExtender($part, $targets, $extender, $allowGuard, $pseudoExtenders, $pseudoHandled) as $variant) {
+            foreach ($this->extendSelectorPartByExtender(
+                $part,
+                $targets,
+                $extender,
+                $allowGuard,
+                $pseudoExtenders,
+                $pseudoHandled,
+            ) as $variant) {
                 if (! in_array($variant, $variants, true)) {
                     $variants[] = $variant;
                 }
@@ -1255,7 +1334,11 @@ final readonly class SelectorTokenizer
         $partLeading     = $partComponents[0]->lead ?? '';
         $extenderLeading = $extenderComponents[0]->lead ?? '';
 
-        if ($partLeading !== '' && $extenderLeading !== '' && $partLeading !== $extenderLeading) {
+        if (
+            $partLeading !== ''
+            && $extenderLeading !== ''
+            && $partLeading !== $extenderLeading
+        ) {
             return [];
         }
 
@@ -1283,7 +1366,13 @@ final readonly class SelectorTokenizer
             for ($size = 1; $size <= $positionCount; $size++) {
                 $subsets = [];
 
-                $this->collectCombinations($replaceable, $size, 0, [], $subsets);
+                $this->collectCombinations(
+                    $replaceable,
+                    $size,
+                    0,
+                    [],
+                    $subsets,
+                );
 
                 foreach ($subsets as $subset) {
                     $candidate = [];
@@ -1303,7 +1392,11 @@ final readonly class SelectorTokenizer
                                 break;
                             }
 
-                            $candidate[] = new SelectorComponent($unifiedSubject, $component->comb, '');
+                            $candidate[] = new SelectorComponent(
+                                $unifiedSubject,
+                                $component->comb,
+                                '',
+                            );
                         } else {
                             $candidate[] = $component;
                         }
@@ -1314,7 +1407,11 @@ final readonly class SelectorTokenizer
                     }
 
                     if ($leading !== '' && ! isset($candidate[0]->lead)) {
-                        $candidate[0] = new SelectorComponent($candidate[0]->sel, $candidate[0]->comb, $leading);
+                        $candidate[0] = new SelectorComponent(
+                            $candidate[0]->sel,
+                            $candidate[0]->comb,
+                            $leading,
+                        );
                     }
 
                     $resolved[] = $this->complexComponentsToString($candidate);
@@ -1325,13 +1422,19 @@ final readonly class SelectorTokenizer
         }
 
         foreach ($partComponents as $index => $component) {
-            $remainingCompound = $this->removeTokensFromCompound($component->sel, $targetTokens);
+            $remainingCompound = $this->removeTokensFromCompound(
+                $component->sel,
+                $targetTokens,
+            );
 
             if ($remainingCompound === null) {
                 continue;
             }
 
-            $unifiedSubject = $this->unifyCompounds($remainingCompound, $replacementSubject->sel);
+            $unifiedSubject = $this->unifyCompounds(
+                $remainingCompound,
+                $replacementSubject->sel,
+            );
 
             if ($unifiedSubject === null) {
                 continue;
@@ -1367,12 +1470,19 @@ final readonly class SelectorTokenizer
      * @param array<int, string> $complexes
      * @return array<int, string>
      */
-    public function replaceSelectorTargetInComplexes(array $complexes, string $target, string $source): array
-    {
+    public function replaceSelectorTargetInComplexes(
+        array $complexes,
+        string $target,
+        string $source,
+    ): array {
         $resolved = [];
 
         foreach ($complexes as $complex) {
-            foreach ($this->replaceSelectorTargetInComplex($complex, $target, $source) as $variant) {
+            foreach ($this->replaceSelectorTargetInComplex(
+                $complex,
+                $target,
+                $source,
+            ) as $variant) {
                 if (! in_array($variant, $resolved, true)) {
                     $resolved[] = $variant;
                 }
@@ -1385,7 +1495,11 @@ final readonly class SelectorTokenizer
     public function isPseudoElementToken(string $token): bool
     {
         return str_starts_with($token, '::')
-            || in_array($token, [':before', ':after', ':first-line', ':first-letter'], true);
+            || in_array(
+                $token,
+                [':before', ':after', ':first-line', ':first-letter'],
+                true,
+            );
     }
 
     public function textContainsParentSelector(string $text): bool
@@ -1545,7 +1659,11 @@ final readonly class SelectorTokenizer
                 continue;
             }
 
-            if ($parenDepth === 0 && $bracketDepth === 0 && in_array($char, $splitChars, true)) {
+            if ($parenDepth === 0 && $bracketDepth === 0 && in_array(
+                $char,
+                $splitChars,
+                true,
+            )) {
                 $part = $trim ? trim($buffer) : $buffer;
 
                 if ($part !== '') {
@@ -1671,7 +1789,11 @@ final readonly class SelectorTokenizer
         $leadCombs  = [];
         $index      = 0;
 
-        while ($index < $count && in_array($items[$index], ['>', '+', '~'], true)) {
+        while ($index < $count && in_array(
+            $items[$index],
+            ['>', '+', '~'],
+            true,
+        )) {
             $leadCombs[] = $items[$index];
 
             $index++;
@@ -1690,7 +1812,11 @@ final readonly class SelectorTokenizer
 
             $combs = [];
 
-            while ($index < $count && in_array($items[$index], ['>', '+', '~'], true)) {
+            while ($index < $count && in_array(
+                $items[$index],
+                ['>', '+', '~'],
+                true,
+            )) {
                 $combs[] = $items[$index];
 
                 $index++;
@@ -1698,7 +1824,11 @@ final readonly class SelectorTokenizer
 
             $lead = $leading !== '' && $components === [] ? $leading : null;
 
-            $components[] = new SelectorComponent($sel, implode(' ', $combs), $lead);
+            $components[] = new SelectorComponent(
+                $sel,
+                implode(' ', $combs),
+                $lead,
+            );
         }
 
         return $components;
@@ -1745,7 +1875,11 @@ final readonly class SelectorTokenizer
     {
         $complexes = [];
 
-        foreach ($this->splitAtTopLevel($selector, [','], true) as $part) {
+        foreach ($this->splitAtTopLevel(
+            $selector,
+            [','],
+            true,
+        ) as $part) {
             $components = $this->parseComplexComponents($part);
 
             if ($components !== []) {
@@ -2075,7 +2209,10 @@ final readonly class SelectorTokenizer
                 $groups1,
                 $groups2,
                 /** @param array<int, Complex> $queue */
-                fn(array $queue): bool => $queue !== [] && $this->complexIsParentSuperselector($queue[0], $group),
+                fn(array $queue): bool => $queue !== [] && $this->complexIsParentSuperselector(
+                    $queue[0],
+                    $group,
+                ),
             ) as $chunk) {
                 $flat = [];
 
@@ -2098,7 +2235,11 @@ final readonly class SelectorTokenizer
 
         $options = [];
 
-        foreach ($this->chunks($groups1, $groups2, static fn(array $queue): bool => $queue === []) as $chunk) {
+        foreach ($this->chunks(
+            $groups1,
+            $groups2,
+            static fn(array $queue): bool => $queue === [],
+        ) as $chunk) {
             $flat = [];
 
             foreach ($chunk as $components) {
@@ -2133,7 +2274,11 @@ final readonly class SelectorTokenizer
         if ($baseLead !== '') {
             foreach ($result as &$complex) {
                 if ($complex !== [] && ($complex[0]->lead ?? '') === '') {
-                    $complex[0] = new SelectorComponent($complex[0]->sel, $complex[0]->comb, $baseLead);
+                    $complex[0] = new SelectorComponent(
+                        $complex[0]->sel,
+                        $complex[0]->comb,
+                        $baseLead,
+                    );
                 }
             }
 
@@ -2146,8 +2291,11 @@ final readonly class SelectorTokenizer
     /**
      * @return array<int, string>
      */
-    private function replaceSelectorTargetInComplex(string $complex, string $target, string $source): array
-    {
+    private function replaceSelectorTargetInComplex(
+        string $complex,
+        string $target,
+        string $source,
+    ): array {
         if (
             $this->hasUnsupportedTopLevelCombinator($complex)
             || $this->hasUnsupportedTopLevelCombinator($target)
@@ -2171,7 +2319,13 @@ final readonly class SelectorTokenizer
         $resolved = [];
 
         foreach ($this->splitAtTopLevel($source, [',']) as $sourcePart) {
-            foreach ($this->replaceSelectorTargetWithSource($compounds, $targetTokens, $target, $source, $sourcePart) as $variant) {
+            foreach ($this->replaceSelectorTargetWithSource(
+                $compounds,
+                $targetTokens,
+                $target,
+                $source,
+                $sourcePart,
+            ) as $variant) {
                 if (! in_array($variant, $resolved, true)) {
                     $resolved[] = $variant;
                 }
@@ -2198,23 +2352,40 @@ final readonly class SelectorTokenizer
         string $sourcePart,
     ): array {
         $sourceCompounds      = $this->splitAtTopLevel($sourcePart, [' ', '>', '+', '~']);
-        $replacementSubject   = $sourceCompounds === [] ? '' : $sourceCompounds[count($sourceCompounds) - 1];
-        $replacementAncestors = $sourceCompounds === [] ? [] : array_slice($sourceCompounds, 0, -1);
+        $replacementSubject   = $sourceCompounds === [] ? '' : $sourceCompounds[count(
+            $sourceCompounds,
+        ) - 1];
+        $replacementAncestors = $sourceCompounds === [] ? [] : array_slice(
+            $sourceCompounds,
+            0,
+            -1,
+        );
 
         $resolved = [];
         $changed  = false;
 
         for ($index = 0; $index < count($compounds); $index++) {
-            $remainingCompound = $this->removeTokensFromCompound($compounds[$index], $targetTokens);
+            $remainingCompound = $this->removeTokensFromCompound(
+                $compounds[$index],
+                $targetTokens,
+            );
 
             $unifiedSubject = null;
 
             if ($remainingCompound !== null) {
                 $unifiedSubject = $replacementAncestors === []
-                    ? $this->replaceTokensInCompound($compounds[$index], $targetTokens, $replacementSubject)
+                    ? $this->replaceTokensInCompound(
+                        $compounds[$index],
+                        $targetTokens,
+                        $replacementSubject,
+                    )
                     : $this->unifyCompounds($replacementSubject, $remainingCompound);
             } elseif ($replacementAncestors === []) {
-                $pseudoVariant = $this->replaceTargetInsidePseudoToken($compounds[$index], $target, $source);
+                $pseudoVariant = $this->replaceTargetInsidePseudoToken(
+                    $compounds[$index],
+                    $target,
+                    $source,
+                );
 
                 if ($pseudoVariant !== null) {
                     $unifiedSubject = $pseudoVariant;
@@ -2247,7 +2418,10 @@ final readonly class SelectorTokenizer
                 }
             }
 
-            foreach ($this->interleaveSequences($prefix, $requiredAncestors) as $prefixVariant) {
+            foreach ($this->interleaveSequences(
+                $prefix,
+                $requiredAncestors,
+            ) as $prefixVariant) {
                 $candidate     = [...$prefixVariant, $unifiedSubject, ...$suffix];
                 $candidateText = implode(' ', $candidate);
 
@@ -2264,8 +2438,11 @@ final readonly class SelectorTokenizer
         return $resolved;
     }
 
-    private function replaceTargetInsidePseudoToken(string $token, string $target, string $source): ?string
-    {
+    private function replaceTargetInsidePseudoToken(
+        string $token,
+        string $target,
+        string $source,
+    ): ?string {
         $pseudo = $this->parsePseudoToken($token);
 
         if ($pseudo === null || $pseudo['selector'] === null) {
@@ -2277,7 +2454,11 @@ final readonly class SelectorTokenizer
             $this->parseSelectorList($pseudo['selector']),
         );
 
-        $replaced = $this->replaceSelectorTargetInComplexes($argumentComplexes, $target, $source);
+        $replaced = $this->replaceSelectorTargetInComplexes(
+            $argumentComplexes,
+            $target,
+            $source,
+        );
 
         if ($replaced === [] || $replaced === $argumentComplexes) {
             return null;
@@ -2300,8 +2481,13 @@ final readonly class SelectorTokenizer
      * @param array<int, int> $current
      * @param array<int, array<int, int>> $result
      */
-    private function collectCombinations(array $positions, int $size, int $start, array $current, array &$result): void
-    {
+    private function collectCombinations(
+        array $positions,
+        int $size,
+        int $start,
+        array $current,
+        array &$result,
+    ): void {
         if (count($current) === $size) {
             $result[] = $current;
 
@@ -2339,8 +2525,12 @@ final readonly class SelectorTokenizer
         return $token;
     }
 
-    private function readBracketGroup(string $input, int &$index, string $open, string $close): string
-    {
+    private function readBracketGroup(
+        string $input,
+        int &$index,
+        string $open,
+        string $close,
+    ): string {
         $length = strlen($input);
         $depth  = 0;
         $token  = '';
@@ -2401,7 +2591,11 @@ final readonly class SelectorTokenizer
 
         $operatorStart = $eq;
 
-        while ($operatorStart > 0 && in_array($inner[$operatorStart - 1], ['~', '|', '^', '$', '*'], true)) {
+        while ($operatorStart > 0 && in_array(
+            $inner[$operatorStart - 1],
+            ['~', '|', '^', '$', '*'],
+            true,
+        )) {
             $operatorStart--;
         }
 
@@ -2455,7 +2649,12 @@ final readonly class SelectorTokenizer
 
         while ($index < $length) {
             if ($token[$index] === '[') {
-                $result .= $this->normalizeAttributeToken($this->readBracketGroup($token, $index, '[', ']'));
+                $result .= $this->normalizeAttributeToken($this->readBracketGroup(
+                    $token,
+                    $index,
+                    '[',
+                    ']',
+                ), );
 
                 continue;
             }
@@ -2490,12 +2689,24 @@ final readonly class SelectorTokenizer
             return false;
         }
 
-        if ($value[0] === '-' && ($length === 1 || ctype_digit($value[1]) || $value[1] === '-')) {
+        if (
+            $value[0] === '-'
+            && (
+                $length === 1
+                || $value[1] === '-'
+                || (
+                    $value[1] >= '0'
+                    && $value[1] <= '9'
+                )
+            )
+        ) {
             return false;
         }
 
         for ($index = 1; $index < $length; $index++) {
-            if (! (ctype_alnum($value[$index]) || $value[$index] === '_' || $value[$index] === '-')) {
+            if (! (ctype_alnum(
+                $value[$index],
+            ) || $value[$index] === '_' || $value[$index] === '-')) {
                 return false;
             }
         }
@@ -2608,7 +2819,11 @@ final readonly class SelectorTokenizer
         }
 
         if ($isCombinatorOnly) {
-            $results = $this->extendByCombinatorOnlyExtender($part, $targets, $extenderComplexes);
+            $results = $this->extendByCombinatorOnlyExtender(
+                $part,
+                $targets,
+                $extenderComplexes,
+            );
 
             if ($results !== []) {
                 $normalized = $this->normalizeExtendPart($part);
@@ -2645,13 +2860,18 @@ final readonly class SelectorTokenizer
                 continue;
             }
 
-            $tokens = $this->tokenizeCompound($this->normalizeCompoundPseudoTokens($targetComponent->sel));
+            $tokens = $this->tokenizeCompound(
+                $this->normalizeCompoundPseudoTokens($targetComponent->sel),
+            );
 
             if ($tokens === []) {
                 continue;
             }
 
-            if (! $allowGuard || ! $this->complexesAreSuperselector($targetComplexes[0], $extenderComplexes[0])) {
+            if (! $allowGuard || ! $this->complexesAreSuperselector(
+                $targetComplexes[0],
+                $extenderComplexes[0],
+            )) {
                 $guardedTargets[] = $tokens;
             }
 
@@ -2676,7 +2896,11 @@ final readonly class SelectorTokenizer
         $extenderTrailing  = $extenderComplexes[0][$lastExtenderIndex]->comb;
         $extenderAncestors = array_slice($extenderComplexes[0], 0, -1);
 
-        if (in_array($extenderLead, ['>', '+', '~'], true)) {
+        if (in_array(
+            $extenderLead,
+            ['>', '+', '~'],
+            true,
+        )) {
             array_unshift($extenderAncestors, new SelectorComponent('', $extenderLead));
 
             if ($lead === $extenderLead) {
@@ -2779,7 +3003,10 @@ final readonly class SelectorTokenizer
             $base = $replacementCompound;
         }
 
-        $trailingCombinator = $this->mergeExtendCombinators($partComponents[$index]->comb, $extenderTrailing);
+        $trailingCombinator = $this->mergeExtendCombinators(
+            $partComponents[$index]->comb,
+            $extenderTrailing,
+        );
 
         if ($trailingCombinator === null) {
             return [];
@@ -2795,7 +3022,11 @@ final readonly class SelectorTokenizer
             $assembled = [...$body, $baseComponent, ...$suffix];
 
             if ($lead !== '') {
-                $assembled[0] = new SelectorComponent($assembled[0]->sel, $assembled[0]->comb, $lead);
+                $assembled[0] = new SelectorComponent(
+                    $assembled[0]->sel,
+                    $assembled[0]->comb,
+                    $lead,
+                );
             }
 
             $variants[] = $this->complexComponentsToString($assembled);
@@ -2834,7 +3065,13 @@ final readonly class SelectorTokenizer
             $baseName = $this->pseudoBaseName($pseudo['name']);
 
             if ($baseName === self::NOT_PSEUDO_BASE_NAME) {
-                $replacement = $this->extendedNotPseudoToken($pseudo, $targets, $extenders, $compoundTokens, $tokenIndex);
+                $replacement = $this->extendedNotPseudoToken(
+                    $pseudo,
+                    $targets,
+                    $extenders,
+                    $compoundTokens,
+                    $tokenIndex,
+                );
 
                 if ($replacement === null) {
                     continue;
@@ -2846,7 +3083,12 @@ final readonly class SelectorTokenizer
                 || in_array($baseName, self::PLAIN_INSERT_PSEUDO_BASE_NAMES, true)
                 || in_array($baseName, self::NTH_OF_PSEUDO_BASE_NAMES, true)
             ) {
-                $replacement = $this->extendedSelectorPseudoToken($pseudo, $baseName, $unguardedTargets, $extenders);
+                $replacement = $this->extendedSelectorPseudoToken(
+                    $pseudo,
+                    $baseName,
+                    $unguardedTargets,
+                    $extenders,
+                );
 
                 if ($replacement === null) {
                     continue;
@@ -2911,7 +3153,9 @@ final readonly class SelectorTokenizer
             $first = $extenderComplexes[0];
 
             if ($this->isFamilySinglePseudoComplex($first, self::NTH_OF_PSEUDO_BASE_NAMES)) {
-                $nestedPseudo = $this->parsePseudoToken($this->tokenizeCompound($first[0]->sel)[0]);
+                $nestedPseudo = $this->parsePseudoToken(
+                    $this->tokenizeCompound($first[0]->sel)[0],
+                );
 
                 if (
                     $nestedPseudo === null
@@ -2929,12 +3173,19 @@ final readonly class SelectorTokenizer
                 continue;
             }
 
-            if (! $isNthOf && $this->isFamilySinglePseudoComplex($first, self::FLATTENABLE_PSEUDO_BASE_NAMES)) {
-                $nestedPseudo = $this->parsePseudoToken($this->tokenizeCompound($first[0]->sel)[0]);
+            if (! $isNthOf && $this->isFamilySinglePseudoComplex(
+                $first,
+                self::FLATTENABLE_PSEUDO_BASE_NAMES,
+            )) {
+                $nestedPseudo = $this->parsePseudoToken(
+                    $this->tokenizeCompound($first[0]->sel)[0],
+                );
 
                 if ($nestedPseudo !== null && $nestedPseudo['selector'] !== null) {
                     if (strtolower($nestedPseudo['name']) === strtolower($pseudo['name'])) {
-                        foreach ($this->parseSelectorList($nestedPseudo['selector']) as $inner) {
+                        foreach ($this->parseSelectorList(
+                            $nestedPseudo['selector'],
+                        ) as $inner) {
                             $inserted[] = $inner;
                         }
 
@@ -2962,11 +3213,19 @@ final readonly class SelectorTokenizer
         $extended = false;
 
         foreach ($argComplexes as $complex) {
-            if ($this->isFamilySinglePseudoComplex($complex, self::FLATTENABLE_PSEUDO_BASE_NAMES)) {
-                $nestedPseudo = $this->parsePseudoToken($this->tokenizeCompound($complex[0]->sel)[0]);
+            if ($this->isFamilySinglePseudoComplex(
+                $complex,
+                self::FLATTENABLE_PSEUDO_BASE_NAMES,
+            )) {
+                $nestedPseudo = $this->parsePseudoToken(
+                    $this->tokenizeCompound($complex[0]->sel)[0],
+                );
                 $inner        = $this->parseSelectorList($nestedPseudo['selector'] ?? '');
 
-                if ($inner !== [] && $this->anyComplexMatchesTarget($inner, $targetTokenSets)) {
+                if (
+                    $inner !== []
+                    && $this->anyComplexMatchesTarget($inner, $targetTokenSets)
+                ) {
                     foreach ([...$inner, ...$inserted] as $piece) {
                         $newList[] = $piece;
                     }
@@ -3062,11 +3321,17 @@ final readonly class SelectorTokenizer
 
             $component = $targetComplexes[0][0];
 
-            if ($component->sel === '' || $component->comb !== '' || ($component->lead ?? '') !== '') {
+            if (
+                $component->sel === ''
+                || $component->comb !== ''
+                || ($component->lead ?? '') !== ''
+            ) {
                 continue;
             }
 
-            $tokens = $this->tokenizeCompound($this->normalizeCompoundPseudoTokens($component->sel));
+            $tokens = $this->tokenizeCompound(
+                $this->normalizeCompoundPseudoTokens($component->sel),
+            );
 
             if ($tokens !== []) {
                 $targetTokenSets[] = $tokens;
@@ -3095,7 +3360,9 @@ final readonly class SelectorTokenizer
             return null;
         }
 
-        return ($pseudo['isElement'] ? '::' : ':') . $pseudo['name'] . '(' . $this->complexesToString($newList) . ')';
+        return ($pseudo['isElement'] ? '::' : ':') . $pseudo['name'] . '(' . $this->complexesToString(
+            $newList,
+        ) . ')';
     }
 
     /**
@@ -3104,8 +3371,11 @@ final readonly class SelectorTokenizer
      * @param array<int, string> $extenders
      * @return array<int, string>
      */
-    private function notSiblingTokens(array $argComplex, array $targets, array $extenders): array
-    {
+    private function notSiblingTokens(
+        array $argComplex,
+        array $targets,
+        array $extenders,
+    ): array {
         $argText = $this->complexComponentsToString($argComplex);
         $extras  = [];
 
@@ -3118,8 +3388,13 @@ final readonly class SelectorTokenizer
 
             $first = $extenderComplexes[0];
 
-            if ($this->isFamilySinglePseudoComplex($first, self::FLATTENABLE_PSEUDO_BASE_NAMES)) {
-                $nestedPseudo = $this->parsePseudoToken($this->tokenizeCompound($first[0]->sel)[0]);
+            if ($this->isFamilySinglePseudoComplex(
+                $first,
+                self::FLATTENABLE_PSEUDO_BASE_NAMES,
+            )) {
+                $nestedPseudo = $this->parsePseudoToken(
+                    $this->tokenizeCompound($first[0]->sel)[0],
+                );
 
                 if ($nestedPseudo !== null && $nestedPseudo['selector'] !== null) {
                     foreach ($this->parseSelectorList($nestedPseudo['selector']) as $inner) {
@@ -3135,7 +3410,12 @@ final readonly class SelectorTokenizer
             }
 
             foreach (
-                $this->extendSelectorPartByTargets($argText, $targets, [$extender], false) as $variant
+                $this->extendSelectorPartByTargets(
+                    $argText,
+                    $targets,
+                    [$extender],
+                    false,
+                ) as $variant
             ) {
                 $extras[] = ':not(' . $variant . ')';
             }
@@ -3161,8 +3441,13 @@ final readonly class SelectorTokenizer
 
             $first = $extenderComplexes[0];
 
-            if ($this->isFamilySinglePseudoComplex($first, self::FLATTENABLE_PSEUDO_BASE_NAMES)) {
-                $nestedPseudo = $this->parsePseudoToken($this->tokenizeCompound($first[0]->sel)[0]);
+            if ($this->isFamilySinglePseudoComplex(
+                $first,
+                self::FLATTENABLE_PSEUDO_BASE_NAMES,
+            )) {
+                $nestedPseudo = $this->parsePseudoToken(
+                    $this->tokenizeCompound($first[0]->sel)[0],
+                );
 
                 if ($nestedPseudo !== null && $nestedPseudo['selector'] !== null) {
                     foreach ($this->parseSelectorList($nestedPseudo['selector']) as $inner) {
@@ -3220,7 +3505,10 @@ final readonly class SelectorTokenizer
                     continue;
                 }
 
-                if ($this->anyComplexMatchesTarget($this->parseSelectorList($pseudo['selector']), $targetTokenSets)) {
+                if ($this->anyComplexMatchesTarget(
+                    $this->parseSelectorList($pseudo['selector']),
+                    $targetTokenSets,
+                )) {
                     return true;
                 }
             }
@@ -3249,7 +3537,11 @@ final readonly class SelectorTokenizer
 
         return $pseudo !== null
             && $pseudo['selector'] !== null
-            && in_array($this->pseudoBaseName($pseudo['name']), $baseNames, true);
+            && in_array(
+                $this->pseudoBaseName($pseudo['name']),
+                $baseNames,
+                true,
+            );
     }
 
     /**
@@ -3261,7 +3553,9 @@ final readonly class SelectorTokenizer
             foreach ($this->tokenizeCompound($component->sel) as $token) {
                 $pseudo = $this->parsePseudoToken($token);
 
-                if ($pseudo !== null && $this->pseudoBaseName($pseudo['name']) === self::NOT_PSEUDO_BASE_NAME) {
+                if ($pseudo !== null && $this->pseudoBaseName(
+                    $pseudo['name'],
+                ) === self::NOT_PSEUDO_BASE_NAME) {
                     return true;
                 }
             }
@@ -3312,7 +3606,11 @@ final readonly class SelectorTokenizer
                 continue;
             }
 
-            if (! in_array($this->pseudoBaseName($pseudo['name']), self::NTH_OF_PSEUDO_BASE_NAMES, true)) {
+            if (! in_array(
+                $this->pseudoBaseName($pseudo['name']),
+                self::NTH_OF_PSEUDO_BASE_NAMES,
+                true,
+            )) {
                 continue;
             }
 
@@ -3324,7 +3622,11 @@ final readonly class SelectorTokenizer
 
             $parts = [];
 
-            foreach ($this->splitAtTopLevel($ofPart, [','], true) as $piece) {
+            foreach ($this->splitAtTopLevel(
+                $ofPart,
+                [','],
+                true,
+            ) as $piece) {
                 $parts[] = $piece;
             }
 
@@ -3342,8 +3644,11 @@ final readonly class SelectorTokenizer
      * @param array<int, Complex> $extenderComplexes
      * @return array<int, string>
      */
-    private function extendByCombinatorOnlyExtender(string $part, array $targets, array $extenderComplexes): array
-    {
+    private function extendByCombinatorOnlyExtender(
+        string $part,
+        array $targets,
+        array $extenderComplexes,
+    ): array {
         $partComponents = $this->parseComplexComponents($part);
 
         if ($partComponents === []) {
@@ -3459,7 +3764,11 @@ final readonly class SelectorTokenizer
                 continue;
             }
 
-            if (in_array($char, ['>', '+', '~'], true)) {
+            if (in_array(
+                $char,
+                ['>', '+', '~'],
+                true,
+            )) {
                 if ($lastTokenWasCombinator) {
                     return true;
                 }
@@ -3558,7 +3867,12 @@ final readonly class SelectorTokenizer
                 continue;
             }
 
-            if ($token[0] === '.' || $token[0] === '#' || $token[0] === '%' || $token[0] === '[') {
+            if (
+                $token[0] === '.'
+                || $token[0] === '#'
+                || $token[0] === '%'
+                || $token[0] === '['
+            ) {
                 $hasClassLike = true;
             }
         }
@@ -3577,7 +3891,10 @@ final readonly class SelectorTokenizer
         $rightType = $this->parseTypeToken($right);
 
         if ($leftType['element'] === $rightType['element'] || $leftType['element'] === '*') {
-            $namespace = $this->unifyNamespaces($leftType['namespace'], $rightType['namespace']);
+            $namespace = $this->unifyNamespaces(
+                $leftType['namespace'],
+                $rightType['namespace'],
+            );
 
             if ($namespace === null) {
                 return null;
@@ -3587,7 +3904,10 @@ final readonly class SelectorTokenizer
         }
 
         if ($rightType['element'] === '*') {
-            $namespace = $this->unifyNamespaces($leftType['namespace'], $rightType['namespace']);
+            $namespace = $this->unifyNamespaces(
+                $leftType['namespace'],
+                $rightType['namespace'],
+            );
 
             if ($namespace === null) {
                 return null;
@@ -3670,7 +3990,11 @@ final readonly class SelectorTokenizer
                 $name = substr($name, 0, $paren);
             }
 
-            if (in_array($name, ['root', 'scope', 'host', 'host-context'], true)) {
+            if (in_array(
+                $name,
+                ['root', 'scope', 'host', 'host-context'],
+                true,
+            )) {
                 return array_shift($queue);
             }
         }
@@ -3684,8 +4008,11 @@ final readonly class SelectorTokenizer
      * @param array<int, array<int, Complex>> $result
      * @return array<int, array<int, Complex>>|null
      */
-    private function mergeTrailingCombinators(array &$components1, array &$components2, array $result = []): ?array
-    {
+    private function mergeTrailingCombinators(
+        array &$components1,
+        array &$components2,
+        array $result = [],
+    ): ?array {
         $combinators1 = $components1 === [] ? '' : $components1[count($components1) - 1]->comb;
         $combinators2 = $components2 === [] ? '' : $components2[count($components2) - 1]->comb;
 
@@ -3717,7 +4044,14 @@ final readonly class SelectorTokenizer
             return $this->mergeTrailingCombinators($components1, $components2, $result);
         }
 
-        if (in_array($combinators1, ['>', '+', '~'], true) && $combinators1 === $combinators2) {
+        if (
+            in_array(
+                $combinators1,
+                ['>', '+', '~'],
+                true,
+            )
+            && $combinators1 === $combinators2
+        ) {
             /** @var SelectorComponent $component1 */
             $component1 = array_pop($components1);
             /** @var SelectorComponent $component2 */
@@ -3735,13 +4069,21 @@ final readonly class SelectorTokenizer
         }
 
         if (
-            ($combinators1 === '~' && $combinators2 === '+')
-            || ($combinators1 === '+' && $combinators2 === '~')
+            ($combinators1 === '~'
+                && $combinators2 === '+')
+            || (
+                $combinators1 === '+'
+                && $combinators2 === '~'
+            )
         ) {
             /** @var SelectorComponent $next */
-            $next      = $combinators1 === '+' ? array_pop($components1) : array_pop($components2);
+            $next      = $combinators1 === '+' ? array_pop($components1) : array_pop(
+                $components2,
+            );
             /** @var SelectorComponent $following */
-            $following = $combinators1 === '+' ? array_pop($components2) : array_pop($components1);
+            $following = $combinators1 === '+' ? array_pop($components2) : array_pop(
+                $components1,
+            );
 
             if ($this->compoundIsSuperselector($following->sel, $next->sel)) {
                 array_unshift($result, [[$next]]);
@@ -3761,9 +4103,17 @@ final readonly class SelectorTokenizer
 
         $siblingSide = null;
 
-        if (in_array($combinators1, ['+', '~'], true) && $combinators2 === '>') {
+        if (in_array(
+            $combinators1,
+            ['+', '~'],
+            true,
+        ) && $combinators2 === '>') {
             $siblingSide = &$components1;
-        } elseif (in_array($combinators2, ['+', '~'], true) && $combinators1 === '>') {
+        } elseif (in_array(
+            $combinators2,
+            ['+', '~'],
+            true,
+        ) && $combinators1 === '>') {
             $siblingSide = &$components2;
         }
 
@@ -3867,11 +4217,22 @@ final readonly class SelectorTokenizer
      * @param callable(Complex, Complex): ?Complex $select
      * @return array<int, Complex>
      */
-    private function longestCommonSubsequence(array $sequence1, array $sequence2, callable $select): array
-    {
+    private function longestCommonSubsequence(
+        array $sequence1,
+        array $sequence2,
+        callable $select,
+    ): array {
         $m  = count($sequence1);
         $n  = count($sequence2);
-        $dp = array_fill(0, $m + 1, array_fill(0, $n + 1, 0));
+        $dp = array_fill(
+            0,
+            $m + 1,
+            array_fill(
+                0,
+                $n + 1,
+                0,
+            ),
+        );
 
         for ($i = 1; $i <= $m; $i++) {
             for ($j = 1; $j <= $n; $j++) {
@@ -3930,8 +4291,11 @@ final readonly class SelectorTokenizer
      * @param Complex $complex1
      * @param Complex $complex2
      */
-    private function complexIsSuperselector(array $complex1, array $complex2, bool $strictSemantics = false): bool
-    {
+    private function complexIsSuperselector(
+        array $complex1,
+        array $complex2,
+        bool $strictSemantics = false,
+    ): bool {
         if ($complex1[count($complex1) - 1]->comb !== '') {
             return false;
         }
@@ -3968,17 +4332,32 @@ final readonly class SelectorTokenizer
                         }
                     }
 
-                    $parents = $this->compoundHasComplicatedSuperselectorSemantics($component1->sel)
-                        ? array_slice($complex2, $i2, count($complex2) - 1 - $i2)
+                    $parents = $this->compoundHasComplicatedSuperselectorSemantics(
+                        $component1->sel,
+                    )
+                        ? array_slice(
+                            $complex2,
+                            $i2,
+                            count($complex2) - 1 - $i2,
+                        )
                         : [];
 
-                    return $this->compoundIsSuperselector($component1->sel, $last->sel, $parents, true);
+                    return $this->compoundIsSuperselector(
+                        $component1->sel,
+                        $last->sel,
+                        $parents,
+                        true,
+                    );
                 }
 
                 return $this->compoundIsSuperselector($component1->sel, $last->sel)
                     && $this->compatibleWithPreviousCombinator(
                         $prev,
-                        $i2 < count($complex2) - 1 ? array_slice($complex2, $i2, count($complex2) - 1 - $i2) : [],
+                        $i2 < count($complex2) - 1 ? array_slice(
+                            $complex2,
+                            $i2,
+                            count($complex2) - 1 - $i2,
+                        ) : [],
                     );
             }
 
@@ -3998,11 +4377,18 @@ final readonly class SelectorTokenizer
                 }
 
                 if ($strictSemantics) {
-                    $parents = $this->compoundHasComplicatedSuperselectorSemantics($component1->sel)
+                    $parents = $this->compoundHasComplicatedSuperselectorSemantics(
+                        $component1->sel,
+                    )
                         ? array_slice($complex2, $i2, $end - $i2)
                         : [];
 
-                    if ($this->compoundIsSuperselector($component1->sel, $component2->sel, $parents, true)) {
+                    if ($this->compoundIsSuperselector(
+                        $component1->sel,
+                        $component2->sel,
+                        $parents,
+                        true,
+                    )) {
                         break;
                     }
                 } elseif ($this->compoundIsSuperselector($component1->sel, $component2->sel)) {
@@ -4018,7 +4404,11 @@ final readonly class SelectorTokenizer
 
             if (! $this->compatibleWithPreviousCombinator(
                 $prev,
-                array_slice($complex2, $i2, $end - $i2),
+                array_slice(
+                    $complex2,
+                    $i2,
+                    $end - $i2,
+                ),
             )) {
                 return false;
             }
@@ -4036,7 +4426,11 @@ final readonly class SelectorTokenizer
 
             if (count($complex1) - $i1 === 1) {
                 if ($combinator1 === '~') {
-                    foreach (array_slice($complex2, $i2, max(0, count($complex2) - 1 - $i2)) as $component) {
+                    foreach (array_slice(
+                        $complex2,
+                        $i2,
+                        max(0, count($complex2) - 1 - $i2),
+                    ) as $component) {
                         if (! $this->isSupercombinator($combinator1, $component->comb)) {
                             return false;
                         }
@@ -4186,8 +4580,11 @@ final readonly class SelectorTokenizer
      * @param Complex $parents
      * @return bool
      */
-    private function strictCompoundIsSuperselector(string $general, string $specific, array $parents): bool
-    {
+    private function strictCompoundIsSuperselector(
+        string $general,
+        string $specific,
+        array $parents,
+    ): bool {
         $generalTokens        = $this->tokenizeCompound($general);
         $specificTokens       = $this->tokenizeCompound($specific);
         $generalElementIndex  = $this->findPseudoElementTokenIndex($generalTokens);
@@ -4203,8 +4600,16 @@ final readonly class SelectorTokenizer
                 $specificTokens[$specificElementIndex],
             )
                 && $this->strictCompoundPartsAreSuperselector(
-                    array_slice($generalTokens, 0, $generalElementIndex),
-                    array_slice($specificTokens, 0, $specificElementIndex),
+                    array_slice(
+                        $generalTokens,
+                        0,
+                        $generalElementIndex,
+                    ),
+                    array_slice(
+                        $specificTokens,
+                        0,
+                        $specificElementIndex,
+                    ),
                     $parents,
                 )
                 && $this->strictCompoundPartsAreSuperselector(
@@ -4243,7 +4648,11 @@ final readonly class SelectorTokenizer
 
         foreach ($generalTokens as $generalToken) {
             if ($this->tokenHasSelectorArgument($generalToken)) {
-                if (! $this->selectorPseudoIsSuperselector($generalToken, $specificTokens, $parents)) {
+                if (! $this->selectorPseudoIsSuperselector(
+                    $generalToken,
+                    $specificTokens,
+                    $parents,
+                )) {
                     return false;
                 }
 
@@ -4303,7 +4712,9 @@ final readonly class SelectorTokenizer
             }
 
             if ($this->isUniversalTypeToken($specific) || $this->isTypeLikeToken($specific)) {
-                return $generalType['namespace'] === $this->parseTypeToken($specific)['namespace'];
+                return $generalType['namespace'] === $this->parseTypeToken(
+                    $specific,
+                )['namespace'];
             }
 
             return false;
@@ -4330,13 +4741,19 @@ final readonly class SelectorTokenizer
         }
 
         if ($generalPseudo['selector'] === null) {
-            $equalNames = strtolower($generalPseudo['name']) === strtolower($specificPseudo['name'])
+            $equalNames = strtolower($generalPseudo['name']) === strtolower(
+                $specificPseudo['name'],
+            )
                 && $generalPseudo['isElement'] === $specificPseudo['isElement'];
 
             return $equalNames && $generalPseudo['argument'] === $specificPseudo['argument'];
         }
 
-        if ($specificPseudo['selector'] !== null && $generalPseudo['isElement'] && $specificPseudo['isElement']) {
+        if (
+            $specificPseudo['selector'] !== null
+            && $generalPseudo['isElement']
+            && $specificPseudo['isElement']
+        ) {
             $normalizedName = strtolower($generalPseudo['name']);
 
             if ($normalizedName !== '' && $normalizedName[0] === '-') {
@@ -4347,7 +4764,10 @@ final readonly class SelectorTokenizer
                 }
             }
 
-            if ($normalizedName === 'slotted' && $specificPseudo['name'] === $generalPseudo['name']) {
+            if (
+                $normalizedName === 'slotted'
+                && $specificPseudo['name'] === $generalPseudo['name']
+            ) {
                 return $this->listsAreSuperselectors(
                     $this->parseSelectorList($generalPseudo['selector']),
                     $this->parseSelectorList($specificPseudo['selector']),
@@ -4355,7 +4775,11 @@ final readonly class SelectorTokenizer
             }
         }
 
-        return $this->selectorPseudoIsSuperselector($general, [$specific], []);
+        return $this->selectorPseudoIsSuperselector(
+            $general,
+            [$specific],
+            [],
+        );
     }
 
     private function typeLikeIsSuperselector(string $general, string $specific): bool
@@ -4371,15 +4795,21 @@ final readonly class SelectorTokenizer
             && ($generalInfo['namespace'] === '*' || $generalInfo['namespace'] === $specificInfo['namespace']);
     }
 
-    private function specificSubselectorPseudoCoversGeneral(string $specific, string $general): bool
-    {
+    private function specificSubselectorPseudoCoversGeneral(
+        string $specific,
+        string $general,
+    ): bool {
         $specificPseudo = $this->parsePseudoToken($specific);
 
         if (
             $specificPseudo === null
             || $specificPseudo['isElement']
             || $specificPseudo['selector'] === null
-            || ! in_array(strtolower($specificPseudo['name']), self::SUBSELECTOR_PSEUDO_NAMES, true)
+            || ! in_array(
+                strtolower($specificPseudo['name']),
+                self::SUBSELECTOR_PSEUDO_NAMES,
+                true,
+            )
         ) {
             return false;
         }
@@ -4410,8 +4840,11 @@ final readonly class SelectorTokenizer
      * @param Complex $parents
      * @return bool
      */
-    private function selectorPseudoIsSuperselector(string $generalToken, array $specificTokens, array $parents): bool
-    {
+    private function selectorPseudoIsSuperselector(
+        string $generalToken,
+        array $specificTokens,
+        array $parents,
+    ): bool {
         /** @var array{name: string, argument: string, selector: ?string, isElement: bool} $generalPseudo */
         $generalPseudo = $this->parsePseudoToken($generalToken);
         $rawName       = $generalPseudo['name'];
@@ -4435,13 +4868,19 @@ final readonly class SelectorTokenizer
             case 'where':
                 $generalList = $this->parseSelectorList($generalText);
 
-                foreach ($this->selectorPseudoArgs($specificTokens, $rawName) as $specificList) {
+                foreach ($this->selectorPseudoArgs(
+                    $specificTokens,
+                    $rawName,
+                ) as $specificList) {
                     if ($this->listsAreSuperselectors($generalList, $specificList)) {
                         return true;
                     }
                 }
 
-                $target = [...$parents, new SelectorComponent(implode('', $specificTokens), '')];
+                $target = [
+                    ...$parents,
+                    new SelectorComponent(implode('', $specificTokens), ''),
+                ];
 
                 foreach ($generalList as $complex) {
                     if (($complex[0]->lead ?? '') !== '') {
@@ -4460,7 +4899,10 @@ final readonly class SelectorTokenizer
             case 'host-context':
                 $generalList = $this->parseSelectorList($generalText);
 
-                foreach ($this->selectorPseudoArgs($specificTokens, $rawName) as $specificList) {
+                foreach ($this->selectorPseudoArgs(
+                    $specificTokens,
+                    $rawName,
+                ) as $specificList) {
                     if ($this->listsAreSuperselectors($generalList, $specificList)) {
                         return true;
                     }
@@ -4469,13 +4911,22 @@ final readonly class SelectorTokenizer
                 return false;
 
             case 'not':
-                return $this->notPseudoIsSuperselector($generalPseudo, $rawName, $specificTokens);
+                return $this->notPseudoIsSuperselector(
+                    $generalPseudo,
+                    $rawName,
+                    $specificTokens,
+                );
 
             case 'current':
                 $generalCanonical = $this->canonicalizeSelectorText($generalText);
 
-                foreach ($this->selectorPseudoArgs($specificTokens, $rawName) as $specificList) {
-                    if ($this->canonicalizeSelectorText($this->complexesToString($specificList)) === $generalCanonical) {
+                foreach ($this->selectorPseudoArgs(
+                    $specificTokens,
+                    $rawName,
+                ) as $specificList) {
+                    if ($this->canonicalizeSelectorText(
+                        $this->complexesToString($specificList),
+                    ) === $generalCanonical) {
                         return true;
                     }
                 }
@@ -4493,11 +4944,17 @@ final readonly class SelectorTokenizer
                         continue;
                     }
 
-                    if ($specificPseudo['argument'] !== $generalPseudo['argument'] || $specificPseudo['selector'] === null) {
+                    if (
+                        $specificPseudo['argument'] !== $generalPseudo['argument']
+                        || $specificPseudo['selector'] === null
+                    ) {
                         continue;
                     }
 
-                    if ($this->listsAreSuperselectors($generalList, $this->parseSelectorList($specificPseudo['selector']))) {
+                    if ($this->listsAreSuperselectors(
+                        $generalList,
+                        $this->parseSelectorList($specificPseudo['selector']),
+                    )) {
                         return true;
                     }
                 }
@@ -4513,8 +4970,11 @@ final readonly class SelectorTokenizer
      * @param array{name: string, argument: string, selector: ?string, isElement: bool} $generalPseudo
      * @param array<int, string> $specificTokens
      */
-    private function notPseudoIsSuperselector(array $generalPseudo, string $rawName, array $specificTokens): bool
-    {
+    private function notPseudoIsSuperselector(
+        array $generalPseudo,
+        string $rawName,
+        array $specificTokens,
+    ): bool {
         foreach ($this->parseSelectorList((string) $generalPseudo['selector']) as $complex) {
             if (($complex[0]->lead ?? '') !== '') {
                 return false;
@@ -4558,7 +5018,11 @@ final readonly class SelectorTokenizer
                             break;
                         }
                     }
-                } elseif ($specificPseudo !== null && $specificPseudo['selector'] !== null && $specificPseudo['name'] === $rawName) {
+                } elseif (
+                    $specificPseudo !== null
+                    && $specificPseudo['selector'] !== null
+                    && $specificPseudo['name'] === $rawName
+                ) {
                     $negated = $this->listsAreSuperselectors(
                         $this->parseSelectorList($specificPseudo['selector']),
                         [$complex],
@@ -4659,7 +5123,11 @@ final readonly class SelectorTokenizer
                 continue;
             }
 
-            if (in_array($char, [' ', "\t", "\n", "\r", "\f"], true)) {
+            if (in_array(
+                $char,
+                [' ', "\t", "\n", "\r", "\f"],
+                true,
+            )) {
                 if (strtolower($word) === 'of') {
                     $before = rtrim(substr($argument, 0, $i - strlen($word)));
                     $after  = ltrim(substr($argument, $i));
@@ -4754,8 +5222,12 @@ final readonly class SelectorTokenizer
         }
 
         if (
-            ($char >= 'a' && $char <= 'z')
-            || ($char >= 'A' && $char <= 'Z')
+            ($char >= 'a'
+                && $char <= 'z')
+            || (
+                $char >= 'A'
+                && $char <= 'Z'
+            )
             || $char === '-'
             || $char === '_'
             || ctype_digit($char)
@@ -4871,7 +5343,11 @@ final readonly class SelectorTokenizer
                 $spans[] = [
                     'start' => $argumentStart,
                     'end'   => $index,
-                    'inner' => substr($selector, $argumentStart + 1, $index - $argumentStart - 2),
+                    'inner' => substr(
+                        $selector,
+                        $argumentStart + 1,
+                        $index - $argumentStart - 2,
+                    ),
                     'name'  => $name,
                 ];
             }
@@ -4954,7 +5430,9 @@ final readonly class SelectorTokenizer
 
     private function compoundHasComplicatedSuperselectorSemantics(string $compound): bool
     {
-        return $this->tokensHaveComplicatedSuperselectorSemantics($this->tokenizeCompound($compound));
+        return $this->tokensHaveComplicatedSuperselectorSemantics(
+            $this->tokenizeCompound($compound),
+        );
     }
 
     private function tokenHasSelectorArgument(string $token): bool
@@ -4984,7 +5462,11 @@ final readonly class SelectorTokenizer
 
     private function isTypeLikeToken(string $token): bool
     {
-        return ! in_array($token[0], ['.', '#', '%', ':', '['], true);
+        return ! in_array(
+            $token[0],
+            ['.', '#', '%', ':', '['],
+            true,
+        );
     }
 
     /**
@@ -5002,9 +5484,17 @@ final readonly class SelectorTokenizer
         $simplePseudo   = $this->parsePseudoToken($simple);
         $firstPseudo    = $this->parsePseudoToken($first);
         $simpleIsHost   = $simplePseudo !== null
-            && in_array(strtolower($simplePseudo['name']), ['host', 'host-context'], true);
+            && in_array(
+                strtolower($simplePseudo['name']),
+                ['host', 'host-context'],
+                true,
+            );
         $firstIsHostish = $firstPseudo !== null
-            && in_array(strtolower($firstPseudo['name']), ['host', 'host-context'], true);
+            && in_array(
+                strtolower($firstPseudo['name']),
+                ['host', 'host-context'],
+                true,
+            );
 
         if ($this->isUniversalTypeToken($simple)) {
             if ($this->isUniversalTypeToken($first) || $this->isTypeLikeToken($first)) {
@@ -5039,13 +5529,19 @@ final readonly class SelectorTokenizer
                 }
 
                 if (
-                    ! in_array(strtolower($tokenPseudo['name']), ['host', 'host-context'], true)
+                    ! in_array(
+                        strtolower($tokenPseudo['name']),
+                        ['host', 'host-context'],
+                        true,
+                    )
                     && $tokenPseudo['selector'] === null
                 ) {
                     return null;
                 }
             }
-        } elseif (count($compound) === 1 && ($this->isUniversalTypeToken($first) || $firstIsHostish)) {
+        } elseif (count($compound) === 1 && ($this->isUniversalTypeToken(
+            $first,
+        ) || $firstIsHostish)) {
             if ($this->isUniversalTypeToken($first)) {
                 $unified = $this->unifyUniversalAndElement($first, $simple);
 
@@ -5181,7 +5677,14 @@ final readonly class SelectorTokenizer
 
             $index++;
 
-            while ($index < $length && ($value[$index] === ' ' || $value[$index] === "\t" || $value[$index] === "\n")) {
+            while (
+                $index < $length
+                && (
+                    $value[$index] === ' '
+                    || $value[$index] === "\t"
+                    || $value[$index] === "\n"
+                )
+            ) {
                 $index++;
             }
 
@@ -5197,7 +5700,14 @@ final readonly class SelectorTokenizer
 
             $index++;
 
-            while ($index < $length && ($value[$index] === ' ' || $value[$index] === "\t" || $value[$index] === "\n")) {
+            while (
+                $index < $length
+                && (
+                    $value[$index] === ' '
+                    || $value[$index] === "\t"
+                    || $value[$index] === "\n"
+                )
+            ) {
                 $index++;
             }
 
@@ -5213,7 +5723,14 @@ final readonly class SelectorTokenizer
 
             $b = $bSign * (int) substr($value, $bStart, $index - $bStart);
 
-            while ($index < $length && ($value[$index] === ' ' || $value[$index] === "\t" || $value[$index] === "\n")) {
+            while (
+                $index < $length
+                && (
+                    $value[$index] === ' '
+                    || $value[$index] === "\t"
+                    || $value[$index] === "\n"
+                )
+            ) {
                 $index++;
             }
 
@@ -5230,7 +5747,14 @@ final readonly class SelectorTokenizer
 
         $b = $sign * (int) $digits;
 
-        while ($index < $length && ($value[$index] === ' ' || $value[$index] === "\t" || $value[$index] === "\n")) {
+        while (
+            $index < $length
+            && (
+                $value[$index] === ' '
+                || $value[$index] === "\t"
+                || $value[$index] === "\n"
+            )
+        ) {
             $index++;
         }
 
@@ -5257,7 +5781,10 @@ final readonly class SelectorTokenizer
         $leftInfo  = $this->parseTypeToken($left);
         $rightInfo = $this->parseTypeToken($right);
 
-        if ($leftInfo['namespace'] === $rightInfo['namespace'] || $rightInfo['namespace'] === '*') {
+        if (
+            $leftInfo['namespace'] === $rightInfo['namespace']
+            || $rightInfo['namespace'] === '*'
+        ) {
             $namespace = $leftInfo['namespace'];
         } elseif ($leftInfo['namespace'] === '*') {
             $namespace = $rightInfo['namespace'];

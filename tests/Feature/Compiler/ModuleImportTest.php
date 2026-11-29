@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Cache\TrackingLoader;
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Loader;
+use Symfony\Component\Filesystem\Filesystem;
 use Tests\Support\ArrayLogger;
+use Tests\Support\MemoryLoader;
 
 describe('Compiler', function () {
     beforeEach(function () {
@@ -13,8 +16,93 @@ describe('Compiler', function () {
         $this->compiler = new Compiler(logger: $this->logger);
     });
 
-    describe('compileString()', function () {
+    describe('compileFile()', function () {
+        it(
+            'uses the importing file directory before the working directory and load paths',
+            function () {
+                $tmpDir = sys_get_temp_dir() . '/dart-sass-import-paths-' . uniqid('', true);
+                $files  = new Filesystem();
 
+                try {
+                    $files->dumpFile($tmpDir . '/entry/main.scss', <<<'SCSS'
+                    @import "sub/nested";
+                    @import "palette.scss";
+                    .entry { color: $color; }
+                    @import "fallback";
+                    @import "legacy.scss";
+                    SCSS);
+                    $files->dumpFile($tmpDir . '/entry/sub/_nested.scss', <<<'SCSS'
+                    @import "palette.scss";
+                    .nested { color: $color; }
+                    SCSS);
+                    $files->dumpFile($tmpDir . '/entry/palette.scss', '$color: red;');
+                    $files->dumpFile($tmpDir . '/entry/sub/palette.scss', '$color: blue;');
+                    $files->dumpFile(
+                        $tmpDir . '/entry/sub/_fallback.scss',
+                        '.wrong { color: red; }',
+                    );
+                    $files->dumpFile(
+                        $tmpDir . '/entry/legacy.scss',
+                        '.ordinary { color: red; }',
+                    );
+                    $files->dumpFile(
+                        $tmpDir . '/entry/legacy.import.scss',
+                        '.legacy { color: green; }',
+                    );
+                    $files->dumpFile($tmpDir . '/working/palette.scss', '$color: black;');
+                    $files->dumpFile($tmpDir . '/load/palette.scss', '$color: green;');
+                    $files->dumpFile(
+                        $tmpDir . '/load/_fallback.scss',
+                        '.fallback { color: green; }',
+                    );
+
+                    $loader = new TrackingLoader(new Loader([
+                        $tmpDir . '/entry',
+                    ], workDir: static fn(): string => $tmpDir . '/working'));
+                    $loader->addPath($tmpDir . '/load');
+
+                    $compiler = new Compiler(loader: $loader);
+
+                    expect($compiler->compileFile('main.scss'))->toEqualCss(
+                        /** @lang text */
+                        <<<'CSS'
+                        .nested {
+                          color: blue;
+                        }
+
+                        .entry {
+                          color: red;
+                        }
+
+                        .fallback {
+                          color: green;
+                        }
+
+                        .legacy {
+                          color: green;
+                        }
+                        CSS,
+                    );
+                    expect(
+                        $compiler->compileString(
+                            '@import "palette.scss"; .string { color: $color; }',
+                        ),
+                    )->toEqualCss(
+                        /** @lang text */
+                        <<<'CSS'
+                        .string {
+                          color: black;
+                        }
+                        CSS,
+                    );
+                } finally {
+                    $files->remove($tmpDir);
+                }
+            },
+        );
+    });
+
+    describe('compileString()', function () {
         it('supports @import for css output and exported members', function () {
             $loader   = new Loader([__DIR__ . '/../../fixtures']);
             $compiler = new Compiler(loader: $loader);
@@ -43,51 +131,14 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('does not let module subdirectories shadow later imports', function () {
-            $root = sys_get_temp_dir() . '/dart-sass-import-shadow-' . uniqid('', true);
-
-            mkdir($root . '/mix', 0777, true);
-
-            file_put_contents($root . '/_target.scss', "\$target: from-root;\n");
-            file_put_contents($root . '/mix/_target.scss', ".decoy { q: 1; }\n");
-            file_put_contents($root . '/main.scss', <<<'SCSS'
-            @import "mix/target";
-            @import "target";
-
-            .check {
-              v: $target;
-            }
-            SCSS);
-
-            try {
-                $compiler = new Compiler(loader: new Loader([$root]));
-
-                $expected = /** @lang text */ <<<'CSS'
-                .decoy {
-                  q: 1;
-                }
-
-                .check {
-                  v: from-root;
-                }
-                CSS;
-
-                $css = $compiler->compileFile($root . '/main.scss');
-
-                expect($css)->toEqualCss($expected);
-            } finally {
-                unlink($root . '/main.scss');
-                unlink($root . '/_target.scss');
-                unlink($root . '/mix/_target.scss');
-                rmdir($root . '/mix');
-                rmdir($root);
-            }
-        });
-
         it('supports @import with multiple files in a single directive', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $codePath = $tmpDir . '/_code.scss';
             $listsPath = $tmpDir . '/_lists.scss';
@@ -195,7 +246,11 @@ describe('Compiler', function () {
 
         it('prefers import-only files for @import', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $importOnlyPath = $tmpDir . '/_library.import.scss';
             $modulePath = $tmpDir . '/_library.scss';
@@ -243,60 +298,71 @@ describe('Compiler', function () {
             }
         });
 
-        it('uses prefixed variables to configure forwarded module in import-only file', function () {
-            $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+        it(
+            'uses prefixed variables to configure forwarded module in import-only file',
+            function () {
+                $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
+                mkdir(
+                    $tmpDir,
+                    0777,
+                    true,
+                );
 
-            $importOnlyPath = $tmpDir . '/_code.import.scss';
-            $modulePath = $tmpDir . '/_code.scss';
+                $importOnlyPath = $tmpDir . '/_code.import.scss';
+                $modulePath = $tmpDir . '/_code.scss';
 
-            file_put_contents($importOnlyPath, <<<'SCSS'
-            @forward "code" as lib-*;
-            SCSS);
+                file_put_contents($importOnlyPath, <<<'SCSS'
+                @forward "code" as lib-*;
+                SCSS);
 
-            file_put_contents($modulePath, <<<'SCSS'
-            $color: blue !default;
+                file_put_contents($modulePath, <<<'SCSS'
+                $color: blue !default;
 
-            a {
-              color: $color;
-            }
-            SCSS);
-
-            try {
-                $compiler = new Compiler(loader: new Loader([$tmpDir]));
-
-                $source = <<<'SCSS'
-                $lib-color: green;
-                @import "code";
-                SCSS;
-
-                $expected = /** @lang text */ <<<'CSS'
                 a {
-                  color: green;
+                  color: $color;
                 }
-                CSS;
+                SCSS);
 
-                $css = $compiler->compileString($source);
+                try {
+                    $compiler = new Compiler(loader: new Loader([$tmpDir]));
 
-                expect($css)->toEqualCss($expected);
-            } finally {
-                if (file_exists($importOnlyPath)) {
-                    unlink($importOnlyPath);
+                    $source = <<<'SCSS'
+                    $lib-color: green;
+                    @import "code";
+                    SCSS;
+
+                    $expected = /** @lang text */ <<<'CSS'
+                    a {
+                      color: green;
+                    }
+                    CSS;
+
+                    $css = $compiler->compileString($source);
+
+                    expect($css)->toEqualCss($expected);
+                } finally {
+                    if (file_exists($importOnlyPath)) {
+                        unlink($importOnlyPath);
+                    }
+
+                    if (file_exists($modulePath)) {
+                        unlink($modulePath);
+                    }
+
+                    if (is_dir($tmpDir)) {
+                        rmdir($tmpDir);
+                    }
                 }
-
-                if (file_exists($modulePath)) {
-                    unlink($modulePath);
-                }
-
-                if (is_dir($tmpDir)) {
-                    rmdir($tmpDir);
-                }
-            }
-        });
+            },
+        );
 
         it('ignores import-only files for @use', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $importOnlyPath = $tmpDir . '/_library.import.scss';
             $modulePath = $tmpDir . '/_library.scss';
@@ -346,7 +412,11 @@ describe('Compiler', function () {
 
         it('throws for @use when only import-only file exists', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $importOnlyPath = $tmpDir . '/_library.import.scss';
 
@@ -376,108 +446,135 @@ describe('Compiler', function () {
             }
         });
 
-        it('makes variables mixins and functions globally available after @import', function () {
-            $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
+        it(
+            'makes variables mixins and functions globally available after @import',
+            function () {
+                $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
-            mkdir($tmpDir, 0777, true);
+                mkdir(
+                    $tmpDir,
+                    0777,
+                    true,
+                );
 
-            $basePath  = $tmpDir . '/_base.scss';
-            $themePath = $tmpDir . '/_theme.scss';
+                $basePath  = $tmpDir . '/_base.scss';
+                $themePath = $tmpDir . '/_theme.scss';
 
-            file_put_contents($basePath, <<<'SCSS'
-            $import-color: red;
+                file_put_contents($basePath, <<<'SCSS'
+                $import-color: red;
 
-            @mixin imported-border() {
-              border: 1px solid $import-color;
-            }
+                @mixin imported-border() {
+                  border: 1px solid $import-color;
+                }
 
-            @function imported-size() {
-              @return 12px;
-            }
-            SCSS);
+                @function imported-size() {
+                  @return 12px;
+                }
+                SCSS);
 
-            file_put_contents($themePath, <<<'SCSS'
-            $theme-color: blue;
+                file_put_contents($themePath, <<<'SCSS'
+                $theme-color: blue;
 
-            @function theme-size() {
-              @return 14px;
-            }
-            SCSS);
+                @function theme-size() {
+                  @return 14px;
+                }
+                SCSS);
 
-            try {
-                $compiler = new Compiler(loader: new Loader([$tmpDir]));
+                try {
+                    $compiler = new Compiler(loader: new Loader([$tmpDir]));
+
+                    $source = <<<'SCSS'
+                    @import "base", "theme";
+
+                    .test {
+                      color: $import-color;
+                      background: $theme-color;
+                      @include imported-border();
+                      width: imported-size();
+                      height: theme-size();
+                    }
+                    SCSS;
+
+                    $expected = /** @lang text */ <<<'CSS'
+                    .test {
+                      color: red;
+                      background: blue;
+                      border: 1px solid red;
+                      width: 12px;
+                      height: 14px;
+                    }
+                    CSS;
+
+                    $css = $compiler->compileString($source);
+
+                    expect($css)->toEqualCss($expected);
+                } finally {
+                    if (file_exists($basePath)) {
+                        unlink($basePath);
+                    }
+
+                    if (file_exists($themePath)) {
+                        unlink($themePath);
+                    }
+
+                    if (is_dir($tmpDir)) {
+                        rmdir($tmpDir);
+                    }
+                }
+            },
+        );
+
+        it(
+            'lets imports call mixins and functions from the root and earlier imports',
+            function () {
+                $compiler = new Compiler(loader: new MemoryLoader([
+                    '/_definitions.scss' => <<<'SCSS'
+                    @mixin imported($value) {
+                      width: double($value);
+                    }
+
+                    @function double($value) {
+                      @return $value * 2;
+                    }
+                    SCSS,
+                    '/_usage.scss' => <<<'SCSS'
+                    @import "nested/inner";
+
+                    .second {
+                      @include imported(3px);
+                      height: double(4px);
+                      padding: root-size();
+                    }
+                    SCSS,
+                    '/nested/_inner.scss' => '.first { @include imported(2px); }',
+                ]));
 
                 $source = <<<'SCSS'
-                @import "base", "theme";
-
-                .test {
-                  color: $import-color;
-                  background: $theme-color;
-                  @include imported-border();
-                  width: imported-size();
-                  height: theme-size();
-                }
+                @function root-size() { @return 1px; }
+                @import "definitions", "usage";
                 SCSS;
 
-                $expected = /** @lang text */ <<<'CSS'
-                .test {
-                  color: red;
-                  background: blue;
-                  border: 1px solid red;
-                  width: 12px;
-                  height: 14px;
-                }
-                CSS;
-
-                $css = $compiler->compileString($source);
-
-                expect($css)->toEqualCss($expected);
-            } finally {
-                if (file_exists($basePath)) {
-                    unlink($basePath);
+                expect($compiler->compileString($source))->toEqualCss(/** @lang text */ <<<'CSS'
+                .first {
+                  width: 4px;
                 }
 
-                if (file_exists($themePath)) {
-                    unlink($themePath);
+                .second {
+                  width: 6px;
+                  height: 8px;
+                  padding: 1px;
                 }
-
-                if (is_dir($tmpDir)) {
-                    rmdir($tmpDir);
-                }
-            }
-        });
-
-        it('lets an imported file use members defined by an earlier imported file', function () {
-            $loader   = new Loader([__DIR__ . '/../../fixtures']);
-            $compiler = new Compiler(loader: $loader);
-
-            $source = <<<'SCSS'
-            @import "definitions";
-            @import "usage";
-            SCSS;
-
-            $expected = /** @lang text */ <<<'CSS'
-            b1 {
-              x: 1;
-            }
-
-            b2 {
-              w: 6;
-            }
-
-            b3 {
-              v: 5;
-            }
-            CSS;
-
-            $css = $compiler->compileString($source);
-
-            expect($css)->toEqualCss($expected);
-        });
+                CSS);
+            },
+        );
 
         it('flattens selectors for @import inside nested rule context', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
-            mkdir($tmpDir, 0777, true);
+            mkdir(
+                $tmpDir,
+                0777,
+                true,
+            );
 
             $codePath = $tmpDir . '/_code.scss';
 

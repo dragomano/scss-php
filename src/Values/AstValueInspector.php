@@ -17,9 +17,4 @@ final class AstValueInspector
         return $node instanceof StringNode
             && strtolower(trim($node->value)) === 'none';
     }
-
-    public static function isQuotedString(?AstNode $node): bool
-    {
-        return $node instanceof StringNode && $node->quoted;
-    }
 }

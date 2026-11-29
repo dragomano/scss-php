@@ -1,6 +1,6 @@
 .idea/
 .opencode/
-.php-cs-fixer.cache
+.ecs.cache
 .phpunit.cache/
 .phpunit.result.cache
 .vscode/
@@ -16,7 +16,6 @@ output.css.map
 result-*
 vendor/
 
-packages/
 spec/
 
 *.yaml

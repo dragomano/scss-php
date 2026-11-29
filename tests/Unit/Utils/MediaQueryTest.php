@@ -108,8 +108,16 @@ describe('matchesAllTypes()', function () {
 describe('serializeList()', function () {
     it('joins serialized queries with a comma', function () {
         expect(MediaQuery::serializeList([
-            new MediaQuery(null, 'screen', []),
-            new MediaQuery(null, null, ['(color)']),
+            new MediaQuery(
+                null,
+                'screen',
+                [],
+            ),
+            new MediaQuery(
+                null,
+                null,
+                ['(color)'],
+            ),
         ]))->toBe('screen, (color)');
     });
 })->covers(MediaQuery::class);

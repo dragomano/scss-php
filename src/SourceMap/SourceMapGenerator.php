@@ -48,7 +48,8 @@ final class SourceMapGenerator
         ];
 
         if ($options->includeSources) {
-            $sourceMap['sourcesContent'] = [$options->sourceContent];
+            $sourceMap['sourcesContent'] = $options->sourcesContent
+                ?: [$options->sourceContent];
         }
 
         $encoded = json_encode($sourceMap, JSON_UNESCAPED_SLASHES);

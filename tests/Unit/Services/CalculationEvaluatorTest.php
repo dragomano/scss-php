@@ -2,329 +2,244 @@
 
 declare(strict_types=1);
 
-use Bugo\SCSS\Nodes\ArgumentListNode;
-use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Nodes\FunctionNode;
-use Bugo\SCSS\Nodes\ListNode;
-use Bugo\SCSS\Nodes\NamedArgumentNode;
-use Bugo\SCSS\Nodes\NumberNode;
-use Bugo\SCSS\Nodes\StringNode;
-use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Services\ArithmeticListEvaluatorInterface;
-use Bugo\SCSS\Services\AstToSassValueConverterInterface;
-use Bugo\SCSS\Services\AstValueFormatterInterface;
+use Bugo\SCSS\Exceptions\IncompatibleUnitsException;
+use Bugo\SCSS\Exceptions\InvalidCssValueException;
+use Bugo\SCSS\Exceptions\TooManyArgumentsException;
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Services\CalculationEvaluator;
+use Bugo\SCSS\Values\SassCalculation;
+use Bugo\SCSS\Values\SassCssFunction;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassNull;
+use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 
-function createCalculationEvaluator(?Closure $evaluateArithmetic = null): CalculationEvaluator
+function createCalculationEvaluator(): CalculationEvaluator
 {
-    $format = null;
-
-    $format = static function (AstNode $node, Environment $env) use (&$format): string {
-        if ($node instanceof NumberNode) {
-            return $node->value . ($node->unit ?? '');
-        }
-
-        if ($node instanceof StringNode) {
-            return $node->value;
-        }
-
-        if ($node instanceof NamedArgumentNode) {
-            return $node->name . ': ' . $format($node->value, $env);
-        }
-
-        if ($node instanceof FunctionNode) {
-            $arguments = array_map(
-                static fn(AstNode $argument): string => $format($argument, $env),
-                $node->arguments,
-            );
-
-            return $node->name . '(' . implode(', ', $arguments) . ')';
-        }
-
-        if ($node instanceof ListNode || $node instanceof ArgumentListNode) {
-            $separator = $node->separator === 'comma' ? ', ' : ' ';
-
-            return implode($separator, array_map(
-                static fn(AstNode $item): string => $format($item, $env),
-                $node->items,
-            ));
-        }
-
-        return '';
-    };
-
-    return new CalculationEvaluator(
-        new class ($format) implements AstValueFormatterInterface {
-            public function __construct(private readonly Closure $format) {}
-
-            public function format(AstNode $node, Environment $env): string
-            {
-                return ($this->format)($node, $env);
-            }
-        },
-        new class ($evaluateArithmetic) implements ArithmeticListEvaluatorInterface {
-            public function __construct(private readonly ?Closure $evaluateArithmetic) {}
-
-            public function evaluate(ListNode $list, bool $strict, Environment $env, bool $insideCalc = false): ?AstNode
-            {
-                if ($this->evaluateArithmetic === null) {
-                    return null;
-                }
-
-                return ($this->evaluateArithmetic)($list, $strict, $env, $insideCalc);
-            }
-        },
-        new class ($format) implements AstToSassValueConverterInterface {
-            public function __construct(private readonly Closure $format) {}
-
-            public function convert(AstNode $node, Environment $env): SassValue
-            {
-                return new SassString(($this->format)($node, $env));
-            }
-        },
-    );
+    return new CalculationEvaluator(new ValueSerializer());
 }
 
 describe('CalculationEvaluator', function () {
-    beforeEach(function () {
-        $this->env = new Environment();
-    });
+    it(
+        'rejects missing or bracketed calculation operands and preserves CSS substitutions',
+        function () {
+            $evaluator = createCalculationEvaluator();
 
-    it('returns null for unsupported calc argument shapes', function () {
-        $evaluator = createCalculationEvaluator();
+            expect(fn() => $evaluator->simplifyFunction('calc', []))
+                ->toThrow(
+                    InvalidCssValueException::class,
+                    'calc() requires exactly one argument.',
+                )
+                ->and(fn() => $evaluator->simplifyFunction('calc', [
+                    new SassList(
+                        [
+                            new SassNumber(6),
+                            new SassString('/'),
+                            new SassNumber(2),
+                        ],
+                        'space',
+                        true,
+                    ),
+                ]))->toThrow(
+                    InvalidCssValueException::class,
+                    "This expression can't be used in a calculation.",
+                );
 
-        expect($evaluator->simplifyFunction('calc', [], $this->env))->toBeNull()
-            ->and($evaluator->simplifyFunction('calc', [new FunctionNode('var', [new StringNode('--gap')])], $this->env))->toBeNull()
-            ->and($evaluator->simplifyFunction('calc', [
-                new ListNode([new NumberNode(6), new StringNode('/'), new NumberNode(2)], 'space', true),
-            ], $this->env))->toBeNull();
-    });
+            $value = $evaluator->simplifyFunction(
+                'calc',
+                [new SassCssFunction('var', [new SassString('--gap')])],
+            );
 
-    it('collapses calc lists through arithmetic evaluation when division shortcut does not apply', function () {
-        $evaluator = createCalculationEvaluator(
-            static fn(ListNode $node, bool $inCalc, Environment $env): ?AstNode => new NumberNode(42, 'px'),
+            expect($value)->toBeInstanceOf(SassCalculation::class)
+                ->and((new ValueSerializer())->serialize($value))->toBe('calc(var(--gap))');
+        },
+    );
+
+    it(
+        'folds numeric division from calculation arguments without declaration rendering',
+        function () {
+            $evaluator = createCalculationEvaluator();
+
+            $result = $evaluator->simplifyFunction('calc', [
+                new SassList([
+                    new SassNumber(12, 'px'),
+                    new SassString('/'),
+                    new SassNumber(3),
+                ], 'space'),
+            ]);
+
+            expect($result)->toBeInstanceOf(SassNumber::class);
+            /** @var SassNumber $result */
+            expect($result->value)->toBe(4.0)
+                ->and($result->unit)->toBe('px');
+        },
+    );
+
+    it(
+        'collapses calc lists through arithmetic evaluation when division shortcut does not apply',
+        function () {
+            $evaluator = createCalculationEvaluator();
+
+            /** @var SassNumber $result */
+            $result = $evaluator->simplifyFunction('calc', [
+                new SassList([
+                    new SassNumber(40, 'px'),
+                    new SassString('+'),
+                    new SassNumber(2, 'px'),
+                ], 'space'),
+            ]);
+
+            expect($result)->toBeInstanceOf(SassNumber::class)
+                ->and($result->value)->toBe(42.0)
+                ->and($result->unit)->toBe('px');
+        },
+    );
+
+    it(
+        'handles round edge cases for argument count step fallback and incompatible units',
+        function () {
+            $evaluator = createCalculationEvaluator();
+
+            /** @var FunctionNode $deferredStep */
+            $deferredStep = $evaluator->simplifyFunction('round', [
+                new SassString('up'),
+                new SassNumber(12, 'px'),
+                new SassString('var(--step)'),
+            ]);
+
+            expect($evaluator->simplifyFunction('round', []))->toBeNull()
+                ->and($deferredStep)->toBeInstanceOf(SassCssFunction::class)
+                ->and($evaluator->simplifyFunction('round', [
+                    new SassNumber(12, 'px'),
+                    new SassNumber(0, 'px'),
+                ]), )
+                ->toBeInstanceOf(SassNumber::class)
+                ->and((float) $evaluator->simplifyFunction(
+                    'round',
+                    [new SassNumber(12, 'px'), new SassNumber(0, 'px')],
+                )->value, )
+                ->toBeNan()
+                ->and($evaluator->simplifyFunction('round', [
+                    new SassNumber(12, 'px'),
+                    new SassNumber(1, 's'),
+                ]), )->toBeInstanceOf(SassCssFunction::class)
+                ->and($deferredStep->arguments)->toHaveCount(3)
+                ->and($deferredStep->arguments[0])->toBeInstanceOf(SassString::class)
+                ->and($deferredStep->arguments[1])->toBeInstanceOf(SassNumber::class)
+                ->and($deferredStep->arguments[2])->toBeInstanceOf(SassString::class);
+
+            /** @var SassString $strategy */
+            $strategy = $deferredStep->arguments[0];
+
+            expect($strategy->value)->toBe('up');
+        },
+    );
+
+    it('rejects extra CSS round operands before simplification', function () {
+        expect(fn() => createCalculationEvaluator()->simplifyFunction('round', [
+            new SassNumber(1),
+            new SassNumber(2),
+            new SassNumber(3),
+            new SassNumber(4),
+        ]))->toThrow(
+            TooManyArgumentsException::class,
+            'Only 3 arguments allowed, but 4 were passed.',
         );
-
-        /** @var NumberNode $result */
-        $result = $evaluator->simplifyFunction('calc', [
-            new ListNode([new NumberNode(40, 'px'), new StringNode('+'), new NumberNode(2, 'px')], 'space'),
-        ], $this->env);
-
-        expect($result)->toBeInstanceOf(NumberNode::class)
-            ->and($result->value)->toBe(42)
-            ->and($result->unit)->toBe('px');
     });
 
-    it('unwraps named calc arguments during normalization', function () {
+    it(
+        'leaves unsupported CSS round value types to builtin binding',
+        function (Closure $create) {
+            $value     = $create();
+            $arguments = [new SassNumber(1), $value, new SassNumber(3), new SassNumber(4)];
+            $snapshot  = $arguments;
+
+            expect(
+                createCalculationEvaluator()->simplifyFunction('round', $arguments),
+            )->toBeNull();
+            expect($arguments)->toBe($snapshot);
+        },
+    )->with([
+        [fn(): SassValue => SassNull::instance()],
+        [fn(): SassValue => new SassString('up', true)],
+    ]);
+
+    it('preserves ready opaque CSS round operands without evaluating them', function () {
+        $number    = new SassCssFunction('var', [new SassString('--size')]);
+        $step      = new SassNumber(2, 'px');
+        $arguments = [$number, $step];
         $evaluator = createCalculationEvaluator();
 
-        $result = $evaluator->normalizeArguments('calc', [
-            new NamedArgumentNode('size', new FunctionNode('calc', [new NumberNode(10, 'px')])),
-        ]);
+        $result = $evaluator->simplifyFunction('round', $arguments);
 
-        expect($result)->toHaveCount(1)
-            ->and($result[0])->toBeInstanceOf(NamedArgumentNode::class);
-
-        /** @var NamedArgumentNode $namedArgument */
-        $namedArgument = $result[0];
-
-        expect($namedArgument->name)->toBe('size')
-            ->and($namedArgument->value)->toBeInstanceOf(NumberNode::class);
-
-        /** @var NumberNode $value */
-        $value = $namedArgument->value;
-
-        expect($value->value)->toBe(10)
-            ->and($value->unit)->toBe('px');
+        expect($result)->toBeInstanceOf(SassCssFunction::class);
+        /** @var SassCssFunction $result */
+        expect($result->arguments)->toBe([$number, $step]);
+        expect($arguments)->toBe([$number, $step]);
     });
 
-    it('detects nested calculations inside function, list, argument list and named arguments', function () {
+    it('accepts a negative constant and rejects an unsupported unary plus', function () {
         $evaluator = createCalculationEvaluator();
 
-        $nestedNamed = new FunctionNode('rgb', [
-            new NamedArgumentNode('channel', new FunctionNode('min', [new NumberNode(1), new NumberNode(2)])),
-        ]);
-
-        $nestedList = new ListNode([
-            new StringNode('solid'),
-            new FunctionNode('calc', [new NumberNode(1, 'px')]),
-        ]);
-
-        $nestedArgumentList = new ArgumentListNode([
-            new StringNode('alpha'),
-            new FunctionNode('calc', [new NumberNode(50, '%')]),
-        ]);
-
-        $plainFunction = new FunctionNode('rgb', [new NumberNode(1), new NumberNode(2), new NumberNode(3)]);
-
-        expect($evaluator->detectUnsupportedOperation([$nestedNamed, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedList, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$nestedArgumentList, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->not->toBeNull()
-            ->and($evaluator->detectUnsupportedOperation([$plainFunction, new StringNode('+'), new NumberNode(1)], $this->env))
-            ->toBeNull();
-    });
-
-    it('handles round edge cases for argument count step fallback and incompatible units', function () {
-        $evaluator = createCalculationEvaluator();
-
-        /** @var FunctionNode $deferredStep */
-        $deferredStep = $evaluator->simplifyFunction('round', [
-            new StringNode('up'),
-            new NumberNode(12, 'px'),
-            new StringNode('var(--step)'),
-        ], $this->env);
-
-        expect($evaluator->simplifyFunction('round', [], $this->env))->toBeNull()
-            ->and($evaluator->simplifyFunction('round', [
-                new NumberNode(1),
-                new NumberNode(2),
-                new NumberNode(3),
-                new NumberNode(4),
-            ], $this->env))->toBeNull()
-            ->and($deferredStep)->toBeInstanceOf(FunctionNode::class)
-            ->and($evaluator->simplifyFunction('round', [new NumberNode(12, 'px'), new NumberNode(0, 'px')], $this->env))
-            ->toBeInstanceOf(NumberNode::class)
-            ->and((float) $evaluator->simplifyFunction('round', [new NumberNode(12, 'px'), new NumberNode(0, 'px')], $this->env)->value)
-            ->toBeNan()
-            ->and($evaluator->simplifyFunction('round', [new NumberNode(12, 'px'), new NumberNode(1, 's')], $this->env))->toBeInstanceOf(FunctionNode::class)
-            ->and($deferredStep->arguments)->toHaveCount(3)
-            ->and($deferredStep->arguments[0])->toBeInstanceOf(StringNode::class)
-            ->and($deferredStep->arguments[1])->toBeInstanceOf(NumberNode::class)
-            ->and($deferredStep->arguments[2])->toBeInstanceOf(StringNode::class);
-
-        /** @var StringNode $strategy */
-        $strategy = $deferredStep->arguments[0];
-
-        expect($strategy->value)->toBe('up');
-    });
-
-    it('resolves negative constants and leaves unsupported constant syntax untouched', function () {
-        $evaluator = createCalculationEvaluator();
-
-        /** @var NumberNode $negativeInfinity */
+        /** @var SassNumber $negativeInfinity */
         $negativeInfinity = $evaluator->simplifyFunction('calc', [
-            new ListNode([new StringNode('-'), new StringNode('infinity')]),
-        ], $this->env);
+            new SassList([new SassString('-'), new SassString('infinity')]),
+        ]);
 
-        expect($negativeInfinity)->toBeInstanceOf(NumberNode::class)
-            ->and($evaluator->simplifyFunction('calc', [
-                new ListNode([new StringNode('+'), new StringNode('infinity')]),
-            ], $this->env))->toBeNull()
+        expect($negativeInfinity)->toBeInstanceOf(SassNumber::class)
+            ->and(fn() => $evaluator->simplifyFunction('calc', [
+                new SassList([new SassString('+'), new SassString('infinity')]),
+            ]))->toThrow(
+                InvalidCssValueException::class,
+                "This expression can't be used in a calculation.",
+            )
             ->and($negativeInfinity->value)->toBe(-INF)
             ->and($negativeInfinity->unit)->toBeNull();
     });
 
-    it('returns null for calc constant lists that include non-string items', function () {
+    it('rejects a separated unary operator and dimension inside calc', function () {
         $evaluator = createCalculationEvaluator();
 
-        expect($evaluator->simplifyFunction('calc', [
-            new ListNode([new StringNode('-'), new NumberNode(1, 'px')]),
-        ], $this->env))->toBeNull();
+        expect(fn() => $evaluator->simplifyFunction('calc', [
+            new SassList([new SassString('-'), new SassNumber(1, 'px')]),
+        ]))->toThrow(
+            InvalidCssValueException::class,
+            "This expression can't be used in a calculation.",
+        );
     });
 
-    it('formats non-finite calc operands without a nested calc wrapper', function () {
+    it('rejects non-finite round values without a step', function (float $value) {
         $evaluator = createCalculationEvaluator();
 
-        $argument = new ListNode([
-            new FunctionNode('var', [new StringNode('--c')]),
-            new StringNode('+'),
-            new NumberNode(INF, '%'),
-        ], 'space');
+        expect(fn() => $evaluator->simplifyFunction('round', [new SassNumber($value)]))
+            ->toThrow(InvalidCssValueException::class);
+    })->with([INF, -INF, NAN]);
 
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc(var(--c) + infinity * 1%)');
-    });
+    it(
+        'preserves units when rounding non-finite numeric values',
+        function (float $value, float $step) {
+            $result = createCalculationEvaluator()->simplifyFunction('round', [
+                new SassNumber($value, 'px'),
+                new SassNumber($step, 'px'),
+            ]);
 
-    it('wraps nested calc lists with grouping markers in parentheses', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $nested = new FunctionNode('calc', [
-            new ListNode([new NumberNode(1), new StringNode('+'), new NumberNode(2)], 'space'),
-        ]);
-
-        $argument = new ListNode([$nested], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc((1 + 2))');
-    });
-
-    it('keeps parentheses around operator-free calc sub lists', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $argument = new ListNode([
-            new ListNode([new NumberNode(1), new NumberNode(2)], 'space', false, 1),
-            new StringNode('+'),
-            new NumberNode(3),
-        ], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc((1 2) + 3)');
-    });
-
-    it('strips redundant parentheses from calc sub lists without adjacent operators', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $argument = new ListNode([
-            new ListNode([
-                new NumberNode(1),
-                new StringNode('+'),
-                new NumberNode(2),
-            ], 'space', false, 1),
-            new NumberNode(3),
-        ], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc(1 + 2 3)');
-    });
-
-    it('keeps parentheses around single-item calc sub lists in operator context', function () {
-        $evaluator = createCalculationEvaluator();
-
-        $argument = new ListNode([
-            new ListNode([new NumberNode(1)], 'space', false, 1),
-            new StringNode('+'),
-            new NumberNode(3),
-        ], 'space');
-
-        expect($evaluator->formatCalculationFunction(
-            new FunctionNode('calc', [$argument]),
-            $this->env,
-        ))->toBe('calc((1) + 3)');
-    });
-
-    it('simplifies round not-a-number values without step', function () {
-        $evaluator = createCalculationEvaluator();
-
-        /** @var NumberNode $result */
-        $result = $evaluator->simplifyFunction('round', [new NumberNode(NAN)], $this->env);
-
-        expect($result)->toBeInstanceOf(NumberNode::class)
-            ->and($result->value)->toBeNan()->and($result->unit)->toBeNull();
-    });
+            expect($result)->toBeInstanceOf(SassNumber::class);
+            /** @var SassNumber $result */
+            expect($result->value)->toBeNan()->and($result->unit)->toBe('px');
+        },
+    )->with([[INF, INF], [INF, NAN], [NAN, INF]]);
 
     it('rejects modulo arguments with mismatched unit presence', function () {
         $evaluator = createCalculationEvaluator();
 
-        expect($evaluator->simplifyFunction('mod', [
-            new NumberNode(1),
-            new NumberNode(2, 'px'),
-        ], $this->env))->toBeNull()
-            ->and($evaluator->simplifyFunction('rem', [
-                new NumberNode(1, 'px'),
-                new NumberNode(2),
-            ], $this->env))->toBeNull();
+        expect(fn() => $evaluator->simplifyFunction('mod', [
+            new SassNumber(1),
+            new SassNumber(2, 'px'),
+        ]))->toThrow(IncompatibleUnitsException::class)
+            ->and(fn() => $evaluator->simplifyFunction('rem', [
+                new SassNumber(1, 'px'),
+                new SassNumber(2),
+            ]))->toThrow(IncompatibleUnitsException::class);
     });
 });

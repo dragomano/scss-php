@@ -6,12 +6,14 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\NodeDispatcherInterface;
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\ImportNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\SupportsNode;
-use Bugo\SCSS\Nodes\Visitable;
+use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
 
@@ -31,27 +33,15 @@ final readonly class PlainCssRenderer
 
     public function render(RootNode $root, Environment $env): string
     {
-        $out = '';
-
-        foreach ($root->children as $child) {
-            $compiled = $this->renderChild($child, $env, 0, true);
-
-            if ($compiled === '') {
-                continue;
-            }
-
-            if ($out !== '') {
-                $out .= "\n";
-            }
-
-            $out .= $compiled;
-        }
-
-        return $out;
+        return $this->renderChildren($root->children, $env, 0, true);
     }
 
-    private function renderChild(AstNode $child, Environment $env, int $indent, bool $isTopLevel = false): string
-    {
+    private function renderChild(
+        AstNode $child,
+        Environment $env,
+        int $indent,
+        bool $isTopLevel = false,
+    ): string {
         if ($child instanceof RuleNode) {
             return $this->renderCssRule($child, $env, $indent, $isTopLevel);
         }
@@ -66,7 +56,16 @@ final readonly class PlainCssRenderer
             }
 
             if (strtolower($child->name) === 'import') {
-                return $this->render->indentPrefix($indent) . '@import' . ($child->prelude === '' ? '' : ' ' . $child->prelude) . ';';
+                $output = '';
+
+                $text = $this->render->indentPrefix($indent)
+                    . '@import'
+                    . ($child->prelude === '' ? '' : ' ' . $child->prelude)
+                    . ';';
+
+                $this->render->appendChunk($output, $text, $child);
+
+                return $output;
             }
         }
 
@@ -75,45 +74,79 @@ final readonly class PlainCssRenderer
             $out    = '';
 
             foreach ($child->imports as $import) {
-                $out .= ($out === '' ? '' : "\n") . $prefix . '@import ' . $import . ';';
+                $this->render->appendChunk($out, ($out === '' ? '' : "\n")
+                    . $prefix
+                    . '@import '
+                    . $import
+                    . ';');
             }
 
             return $out;
         }
 
-        if (! $child instanceof Visitable) {
+        if (! $child instanceof StatementNode) {
             return '';
         }
 
-        return $this->dispatcher->compileWithContext($child, new TraversalContext($env, $indent, true));
+        $compiled = $this->dispatcher->compileWithContext(
+            $child,
+            new TraversalContext(
+                $env,
+                $indent,
+                true,
+            ),
+        );
+
+        if (! $child instanceof DeclarationNode) {
+            return $compiled;
+        }
+
+        $out = '';
+
+        $this->render->appendChunk($out, $compiled, $child);
+
+        return $out;
     }
 
     /**
      * @param array<AstNode> $children
      */
-    private function renderChildren(array $children, Environment $env, int $indent): string
-    {
+    private function renderChildren(
+        array $children,
+        Environment $env,
+        int $indent,
+        bool $isTopLevel = false,
+    ): string {
         $out = '';
 
         foreach ($children as $child) {
-            $compiled = $this->renderChild($child, $env, $indent);
+            $compiled = $this->render->captureOutput(fn(): string => $this->renderChild(
+                $child,
+                $env,
+                $indent,
+                $isTopLevel,
+            ), );
 
-            if ($compiled === '') {
+            if ($compiled->content() === '') {
                 continue;
             }
 
             if ($out !== '') {
-                $out .= "\n";
+                $this->render->appendChunk($out, "\n");
             }
 
-            $out .= $compiled;
+            $this->render->appendOutputChunk($out, $compiled);
         }
 
         return $out;
     }
 
-    private function renderCssRule(RuleNode $node, Environment $env, int $indent, bool $isTopLevel): string
-    {
+    private function renderCssRule(
+        RuleNode $node,
+        Environment $env,
+        int $indent,
+        bool $isTopLevel,
+    ): string {
         $isCssFunctionBody = str_starts_with(strtolower(trim($node->selector)), '@function --');
 
         $scope   = $env->getCurrentScope();
@@ -130,8 +163,12 @@ final readonly class PlainCssRenderer
         }
     }
 
-    private function renderCssRuleBody(RuleNode $node, Environment $env, int $indent, bool $isTopLevel): string
-    {
+    private function renderCssRuleBody(
+        RuleNode $node,
+        Environment $env,
+        int $indent,
+        bool $isTopLevel,
+    ): string {
         $prefix   = $this->render->indentPrefix($indent);
         $selector = $this->selector->applyExtendsToSelector($node->selector);
         $bubbling = [];
@@ -148,39 +185,70 @@ final readonly class PlainCssRenderer
         }
 
         $out     = '';
-        $content = $this->renderChildren($regular, $env, $indent + 1);
+        $content = $this->captureChildren($regular, $env, $indent + 1);
 
-        if ($content !== '') {
-            $out .= $prefix . $selector . " {\n" . $content . "\n" . $prefix . '}';
+        if ($content->content() !== '') {
+            $this->render->appendChunk($out, $prefix . $selector . " {\n", $node);
+            $this->render->appendOutputChunk($out, $content);
+            $this->render->appendChunk($out, "\n" . $prefix . '}');
         }
 
         foreach ($bubbling as $atRule) {
             if ($out !== '') {
-                $out .= "\n";
+                $this->render->appendChunk($out, "\n");
             }
 
             $innerPrefix = $this->render->indentPrefix($indent + 1);
 
-            $innerRule = $innerPrefix . $selector . " {\n"
-                . $this->renderChildren($atRule->body, $env, $indent + 2) . "\n"
-                . $innerPrefix . '}';
+            $this->render->appendChunk(
+                $out,
+                $prefix . $this->atRuleHeader($atRule) . " {\n",
+                $atRule,
+            );
 
-            $out .= $prefix . $this->atRuleHeader($atRule) . " {\n" . $innerRule . "\n" . $prefix . '}';
+            $this->render->appendChunk($out, $innerPrefix . $selector . " {\n", $node);
+
+            $out .= $this->renderChildren($atRule->body, $env, $indent + 2);
+
+            $this->render->appendChunk($out, "\n" . $innerPrefix . "}\n" . $prefix . '}');
         }
 
         return $out;
     }
 
-    private function renderCssDirective(SupportsNode|DirectiveNode $node, Environment $env, int $indent): string
-    {
-        $prefix  = $this->render->indentPrefix($indent);
-        $content = $this->renderChildren($node->body, $env, $indent + 1);
+    private function renderCssDirective(
+        SupportsNode|DirectiveNode $node,
+        Environment $env,
+        int $indent,
+    ): string {
+        $header  = $this->render->indentPrefix($indent) . $this->atRuleHeader($node);
+        $content = $this->captureChildren($node->body, $env, $indent + 1);
+        $out     = '';
 
-        if ($content === '') {
-            return $prefix . $this->atRuleHeader($node) . ' {}';
+        if ($content->content() === '') {
+            $this->render->appendChunk($out, $header . ' {}', $node);
+
+            return $out;
         }
 
-        return $prefix . $this->atRuleHeader($node) . " {\n" . $content . "\n" . $prefix . '}';
+        $this->render->appendChunk($out, $header . " {\n", $node);
+        $this->render->appendOutputChunk($out, $content);
+        $this->render->appendChunk($out, "\n" . $this->render->indentPrefix($indent) . '}');
+
+        return $out;
+    }
+
+    /** @param array<AstNode> $children */
+    private function captureChildren(
+        array $children,
+        Environment $env,
+        int $indent,
+    ): OutputChunk {
+        return $this->render->captureOutput(fn(): string => $this->renderChildren(
+            $children,
+            $env,
+            $indent,
+        ), );
     }
 
     private function isBubblingAtRule(AstNode $node): SupportsNode|DirectiveNode|null
@@ -193,7 +261,16 @@ final readonly class PlainCssRenderer
             return null;
         }
 
-        if (in_array(strtolower($node->name), ['keyframes', 'font-face', 'layer', 'charset'], true)) {
+        if (in_array(
+            strtolower($node->name),
+            [
+                'keyframes',
+                'font-face',
+                'layer',
+                'charset',
+            ],
+            true,
+        )) {
             return null;
         }
 

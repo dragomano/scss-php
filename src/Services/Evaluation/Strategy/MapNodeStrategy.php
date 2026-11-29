@@ -4,50 +4,83 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Services\Evaluation\Strategy;
 
+use Bugo\SCSS\Exceptions\DuplicateMapKeyException;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\MapNode;
-use Bugo\SCSS\Nodes\MapPair;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
+use Bugo\SCSS\Services\ValueComparator;
+use Bugo\SCSS\Services\VariableResolver;
+use Bugo\SCSS\States\SourceMapState;
+use Bugo\SCSS\Values\SassList;
+use Bugo\SCSS\Values\SassMap;
+use Bugo\SCSS\Values\SassValue;
+use Closure;
 
-use function array_slice;
+use function count;
 
 final readonly class MapNodeStrategy implements EvaluationStrategyInterface
 {
-    public function __construct(private ValueEvaluatorInterface $evaluateValue) {}
+    /** @param Closure(): SourceMapState $sourceMaps */
+    public function __construct(
+        private ValueEvaluatorInterface $evaluateValue,
+        private VariableResolver $variables,
+        private Closure $sourceMaps,
+        private ?ValueComparator $compareKeys = null,
+    ) {}
 
     public function supports(AstNode $node): bool
     {
         return $node instanceof MapNode;
     }
 
-    public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        EvaluationOptions $options,
+    ): SassValue {
         /** @var MapNode $node */
-        $pairs   = null;
-        $pairIdx = 0;
-        $default = EvaluationOptions::default();
+        if ($node->isEmptyList && $node->pairs === []) {
+            return new SassList();
+        }
+
+        $pairs     = [];
+        $positions = [];
+        $default   = EvaluationOptions::default();
+        $maps      = ($this->sourceMaps)();
 
         foreach ($node->pairs as $pair) {
-            $evaluatedKey   = $this->evaluateValue->evaluate($pair->key, $env, $default);
-            $evaluatedValue = $this->evaluateValue->evaluate($pair->value, $env, $default);
+            $key = $this->evaluateValue->evaluate($pair->key, $env, $default);
 
-            if ($pairs !== null) {
-                $pairs[] = new MapPair($evaluatedKey, $evaluatedValue);
-            } elseif ($evaluatedKey !== $pair->key || $evaluatedValue !== $pair->value) {
-                $pairs   = $pairIdx > 0 ? array_slice($node->pairs, 0, $pairIdx) : [];
-                $pairs[] = new MapPair($evaluatedKey, $evaluatedValue);
+            if ($this->compareKeys !== null) {
+                foreach ($pairs as $previous) {
+                    if ($this->compareKeys->compare($previous['key'], '==', $key)) {
+                        throw new DuplicateMapKeyException();
+                    }
+                }
             }
 
-            $pairIdx++;
+            $value = $this->evaluateValue->evaluate($pair->value, $env, $default);
+
+            if ($maps->collectMappings) {
+                $position = $this->variables->expressionPosition($pair->value, $env);
+
+                if ($position !== null) {
+                    $positions[count($pairs)] = $position;
+                }
+            }
+
+            $pairs[] = ['key' => $key, 'value' => $value];
         }
 
-        if ($pairs === null) {
-            return $node;
+        $map = new SassMap($pairs);
+
+        if ($positions !== []) {
+            $maps->registerMapValuePositions($map, $positions);
         }
 
-        return new MapNode($pairs);
+        return $map;
     }
 }

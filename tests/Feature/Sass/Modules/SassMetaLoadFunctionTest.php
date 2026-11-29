@@ -176,14 +176,14 @@ describe('Sass Meta load Feature', function () {
             expect((new Compiler())->compileString($scss))->toEqualCss($expected);
         });
 
-        it('rejects dotted calls on a non-module namespace like dart-sass', function () {
+        it('rejects load through an unknown module namespace', function () {
             $scss = <<<'SCSS'
             @use "sass:meta";
             a { b: foo.load(1); }
             SCSS;
 
             expect(fn() => (new Compiler())->compileString($scss))
-                ->toThrow(ModuleResolutionException::class);
+                ->toThrow(ModuleResolutionException::class, "Unknown module namespace 'foo'.");
         });
     });
 

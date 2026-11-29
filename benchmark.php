@@ -36,10 +36,15 @@ final readonly class CachedBenchmarkCompiler implements CompilerAdapterInterface
     /**
      * @throws \Psr\SimpleCache\InvalidArgumentException
      */
-    public function compile(?string $code, ?string $sourceFile, bool $includeSourceMap = true): CompilationResult
-    {
+    public function compile(
+        ?string $code,
+        ?string $sourceFile,
+        bool $includeSourceMap = true,
+    ): CompilationResult {
         if ($code !== null) {
-            if (! file_exists($this->entryPath) || file_get_contents($this->entryPath) !== $code) {
+            if (! file_exists($this->entryPath) || file_get_contents(
+                $this->entryPath,
+            ) !== $code) {
                 file_put_contents($this->entryPath, $code, LOCK_EX);
             }
         }
@@ -59,9 +64,14 @@ final readonly class SassoCompilerAdapter implements CompilerAdapterInterface
         $this->compile($code, $sourceFile);
     }
 
-    public function compile(?string $code, ?string $sourceFile, bool $includeSourceMap = true): CompilationResult
-    {
-        $source = $code ?? (($sourceFile !== null ? @file_get_contents($sourceFile) : false) ?: '');
+    public function compile(
+        ?string $code,
+        ?string $sourceFile,
+        bool $includeSourceMap = true,
+    ): CompilationResult {
+        $source = $code ?? (($sourceFile !== null ? @file_get_contents(
+            $sourceFile,
+        ) : false) ?: '');
 
         return new CompilationResult($this->compiler->compile($source));
     }
@@ -145,7 +155,12 @@ for ($i = 0; $i < $benchmarkRuns; $i++) {
 
             return new SassCompiler($options);
         })
-        ->addCompiler('bugo/scss-php (with cache)', function () use ($scss, $scssFile, $sourceMap, $minimize) {
+        ->addCompiler('bugo/scss-php (with cache)', function () use (
+            $scss,
+            $scssFile,
+            $sourceMap,
+            $minimize
+        ) {
             $options = new CompilerOptions(
                 style: $minimize ? Style::COMPRESSED : Style::EXPANDED,
                 outputFile: 'result-bugo-scss-php-cache.css',
@@ -153,14 +168,23 @@ for ($i = 0; $i < $benchmarkRuns; $i++) {
                 includeSources: false,
             );
 
-            file_put_contents($scssFile, $scss, LOCK_EX);
+            file_put_contents(
+                $scssFile,
+                $scss,
+                LOCK_EX,
+            );
 
             $trackingLoader = new TrackingLoader(new Loader([__DIR__]));
             $compiler       = new SassCompiler($options, $trackingLoader);
             $cache          = new Psr16Cache(new ArrayAdapter());
 
             return new CachedBenchmarkCompiler(
-                new CachingCompiler($compiler, $cache, $trackingLoader, $options),
+                new CachingCompiler(
+                    $compiler,
+                    $cache,
+                    $trackingLoader,
+                    $options,
+                ),
                 $scssFile,
             );
         })
@@ -188,8 +212,12 @@ for ($i = 0; $i < $benchmarkRuns; $i++) {
         })
         ->addCompiler('scssphp/scssphp', function () use ($scssFile, $sourceMap, $minimize) {
             $compiler = new ScssCompiler();
-            $compiler->setOutputStyle($minimize ? OutputStyle::COMPRESSED : OutputStyle::EXPANDED);
-            $compiler->setSourceMap($sourceMap ? ScssCompiler::SOURCE_MAP_FILE : ScssCompiler::SOURCE_MAP_NONE);
+            $compiler->setOutputStyle(
+                $minimize ? OutputStyle::COMPRESSED : OutputStyle::EXPANDED,
+            );
+            $compiler->setSourceMap(
+                $sourceMap ? ScssCompiler::SOURCE_MAP_FILE : ScssCompiler::SOURCE_MAP_NONE,
+            );
             $compiler->setSourceMapOptions($sourceMap ? [
                 'sourceMapFilename' => 'result-scssphp-scssphp.css',
                 'sourceMapURL'      => 'result-scssphp-scssphp.css.map',
@@ -201,7 +229,9 @@ for ($i = 0; $i < $benchmarkRuns; $i++) {
         })
         ->addCompiler('shyim/sasso-ffi', function () use ($minimize) {
             $compiler = new SassFfiCompiler();
-            $compiler->setStyle($minimize ? SassFfiCompiler::STYLE_COMPRESSED : SassFfiCompiler::STYLE_EXPANDED);
+            $compiler->setStyle(
+                $minimize ? SassFfiCompiler::STYLE_COMPRESSED : SassFfiCompiler::STYLE_EXPANDED,
+            );
             $compiler->setUrl('generated.scss');
             $compiler->addImportPath(__DIR__);
 

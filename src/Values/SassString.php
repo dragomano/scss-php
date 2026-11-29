@@ -4,39 +4,73 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
-use Bugo\SCSS\Utils\StringEscapeDecoder;
+use function array_map;
+use function strtolower;
+use function strtoupper;
 
-use function str_contains;
-
-final class SassString extends AbstractSassValue
+final readonly class SassString implements SassValue
 {
     public function __construct(
-        private readonly string $value,
-        private readonly bool $quoted = false,
+        public string $value,
+        public bool $quoted = false,
+        public bool $isSpecialString = false,
     ) {}
 
-    public function toCss(): string
+    public function withQuotes(bool $quoted): self
     {
-        if (! $this->quoted) {
-            return StringEscapeDecoder::encodeUnquotedContent($this->value);
-        }
-
-        $quote = $this->preferredQuote();
-
-        return $quote . StringEscapeDecoder::encodeQuotedContent($this->value, $quote) . $quote;
+        return $quoted === $this->quoted ? $this : new self($this->value, $quoted);
     }
 
-    public function isTruthy(): bool
+    public function length(): int
     {
-        return true;
+        return StringOperations::length($this->value);
     }
 
-    private function preferredQuote(): string
+    public function indexOf(self $substring): ?int
     {
-        if (str_contains($this->value, '"') && ! str_contains($this->value, "'")) {
-            return "'";
-        }
+        return StringOperations::index($this->value, $substring->value);
+    }
 
-        return '"';
+    public function insert(self $insert, int $index): self
+    {
+        return new self(
+            StringOperations::insert($this->value, $insert->value, $index),
+            $this->quoted,
+        );
+    }
+
+    public function slice(int $start, int $end = -1): self
+    {
+        return new self(StringOperations::slice($this->value, $start, $end), $this->quoted);
+    }
+
+    public function split(
+        self $separator,
+        ?int $limit = null,
+        string $context = 'string.split',
+    ): SassList {
+        return new SassList(
+            array_map(
+                fn(string $part): self => new self($part, $this->quoted),
+                StringOperations::split(
+                    $this->value,
+                    $separator->value,
+                    $limit,
+                    $context,
+                ),
+            ),
+            'comma',
+            true,
+        );
+    }
+
+    public function toLowerCase(): self
+    {
+        return new self(strtolower($this->value), $this->quoted);
+    }
+
+    public function toUpperCase(): self
+    {
+        return new self(strtoupper($this->value), $this->quoted);
     }
 }

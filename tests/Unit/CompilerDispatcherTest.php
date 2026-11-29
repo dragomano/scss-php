@@ -7,6 +7,7 @@ use Bugo\SCSS\Nodes\AtRootNode;
 use Bugo\SCSS\Nodes\DeclarationNode;
 use Bugo\SCSS\Nodes\RootNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Runtime\Environment;
 use Tests\Support\RuntimeFactory;
@@ -23,13 +24,11 @@ describe('CompilerDispatcher', function () {
     });
 
     it('setVisitor() allows compile() to succeed', function () {
-        // Build a real runtime so we get a proper visitor wired up
         $runtime = RuntimeFactory::createRuntime();
 
         $root = new RootNode([]);
         $env  = new Environment();
 
-        // CompilerRuntime wires the visitor on construction
         $result = $runtime->dispatcher()->compile($root, $env);
 
         expect($result)->toBeString();
@@ -57,7 +56,7 @@ describe('CompilerDispatcher', function () {
         expect($result)->toBe('');
     });
 
-    it('compile() dispatches @at-root nodes through the visitor', function () {
+    it('compile() routes @at-root nodes to compiler handlers', function () {
         $runtime = RuntimeFactory::createRuntime();
         $env = new Environment();
         $node = new AtRootNode([
@@ -70,5 +69,16 @@ describe('CompilerDispatcher', function () {
 
         expect($result)->toContain('.outside')
             ->and($result)->toContain('color: red');
+    });
+
+    it('rejects syntax nodes without a compilation handler', function () {
+        $dispatcher = RuntimeFactory::createRuntime()->dispatcher();
+        $env        = new Environment();
+        $unknown    = new class extends StatementNode {};
+
+        expect(fn() => $dispatcher->compile(new StringNode('value'), $env))
+            ->toThrow(LogicException::class, 'Unsupported statement node: ' . StringNode::class)
+            ->and(fn() => $dispatcher->compile($unknown, $env))
+            ->toThrow(LogicException::class, 'Unsupported statement node: ' . $unknown::class);
     });
 });

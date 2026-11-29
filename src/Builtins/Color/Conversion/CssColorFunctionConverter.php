@@ -8,6 +8,7 @@ use Bugo\Iris\Converters\SpaceConverter;
 use Bugo\Iris\SpaceRouter;
 use Bugo\Iris\Spaces\RgbColor;
 use Bugo\Iris\Spaces\XyzColor;
+use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Builtins\Color\Support\ColorFunctionArgumentList;
 use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\FunctionNode;
@@ -17,7 +18,6 @@ use Bugo\SCSS\Values\AstValueInspector;
 
 use function abs;
 use function count;
-use function in_array;
 use function round;
 use function strtolower;
 
@@ -33,13 +33,11 @@ final readonly class CssColorFunctionConverter
 
     public function tryConvertToRgba(FunctionNode $function): ?RgbColor
     {
-        $name = strtolower($function->name);
-
-        return match ($name) {
+        return match (ColorChannelSchema::spaceForFunction($function->name)) {
             'oklab', 'lab',
             'oklch', 'lch' => $this->parseCssPerceptualFunction($function),
-            'rgb', 'rgba'  => $this->parseCssRgbFunction($function),
-            'hsl', 'hsla'  => $this->parseCssHslFunction($function),
+            'rgb'          => $this->parseCssRgbFunction($function),
+            'hsl'          => $this->parseCssHslFunction($function),
             'hwb'          => $this->parseCssHwbFunction($function),
             'color'        => $this->parseCssColorFunction($function),
             default        => null,
@@ -64,7 +62,11 @@ final readonly class CssColorFunctionConverter
                 return null;
             }
 
-            [$x, $y, $z] = $this->colorSpaceConverter->d50ToD65((float) $xyz[0]->x, (float) $xyz[0]->y, (float) $xyz[0]->z);
+            [$x, $y, $z] = $this->colorSpaceConverter->d50ToD65(
+                (float) $xyz[0]->x,
+                (float) $xyz[0]->y,
+                (float) $xyz[0]->z,
+            );
 
             return [new XyzColor($x, $y, $z), $xyz[1]];
         }
@@ -99,7 +101,11 @@ final readonly class CssColorFunctionConverter
             return null;
         }
 
-        [$x, $y, $z] = $this->colorSpaceConverter->d65ToD50((float) $xyz[0]->x, (float) $xyz[0]->y, (float) $xyz[0]->z);
+        [$x, $y, $z] = $this->colorSpaceConverter->d65ToD50(
+            (float) $xyz[0]->x,
+            (float) $xyz[0]->y,
+            (float) $xyz[0]->z,
+        );
 
         return [new XyzColor($x, $y, $z), $xyz[1]];
     }
@@ -127,10 +133,24 @@ final readonly class CssColorFunctionConverter
             $this->parseHueDegrees(...),
             $this->parsePercentageFraction(...),
             $this->parsePercentageFraction(...),
-            function (float $hue, float $saturation, float $lightness, float $opacity): RgbColor {
-                [$r, $g, $b] = $this->colorSpaceConverter->hslToRgb($hue, $saturation, $lightness);
+            function (
+                float $hue,
+                float $saturation,
+                float $lightness,
+                float $opacity,
+            ): RgbColor {
+                [$r, $g, $b] = $this->colorSpaceConverter->hslToRgb(
+                    $hue,
+                    $saturation,
+                    $lightness,
+                );
 
-                return new RgbColor($r, $g, $b, $opacity);
+                return new RgbColor(
+                    $r,
+                    $g,
+                    $b,
+                    $opacity,
+                );
             },
         );
     }
@@ -142,10 +162,24 @@ final readonly class CssColorFunctionConverter
             $this->parseHueDegrees(...),
             $this->parsePercentageFraction(...),
             $this->parsePercentageFraction(...),
-            function (float $hue, float $whiteness, float $blackness, float $opacity): RgbColor {
-                [$r, $g, $b] = $this->colorSpaceConverter->hwbToRgb($hue, $whiteness, $blackness);
+            function (
+                float $hue,
+                float $whiteness,
+                float $blackness,
+                float $opacity,
+            ): RgbColor {
+                [$r, $g, $b] = $this->colorSpaceConverter->hwbToRgb(
+                    $hue,
+                    $whiteness,
+                    $blackness,
+                );
 
-                return new RgbColor($r, $g, $b, $opacity);
+                return new RgbColor(
+                    $r,
+                    $g,
+                    $b,
+                    $opacity,
+                );
             },
         );
     }
@@ -156,25 +190,49 @@ final readonly class CssColorFunctionConverter
             'lab'   => $this->parseCssLabLike(
                 $function,
                 fn(float $l, float $a, float $b, float $opacity): RgbColor
-                    => $this->spaceRouter->convertToRgba('lab', $l, $a, $b, $opacity),
+                    => $this->spaceRouter->convertToRgba(
+                        'lab',
+                        $l,
+                        $a,
+                        $b,
+                        $opacity,
+                    ),
                 125.0,
             ),
             'lch'   => $this->parseCssLchLike(
                 $function,
                 fn(float $l, float $c, float $h, float $opacity): RgbColor
-                    => $this->spaceRouter->convertToRgba('lch', $l, $c, $h, $opacity),
+                    => $this->spaceRouter->convertToRgba(
+                        'lch',
+                        $l,
+                        $c,
+                        $h,
+                        $opacity,
+                    ),
                 150.0,
             ),
             'oklab' => $this->parseCssLabLike(
                 $function,
                 fn(float $l, float $a, float $b, float $opacity): RgbColor
-                    => $this->spaceRouter->convertToRgba('oklab', $l / 100.0, $a, $b, $opacity),
+                    => $this->spaceRouter->convertToRgba(
+                        'oklab',
+                        $l / 100.0,
+                        $a,
+                        $b,
+                        $opacity,
+                    ),
                 0.4,
             ),
             'oklch' => $this->parseCssLchLike(
                 $function,
                 fn(float $l, float $c, float $h, float $opacity): RgbColor
-                    => $this->spaceRouter->convertToRgba('oklch', $l / 100.0, $c, $h, $opacity),
+                    => $this->spaceRouter->convertToRgba(
+                        'oklch',
+                        $l / 100.0,
+                        $c,
+                        $h,
+                        $opacity,
+                    ),
                 0.4,
             ),
             default => null,
@@ -237,8 +295,11 @@ final readonly class CssColorFunctionConverter
     /**
      * @param callable(float, float, float, float): RgbColor $converter
      */
-    private function parseCssLabLike(FunctionNode $function, callable $converter, float $channelPercentMax): ?RgbColor
-    {
+    private function parseCssLabLike(
+        FunctionNode $function,
+        callable $converter,
+        float $channelPercentMax,
+    ): ?RgbColor {
         $parsed = $this->parseFunctionThreeChannels(
             $function,
             $this->parseLabLightness(...),
@@ -265,7 +326,10 @@ final readonly class CssColorFunctionConverter
         $parsed = $this->parseFunctionThreeChannels(
             $function,
             $this->parseLabLightness(...),
-            fn(AstNode $node): ?float => $this->parseAbsoluteChannel($node, $name === 'lab' ? 125.0 : 150.0),
+            fn(AstNode $node): ?float => $this->parseAbsoluteChannel(
+                $node,
+                $name === 'lab' ? 125.0 : 150.0,
+            ),
             $name === 'lab'
                 ? fn(AstNode $node): ?float => $this->parseAbsoluteChannel($node, 125.0)
                 : $this->parseHueDegrees(...),
@@ -278,12 +342,19 @@ final readonly class CssColorFunctionConverter
         [$lightness, $channel2, $channel3, $opacity] = $parsed;
 
         if ($name === 'lab') {
-            return [$this->colorSpaceConverter->labToXyzD50($lightness, $channel2, $channel3), $opacity];
+            return [
+                $this->colorSpaceConverter->labToXyzD50($lightness, $channel2, $channel3),
+                $opacity,
+            ];
         }
 
         $xyzD65 = $this->colorSpaceConverter->lchToXyzD65($lightness, $channel2, $channel3);
 
-        [$x, $y, $z] = $this->colorSpaceConverter->d65ToD50((float) $xyzD65->x, (float) $xyzD65->y, (float) $xyzD65->z);
+        [$x, $y, $z] = $this->colorSpaceConverter->d65ToD50(
+            (float) $xyzD65->x,
+            (float) $xyzD65->y,
+            (float) $xyzD65->z,
+        );
 
         return [new XyzColor($x, $y, $z), $opacity];
     }
@@ -291,8 +362,11 @@ final readonly class CssColorFunctionConverter
     /**
      * @param callable(float, float, float, float): RgbColor $converter
      */
-    private function parseCssLchLike(FunctionNode $function, callable $converter, float $chromaPercentMax): ?RgbColor
-    {
+    private function parseCssLchLike(
+        FunctionNode $function,
+        callable $converter,
+        float $chromaPercentMax,
+    ): ?RgbColor {
         return $this->withParsedThreeChannels(
             $function,
             $this->parseLabLightness(...),
@@ -327,8 +401,16 @@ final readonly class CssColorFunctionConverter
 
         return [
             $name === 'oklab'
-                ? $this->colorSpaceConverter->oklabToXyzD65($lightness / 100.0, $channel2, $channel3)
-                : $this->colorSpaceConverter->oklchToXyzD65($lightness / 100.0, $channel2, $channel3),
+                ? $this->colorSpaceConverter->oklabToXyzD65(
+                    $lightness / 100.0,
+                    $channel2,
+                    $channel3,
+                )
+                : $this->colorSpaceConverter->oklchToXyzD65(
+                    $lightness / 100.0,
+                    $channel2,
+                    $channel3,
+                ),
             $opacity,
         ];
     }
@@ -369,7 +451,13 @@ final readonly class CssColorFunctionConverter
 
         [$channels, $alpha] = $result;
 
-        return $this->parseThreeChannelsWithAlpha($channels, $alpha, $parser1, $parser2, $parser3);
+        return $this->parseThreeChannelsWithAlpha(
+            $channels,
+            $alpha,
+            $parser1,
+            $parser2,
+            $parser3,
+        );
     }
 
     /**
@@ -404,7 +492,9 @@ final readonly class CssColorFunctionConverter
             false,
         );
 
-        if (count($channelsWithSpace) !== 4 || ! ($channelsWithSpace[0] instanceof StringNode)) {
+        if (count(
+            $channelsWithSpace,
+        ) !== 4 || ! ($channelsWithSpace[0] instanceof StringNode)) {
             return null;
         }
 
@@ -476,7 +566,9 @@ final readonly class CssColorFunctionConverter
 
     private function parseAbsoluteChannel(AstNode $node, float $percentMax): ?float
     {
-        return $this->parseChannelValue($node, function (float $value, string $unit) use ($percentMax): ?float {
+        return $this->parseChannelValue($node, function (float $value, string $unit) use (
+            $percentMax
+        ): ?float {
             if ($unit === '%') {
                 return $value * $percentMax / 100.0;
             }
@@ -565,22 +657,9 @@ final readonly class CssColorFunctionConverter
 
     private function isSupportedColorFunctionSpace(string $space): bool
     {
-        return in_array($space, [
-            'srgb',
-            'srgb-linear',
-            'display-p3',
-            'display-p3-linear',
-            'a98-rgb',
-            'prophoto-rgb',
-            'rec2020',
-            'xyz',
-            'xyz-d65',
-            'xyz-d50',
-            'lab',
-            'lch',
-            'oklab',
-            'oklch',
-        ], true);
+        return ColorChannelSchema::isGenericSpace(
+            $space,
+        ) || ColorChannelSchema::isPerceptualSpace($space);
     }
 
     private function snapNearShortHexRgbChannels(RgbColor $rgba): RgbColor

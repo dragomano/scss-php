@@ -2,48 +2,45 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Values\SassString;
 
 describe('SassString', function () {
-    it('unquoted string returns raw value from toCss()', function () {
+    it('serializes an unquoted string', function () {
         $string = new SassString('hello');
 
-        expect($string->toCss())->toBe('hello');
+        expect((new ValueSerializer())->serialize($string))->toBe('hello');
     });
 
     it('quoted string wraps value in double quotes', function () {
         $string = new SassString('hello', quoted: true);
 
-        expect($string->toCss())->toBe('"hello"');
+        expect((new ValueSerializer())->serialize($string))->toBe('"hello"');
     });
 
-    it('__toString() delegates to toCss()', function () {
+    it('serializes its data through the output serializer', function () {
         $string = new SassString('world');
 
-        expect((string) $string)->toBe('world');
-    });
-
-    it('isTruthy() always returns true', function () {
-        expect((new SassString(''))->isTruthy())->toBeTrue()
-            ->and((new SassString('any value'))->isTruthy())->toBeTrue()
-            ->and((new SassString('', quoted: true))->isTruthy())->toBeTrue();
+        expect((new ValueSerializer())->serialize($string))->toBe('world');
     });
 
     it('empty unquoted string returns empty string', function () {
         $string = new SassString('');
 
-        expect($string->toCss())->toBe('');
+        expect((new ValueSerializer())->serialize($string))->toBe('');
     });
 
     it('empty quoted string returns empty double-quoted string', function () {
         $string = new SassString('', quoted: true);
 
-        expect($string->toCss())->toBe('""');
+        expect((new ValueSerializer())->serialize($string))->toBe('""');
     });
 
     it('escapes inner double quotes when double quotes are used', function () {
         $string = new SassString('say "hi" and it\'s done', quoted: true);
 
-        expect($string->toCss())->toBe('"say \\"hi\\" and it\'s done"');
+        expect((new ValueSerializer())->serialize($string))->toBe(
+            '"say \\"hi\\" and it\'s done"',
+        );
     });
 });

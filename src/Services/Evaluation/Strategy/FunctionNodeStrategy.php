@@ -10,6 +10,7 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\FunctionCallEvaluator;
+use Bugo\SCSS\Values\SassValue;
 
 final readonly class FunctionNodeStrategy implements EvaluationStrategyInterface
 {
@@ -20,8 +21,11 @@ final readonly class FunctionNodeStrategy implements EvaluationStrategyInterface
         return $node instanceof FunctionNode;
     }
 
-    public function evaluate(AstNode $node, Environment $env, EvaluationOptions $options): AstNode
-    {
+    public function evaluate(
+        AstNode $node,
+        Environment $env,
+        EvaluationOptions $options,
+    ): SassValue {
         /** @var FunctionNode $node */
         return $this->functionCalls->evaluate($node, $env);
     }

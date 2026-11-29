@@ -10,9 +10,10 @@ use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Services\Context;
-use Bugo\SCSS\Services\Evaluator;
-use Bugo\SCSS\Services\Module;
+use Bugo\SCSS\Services\DiagnosticService;
+use Bugo\SCSS\Services\ModuleVariableAssignerInterface;
+use Bugo\SCSS\Services\VariableAssignment;
+use Closure;
 
 use function in_array;
 use function str_replace;
@@ -22,25 +23,30 @@ final readonly class DefinitionNodeHandler
 {
     private const DEPRECATED_FUNCTION_NAMES = ['url', 'expression', 'element'];
 
+    /** @param Closure(): string $importDirectory */
     public function __construct(
-        private Evaluator $evaluation,
-        private Module $module,
-        private Context $context,
+        private VariableAssignment $variables,
+        private ModuleVariableAssignerInterface $moduleVariableAssigner,
+        private DiagnosticService $diagnostics,
+        private Closure $importDirectory,
     ) {}
 
     public function handleFunction(FunctionDeclarationNode $node, TraversalContext $ctx): string
     {
         if ($this->isDeprecatedName($node->name)) {
-            $this->context->logWarning("Invalid function name: \"$node->name\"", $node->line);
+            $this->diagnostics->warning("Invalid function name: \"$node->name\"", $node->line);
         }
 
-        $ctx->env->getCurrentScope()->defineFunction(
+        $scope = $ctx->env->getCurrentScope();
+
+        $scope->defineFunction(
             $node->name,
             $node->arguments,
             $node->body,
             false,
             null,
             $node->line,
+            $scope->callableDirectory() ?? ($this->importDirectory)(),
         );
 
         return '';
@@ -48,60 +54,64 @@ final readonly class DefinitionNodeHandler
 
     public function handleMixin(MixinNode $node, TraversalContext $ctx): string
     {
-        $ctx->env->getCurrentScope()->defineMixin(
+        $scope = $ctx->env->getCurrentScope();
+
+        $scope->defineMixin(
             $node->name,
             $node->arguments,
             $node->body,
             false,
             null,
             $node->line,
+            $scope->callableDirectory() ?? ($this->importDirectory)(),
         );
 
         return '';
     }
 
-    public function handleModuleVarDeclaration(ModuleVarDeclarationNode $node, TraversalContext $ctx): string
-    {
-        $this->module->assignModuleVariable($node, $ctx->env);
+    public function handleModuleVarDeclaration(
+        ModuleVarDeclarationNode $node,
+        TraversalContext $ctx,
+    ): string {
+        $this->moduleVariableAssigner->assign($node, $ctx->env);
 
         return '';
     }
 
-    public function handleVariableDeclaration(VariableDeclarationNode $node, TraversalContext $ctx): string
-    {
+    public function handleVariableDeclaration(
+        VariableDeclarationNode $node,
+        TraversalContext $ctx,
+    ): string {
         $scope = $ctx->env->getCurrentScope();
 
-        $value = $this->evaluation->evaluateValueWithSlashDivision($node->value, $ctx->env);
-
-        if ($node->global) {
-            $scope->setVariable($node->name, $value, true, $node->default, $node->line);
-        } else {
-            $scope->setVariableLocal($node->name, $value, $node->default, $node->line);
+        if (! $this->variables->assign(
+            $node->name,
+            $node->value,
+            $node->global ? $scope->getGlobalScope() : $scope,
+            $ctx->env,
+            $node->default,
+            $node->line,
+        )) {
+            return '';
         }
 
-        $origin = $scope->findImportedVariableOrigin($node->name);
+        $origin = $scope->findLegacyImportedVariableOrigin($node->name);
 
         $isForwardedOrigin = $origin !== null
             && $scope->findForwardedVariableOrigin($node->name) !== null;
 
-        if ($origin !== null && ($this->isGlobalAssignment($node, $scope) || $isForwardedOrigin)) {
-            /** @psalm-var mixed $value */
-            $value       = $scope->getVariable($node->name);
-            $originScope = $origin['scope'];
-            $originName  = $origin['name'];
+        if (
+            $origin !== null
+            && (
+                $this->isGlobalAssignment($node, $scope)
+                || $isForwardedOrigin
+            )
+        ) {
+            $value    = $scope->getVariable($node->name);
+            $target   = $origin['scope']->findModuleVariableAssignmentTarget($origin['name']);
+            $target ??= $origin;
 
-            while (true) {
-                $originScope->setVariableLocal($originName, $value);
-
-                $forwarded = $originScope->findForwardedVariableOrigin($originName);
-
-                if ($forwarded === null) {
-                    break;
-                }
-
-                $originScope = $forwarded['scope'];
-                $originName  = $forwarded['name'];
-            }
+            $target['scope']->setVariableLocal($target['name'], $value);
         }
 
         return '';

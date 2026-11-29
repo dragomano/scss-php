@@ -8,6 +8,7 @@ indent_size = 4
 tab_width = 4
 trim_trailing_whitespace = true
 charset = utf-8
+max_line_length = 94
 
 [*.{js,css,json,scss}]
 indent_size = 2

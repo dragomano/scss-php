@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Selector;
 
-use Bugo\SCSS\Utils\StringHelper;
+use Bugo\SCSS\Parser\Support\StringHelper;
 
 use function array_filter;
 use function array_map;
@@ -59,44 +59,6 @@ final class SelectorHelper
     public static function resolveNested(string $selector, string $parentSelector): string
     {
         return self::computeNested($selector, $parentSelector);
-    }
-
-    /**
-     * Combines raw child and parent parts, keeping the line breaks the source wrote
-     * before a part, so extended selector lists stay wrapped like in dart-sass.
-     *
-     * @param array<int, string> $selectorParts raw child parts, leading whitespace kept
-     * @param array<int, string> $parentParts raw parent parts, leading whitespace kept
-     */
-    public static function combineNestedParts(array $selectorParts, array $parentParts): string
-    {
-        $combined = [];
-        $breaks   = [];
-
-        foreach ($parentParts as $parentIndex => $parentPart) {
-            $parentHasBreak = str_starts_with($parentPart, "\n");
-            $trimmedParent  = ltrim($parentPart);
-
-            foreach ($selectorParts as $selectorIndex => $selectorPart) {
-                $childHasBreak   = str_starts_with($selectorPart, "\n");
-                $trimmedSelector = ltrim($selectorPart);
-
-                $combined[] = $trimmedParent . ' ' . $trimmedSelector;
-                $breaks[]   = ($parentHasBreak && $parentIndex > 0) || ($childHasBreak && $selectorIndex > 0);
-            }
-        }
-
-        $result = '';
-
-        foreach ($combined as $index => $part) {
-            if ($index > 0) {
-                $result .= $breaks[$index] ? ",\n" : ', ';
-            }
-
-            $result .= $part;
-        }
-
-        return $result;
     }
 
     /**
@@ -168,6 +130,11 @@ final class SelectorHelper
         return $parts;
     }
 
+    public static function compactSelector(string $selector): string
+    {
+        return self::normalizeCombinatorSpacing($selector, compact: true);
+    }
+
     private static function computeNested(string $selector, string $parentSelector): string
     {
         if (! str_contains($selector, ',') && ! str_contains($parentSelector, ',')) {
@@ -195,7 +162,10 @@ final class SelectorHelper
                 $ampPos       = (int) strpos($selector, '&');
                 $left         = substr($selector, 0, $ampPos);
                 $right        = substr($selector, $ampPos + 1);
-                $suffixLength = strspn($right, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-');
+                $suffixLength = strspn(
+                    $right,
+                    'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-',
+                );
                 $suffix       = substr($right, 0, $suffixLength);
                 $rest         = substr($right, $suffixLength);
                 $expanded     = array_map(
@@ -206,7 +176,11 @@ final class SelectorHelper
                 return $left . implode(', ', $expanded) . $rest;
             }
 
-            return str_replace('&', implode(', ', $parentParts), $selector);
+            return str_replace(
+                '&',
+                implode(', ', $parentParts),
+                $selector,
+            );
         }
 
         $resolved = [];
@@ -219,13 +193,12 @@ final class SelectorHelper
             $trimmedParent  = ltrim($parentPart);
 
             foreach ($selectorParts as $ci => $selectorPart) {
-                // Dart Sass drops the source line break of a part that contains the
-                // parent selector, because the part is rebuilt during substitution.
-                $childHasBreak   = str_starts_with($selectorPart, "\n") && ! str_contains($selectorPart, '&');
                 $trimmedSelector = ltrim($selectorPart);
 
-                $break = (($parentHasBreak || ($pi > 0 && str_ends_with($parentParts[$pi - 1], "\n"))) && $pi > 0)
-                    || ($childHasBreak && $ci > 0);
+                $break = ($parentHasBreak || ($pi > 0 && str_ends_with(
+                    $parentParts[$pi - 1],
+                    "\n",
+                ))) && $pi > 0;
 
                 if (str_contains($trimmedSelector, '&')) {
                     if (self::countTopLevelAmpersands($trimmedSelector) > 1) {
@@ -235,7 +208,10 @@ final class SelectorHelper
 
                         $multiAmpersandsHandled = true;
 
-                        foreach (self::expandAmpersandVariants($trimmedSelector, $parentParts) as $variant) {
+                        foreach (self::expandAmpersandVariants(
+                            $trimmedSelector,
+                            $parentParts,
+                        ) as $variant) {
                             $resolved[] = self::normalizeCombinatorSpacing($variant);
                             $breaks[]   = false;
                         }
@@ -253,7 +229,7 @@ final class SelectorHelper
                 }
 
                 $resolved[] = $trimmedParent . ' ' . $trimmedSelector;
-                $breaks[]   = $break;
+                $breaks[]   = $break || ($ci > 0 && str_starts_with($selectorPart, "\n"));
             }
         }
 
@@ -298,7 +274,9 @@ final class SelectorHelper
 
         $parts[] = substr($selector, $start);
 
-        return array_values(array_filter($parts, static fn(string $part): bool => trim($part) !== ''));
+        return array_values(
+            array_filter($parts, static fn(string $part): bool => trim($part) !== ''),
+        );
     }
 
     /**
@@ -310,7 +288,11 @@ final class SelectorHelper
         $ampersandCount = self::countTopLevelAmpersands($selector);
 
         if ($ampersandCount <= 1) {
-            return [str_replace('&', trim($parentParts[0] ?? ''), $selector)];
+            return [str_replace(
+                '&',
+                trim($parentParts[0] ?? ''),
+                $selector,
+            )];
         }
 
         $segments     = self::splitByTopLevelAmpersands($selector);
@@ -430,8 +412,10 @@ final class SelectorHelper
         return $segments;
     }
 
-    private static function normalizeCombinatorSpacing(string $selector): string
-    {
+    private static function normalizeCombinatorSpacing(
+        string $selector,
+        bool $compact = false,
+    ): string {
         $length     = strlen($selector);
         $result     = '';
         $quote      = '';
@@ -498,11 +482,23 @@ final class SelectorHelper
                 $parenDepth = max(0, $parenDepth - 1);
             } elseif (
                 $brackets === 0
-                && $parenDepth === 0
-                && ($char === '>' || $char === '+' || $char === '~')
+                && (
+                    (
+                        $compact
+                        && $char === ','
+                    )
+                    || (
+                        $parenDepth === 0
+                        && (
+                            $char === '>'
+                            || $char === '+'
+                            || $char === '~'
+                        )
+                    )
+                )
                 && rtrim($result) !== ''
             ) {
-                $result = rtrim($result) . ' ' . $char . ' ';
+                $result = rtrim($result) . ($compact ? $char : ' ' . $char . ' ');
 
                 $i++;
 

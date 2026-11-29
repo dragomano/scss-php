@@ -43,9 +43,12 @@ function sourceMapOptions(
 
 describe('source map generation', function () {
     it('provides backward compatibility without options', function () {
-        $mappings = [
-            mapping(1, 0, 1, 0),
-        ];
+        $mappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        )];
 
         $result = $this->generator->generate(
             $mappings,
@@ -64,9 +67,12 @@ describe('source map generation', function () {
     });
 
     it('includes sourcesContent when includeSources is true', function () {
-        $mappings = [
-            mapping(1, 0, 1, 0),
-        ];
+        $mappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        )];
         $result = $this->generator->generate(
             $mappings,
             'input.scss',
@@ -83,10 +89,17 @@ describe('source map generation', function () {
 
 describe('mappings generation', function () {
     it('adds comma between multiple mappings on the same line', function () {
-        $mappings = [
-            mapping(1, 0, 1, 0),
-            mapping(1, 10, 1, 10),
-        ];
+        $mappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        ), mapping(
+            1,
+            10,
+            1,
+            10,
+        )];
 
         $result = $this->generator->generate(
             $mappings,
@@ -101,10 +114,17 @@ describe('mappings generation', function () {
     });
 
     it('encodes large column deltas using continuation VLQ digits', function () {
-        $mappings = [
-            mapping(1, 0, 1, 0),
-            mapping(1, 32, 1, 32),
-        ];
+        $mappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        ), mapping(
+            1,
+            32,
+            1,
+            32,
+        )];
 
         $result = $this->generator->generate(
             $mappings,
@@ -119,11 +139,22 @@ describe('mappings generation', function () {
     });
 
     it('handles multiple mappings on same line after empty lines', function () {
-        $mappings = [
-            mapping(1, 0, 1, 0),
-            mapping(5, 0, 2, 0),
-            mapping(5, 10, 2, 10),
-        ];
+        $mappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        ), mapping(
+            5,
+            0,
+            2,
+            0,
+        ), mapping(
+            5,
+            10,
+            2,
+            10,
+        )];
 
         $result = $this->generator->generate(
             $mappings,
@@ -139,14 +170,28 @@ describe('mappings generation', function () {
     });
 
     it('sorts mappings that are out of order on the same generated line', function () {
-        $sortedMappings = [
-            mapping(1, 0, 1, 0),
-            mapping(1, 10, 1, 10),
-        ];
-        $unsortedMappings = [
-            mapping(1, 10, 1, 10),
-            mapping(1, 0, 1, 0),
-        ];
+        $sortedMappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        ), mapping(
+            1,
+            10,
+            1,
+            10,
+        )];
+        $unsortedMappings = [mapping(
+            1,
+            10,
+            1,
+            10,
+        ), mapping(
+            1,
+            0,
+            1,
+            0,
+        )];
 
         $sortedResult = $this->generator->generate(
             $sortedMappings,
@@ -170,14 +215,28 @@ describe('mappings generation', function () {
     });
 
     it('sorts mappings that are out of order across generated lines', function () {
-        $sortedMappings = [
-            mapping(1, 0, 1, 0),
-            mapping(2, 0, 2, 0),
-        ];
-        $unsortedMappings = [
-            mapping(2, 0, 2, 0),
-            mapping(1, 0, 1, 0),
-        ];
+        $sortedMappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        ), mapping(
+            2,
+            0,
+            2,
+            0,
+        )];
+        $unsortedMappings = [mapping(
+            2,
+            0,
+            2,
+            0,
+        ), mapping(
+            1,
+            0,
+            1,
+            0,
+        )];
 
         $sortedResult = $this->generator->generate(
             $sortedMappings,
@@ -201,9 +260,12 @@ describe('mappings generation', function () {
     });
 
     it('adds trailing empty line segments up to outputLines', function () {
-        $mappings = [
-            mapping(1, 0, 1, 0),
-        ];
+        $mappings = [mapping(
+            1,
+            0,
+            1,
+            0,
+        )];
 
         $result = $this->generator->generate(
             $mappings,
@@ -219,20 +281,26 @@ describe('mappings generation', function () {
 })->covers(SourceMapGenerator::class);
 
 describe('source map options', function () {
-    it('checks that SourceMapGenerator with includeSources false does not include sourcesContent', function () {
-        $mappings = [
-            mapping(1, 0, 1, 0),
-        ];
+    it(
+        'checks that SourceMapGenerator with includeSources false does not include sourcesContent',
+        function () {
+            $mappings = [mapping(
+                1,
+                0,
+                1,
+                0,
+            )];
 
-        $result = $this->generator->generate(
-            $mappings,
-            'source.scss',
-            'output.css',
-            sourceMapOptions(),
-        );
-        $sourceMap = json_decode($result, true);
+            $result = $this->generator->generate(
+                $mappings,
+                'source.scss',
+                'output.css',
+                sourceMapOptions(),
+            );
+            $sourceMap = json_decode($result, true);
 
-        expect($sourceMap)->toBeArray()
-            ->and($sourceMap)->not->toHaveKey('sourcesContent');
-    });
+            expect($sourceMap)->toBeArray()
+                ->and($sourceMap)->not->toHaveKey('sourcesContent');
+        },
+    );
 })->covers(SourceMapGenerator::class);

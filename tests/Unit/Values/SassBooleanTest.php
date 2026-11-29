@@ -2,21 +2,20 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Values\SassBoolean;
 
 describe('SassBoolean', function () {
-    it('fromBool(true) returns truthy instance', function () {
+    it('fromBool(true) returns the true representation', function () {
         $bool = SassBoolean::fromBool(true);
 
-        expect($bool->isTruthy())->toBeTrue()
-            ->and($bool->toCss())->toBe('true');
+        expect((new ValueSerializer())->serialize($bool))->toBe('true');
     });
 
-    it('fromBool(false) returns falsy instance', function () {
+    it('fromBool(false) returns the false representation', function () {
         $bool = SassBoolean::fromBool(false);
 
-        expect($bool->isTruthy())->toBeFalse()
-            ->and($bool->toCss())->toBe('false');
+        expect((new ValueSerializer())->serialize($bool))->toBe('false');
     });
 
     it('true instances are the same singleton', function () {
@@ -38,7 +37,9 @@ describe('SassBoolean', function () {
     });
 
     it('__toString() returns css representation', function () {
-        expect((string) SassBoolean::fromBool(true))->toBe('true')
-            ->and((string) SassBoolean::fromBool(false))->toBe('false');
+        expect((new ValueSerializer())->serialize(SassBoolean::fromBool(true)))->toBe('true')
+            ->and((new ValueSerializer())->serialize(SassBoolean::fromBool(false)))->toBe(
+                'false',
+            );
     });
 });

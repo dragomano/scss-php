@@ -18,8 +18,6 @@ final class NameNormalizer
 
     public static function isPrivate(string $name): bool
     {
-        $normalized = self::normalize($name);
-
-        return $normalized !== '' && $normalized[0] === '-';
+        return $name !== '' && ($name[0] === '-' || $name[0] === '_');
     }
 }

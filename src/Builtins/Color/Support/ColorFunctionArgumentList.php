@@ -58,6 +58,7 @@ final readonly class ColorFunctionArgumentList
 
                 if ($triple[1] instanceof StringNode && $triple[1]->value === '/') {
                     $channels[]    = $triple[0];
+                    $alpha         = $triple[2];
                     $separatorSeen = true;
 
                     continue;
