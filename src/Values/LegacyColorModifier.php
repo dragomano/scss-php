@@ -7,6 +7,7 @@ namespace Bugo\SCSS\Values;
 use Bugo\SCSS\Builtins\Color\Conversion\DartColorMath;
 use Bugo\SCSS\Exceptions\UnknownColorChannelException;
 
+use function is_nan;
 use function max;
 use function min;
 
@@ -38,7 +39,7 @@ final readonly class LegacyColorModifier
         $alpha  ??= 0.0;
 
         if ($channel === 'alpha') {
-            return [$channels, max(0.0, min(1.0, $alpha + $amount))];
+            return [$channels, $this->clampChannel($alpha + $amount, 1.0)];
         }
 
         $index = match ($channel) {
@@ -52,8 +53,13 @@ final readonly class LegacyColorModifier
 
         $channels[$index] = $channel === 'hue'
             ? ($value < 0.0 || $value >= 360.0 ? $this->math->normalizeHue($value) : $value)
-            : max(0.0, min(100.0, $value));
+            : $this->clampChannel($value, 100.0);
 
         return [ColorConversion::convertChannels('hsl', $channels, $space), $alpha];
+    }
+
+    private function clampChannel(float $value, float $maximum): float
+    {
+        return is_nan($value) ? $value : max(0.0, min($maximum, $value));
     }
 }
