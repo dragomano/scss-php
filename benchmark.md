@@ -10,8 +10,8 @@ This file contains a performance comparison of SCSS compilation runs across thre
 ## Test Environment
 
 - **SCSS code**: Randomly generated, contains 200 classes with 4 nesting levels, variables, mixins and loops
-- **OS**: Linux 6.18.33.2-microsoft-standard-WSL2
-- **PHP version**: 8.5.11
+- **OS**: Linux 6.18.58.1-microsoft-standard-WSL2
+- **PHP version**: 8.6.0
 - **Testing method**: Compilation via `compileFile()` with execution time measurement
 
 ## How to Run
@@ -34,9 +34,9 @@ The benchmark runs inside a Docker container based on [FrankenPHP](https://frank
 
 | Compiler | Time (sec) | CSS Size (KB) | Memory (MB) |
 |------------|-------------|---------------|-------------|
-| bugo/scss-php | 0.3135 | 397.68 | 31.45 |
-| bugo/scss-php (with cache) | 0.0019 | 397.68 | 26.78 |
-| bugo/sass-embedded-php (cli) | 0.1086 | 397.66 | 1.70 |
-| bugo/sass-embedded-php | 0.0671 | 397.66 | 2.38 |
-| scssphp/scssphp | 0.4157 | 318.38 | 38.16 |
-| shyim/sasso-ffi | 0.0180 | 397.66 | 1.15 |
+| bugo/scss-php | 0.2868 | 397.66 | 47.34 |
+| bugo/scss-php (with cache) | 0.0018 | 397.66 | 30.53 |
+| bugo/sass-embedded-php (cli) | 0.1083 | 397.66 | 1.70 |
+| bugo/sass-embedded-php | 0.0670 | 397.66 | 2.38 |
+| scssphp/scssphp | 0.8438 | 318.38 | 43.99 |
+| shyim/sasso-ffi | 0.0172 | 397.66 | 1.15 |
