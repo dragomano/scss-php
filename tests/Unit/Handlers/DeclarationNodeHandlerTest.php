@@ -23,7 +23,6 @@ use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\States\OutputState;
-use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNumber;
@@ -82,11 +81,6 @@ it('replaces declaration value with non-strict arithmetic result when available'
         false,
         $env,
     )->andReturn($resolved);
-    $declarationValues->shouldReceive('shouldCompressNamedColorForProperty')->once()->with(
-        'width',
-    )->andReturn(
-        false,
-    );
     $declarationValues->shouldReceive('normalizeDeclarationSlashSpacing')->once()->with(
         'width',
         '5',
@@ -105,7 +99,6 @@ it('replaces declaration value with non-strict arithmetic result when available'
         $render,
         $interpolation,
         $arithmetic,
-        new NamedColorCompressor(),
         new VariableResolver(mock(ValueEvaluatorInterface::class)),
     );
 
@@ -129,11 +122,6 @@ it(
             'color',
             $env,
         )->andReturn($evaluated);
-        $declarationValues->shouldReceive('shouldCompressNamedColorForProperty')->once()->with(
-            'color',
-        )->andReturn(
-            false,
-        );
         $declarationValues->shouldReceive('normalizeDeclarationSlashSpacing')->once()->with(
             'color',
             $formatted,
@@ -153,7 +141,6 @@ it(
             $render,
             $interpolation,
             mock(ArithmeticListEvaluatorInterface::class),
-            new NamedColorCompressor(),
             new VariableResolver(mock(ValueEvaluatorInterface::class)),
         );
 

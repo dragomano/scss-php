@@ -8,7 +8,7 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerInterface;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Loader;
-use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OptimizedOutputProfile;
 use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Style;
@@ -140,7 +140,7 @@ describe('CachingCompiler', function () {
 
     it('separates compiled entries by output profile', function () {
         $path = $this->tmpDir . '/main.scss';
-        file_put_contents($path, '.probe { width: 0px; }');
+        file_put_contents($path, '.probe { border-radius: 7px; border-radius: 3px; }');
         $cache = new Psr16Cache(new ArrayAdapter());
 
         $make = function (OutputProfiles $profiles) use ($cache): CachingCompiler {
@@ -158,12 +158,16 @@ describe('CachingCompiler', function () {
             );
         };
         $default = $make(new OutputProfiles());
-        $custom  = $make(new OutputProfiles(compressed: new CustomOutputProfile()));
+        $custom  = $make(new OutputProfiles(compressed: new OptimizedOutputProfile()));
 
-        expect($default->compileFile('main.scss'))->toBe('.probe{width:0px}')
-            ->and($custom->compileFile('main.scss'))->toBe('.probe{width:0}')
-            ->and($default->compileFile('main.scss'))->toBe('.probe{width:0px}')
-            ->and($custom->compileFile('main.scss'))->toBe('.probe{width:0}');
+        expect($default->compileFile('main.scss'))->toBe(
+            '.probe{border-radius:7px;border-radius:3px}',
+        )
+            ->and($custom->compileFile('main.scss'))->toBe('.probe{border-radius:3px}')
+            ->and($default->compileFile('main.scss'))->toBe(
+                '.probe{border-radius:7px;border-radius:3px}',
+            )
+            ->and($custom->compileFile('main.scss'))->toBe('.probe{border-radius:3px}');
     });
 
     it('reuses cached css until a tracked dependency changes', function () {

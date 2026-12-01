@@ -6,8 +6,7 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\TooManyArgumentsException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
+use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -15,16 +14,17 @@ describe('Builtin positional argument limits', function () {
     it('validates finite signatures and preserves variadic calls and compiler reuse', function (
         string $source,
         array $files,
-        ?string $exception,
+        string|array|null $exception,
         string $expanded,
         string $compressed,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
+
+        $expected  = $style === Style::EXPANDED ? $expanded : $compressed;
+        $exception = is_array($exception) ? ($exception[$style->name] ?? null) : $exception;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -341,7 +341,7 @@ describe('Builtin positional argument limits', function () {
               v: (a: (b: 2, c: 3));
             }
             RESULT,
-            '.a{v:(a:(b:2,c:3))}',
+            '.a{v:(a: (b: 2, c: 3))}',
         ],
         'builtin-maximum-map-set-rest' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((),a,b,c,3));}',
@@ -352,7 +352,7 @@ describe('Builtin positional argument limits', function () {
               v: (a: (b: (c: 3)));
             }
             RESULT,
-            '.a{v:(a:(b:(c:3)))}',
+            '.a{v:(a: (b: (c: 3)))}',
         ],
         'builtin-maximum-map-remove-rest' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.remove((a:1,b:2),a,b));}',
@@ -1280,14 +1280,14 @@ describe('Builtin positional argument limits', function () {
             [],
             TooManyArgumentsException::class,
             'Only 2 arguments allowed, but 3 were passed.',
-            'Only 2 arguments allowed, but 3 were passed.',
+            'Only 1 argument allowed, but 3 were passed.',
         ],
         'builtin-maximum-fixed-meta-variable-exists-keywords' => [
             '@use "sass:meta"; .audit {value:meta.variable-exists(null,null,null,$extra:false);}',
             [],
             TooManyArgumentsException::class,
             'Only 2 positional arguments allowed, but 3 were passed.',
-            'Only 2 positional arguments allowed, but 3 were passed.',
+            'Only 1 positional argument allowed, but 3 were passed.',
         ],
         'builtin-maximum-optional-sparse' => [
             '@use "sass:list"; @use "sass:meta"; @use "sass:string"; .a {v:meta.inspect(list.append($list:[1],$val:false,$bracketed:true)); s:string.slice($string:abcd,$end_at:3,$start_at:2);}',
@@ -1369,7 +1369,7 @@ describe('Builtin positional argument limits', function () {
               nest: .a .b .c;
             }
             RESULT,
-            '.a{min:1;max:4;hypot:3;zip:a 1 false,b 2 true;slash:1/2/3;append:.a-b-c;nest:.a .b .c}',
+            '.a{min:1;max:4;hypot:3;zip:a 1 false, b 2 true;slash:1 / 2 / 3;append:.a-b-c;nest:.a .b .c}',
         ],
         'builtin-maximum-map-paths' => [
             '@use "sass:meta"; @use "sass:map"; .a {has:map.has-key((a:(b:2)),a,b); get:map.get((a:(b:2)),a,b); remove:meta.inspect(map.deep-remove((a:(b:2,c:3)),a,b)); merge:meta.inspect(map.merge((a:(b:2)),a,(c:3))); set:meta.inspect(map.set((),a,b,c,3));}',
@@ -1384,7 +1384,7 @@ describe('Builtin positional argument limits', function () {
               set: (a: (b: (c: 3)));
             }
             RESULT,
-            '.a{has:true;get:2;remove:(a:(c:3));merge:(a:(b:2,c:3));set:(a:(b:(c:3)))}',
+            '.a{has:true;get:2;remove:(a: (c: 3));merge:(a: (b: 2, c: 3));set:(a: (b: (c: 3)))}',
         ],
         'builtin-maximum-call-rest' => [
             '@use "sass:meta"; @function f($first,$tail...){@return meta.inspect($tail);} .a {v:meta.call(meta.get-function("f"),1,2,3,4);}',
@@ -1395,19 +1395,19 @@ describe('Builtin positional argument limits', function () {
               v: 2, 3, 4;
             }
             RESULT,
-            '.a{v:2,3,4}',
+            '.a{v:2, 3, 4}',
         ],
         'builtin-maximum-module-extension' => [
             '@use "sass:meta"; @use "helpers"; .a {named:meta.variable-exists($name:answer,$module:helpers); positional:meta.variable-exists(answer,helpers);}',
             ['/helpers.scss' => '$answer:42;'],
-            null,
+            ['COMPRESSED' => UnknownParameterException::class],
             <<<'RESULT'
             .a {
               named: true;
               positional: true;
             }
             RESULT,
-            '.a{named:true;positional:true}',
+            'No parameter named $module.',
         ],
     ])->with([Style::EXPANDED, Style::COMPRESSED]);
 });

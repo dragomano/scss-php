@@ -15,6 +15,6 @@ final readonly class DefaultOutputProfile implements OutputProfileInterface
 
     public function cacheKey(Style $style): string
     {
-        return $style === Style::COMPRESSED ? 'default:4' : 'default:1';
+        return $style === Style::COMPRESSED ? 'default:5' : 'default:2';
     }
 }

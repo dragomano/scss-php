@@ -10,8 +10,6 @@ use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -26,7 +24,6 @@ describe('Map type validation', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -352,7 +349,7 @@ describe('Map type validation', function () {
               v: (a: 1, b: 2);
             }
             RESULT,
-            '.a{v:(a:1,b:2)}',
+            '.a{v:(a: 1, b: 2)}',
         ],
         'map-type-deep-merge-valid-unknown' => [
             '@use "sass:map"; @use "sass:meta"; .a {v:meta.inspect(map.deep-merge((a:1),(b:2),$extra:false));}',
@@ -398,7 +395,7 @@ describe('Map type validation', function () {
               v: (a: 1, b: 2);
             }
             RESULT,
-            '.a{v:(a:1,b:2)}',
+            '.a{v:(a: 1, b: 2)}',
         ],
         'map-type-merge-valid-unknown' => [
             '@use "sass:map"; @use "sass:meta"; .a {v:meta.inspect(map.merge((a:1),(b:2),$extra:false));}',
@@ -444,7 +441,7 @@ describe('Map type validation', function () {
               v: (a: false);
             }
             RESULT,
-            '.a{v:(a:false)}',
+            '.a{v:(a: false)}',
         ],
         'map-type-set-valid-unknown' => [
             '@use "sass:map"; @use "sass:meta"; .a {v:meta.inspect(map.set((a:1),a,false,$extra:false));}',

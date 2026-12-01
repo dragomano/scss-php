@@ -10,8 +10,6 @@ use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Meta call keyword forwarding', function () {
@@ -24,7 +22,6 @@ describe('Meta call keyword forwarding', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -384,7 +381,7 @@ describe('Meta call keyword forwarding', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:unknown(false,0)}
+            .audit{value:unknown(false, 0)}
             RESULT,
         ],
         'call-keyword-valid-color' => [
@@ -398,7 +395,7 @@ describe('Meta call keyword forwarding', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:#000}
+            .audit{value:rgb(var(--red), 0, 0)}
             RESULT,
         ],
         'call-keyword-builtin-conflict' => [

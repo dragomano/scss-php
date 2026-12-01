@@ -15,8 +15,6 @@ use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\SupportsNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Style;
@@ -96,9 +94,7 @@ it(
 
 it('returns escaped at-root chunks when supports body has no direct content', function () {
     $runtime = RuntimeFactory::createRuntime(
-        options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
-            compressed: new CustomOutputProfile(),
-        )),
+        options: new CompilerOptions(style: Style::COMPRESSED),
     );
     $context = RuntimeFactory::context();
 
@@ -118,7 +114,7 @@ it('returns escaped at-root chunks when supports body has no direct content', fu
 
     $expected = /** @lang text */ <<<'CSS'
     .outside {
-      color: #f00;
+      color: red;
     }
     CSS;
 
@@ -206,9 +202,7 @@ it('omits empty supports blocks', function () {
 
 it('returns compressed supports blocks without trailing newline', function () {
     $runtime = RuntimeFactory::createRuntime(
-        options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
-            compressed: new CustomOutputProfile(),
-        )),
+        options: new CompilerOptions(style: Style::COMPRESSED),
     );
     $context = RuntimeFactory::context();
 

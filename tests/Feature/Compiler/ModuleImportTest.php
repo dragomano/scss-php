@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Cache\TrackingLoader;
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
+use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Loader;
+use Bugo\SCSS\Style;
 use Symfony\Component\Filesystem\Filesystem;
 use Tests\Support\ArrayLogger;
 use Tests\Support\MemoryLoader;
@@ -567,6 +570,124 @@ describe('Compiler', function () {
                 CSS);
             },
         );
+
+        it(
+            'reads current legacy import globals in functions and mixins from earlier files',
+            function (Style $style, string $expected) {
+                $loader = new MemoryLoader([
+                    '/_reference.scss' => '$offset: 2px;',
+                    '/_helpers.scss'   => <<<'SCSS'
+                    @function earlier-size($size: $size) { @return $size; }
+                    @function fresh-size() { @return $fresh; }
+                    SCSS,
+                    '/_vars.scss'      => <<<'SCSS'
+                    $size: 3px;
+                    $fresh: 7px;
+                    @import "nested";
+                    .vars {
+                      @include entry-rule;
+                      height: earlier-size(9px);
+                      margin: fresh-size();
+                    }
+                    SCSS,
+                    '/_nested.scss'    => <<<'SCSS'
+                    .nested {
+                      @include entry-rule;
+                      height: earlier-size();
+                      margin: fresh-size();
+                    }
+                    SCSS,
+                ]);
+                $source = <<<'SCSS'
+                @use "reference";
+                $size: 1px;
+                @function entry-size() { @return reference.$offset + $size; }
+                @mixin entry-rule { width: entry-size(); }
+                @import "helpers", "vars";
+                .after { width: entry-size(); height: earlier-size(); }
+                SCSS;
+                $compiler = new Compiler(new CompilerOptions(style: $style), $loader);
+
+                expect($compiler->compileString($source))->toEqualCss($expected);
+            },
+        )->with([
+            'expanded'   => [
+                Style::EXPANDED,
+                <<<'CSS'
+                .nested {
+                  width: 5px;
+                  height: 3px;
+                  margin: 7px;
+                }
+
+                .vars {
+                  width: 5px;
+                  height: 9px;
+                  margin: 7px;
+                }
+
+                .after {
+                  width: 5px;
+                  height: 3px;
+                }
+                CSS,
+            ],
+            'compressed' => [
+                Style::COMPRESSED,
+                '.nested{width:5px;height:3px;margin:7px}.vars{width:5px;height:9px;margin:7px}'
+                . '.after{width:5px;height:3px}',
+            ],
+        ]);
+
+        it(
+            'persists global assignments by earlier functions while an import evaluates',
+            function () {
+                $compiler = new Compiler(
+                    new CompilerOptions(style: Style::COMPRESSED),
+                    new MemoryLoader([
+                        '/_part.scss' => '.during { width: set-size(); height: $size; }',
+                    ]),
+                );
+                $source = <<<'SCSS'
+                $size: 1px;
+                @function set-size() {
+                  $size: 2px !global;
+                  @return $size;
+                }
+                @import "part";
+                .after { width: $size; }
+                SCSS;
+
+                expect($compiler->compileString($source))->toEqualCss(
+                    '.during{width:2px;height:2px}.after{width:2px}',
+                );
+            },
+        );
+
+        it(
+            'reports undefined variables at their lexical boundary in compressed imports',
+            function (string $source, array $files) {
+                $compiler = new Compiler(
+                    new CompilerOptions(style: Style::COMPRESSED),
+                    new MemoryLoader($files),
+                );
+
+                expect(fn() => $compiler->compileString($source))
+                    ->toThrow(UndefinedSymbolException::class, 'Undefined variable: $size');
+            },
+        )->with([
+            'variable is absent in both legacy scopes' => [
+                '@function get-size() { @return $size; } @import "vars";',
+                ['/_vars.scss' => '.probe { width: get-size(); }'],
+            ],
+            'module function is isolated from legacy import globals' => [
+                '@import "vars";',
+                [
+                    '/_module.scss' => '@function get-size() { @return $size; }',
+                    '/_vars.scss'   => '@use "module"; $size: 3px; .probe { width: module.get-size(); }',
+                ],
+            ],
+        ]);
 
         it('flattens selectors for @import inside nested rule context', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);

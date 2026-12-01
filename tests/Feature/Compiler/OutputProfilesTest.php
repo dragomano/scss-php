@@ -10,7 +10,7 @@ use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OptimizedOutputProfile;
 use Bugo\SCSS\Output\OutputProfileInterface;
 use Bugo\SCSS\Output\OutputProfileRules;
 use Bugo\SCSS\Output\OutputProfiles;
@@ -19,7 +19,7 @@ use Tests\Support\MemoryLoader;
 
 describe('CSS output profiles', function () {
     it(
-        'keeps Dart Sass compressed presentation and the existing opt-in reductions',
+        'keeps Dart Sass compressed color and function serialization',
         function () {
             $source = <<<'SCSS'
             @use 'sass:color';
@@ -36,20 +36,12 @@ describe('CSS output profiles', function () {
             SCSS;
 
             $default  = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
-            $custom   = new Compiler(new CompilerOptions(
-                style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
-            ));
 
             expect($default->compileString($source))->toBe(
                 '.probe{color:rgba(20%,40%,60%,.7);variant:oklch(.4993144558 .0986643771 250.4330574202/.7);'
                 . 'mixed:rgb(75.0980392157%,37.8431372549%,19.1176470588%);changed:#3c3;'
                 . 'translucent:hsla(220,33.3333333333%,.8823529412%,.5);'
                 . 'value:outer(calc(var(--x) * (var(--a) var(--b))), 1px);margin:0px 0px 0px 0px}',
-            )->and($custom->compileString($source))->toBe(
-                '.probe{color:#336699b3;variant:oklch(49.9314455845% .0986643771 250.4330574202deg/.7);'
-                . 'mixed:#c06131;changed:#3c3;translucent:#02020380;'
-                . 'value:outer(calc(var(--x)*(var(--a)var(--b))),1px);margin:0}',
             );
         },
     );
@@ -110,12 +102,15 @@ describe('CSS output profiles', function () {
     );
 
     it('selects independent output profiles or shares a profile across styles', function () {
-        $custom = new CustomOutputProfile();
+        $custom = new OptimizedOutputProfile();
+
         $user = new class implements OutputProfileInterface {
             public function rulesFor(Style $style): OutputProfileRules
             {
                 return new OutputProfileRules(
                     transformCss: static fn(string $css): string => "/* {$style->name} */\n" . $css,
+                    dartSassCompatibility: $style === Style::COMPRESSED,
+                    optimizeStyleRules: $style === Style::EXPANDED,
                 );
             }
 
@@ -124,13 +119,17 @@ describe('CSS output profiles', function () {
                 return 'example-output:1';
             }
         };
-        $source  = '.probe { width: 0px; }';
-        $normal  = (new Compiler())->compileString($source);
-        $default = new CompilerOptions();
-        $customExpanded = new CompilerOptions(profiles: OutputProfiles::both($custom));
 
-        expect($customExpanded->outputProfileKey)->toBe($default->outputProfileKey)
-            ->and((new Compiler($customExpanded))->compileString($source))->toBe($normal);
+        $source         = '.probe { border-radius: 7px; border-radius: 3px; width: 0px; }';
+        $normal         = (new Compiler())->compileString($source);
+        $optimized      = ".probe {\n  border-radius: 3px;\n  width: 0px;\n}";
+        $default        = new CompilerOptions();
+        $customExpanded = new CompilerOptions(profiles: new OutputProfiles(expanded: $custom));
+
+        expect($customExpanded->outputProfileKey)->not->toBe($default->outputProfileKey)
+            ->and((new Compiler($customExpanded))->compileString($source))->toEqualCss(
+                $optimized,
+            );
 
         $split = new OutputProfiles(expanded: $user, compressed: $custom);
         $both  = OutputProfiles::both($user);
@@ -138,21 +137,32 @@ describe('CSS output profiles', function () {
         expect(
             (new Compiler(new CompilerOptions(profiles: $split)))->compileString($source),
         )->toBe(
-            "/* EXPANDED */\n" . $normal,
+            "/* EXPANDED */\n" . $optimized,
         )
             ->and((new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
                 profiles: $split,
-            )))->compileString($source), )->toBe('.probe{width:0}')
+            )))->compileString($source))->toBe('.probe{border-radius:3px;width:0}')
             ->and(
                 (new Compiler(new CompilerOptions(profiles: $both)))->compileString($source),
             )->toBe(
-                "/* EXPANDED */\n" . $normal,
+                "/* EXPANDED */\n" . $optimized,
             )
             ->and((new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
                 profiles: $both,
-            )))->compileString($source), )->toBe("/* COMPRESSED */\n.probe{width:0px}");
+            )))->compileString($source))->toBe(
+                "/* COMPRESSED */\n.probe{border-radius:7px;border-radius:3px;width:0px}",
+            )
+            ->and((new Compiler(new CompilerOptions(
+                profiles: new OutputProfiles(compressed: $custom),
+            )))->compileString($source))->toBe($normal)
+            ->and((new Compiler(new CompilerOptions(
+                style: Style::COMPRESSED,
+                profiles: new OutputProfiles(expanded: $custom),
+            )))->compileString($source))->toBe(
+                '.probe{border-radius:7px;border-radius:3px;width:0px}',
+            );
     });
 
     it(
@@ -174,17 +184,10 @@ describe('CSS output profiles', function () {
             SCSS;
 
             $default = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
-            $custom  = new Compiler(new CompilerOptions(
-                style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
-            ));
 
             expect($default->compileString($source))->toBe(
                 '.probe{units:false;number:true;same:true;text:true;reversed:true;other:false;'
                 . 'quotes:false;suffix:foo(a, b)tail;prefix:"headfoo(a)"}',
-            )->and($custom->compileString($source))->toBe(
-                '.probe{units:true;number:true;same:true;text:false;reversed:false;other:false;'
-                . 'quotes:true;suffix:"foo(a, b)tail";prefix:"headfoo(a)"}',
             );
         },
     );
@@ -203,17 +206,10 @@ describe('CSS output profiles', function () {
             SCSS;
 
             $default = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
-            $custom  = new Compiler(new CompilerOptions(
-                style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
-            ));
 
             expect($default->compileString($source))->toBe(
                 '.early{position:relative}.host{a:1}.host .nested{b:2}.out{c:3}'
                 . '.host .nested{d:4}.host.active{e:5}.host{border-width:6px}',
-            )->and($custom->compileString($source))->toBe(
-                '.early{position:relative}.host{a:1}.host .nested{b:2;d:4}'
-                . '.host{border-width:6px}.host.active{e:5}.out{c:3}',
             );
         },
     );
@@ -225,6 +221,7 @@ describe('CSS output profiles', function () {
                 '/_theme.scss'  => '$tone: red !default; .theme { color: $tone; }',
                 '/_bridge.scss' => '@function read() { @return $value; }',
             ];
+
             $options  = new CompilerOptions(style: Style::COMPRESSED);
             $compiler = new Compiler($options, loader: new MemoryLoader($files, '/'));
 
@@ -289,6 +286,7 @@ describe('CSS output profiles', function () {
             .probe { visible: meta.variable-exists("local"); }
             @include meta.css("renamed");
             SCSS;
+
             $reference = '@use "sass:meta"; $module: meta.load("theme", null); @include meta.css($module);';
             $included  = '@use "sass:meta"; @include meta.load-css("theme", ());';
 
@@ -315,60 +313,41 @@ describe('CSS output profiles', function () {
             SCSS;
 
             $default = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
-            $custom  = new Compiler(new CompilerOptions(
-                style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
-            ));
 
             expect($default->compileString($source))->toBe(
                 '.probe{css:string;function:function;calculation:calculation;color:color;url:string}',
-            )->and(
-                $custom->compileString($source),
-            )->toBe(
-                '.probe{css:function;function:function;calculation:calculation;color:color;url:string}',
             );
         },
     );
 
     it(
         'places at-root output according to the retained selectors and at-rules in compressed Default',
-        function (string $source, string $defaultCss, string $customCss) {
+        function (string $source, string $defaultCss) {
             $default = new Compiler(new CompilerOptions(style: Style::COMPRESSED));
-            $custom  = new Compiler(new CompilerOptions(
-                style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
-            ));
 
-            expect($default->compileString($source))->toBe($defaultCss)
-                ->and($custom->compileString($source))->toBe($customCss);
+            expect($default->compileString($source))->toBe($defaultCss);
         },
     )->with([
         'empty emitted style rule' => [
             '.a { x: 1; @at-root .empty { $v: 1; } x: 2; }',
             '.a{x:1}.a{x:2}',
-            '.a{x:1;x:2}',
         ],
         'existing parent selector' => [
             '.a { x: 1; @at-root (with: rule) { x: 2; } x: 3; }',
             '.a{x:1;x:2;x:3}',
-            '.a{x:1;x:3}.a{x:2}',
         ],
         'existing media block' => [
             '@media screen { .a { x: 1; @at-root &.active { x: 2; } x: 3; } }',
             '@media screen{.a{x:1}.a.active{x:2}.a{x:3}}',
-            '@media screen{.a{x:1;x:3}}@media screen{.a.active{x:2}}',
         ],
         'media excluded by query' => [
             '@media screen { .a { x: 1; @at-root (without: media) { x: 2; } x: 3; } }',
-            '@media screen{.a{x:1;x:3}}.a{x:2}',
             '@media screen{.a{x:1;x:3}}.a{x:2}',
         ],
         'retained selector and at-rules' => [
             '@media screen { @supports (display: grid) { .host{x:1; @at-root &.active{x:2;} x:3;} } '
                 . '.host{x:4; @at-root (with: all){ x:5; } x:6; } }',
             '@media screen{@supports(display: grid){.host{x:1}.host.active{x:2}.host{x:3}}.host{x:4;x:5;x:6}}',
-            '@media screen{@supports (display:grid){.host{x:1;x:3}}.host{x:4;x:6}}'
-                . '@media screen{@supports (display:grid){.host.active{x:2}}}@media screen{.host{x:5}}',
         ],
     ]);
 
@@ -421,8 +400,9 @@ describe('CSS output profiles', function () {
     it(
         'writes profiled CSS and its source map without leaking internal fragments',
         function () {
-            $map   = tempnam(sys_get_temp_dir(), 'scss-profile-');
-            $scss  = '/*! license */ .probe { value: outer(calc(var(--x) * (var(--a) var(--b))), var(--x)); }';
+            $map  = tempnam(sys_get_temp_dir(), 'scss-profile-');
+            $scss = '/*! license */ .probe { value: outer(calc(var(--x) * (var(--a) var(--b))), var(--x)); }';
+
             $plain = (new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
             )))->compileString(
@@ -434,6 +414,7 @@ describe('CSS output profiles', function () {
                     style: Style::COMPRESSED,
                     sourceMapFile: $map,
                 )))->compileString($scss);
+
                 $data   = json_decode(
                     file_get_contents($map),
                     true,

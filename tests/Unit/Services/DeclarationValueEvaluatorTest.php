@@ -9,7 +9,6 @@ use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\DeclarationValueEvaluator;
-use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
@@ -113,7 +112,6 @@ describe('DeclarationValueEvaluator with explicit ports', function () {
         $this->evaluation    = mock(AstValueEvaluatorInterface::class);
         $this->slashDivision = mock(AstValueEvaluatorInterface::class);
         $this->declarations  = new DeclarationValueEvaluator(
-            Style::EXPANDED,
             $this->evaluation,
             $this->slashDivision,
         );
@@ -244,23 +242,6 @@ describe('DeclarationValueEvaluator with explicit ports', function () {
             /** @var SassNumber $result */
             expect($result->value)->toBe(8.0)
                 ->and($result->unit)->toBe('px');
-        },
-    );
-
-    it(
-        'uses the explicit output style and excludes custom properties from named-color compression',
-        function () {
-            $compressed = new DeclarationValueEvaluator(
-                Style::COMPRESSED,
-                $this->evaluation,
-                $this->slashDivision,
-            );
-
-            expect(
-                $this->declarations->shouldCompressNamedColorForProperty('color'),
-            )->toBeFalse()
-                ->and($compressed->shouldCompressNamedColorForProperty('color'))->toBeTrue()
-                ->and($compressed->shouldCompressNamedColorForProperty('--color'))->toBeFalse();
         },
     );
 });

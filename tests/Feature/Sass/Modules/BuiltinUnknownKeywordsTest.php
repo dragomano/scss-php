@@ -5,10 +5,9 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\DuplicateArgumentException;
+use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -16,16 +15,17 @@ describe('Builtin unknown keyword workflow', function () {
     it('validates keywords and preserves compiler reuse', function (
         string $source,
         array $files,
-        ?string $exception,
+        string|array|null $exception,
         string $expanded,
         string $compressed,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
+
+        $expected  = $style === Style::EXPANDED ? $expanded : $compressed;
+        $exception = is_array($exception) ? ($exception[$style->name] ?? null) : $exception;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -735,7 +735,7 @@ describe('Builtin unknown keyword workflow', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(extra:false)}
+            .audit{value:(extra: false)}
             RESULT,
         ],
         'builtin-unknown-module-keyword' => [
@@ -743,15 +743,13 @@ describe('Builtin unknown keyword workflow', function () {
             @use "sass:meta"; @use "helpers"; .audit { value:meta.variable-exists("answer",$module:"helpers"); }
             SCSS,
             ['/helpers.scss' => '$answer:42;'],
-            null,
+            ['COMPRESSED' => UnknownParameterException::class],
             <<<'RESULT'
             .audit {
               value: true;
             }
             RESULT,
-            <<<'RESULT'
-            .audit{value:true}
-            RESULT,
+            'No parameter named $module.',
         ],
         'builtin-unknown-valid-module-keyword' => [
             <<<'SCSS'
@@ -788,15 +786,13 @@ describe('Builtin unknown keyword workflow', function () {
             @use "sass:meta"; @use "helpers"; .audit { value:meta.variable-exists("answer","helpers"); }
             SCSS,
             ['/helpers.scss' => '$answer:42;'],
-            null,
+            ['COMPRESSED' => TooManyArgumentsException::class],
             <<<'RESULT'
             .audit {
               value: true;
             }
             RESULT,
-            <<<'RESULT'
-            .audit{value:true}
-            RESULT,
+            'Only 1 argument allowed, but 2 were passed.',
         ],
         'builtin-unknown-variable-raw-error' => [
             <<<'SCSS'

@@ -24,7 +24,6 @@ use Bugo\SCSS\Services\DeclarationValueEvaluator;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\VariableResolver;
-use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SassColor;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNull;
@@ -55,7 +54,6 @@ final readonly class DeclarationNodeHandler
         private Render $render,
         private Interpolation $interpolation,
         private ArithmeticListEvaluatorInterface $arithmeticLists,
-        private NamedColorCompressor $colors,
         private VariableResolver $variables,
     ) {}
 
@@ -154,10 +152,6 @@ final readonly class DeclarationNodeHandler
 
         if ($evaluatedValue instanceof SassNull) {
             return '';
-        }
-
-        if ($this->declarationValues->shouldCompressNamedColorForProperty($property)) {
-            $evaluatedValue = $this->colors->compress($evaluatedValue);
         }
 
         $val = $this->render->formatValue($evaluatedValue);

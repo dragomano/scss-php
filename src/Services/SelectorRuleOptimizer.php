@@ -13,18 +13,14 @@ use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strlen;
-use function strpos;
 use function strtolower;
-use function substr;
 use function substr_count;
 use function trim;
 
 final class SelectorRuleOptimizer
 {
-    public function optimizeRuleBlock(
-        string $ruleBlock,
-        bool $collapseRedundantProperties = false,
-    ): string {
+    public function optimizeRuleBlock(string $ruleBlock): string
+    {
         if (substr_count($ruleBlock, ';') < 2 && ! str_contains($ruleBlock, "\n\n")) {
             return $ruleBlock;
         }
@@ -35,72 +31,32 @@ final class SelectorRuleOptimizer
             return $ruleBlock;
         }
 
-        if (! $this->hasPotentialDuplicateTopLevelProperty($lines)) {
-            return $ruleBlock;
-        }
+        $properties   = [];
+        $resultLines  = [];
+        $needsCleanup = false;
+        $depth        = 0;
 
-        $declarationKeys          = [];
-        $lastDeclarationLineByKey = [];
-
-        $depth = 0;
-
-        foreach ($lines as $index => $line) {
+        foreach ($lines as $line) {
             $trimmedLine = trim($line);
 
             if ($depth === 1) {
-                $declarationKey = $this->extractDeclarationKey(
-                    $trimmedLine,
-                    $collapseRedundantProperties,
-                );
+                $property     = $this->extractDeclarationProperty($trimmedLine);
+                $needsCleanup = $needsCleanup || $trimmedLine === ''
+                    || ($property !== null && isset($properties[$property]));
 
-                if ($declarationKey !== null) {
-                    $declarationKeys[$index]                   = $declarationKey;
-                    $lastDeclarationLineByKey[$declarationKey] = $index;
+                if ($property !== null) {
+                    $properties[$property] = true;
                 }
+            }
+
+            if ($depth < 1 || $trimmedLine !== '') {
+                $resultLines[] = $line;
             }
 
             $depth += substr_count($line, '{') - substr_count($line, '}');
         }
 
-        if ($declarationKeys === []) {
-            return $ruleBlock;
-        }
-
-        $resultLines = [];
-
-        $depth = 0;
-
-        foreach ($lines as $index => $line) {
-            $trimmedLine = trim($line);
-
-            if (
-                $collapseRedundantProperties
-                && isset($declarationKeys[$index])
-            ) {
-                $declarationKey = $declarationKeys[$index];
-
-                if (
-                    $lastDeclarationLineByKey[$declarationKey] !== $index
-                    && ! $this->shouldKeepRedundantDeclaration($line)
-                ) {
-                    $depth += substr_count($line, '{') - substr_count($line, '}');
-
-                    continue;
-                }
-            }
-
-            if ($depth >= 1 && $trimmedLine === '') {
-                $depth += substr_count($line, '{') - substr_count($line, '}');
-
-                continue;
-            }
-
-            $resultLines[] = $line;
-
-            $depth += substr_count($line, '{') - substr_count($line, '}');
-        }
-
-        return implode("\n", $resultLines);
+        return $needsCleanup && $properties !== [] ? implode("\n", $resultLines) : $ruleBlock;
     }
 
     public function optimizeAdjacentSiblingRuleBlocks(string $block): string
@@ -187,59 +143,6 @@ final class SelectorRuleOptimizer
         return implode("\n", $result);
     }
 
-    /**
-     * @param array<int, string> $lines
-     */
-    private function hasPotentialDuplicateTopLevelProperty(array $lines): bool
-    {
-        $seenProperties = [];
-        $depth          = 0;
-
-        foreach ($lines as $line) {
-            $trimmedLine = trim($line);
-
-            if ($depth === 1) {
-                if ($trimmedLine === '') {
-                    return true;
-                }
-
-                $property = $this->extractDeclarationProperty($trimmedLine);
-
-                if ($property !== null) {
-                    if (isset($seenProperties[$property])) {
-                        return true;
-                    }
-
-                    $seenProperties[$property] = true;
-                }
-            }
-
-            $depth += substr_count($line, '{') - substr_count($line, '}');
-        }
-
-        return false;
-    }
-
-    private function extractDeclarationKey(
-        string $line,
-        bool $collapseRedundantProperties,
-    ): ?string {
-        $property = $this->extractDeclarationProperty($line);
-
-        if ($property === null) {
-            return null;
-        }
-
-        if ($collapseRedundantProperties) {
-            return $property;
-        }
-
-        $trimmed        = ltrim($line);
-        $separatorIndex = (int) strpos($trimmed, ':');
-
-        return $property . ':' . trim(substr($trimmed, $separatorIndex + 1, -1));
-    }
-
     private function extractDeclarationProperty(string $line): ?string
     {
         if ($line === '' || ! str_ends_with($line, ';')) {
@@ -281,29 +184,6 @@ final class SelectorRuleOptimizer
         }
 
         return strtolower($property);
-    }
-
-    private function shouldKeepRedundantDeclaration(string $line): bool
-    {
-        return $this->declarationHasVendorValue($line) || $this->declarationHasImportant($line);
-    }
-
-    private function declarationHasVendorValue(string $line): bool
-    {
-        $trimmed    = ltrim($line);
-        $colonIndex = (int) strpos($trimmed, ':');
-
-        $value = strtolower(trim(substr($trimmed, $colonIndex + 1, -1)));
-
-        return str_starts_with($value, '-webkit-')
-            || str_starts_with($value, '-moz-')
-            || str_starts_with($value, '-ms-')
-            || str_starts_with($value, '-o-');
-    }
-
-    private function declarationHasImportant(string $line): bool
-    {
-        return str_contains($line, '!important');
     }
 
     /**

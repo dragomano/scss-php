@@ -12,10 +12,14 @@ final class Environment
     /** @var array<int, Scope> */
     private array $scopeStack = [];
 
+    private readonly Scope $evaluationRoot;
+
     public function __construct(
         private Scope $currentScope = new Scope(),
         public readonly ArgumentListKeywordAccess $keywordAccess = new ArgumentListKeywordAccess(),
-    ) {}
+    ) {
+        $this->evaluationRoot = $currentScope->getGlobalScope();
+    }
 
     public function enterScope(?Scope $parent = null, ?string $callableDirectory = null): void
     {
@@ -51,11 +55,19 @@ final class Environment
         return $this->currentScope->getGlobalScope();
     }
 
-    public function findVariableBinding(string $name): VariableEntry|RawVariableBinding|null
+    public function getGlobalVariableScope(string $name): Scope
     {
-        $entry = $this->currentScope->findVariableBinding($name);
+        return $this->currentScope->legacyGlobalScope($name, $this->evaluationRoot)
+            ?? $this->getGlobalScope();
+    }
 
-        if ($entry !== null) {
+    public function findVariableBinding(
+        string $name,
+        bool $lexicalOnly = false,
+    ): VariableEntry|RawVariableBinding|null {
+        $entry = $this->currentScope->findVariableBinding($name, $this->evaluationRoot);
+
+        if ($entry !== null || $lexicalOnly) {
             return $entry;
         }
 

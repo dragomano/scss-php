@@ -7,8 +7,6 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Meta apply reference validation', function () {
@@ -21,7 +19,6 @@ describe('Meta apply reference validation', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -398,7 +395,7 @@ describe('Meta apply reference validation', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:false;rest:null,0,""}
+            .audit{value:false;rest:null, 0, ""}
             RESULT,
         ],
         'apply-valid-content' => [

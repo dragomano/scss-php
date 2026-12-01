@@ -16,26 +16,20 @@ use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Runtime\TraversalContext;
-use Bugo\SCSS\Style;
-use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 
 use function ltrim;
-use function str_starts_with;
 
 final readonly class NestedPropertyCompiler
 {
     public function __construct(
-        private Style $style,
         private Render $render,
         private Interpolation $interpolation,
         private NodeDispatcherInterface $dispatcher,
         private ModuleVariableAssignerInterface $moduleVariableAssigner,
-        private NamedColorCompressor $colors,
         private AstValueEvaluatorInterface $valueEvaluator,
         private CompilerFrontend $parser,
-        private bool $compressNamedColors = true,
     ) {}
 
     /**
@@ -148,14 +142,6 @@ final readonly class NestedPropertyCompiler
 
                 if ($evaluatedValue instanceof SassNull) {
                     continue;
-                }
-
-                if (
-                    $this->compressNamedColors
-                    && $this->style === Style::COMPRESSED
-                    && ! str_starts_with($fullProperty, '--')
-                ) {
-                    $evaluatedValue = $this->colors->compress($evaluatedValue);
                 }
 
                 $value     = $this->render->formatValue($evaluatedValue);

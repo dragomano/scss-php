@@ -10,8 +10,6 @@ use Bugo\SCSS\Style;
 
 use function mb_check_encoding;
 use function str_replace;
-use function strpos;
-use function substr;
 
 final readonly class OutputOptimizer
 {
@@ -20,22 +18,20 @@ final readonly class OutputOptimizer
     public function __construct(
         private CompressedCssFormatter $compressedCssFormatter = new CompressedCssFormatter(),
         private ExpandedCssFormatter $expandedCssFormatter = new ExpandedCssFormatter(),
+        private CssStyleRuleOptimizer $styleRules = new CssStyleRuleOptimizer(),
     ) {}
 
     public function optimizeBody(string $css, CompilerOptions $options): string
     {
-        if (
-            $options->style === Style::COMPRESSED
-            && ! $options->usesCanonicalCompressedSyntax()
-        ) {
-            $css = $this->removeSourceMapComments($css);
-        }
-
         $css = $options->style === Style::COMPRESSED
-            ? $this->compressedCssFormatter->format($css, $options->outputRules)
+            ? $this->compressedCssFormatter->format($css)
             : $this->expandedCssFormatter->format($css);
 
-        return $this->stripContinuationMarks($css);
+        $css = $this->stripContinuationMarks($css);
+
+        return $options->outputRules->optimizeStyleRules && $options->sourceMapFile === null
+            ? $this->styleRules->optimize($css, $options->outputRules->compressStaticValues)
+            : $css;
     }
 
     public function charsetPrefix(string $css, bool $useUtf8Bom = false): string
@@ -45,21 +41,6 @@ final readonly class OutputOptimizer
         }
 
         return $useUtf8Bom ? "\xEF\xBB\xBF" : self::CHARSET_DECLARATION;
-    }
-
-    private function removeSourceMapComments(string $css): string
-    {
-        while (($start = strpos($css, '/*# source')) !== false) {
-            $end = strpos($css, '*/', $start + 2);
-
-            if ($end === false) {
-                break;
-            }
-
-            $css = substr($css, 0, $start) . substr($css, $end + 2);
-        }
-
-        return $css;
     }
 
     private function stripContinuationMarks(string $css): string

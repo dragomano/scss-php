@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Parent selector execution metadata', function () {
@@ -17,7 +15,6 @@ describe('Parent selector execution metadata', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
 
         expect($compiler->compileString($source))->toEqualCss(
@@ -38,7 +35,7 @@ describe('Parent selector execution metadata', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .host,.panel{result:.host,.panel}
+            .host,.panel{result:.host, .panel}
             CSS,
         ],
         'include-and-content' => [
@@ -57,7 +54,7 @@ describe('Parent selector execution metadata', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .host,.panel{before:.host,.panel;content:.host,.panel;after:.host,.panel}
+            .host,.panel{before:.host, .panel;content:.host, .panel;after:.host, .panel}
             CSS,
         ],
         'at-root-and-explicit-parent' => [
@@ -97,7 +94,7 @@ describe('Parent selector execution metadata', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            @media screen{.host .child{parent:(.host .child,);color:#f00}}
+            @media screen{.host .child{parent:(.host .child,);color:red}}
             CSS,
         ],
         'supports-include' => [
@@ -117,7 +114,7 @@ describe('Parent selector execution metadata', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            @supports (display:grid){.host .child{parent:(.host .child,);color:#f00}}
+            @supports(display: grid){.host .child{parent:(.host .child,);color:red}}
             CSS,
         ],
         'extend-prescan' => [
@@ -138,7 +135,7 @@ describe('Parent selector execution metadata', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .host .child{color:#f00}.host .child{parent:(.host .child,)}
+            .host .child{color:red}.host .child{parent:(.host .child,)}
             CSS,
         ],
         'nested-property' => [
@@ -156,7 +153,7 @@ describe('Parent selector execution metadata', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .host{border-color:#f00;border-width:1px;parent:(.host,)}
+            .host{border-color:red;border-width:1px;parent:(.host,)}
             CSS,
         ],
         'unicode-selector-and-user-variable' => [
@@ -173,11 +170,7 @@ describe('Parent selector execution metadata', function () {
               stored: ".fake";
             }
             CSS,
-            /** @lang text */
-            <<<'CSS'
-            @charset "UTF-8";
-            .привет,[data-x="a,b"]{parent:.привет,[data-x="a, b"];stored:".fake"}
-            CSS,
+            "\xEF\xBB\xBF" . '.привет,[data-x="a,b"]{parent:.привет, [data-x="a, b"];stored:".fake"}',
         ],
         'root-parent-null' => [
             <<<'SCSS'

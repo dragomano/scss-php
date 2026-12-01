@@ -643,8 +643,6 @@ final class CompilerRuntimeFactory
             $this->options->style,
             $this->selectorTokenizer(),
             $this->extends(),
-            $this->options->outputRules->reduceDeclarations,
-            $this->options->usesCanonicalCompressedSyntax(),
         );
     }
 
@@ -672,7 +670,6 @@ final class CompilerRuntimeFactory
             $ctx->sourceMapState(...),
             values: new ValueSerializer(
                 $ctx->colorSerializer,
-                outputRules: $this->options->outputRules,
                 canonicalCompressedSyntax: $this->options->usesCanonicalCompressedSyntax(),
             ),
         );
@@ -744,15 +741,12 @@ final class CompilerRuntimeFactory
             $this->text(),
             $this->mediaQueries,
             new NestedPropertyCompiler(
-                $this->options->style,
                 $this->render(),
                 $this->interpolation,
                 $this->dispatcher,
                 $this->createModuleVariableAssigner(),
-                $this->colors,
                 $this->recursiveEvaluation,
                 $this->frontend,
-                $this->options->outputRules->quantizeColors,
             ),
             $this->bubblingNodes,
             $this->atRoot(),
@@ -764,15 +758,12 @@ final class CompilerRuntimeFactory
     {
         return new DeclarationNodeHandler(
             new DeclarationValueEvaluator(
-                $this->options->style,
                 $this->recursiveEvaluation,
                 $this->slashDivision,
-                $this->options->outputRules->quantizeColors,
             ),
             $this->render(),
             $this->interpolation,
             $this->arithmeticLists,
-            $this->colors,
             $this->variables,
         );
     }

@@ -7,6 +7,9 @@ use Bugo\Sass\Options as EmbeddedOptions;
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Loader;
+use Bugo\SCSS\Output\DefaultOutputProfile;
+use Bugo\SCSS\Output\OptimizedOutputProfile;
+use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Psr\Log\AbstractLogger;
 
@@ -84,64 +87,108 @@ function compileStand(string $version): bool
         }
     };
 
-    $compiler = new Compiler(
-        options: new CompilerOptions(style: Style::EXPANDED),
-        loader: new Loader([$scssDir]),
-        logger: $logger,
+    $outDir = $standDir . '/out';
+    if (! is_dir($outDir) && ! mkdir($outDir, 0777, true)) {
+        fprintf(STDERR, 'Cannot create output directory %s%s', $outDir, PHP_EOL);
+
+        return false;
+    }
+
+    $profiles = [
+        'default'   => new DefaultOutputProfile(),
+        'optimized' => new OptimizedOutputProfile(),
+    ];
+
+    $succeeded = true;
+
+    foreach (Style::cases() as $style) {
+        $measurements = [];
+        $styleSuffix  = $style === Style::COMPRESSED ? '.min' : '';
+
+        foreach ($profiles as $name => $profile) {
+            $profileSuffix = $name === 'optimized' ? '.optimized' : '';
+            $filename      = 'bootstrap' . $profileSuffix . $styleSuffix . '.css';
+
+            $measurements[$name] = compileCss(
+                $outDir . '/' . $filename,
+                fn(): string => (new Compiler(
+                    options: new CompilerOptions(
+                        style: $style,
+                        profiles: OutputProfiles::both($profile),
+                    ),
+                    loader: new Loader([$scssDir]),
+                    logger: $logger,
+                ))->compileFile($entry),
+            );
+        }
+
+        $default   = $measurements['default'];
+        $optimized = $measurements['optimized'];
+
+        if ($default === null || $optimized === null) {
+            $succeeded = false;
+
+            continue;
+        }
+
+        $saved = $default['bytes'] - $optimized['bytes'];
+
+        $gzipSavings = $default['gzip'] !== null && $optimized['gzip'] !== null
+            ? sprintf(', gzip -9 %+d bytes', $default['gzip'] - $optimized['gzip'])
+            : '';
+
+        printf(
+            "%s Default minus Optimized %+d bytes (%+.3f%%)%s\n",
+            $style->name,
+            $saved,
+            100 * $saved / max(1, $default['bytes']),
+            $gzipSavings,
+        );
+    }
+
+    $reference = compileCss(
+        $outDir . '/original.css',
+        fn(): string => (new EmbeddedCompiler(
+            timeout: 120.0,
+            options: new EmbeddedOptions(loadPaths: [$scssDir]),
+        ))->compileFile($entry),
     );
 
-    $outDir  = $standDir . '/out';
-    $started = hrtime(true);
-
-    try {
-        $css = $compiler->compileFile($entry);
-    } catch (Throwable $e) {
-        fprintf(STDERR, 'FAILED: bootstrap.css: %s%s', $e->getMessage(), PHP_EOL);
-
-        $css = null;
-    }
-
-    if ($css !== null) {
-        saveCss($outDir, 'bootstrap.css', $css, (hrtime(true) - $started) / 1e6);
-    }
-
-    $embedded = new EmbeddedCompiler(
-        timeout: 120.0,
-        options: new EmbeddedOptions(loadPaths: [$scssDir]),
-    );
-
-    $started = hrtime(true);
-
-    try {
-        $reference = $embedded->compileFile($entry);
-    } catch (Throwable $e) {
-        fprintf(STDERR, 'FAILED: original.css: %s%s', $e->getMessage(), PHP_EOL);
-
-        $reference = null;
-    }
-
-    if ($reference !== null) {
-        saveCss($outDir, 'original.css', $reference, (hrtime(true) - $started) / 1e6);
-    }
-
-    return $css !== null && $reference !== null;
+    return $succeeded && $reference !== null;
 }
 
-function saveCss(string $directory, string $filename, string $css, float $elapsedMs): void
+/**
+ * @param Closure(): string $compile
+ * @return array{bytes: int, gzip: int|null}|null
+ */
+function compileCss(string $path, Closure $compile): ?array
 {
-    if (! is_dir($directory)) {
-        mkdir($directory, 0777, true);
+    $started = hrtime(true);
+
+    try {
+        $css       = $compile();
+        $elapsedMs = (hrtime(true) - $started) / 1e6;
+        $bytes     = strlen($css);
+
+        if (file_put_contents($path, $css) !== $bytes) {
+            throw new RuntimeException('Could not write complete CSS file');
+        }
+
+        $gzip      = function_exists('gzencode') ? gzencode($css, 9) : false;
+        $gzipBytes = $gzip === false ? null : strlen($gzip);
+
+        printf(
+            "OK: %s, %s bytes%s, %.0f ms\n",
+            $path,
+            number_format($bytes),
+            $gzipBytes === null ? '' : sprintf(', %s bytes gzip -9', number_format($gzipBytes)),
+            $elapsedMs,
+        );
+
+        return ['bytes' => $bytes, 'gzip' => $gzipBytes];
+    } catch (Throwable $e) {
+        fprintf(STDERR, "FAILED: %s: %s\n", $path, $e->getMessage());
+
+        return null;
     }
-
-    $path = $directory . '/' . $filename;
-
-    file_put_contents($path, $css);
-
-    printf(
-        'OK: %s, %s bytes, %.0f ms%s',
-        $path,
-        number_format(strlen($css)),
-        $elapsedMs,
-        PHP_EOL,
-    );
 }

@@ -11,7 +11,6 @@ use Bugo\SCSS\Nodes\NumberNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Runtime\Environment;
-use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\NumberArithmetic;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassValue;
@@ -19,16 +18,13 @@ use Bugo\SCSS\Values\SlashList;
 
 use function count;
 use function str_replace;
-use function str_starts_with;
 use function strtolower;
 
 final readonly class DeclarationValueEvaluator
 {
     public function __construct(
-        private Style $style,
         private AstValueEvaluatorInterface $evaluation,
         private AstValueEvaluatorInterface $slashDivision,
-        private bool $compressNamedColors = true,
     ) {}
 
     public function evaluateDeclarationValue(
@@ -86,12 +82,6 @@ final readonly class DeclarationValueEvaluator
         $lower = strtolower($property);
 
         return $lower === 'aspect-ratio' || $lower === 'font';
-    }
-
-    public function shouldCompressNamedColorForProperty(string $property): bool
-    {
-        return $this->compressNamedColors && $this->style === Style::COMPRESSED
-            && ! str_starts_with($property, '--');
     }
 
     public function normalizeDeclarationSlashSpacing(string $property, string $value): string

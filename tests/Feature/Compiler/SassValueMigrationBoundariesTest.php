@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\SassErrorException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 use Tests\Support\MemoryLoader;
@@ -24,7 +22,6 @@ describe('Sass value migration boundaries', function () {
         $compiler = new Compiler(
             new CompilerOptions(
                 style: $style,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 verboseLogging: true,
             ),
             loader: new MemoryLoader($files, '/'),
@@ -96,7 +93,7 @@ describe('Sass value migration boundaries', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .types{boolean:bool;null:null;number:number;string:string;list:list;map:map;color:color;calculation:calculation;function:function;mixin:mixin;module:module;arglist:arglist;keyword:#f00}
+            .types{boolean:bool;null:null;number:number;string:string;list:list;map:map;color:color;calculation:calculation;function:function;mixin:mixin;module:module;arglist:arglist;keyword:red}
             CSS,
             [],
             [],
@@ -188,7 +185,7 @@ describe('Sass value migration boundaries', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .css{calculation:calc(3px + var(--amount));kind:calculation;name:"calc";value:custom(3,"x y",var(--token));custom-3px:3px}
+            .css{calculation:calc(3px + var(--amount));kind:calculation;name:"calc";value:custom(3, "x y", var(--token));custom-3px:3px}
             CSS,
             [],
             [],
@@ -345,7 +342,7 @@ $settings: () !default;
             CSS,
             /** @lang text */
             <<<'CSS'
-            .color{space:rgb;red:1;alpha:.5;value:#01020380}
+            .color{space:rgb;red:1;alpha:.5;value:rgba(1,2,3,.5)}
             CSS,
             [],
             [],

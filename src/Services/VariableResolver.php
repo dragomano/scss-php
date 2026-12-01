@@ -109,9 +109,7 @@ final readonly class VariableResolver
             return $entry;
         }
 
-        $entry = $this->useLexicalScope
-            ? $env->getCurrentScope()->findVariableBinding($name)
-            : $env->findVariableBinding($name);
+        $entry = $env->findVariableBinding($name, lexicalOnly: $this->useLexicalScope);
 
         if ($entry === null) {
             throw UndefinedSymbolException::variable($name);

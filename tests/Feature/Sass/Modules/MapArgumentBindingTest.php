@@ -8,8 +8,6 @@ use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -24,7 +22,6 @@ describe('Map mixed signatures and overload binding', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -81,7 +78,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (b: 2, c: 3);
             }
             RESULT,
-            '.a{v:(b:2,c:3)}',
+            '.a{v:(b: 2, c: 3)}',
         ],
         'map-signatures-get-map-key' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.get((a:(b:2,c:3),x:4),a));}',
@@ -92,7 +89,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (b: 2, c: 3);
             }
             RESULT,
-            '.a{v:(b:2,c:3)}',
+            '.a{v:(b: 2, c: 3)}',
         ],
         'map-signatures-get-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.get((a:(b:2,c:3),x:4),a,b));}',
@@ -315,7 +312,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (x: 4);
             }
             RESULT,
-            '.a{v:(x:4)}',
+            '.a{v:(x: 4)}',
         ],
         'map-signatures-deep-remove-map-key' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.deep-remove((a:(b:2,c:3),x:4),a));}',
@@ -326,7 +323,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (x: 4);
             }
             RESULT,
-            '.a{v:(x:4)}',
+            '.a{v:(x: 4)}',
         ],
         'map-signatures-deep-remove-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.deep-remove((a:(b:2,c:3),x:4),a,b));}',
@@ -337,7 +334,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (c: 3), x: 4);
             }
             RESULT,
-            '.a{v:(a:(c:3),x:4)}',
+            '.a{v:(a: (c: 3), x: 4)}',
         ],
         'map-signatures-deep-remove-named-key-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.deep-remove((a:(b:2,c:3),x:4),a,b,$key:x));}',
@@ -411,7 +408,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 2, c: 3), x: 4);
             }
             RESULT,
-            '.a{v:(a:(b:2,c:3),x:4)}',
+            '.a{v:(a: (b: 2, c: 3), x: 4)}',
         ],
         'map-signatures-remove-named-map-only' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.remove($map:(a:(b:2,c:3),x:4)));}',
@@ -422,7 +419,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 2, c: 3), x: 4);
             }
             RESULT,
-            '.a{v:(a:(b:2,c:3),x:4)}',
+            '.a{v:(a: (b: 2, c: 3), x: 4)}',
         ],
         'map-signatures-remove-key-only' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.remove($key:a));}',
@@ -440,7 +437,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (x: 4);
             }
             RESULT,
-            '.a{v:(x:4)}',
+            '.a{v:(x: 4)}',
         ],
         'map-signatures-remove-map-key' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.remove((a:(b:2,c:3),x:4),a));}',
@@ -451,7 +448,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (x: 4);
             }
             RESULT,
-            '.a{v:(x:4)}',
+            '.a{v:(x: 4)}',
         ],
         'map-signatures-remove-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.remove((a:(b:2,c:3),x:4),a,b));}',
@@ -462,7 +459,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (x: 4);
             }
             RESULT,
-            '.a{v:(x:4)}',
+            '.a{v:(x: 4)}',
         ],
         'map-signatures-remove-named-key-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.remove((a:(b:2,c:3),x:4),a,b,$key:x));}',
@@ -536,7 +533,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 2, c: 3), x: 4, d: 5);
             }
             RESULT,
-            '.a{v:(a:(b:2,c:3),x:4,d:5)}',
+            '.a{v:(a: (b: 2, c: 3), x: 4, d: 5)}',
         ],
         'map-signatures-merge-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.merge((a:(b:2,c:3),x:4),a,(d:5)));}',
@@ -547,7 +544,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 2, c: 3, d: 5), x: 4);
             }
             RESULT,
-            '.a{v:(a:(b:2,c:3,d:5),x:4)}',
+            '.a{v:(a: (b: 2, c: 3, d: 5), x: 4)}',
         ],
         'map-signatures-merge-all-named' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.merge($map1:(a:(b:2,c:3),x:4),$map2:(d:5)));}',
@@ -558,7 +555,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 2, c: 3), x: 4, d: 5);
             }
             RESULT,
-            '.a{v:(a:(b:2,c:3),x:4,d:5)}',
+            '.a{v:(a: (b: 2, c: 3), x: 4, d: 5)}',
         ],
         'map-signatures-merge-named-tail' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.merge((a:(b:2,c:3),x:4),$map2:(d:5)));}',
@@ -569,7 +566,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 2, c: 3), x: 4, d: 5);
             }
             RESULT,
-            '.a{v:(a:(b:2,c:3),x:4,d:5)}',
+            '.a{v:(a: (b: 2, c: 3), x: 4, d: 5)}',
         ],
         'map-signatures-merge-named-tail-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.merge((a:(b:2,c:3),x:4),a,$map2:(d:5)));}',
@@ -636,7 +633,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: (d: 5), c: 3), x: 4);
             }
             RESULT,
-            '.a{v:(a:(b:(d:5),c:3),x:4)}',
+            '.a{v:(a: (b: (d: 5), c: 3), x: 4)}',
         ],
         'map-signatures-set-empty' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set());}',
@@ -668,7 +665,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: 5, x: 4);
             }
             RESULT,
-            '.a{v:(a:5,x:4)}',
+            '.a{v:(a: 5, x: 4)}',
         ],
         'map-signatures-set-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:(b:2,c:3),x:4),a,b,5));}',
@@ -679,7 +676,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 5, c: 3), x: 4);
             }
             RESULT,
-            '.a{v:(a:(b:5,c:3),x:4)}',
+            '.a{v:(a: (b: 5, c: 3), x: 4)}',
         ],
         'map-signatures-set-all-named' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set($map:(a:(b:2,c:3),x:4),$key:a,$value:5));}',
@@ -690,7 +687,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: 5, x: 4);
             }
             RESULT,
-            '.a{v:(a:5,x:4)}',
+            '.a{v:(a: 5, x: 4)}',
         ],
         'map-signatures-set-named-tail' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:(b:2,c:3),x:4),a,$value:5));}',
@@ -701,7 +698,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: 5, x: 4);
             }
             RESULT,
-            '.a{v:(a:5,x:4)}',
+            '.a{v:(a: 5, x: 4)}',
         ],
         'map-signatures-set-named-tail-path' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:(b:2,c:3),x:4),a,b,$value:5));}',
@@ -768,7 +765,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: (b: 5, c: 3), x: 4);
             }
             RESULT,
-            '.a{v:(a:(b:5,c:3),x:4)}',
+            '.a{v:(a: (b: 5, c: 3), x: 4)}',
         ],
         'map-signatures-merge-named-head-only' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.merge($map1:(a:(b:2),x:4)));}',
@@ -877,7 +874,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: null, x: 4);
             }
             RESULT,
-            '.a{v:(a:null,x:4)}',
+            '.a{v:(a: null, x: 4)}',
         ],
         'map-signatures-set-path-named-null' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:(b:2),x:4),a,b,$value:null));}',
@@ -895,7 +892,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: false, x: 4);
             }
             RESULT,
-            '.a{v:(a:false,x:4)}',
+            '.a{v:(a: false, x: 4)}',
         ],
         'map-signatures-set-path-named-false' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:(b:2),x:4),a,b,$value:false));}',
@@ -913,7 +910,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: 0, x: 4);
             }
             RESULT,
-            '.a{v:(a:0,x:4)}',
+            '.a{v:(a: 0, x: 4)}',
         ],
         'map-signatures-set-path-named-zero' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:(b:2),x:4),a,b,$value:0));}',
@@ -931,7 +928,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: "", x: 4);
             }
             RESULT,
-            '.a{v:(a:"",x:4)}',
+            '.a{v:(a: "", x: 4)}',
         ],
         'map-signatures-set-path-named-empty' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:(b:2),x:4),a,b,$value:""));}',
@@ -977,7 +974,7 @@ describe('Map mixed signatures and overload binding', function () {
               v: (a: 1, b: 2);
             }
             RESULT,
-            '.a{v:(a:1,b:2)}',
+            '.a{v:(a: 1, b: 2)}',
         ],
     ])->with([Style::EXPANDED, Style::COMPRESSED]);
 });

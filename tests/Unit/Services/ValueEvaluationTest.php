@@ -23,8 +23,6 @@ use Bugo\SCSS\Nodes\ReturnNode;
 use Bugo\SCSS\Nodes\RuleNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\CallableDefinition;
@@ -429,7 +427,7 @@ it('returns simplified max() calls when builtins defer to css', function () {
     expect($result->value)->toBe(2.0);
 });
 
-it('compresses fallback hsl() functions to hex colors in compressed mode', function () {
+it('preserves fallback hsl() functions in compressed mode', function () {
     $ctx = new CompilerContext(functionRegistry: new FunctionRegistry([
         new class implements ModuleInterface {
             public function getName(): string
@@ -464,9 +462,7 @@ it('compresses fallback hsl() functions to hex colors in compressed mode', funct
     ]));
 
     $runtime = RuntimeFactory::createRuntime(
-        options: new CompilerOptions(style: Style::COMPRESSED, profiles: new OutputProfiles(
-            compressed: new CustomOutputProfile(),
-        )),
+        options: new CompilerOptions(style: Style::COMPRESSED),
         context: $ctx,
     );
 
@@ -479,7 +475,9 @@ it('compresses fallback hsl() functions to hex colors in compressed mode', funct
     ]), $env);
 
     expect($result)->toBeInstanceOf(SassCssFunction::class)
-        ->and($runtime->render()->formatValue($result))->toBe('#f00');
+        ->and($runtime->render()->optimizeBody(
+            '.a{color:' . $runtime->render()->formatValue($result) . '}',
+        ))->toBe('.a{color:hsl(0deg, 100%, 50%)}');
 });
 
 it('projects color literals into native channel values', function () {

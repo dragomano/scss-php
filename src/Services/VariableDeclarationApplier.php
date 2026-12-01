@@ -26,17 +26,19 @@ final readonly class VariableDeclarationApplier implements VariableDeclarationAp
                 $targetScope = $currentScope->moduleGlobalTarget();
 
                 if ($targetScope === null || ! $targetScope->hasVariableSlot($node->name)) {
-                    $origin = $currentScope->findLegacyImportedVariableOrigin($node->name);
+                    $targetScope = $env->getGlobalVariableScope($node->name);
 
-                    if ($origin !== null) {
-                        $target = $origin['scope']->findModuleVariableAssignmentTarget(
-                            $origin['name'],
-                        );
-                        $origin = $target ?? $origin;
+                    if ($targetScope === $currentScope->getGlobalScope()) {
+                        $origin = $currentScope->findLegacyImportedVariableOrigin($node->name);
+
+                        if ($origin !== null) {
+                            $target = $origin['scope']->findModuleVariableAssignmentTarget(
+                                $origin['name'],
+                            ) ?? $origin;
+                            $targetScope = $target['scope'];
+                            $targetName  = $target['name'];
+                        }
                     }
-
-                    $targetScope = $origin['scope'] ?? $currentScope->getGlobalScope();
-                    $targetName  = $origin['name'] ?? $node->name;
                 }
             } else {
                 $targetScope = $currentScope;

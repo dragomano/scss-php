@@ -38,7 +38,6 @@ use Bugo\SCSS\Services\VariableDeclarationApplier;
 use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Style;
 use Bugo\SCSS\StylesheetParserInterface;
-use Bugo\SCSS\Values\NamedColorCompressor;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -103,10 +102,8 @@ final class RuntimeFactory
 
     public static function createDeclarationValues(
         CompilerRuntime $runtime,
-        Style $style = Style::EXPANDED,
     ): DeclarationValueEvaluator {
         return new DeclarationValueEvaluator(
-            $style,
             $runtime->evaluation(),
             new SlashDivisionEvaluator($runtime->evaluation()),
         );
@@ -159,12 +156,10 @@ final class RuntimeFactory
         Style $style = Style::EXPANDED,
     ): NestedPropertyCompiler {
         return new NestedPropertyCompiler(
-            $style,
             $runtime->render(),
             self::createInterpolation($runtime, $style),
             $runtime->dispatcher(),
             new ModuleVariableAssigner($registry, $runtime->evaluation()),
-            new NamedColorCompressor(),
             $runtime->evaluation(),
             $runtime->frontend(),
         );

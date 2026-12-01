@@ -6,8 +6,6 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -15,16 +13,17 @@ describe('Builtin required parameter workflow', function () {
     it('validates required parameters and preserves compiler reuse', function (
         string $source,
         array $files,
-        ?string $exception,
+        string|array|null $exception,
         string $expanded,
         string $compressed,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
+
+        $expected  = $style === Style::EXPANDED ? $expanded : $compressed;
+        $exception = is_array($exception) ? ($exception[$style->name] ?? null) : $exception;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -700,15 +699,13 @@ describe('Builtin required parameter workflow', function () {
             @use "sass:meta"; @use "helpers"; .audit { value:meta.variable-exists($name:"answer",$module:"helpers"); }
             SCSS,
             ['/helpers.scss' => '$answer:42;'],
-            null,
+            ['COMPRESSED' => UnknownParameterException::class],
             <<<'RESULT'
             .audit {
               value: true;
             }
             RESULT,
-            <<<'RESULT'
-            .audit{value:true}
-            RESULT,
+            'No parameter named $module.',
         ],
         'builtin-required-css-clamp-var' => [
             <<<'SCSS'

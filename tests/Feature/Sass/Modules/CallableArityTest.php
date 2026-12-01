@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Callable positional limits', function () {
@@ -18,7 +16,6 @@ describe('Callable positional limits', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -263,7 +260,7 @@ describe('Callable positional limits', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:2,3}
+            .audit{value:2, 3}
             RESULT,
             null,
         ],
@@ -277,7 +274,7 @@ describe('Callable positional limits', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:2,3}
+            .audit{value:2, 3}
             RESULT,
             null,
         ],
@@ -291,7 +288,7 @@ describe('Callable positional limits', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:2,3}
+            .audit{value:2, 3}
             RESULT,
             null,
         ],

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Resolved function invocation', function () {
@@ -17,7 +15,6 @@ describe('Resolved function invocation', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
 
         expect($compiler->compileString($source))->toEqualCss(
@@ -52,7 +49,7 @@ describe('Resolved function invocation', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .audit{value:oklch(60% .2 30deg/.5)}
+            .audit{value:oklch(.6 .2 30/.5)}
             CSS,
         ],
         'reference-list-result' => [
@@ -67,7 +64,7 @@ describe('Resolved function invocation', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .audit{value:1/2}
+            .audit{value:1 / 2}
             CSS,
         ],
         'reference-nested-call-result' => [
@@ -97,7 +94,7 @@ describe('Resolved function invocation', function () {
             CSS,
             /** @lang text */
             <<<'CSS'
-            .audit{value:3,named}
+            .audit{value:3, named}
             CSS,
         ],
         'reference-side-effect-once' => [

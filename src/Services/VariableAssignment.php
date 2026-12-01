@@ -23,6 +23,10 @@ final readonly class VariableAssignment
         bool $default = false,
         int $line = 1,
     ): bool {
+        if ($scope === $env->getGlobalScope()) {
+            $scope = $env->getGlobalVariableScope($name);
+        }
+
         $configured = null;
 
         if ($default) {

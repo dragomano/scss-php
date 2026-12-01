@@ -8,8 +8,6 @@ use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\ExpressionParserInterface;
 use Bugo\SCSS\Nodes\AstNode;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Parser;
 use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\ParsedStylesheet;
@@ -69,7 +67,6 @@ describe('Content AST execution', function () {
         function (string $source, Style $style) {
             $compiler = new Compiler(new CompilerOptions(
                 style: $style,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             ));
 
             expect(fn() => $compiler->compileString($source))->toThrow(
@@ -102,7 +99,6 @@ describe('Content AST execution', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
 
         expect($compiler->compileString($source))->toEqualCss(
@@ -278,7 +274,7 @@ describe('Content AST execution', function () {
             }
             CSS,
             <<<'CSS'
-            .audit{first:"a,b";second:(a:(b:2))}
+            .audit{first:"a,b";second:(a: (b: 2))}
             CSS,
         ],
         'content-default' => [
@@ -330,7 +326,6 @@ describe('Content AST execution', function () {
         function (Style $style) {
             $compiler = new Compiler(new CompilerOptions(
                 style: $style,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             ));
 
             expect(

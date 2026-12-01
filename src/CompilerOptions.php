@@ -30,6 +30,6 @@ final readonly class CompilerOptions
 
     public function usesCanonicalCompressedSyntax(): bool
     {
-        return $this->style === Style::COMPRESSED && $this->outputRules->canonicalCompressedSyntax;
+        return $this->style === Style::COMPRESSED;
     }
 }

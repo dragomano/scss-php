@@ -96,13 +96,15 @@ If `sourceMapFile` is set, the compiler writes the source map itself and appends
 
 ### CSS output profiles
 
-`DefaultOutputProfile` uses the standard presentation rules for each output style. Select the bundled `CustomOutputProfile` to use the project's additional compressed-output reductions. Its expanded output uses the default rules.
+`DefaultOutputProfile` uses the standard presentation rules for each output style. Use `OutputProfiles::both(new OptimizedOutputProfile())` to opt into smaller CSS in both styles. This profile shortens exact color literals, removes proven redundant declarations, and merges equal selectors where the cascade permits. With source maps enabled, it uses the standard output rules.
 
-Implement `OutputProfileInterface` to provide rules by style and optionally transform the assembled CSS. In this example, expanded CSS gets a banner and compressed CSS uses the bundled `Custom` rules.
+In compressed style, the optimized profile also shortens validated box shorthands, zero lengths in known properties, and simple filter lists. For recognized color properties, it shortens complete `rgb()` and `rgba()` values when every channel and the alpha are exactly representable in hex.
+
+Set only `expanded:` or only `compressed:` in `OutputProfiles` to use the default profile for the other style. Implement `OutputProfileInterface` to configure the rules for each style and optionally transform the assembled CSS. This example adds a banner in expanded style and selects `OptimizedOutputProfile` in compressed style.
 
 ```php
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OptimizedOutputProfile;
 use Bugo\SCSS\Output\OutputProfileInterface;
 use Bugo\SCSS\Output\OutputProfileRules;
 use Bugo\SCSS\Output\OutputProfiles;
@@ -114,6 +116,7 @@ final readonly class BannerProfile implements OutputProfileInterface
     {
         return new OutputProfileRules(
             transformCss: static fn(string $css): string => "/*! My application */\n" . $css,
+            dartSassCompatibility: $style === Style::COMPRESSED,
         );
     }
 
@@ -127,12 +130,12 @@ $options = new CompilerOptions(
     style: Style::COMPRESSED,
     profiles: new OutputProfiles(
         expanded: new BannerProfile(),
-        compressed: new CustomOutputProfile(),
+        compressed: new OptimizedOutputProfile(),
     ),
 );
 ```
 
-Use `OutputProfiles::both(new BannerProfile())` to select the same profile for both styles. For cached compilation, return a distinct `cacheKey()` for every configuration or revision that changes the output. The callback receives assembled CSS before charset and source-map metadata are added.
+Use `OutputProfiles::both(new BannerProfile())` to select the same profile for both styles. To reuse the built-in optimizations in a custom profile, set `optimizeStyleRules` for the desired styles and enable `compressStaticValues` alongside it for compressed output. For cached compilation, return a distinct `cacheKey()` for every configuration or revision that changes the output. The callback receives assembled CSS before charset and source-map metadata are added.
 
 ### Caching compiled files with PSR-16
 

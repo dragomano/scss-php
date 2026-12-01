@@ -5,9 +5,7 @@ declare(strict_types=1);
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Nodes\CommentNode;
 use Bugo\SCSS\Nodes\SourcePosition;
-use Bugo\SCSS\Output\CustomOutputProfile;
 use Bugo\SCSS\Output\OutputOptimizer;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Output\OutputRenderer;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\SourceMap\SourceMapEmitter;
@@ -32,7 +30,6 @@ describe('Render state isolation', function () {
         $this->render = new Render(
             new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 outputFile: 'render.css',
                 includeSources: true,
             ),
@@ -57,7 +54,7 @@ describe('Render state isolation', function () {
             ->and($this->render->outputSeparator())->toBe('')
             ->and($this->render->optimizeBody(".a {\n  width: 4px;\n}"))->toBe('.a{width:4px}')
             ->and($this->render->prependCharset('.a{content:"панда"}'))->toBe(
-                "@charset \"UTF-8\";\n.a{content:\"панда\"}",
+                "\xEF\xBB\xBF" . '.a{content:"панда"}',
             );
     });
 

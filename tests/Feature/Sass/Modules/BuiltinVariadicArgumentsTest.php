@@ -6,8 +6,6 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -22,7 +20,6 @@ describe('Pure variadic builtin argument binding', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -307,7 +304,7 @@ describe('Pure variadic builtin argument binding', function () {
               v: a 1, b 2;
             }
             RESULT,
-            '.a{v:a 1,b 2}',
+            '.a{v:a 1, b 2}',
         ],
         'variadic-heads-list-zip-rest-name-only' => [
             '@use "sass:meta"; @use "sass:list"; .a {v:meta.inspect(list.zip($lists:false));}',
@@ -381,7 +378,7 @@ describe('Pure variadic builtin argument binding', function () {
               v: 1 / 2;
             }
             RESULT,
-            '.a{v:1/2}',
+            '.a{v:1 / 2}',
         ],
         'variadic-heads-list-slash-rest-name-only' => [
             '@use "sass:meta"; @use "sass:list"; .a {v:meta.inspect(list.slash($elements:false));}',
@@ -657,7 +654,7 @@ describe('Pure variadic builtin argument binding', function () {
               v: a 1, b 2;
             }
             RESULT,
-            '.a{v:a 1,b 2}',
+            '.a{v:a 1, b 2}',
         ],
         'variadic-heads-map-control' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((),a,b,c,3)); get:map.get((a:(b:2)),a,b);}',
@@ -669,7 +666,7 @@ describe('Pure variadic builtin argument binding', function () {
               get: 2;
             }
             RESULT,
-            '.a{v:(a:(b:(c:3)));get:2}',
+            '.a{v:(a: (b: (c: 3)));get:2}',
         ],
     ])->with([Style::EXPANDED, Style::COMPRESSED]);
 });

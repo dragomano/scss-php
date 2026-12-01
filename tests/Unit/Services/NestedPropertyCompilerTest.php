@@ -26,8 +26,6 @@ use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\ModuleVariableAssigner;
 use Bugo\SCSS\Services\NestedPropertyCompiler;
-use Bugo\SCSS\Style;
-use Bugo\SCSS\Values\NamedColorCompressor;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Tests\Support\RuntimeFactory;
@@ -56,7 +54,6 @@ describe('NestedPropertyCompiler', function () {
             };
 
             $this->testCompiler = new NestedPropertyCompiler(
-                Style::COMPRESSED,
                 $this->runtime->render(),
                 RuntimeFactory::createInterpolation($this->runtime),
                 $this->runtime->dispatcher(),
@@ -64,7 +61,6 @@ describe('NestedPropertyCompiler', function () {
                     $this->ctx->functionRegistry,
                     $this->runtime->evaluation(),
                 ),
-                new NamedColorCompressor(),
                 $valueEvaluator,
                 $this->runtime->frontend(),
             );
@@ -102,7 +98,7 @@ describe('NestedPropertyCompiler', function () {
                 ->and($assignedValue->value)->toBe('x');
         });
 
-        it('skips null values and compresses named colors when required', function () {
+        it('skips null values and keeps other declarations', function () {
             $env = new Environment();
 
             $result = $this->testCompiler->compile(
@@ -115,7 +111,7 @@ describe('NestedPropertyCompiler', function () {
                 'border',
             );
 
-            expect($result)->toBe('border-color: #f00;');
+            expect($result)->toBe('border-color: red;');
         });
 
         it(
@@ -157,7 +153,7 @@ describe('NestedPropertyCompiler', function () {
                     'solid',
                 );
 
-                expect($result)->toBe("border: solid;\nborder-accent-shade: #00f;");
+                expect($result)->toBe("border: solid;\nborder-accent-shade: blue;");
             },
         );
 
@@ -248,7 +244,7 @@ describe('NestedPropertyCompiler', function () {
                     'border',
                 );
 
-                expect($result)->toBe("border-style: #f00;\nborder-style: #f00;");
+                expect($result)->toBe("border-style: red;\nborder-style: red;");
             },
         );
 
@@ -328,7 +324,7 @@ describe('NestedPropertyCompiler', function () {
                     'border',
                 );
 
-                expect($result)->toContain('border-style: #f00; /*x*/');
+                expect($result)->toContain('border-style: red; /*x*/');
             },
         );
 
@@ -400,7 +396,6 @@ describe('NestedPropertyCompiler', function () {
         )->andReturn('family');
 
         $compiler = new NestedPropertyCompiler(
-            Style::EXPANDED,
             $this->runtime->render(),
             $interpolation,
             $this->runtime->dispatcher(),
@@ -408,7 +403,6 @@ describe('NestedPropertyCompiler', function () {
                 $this->ctx->functionRegistry,
                 $this->runtime->evaluation(),
             ),
-            new NamedColorCompressor(),
             $values,
             $this->runtime->frontend(),
         );
@@ -467,7 +461,6 @@ describe('NestedPropertyCompiler', function () {
             );
 
             $compiler = new NestedPropertyCompiler(
-                Style::EXPANDED,
                 $this->runtime->render(),
                 RuntimeFactory::createInterpolation($this->runtime),
                 $dispatcher,
@@ -475,7 +468,6 @@ describe('NestedPropertyCompiler', function () {
                     $this->ctx->functionRegistry,
                     $this->runtime->evaluation(),
                 ),
-                new NamedColorCompressor(),
                 $this->runtime->evaluation(),
                 $this->runtime->frontend(),
             );
@@ -523,7 +515,6 @@ describe('NestedPropertyCompiler', function () {
             );
 
             $compiler = new NestedPropertyCompiler(
-                Style::EXPANDED,
                 $this->runtime->render(),
                 RuntimeFactory::createInterpolation($this->runtime),
                 $dispatcher,
@@ -531,7 +522,6 @@ describe('NestedPropertyCompiler', function () {
                     $this->ctx->functionRegistry,
                     $this->runtime->evaluation(),
                 ),
-                new NamedColorCompressor(),
                 $this->runtime->evaluation(),
                 $this->runtime->frontend(),
             );

@@ -6,8 +6,6 @@ use axy\sourcemap\SourceMap as AxySourceMap;
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Loader;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
@@ -73,7 +71,6 @@ describe('Compiler', function () {
                     style: Style::COMPRESSED,
                     sourceMapFile: $mapFile,
                     includeSources: true,
-                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 );
 
                 try {
@@ -107,7 +104,6 @@ describe('Compiler', function () {
                 style: Style::COMPRESSED,
                 sourceMapFile: $mapFile,
                 includeSources: true,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             );
             $loader = new MemoryLoader(
                 ['/project/one/_theme.sass' => $first, '/project/two/_theme.sass' => $second],
@@ -127,7 +123,7 @@ describe('Compiler', function () {
                 $map = new AxySourceMap($data);
 
                 expect($css)->toStartWith(
-                    '.one{color:#800080}.two{width:2px}.main{color:#800080}',
+                    '.one{color:purple}.two{width:2px}.main{color:purple}',
                 )
                     ->and($data['sources'])->toBe([
                         '/project/main.scss',
@@ -151,7 +147,7 @@ describe('Compiler', function () {
                     ])->toBe($expected);
                 }
 
-                $value = $map->getPosition(0, (int) strrpos($css, '#800080'));
+                $value = $map->getPosition(0, (int) strrpos($css, 'purple'));
 
                 expect($value)->not->toBeNull();
                 expect([$value->source->fileName, $value->source->line, $value->source->column])
@@ -503,7 +499,6 @@ describe('Compiler', function () {
 
             $options = new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 sourceMapFile: $mapFile,
             );
 
@@ -517,7 +512,7 @@ describe('Compiler', function () {
                 $css = $compiler->compileString($source);
                 $map = json_decode((string) file_get_contents($mapFile), true);
 
-                expect($css)->toContain('.block{width:0;height:20px}')
+                expect($css)->toContain('.block{width:0px;height:20px}')
                     ->and($css)->toContain('sourceMappingURL=')
                     ->and(file_exists($mapFile))->toBeTrue()
                     ->and($map)->toBeArray()
@@ -573,10 +568,9 @@ describe('Compiler', function () {
             expect($css)->toEqualCss($expected);
         });
 
-        it('collapses box shorthand values in compressed style', function () {
+        it('keeps box shorthands in default compressed output', function () {
             $compiler = new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             ));
 
             $source = <<<'SCSS'
@@ -588,16 +582,15 @@ describe('Compiler', function () {
             $css = $compiler->compileString($source);
 
             expect($css)->toBe(
-                '.box{margin:10px 20px;padding:8px;margin-top-bottom:1px 2px 1px}.box-3{margin:3px 6px;padding:5px}.box-2{margin:4px;padding:9px 11px}',
+                '.box{margin:10px 20px 10px 20px;padding:8px 8px 8px 8px;margin-top-bottom:1px 2px 1px}.box-3{margin:3px 6px 3px;padding:5px 5px 5px}.box-2{margin:4px 4px;padding:9px 11px}',
             );
         });
 
         it(
-            'converts named colors to hex in compressed style for regular declarations',
+            'serializes named colors in compressed ordinary declarations',
             function () {
                 $options  = new CompilerOptions(
                     style: Style::COMPRESSED,
-                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 );
                 $compiler = new Compiler($options);
 
@@ -608,17 +601,16 @@ describe('Compiler', function () {
                 $css = $compiler->compileString($source);
 
                 expect($css)->toBe(
-                    '.test{color:#f00;background:rgba(0,0,0,0);border-color:#00f !important}',
+                    '.test{color:red;background:rgba(0,0,0,0);border-color:blue !important}',
                 );
             },
         );
 
         it(
-            'does not convert named colors to hex inside custom properties in compressed style',
+            'preserves raw custom property values in compressed style',
             function () {
                 $options  = new CompilerOptions(
                     style: Style::COMPRESSED,
-                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 );
                 $compiler = new Compiler($options);
 
@@ -628,16 +620,15 @@ describe('Compiler', function () {
 
                 $css = $compiler->compileString($source);
 
-                expect($css)->toBe('.test{--token:red;color:#f00}');
+                expect($css)->toBe('.test{--token: red;color:red}');
             },
         );
 
         it(
-            'converts legacy and wide-gamut color functions to hex in compressed style',
+            'serializes legacy and wide-gamut colors in compressed style',
             function () {
                 $compiler = new Compiler(new CompilerOptions(
                     style: Style::COMPRESSED,
-                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 ));
 
                 $source = <<<'SCSS'
@@ -665,17 +656,16 @@ describe('Compiler', function () {
                 $css = $compiler->compileString($source);
 
                 expect($css)->toBe(
-                    '.test{a:#639;b:#639;c:#639;d:#639;e:#639;f:#20084e;g:#ac7ccd;h:#639;i:#639;j:#4c1387;k:#639;l:#639;m:#653499;n:lab(32.4% 38.4 -47.7);o:lch(32.4% 61.2 308.9deg);p:oklab(44% .088 -.134);q:oklch(44% .16 303.4deg)}',
+                    '.test{a:#639;b:hsl(270,50%,40%);c:#639;d:color(srgb .4 .2 .6);e:color(srgb-linear .133 .033 .319);f:color(display-p3 .1154 .0363 .2946);g:color(display-p3-linear .374 .21 .579);h:color(a98-rgb .358 .212 .584);i:color(prophoto-rgb .316 .191 .495);j:color(rec2020 .305 .168 .531);k:color(xyz .124 .075 .309);l:color(xyz .124 .075 .309);m:color(xyz-d50 .116 .073 .233);n:lab(32.4 38.4 -47.7);o:lch(32.4 61.2 308.9);p:oklab(.44 .088 -.134);q:oklch(.44 .16 303.4)}',
                 );
             },
         );
 
         it(
-            'converts sass color function results to hex in compressed style for oklch methods',
+            'preserves fractional RGB channels from oklch operations in compressed style',
             function () {
                 $compiler = new Compiler(new CompilerOptions(
                     style: Style::COMPRESSED,
-                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 ));
 
                 $source = <<<'SCSS'
@@ -691,30 +681,30 @@ describe('Compiler', function () {
 
                 $css = $compiler->compileString($source);
 
-                expect($css)->toBe('.test{a:#aa91aa;b:#604b85}');
+                expect($css)->toBe(
+                    '.test{a:rgb(66.7264198057%,56.710619738%,66.7126514142%);b:rgb(37.622088384%,29.2426327658%,52.2385328393%)}',
+                );
             },
         );
 
-        it('converts exact rgb colors to hex in compressed style', function () {
+        it('uses the short name for an exact red in compressed style', function () {
             $compiler = new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             ));
 
             $css = $compiler->compileString('.a { color: rgb(255, 0, 0); }');
 
-            expect($css)->toBe('.a{color:#f00}');
+            expect($css)->toBe('.a{color:red}');
         });
 
-        it('converts rgba values with inexact alpha to hex in compressed style', function () {
+        it('preserves fractional RGB alpha in compressed style', function () {
             $compiler = new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             ));
 
             $css = $compiler->compileString('.a { color: rgba(0, 0, 0, 0.3); }');
 
-            expect($css)->toBe('.a{color:#0000004d}');
+            expect($css)->toBe('.a{color:rgba(0,0,0,.3)}');
         });
     });
 
@@ -948,14 +938,12 @@ describe('Compiler', function () {
 
         $options = new CompilerOptions(
             style: Style::COMPRESSED,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             sourceMapFile: $mapFile,
         );
 
         $compiler = new Compiler($options);
 
-        // Hex shortening, comment removal, whitespace compaction, zero-unit stripping and
-        // box-shorthand collapsing all shift positions after the mappings were recorded.
+        // Hex shortening, comment removal and whitespace compaction shift generated positions.
         $source = <<<'SCSS'
         .alpha {
           color: #aabbcc;
@@ -980,7 +968,7 @@ describe('Compiler', function () {
             // the same token the mapping links to in the source.
             $betaColumn = strpos($body, '.beta');
 
-            expect($body)->toBe('.alpha{color:#abc;margin:4px}.beta{width:0}')
+            expect($body)->toBe('.alpha{color:#abc;margin:4px 4px 4px 4px}.beta{width:0px}')
                 ->and($betaColumn)->not->toBeFalse();
 
             foreach ($map->find() as $position) {
@@ -1026,13 +1014,11 @@ describe('Compiler', function () {
             try {
                 $withMap = (new Compiler(new CompilerOptions(
                     style: Style::COMPRESSED,
-                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                     sourceMapFile: $mapFile,
                 )))->compileString($source);
 
                 $withoutMap = (new Compiler(new CompilerOptions(
                     style: Style::COMPRESSED,
-                    profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 )))->compileString($source);
 
                 $body = substr(
@@ -1043,7 +1029,7 @@ describe('Compiler', function () {
 
                 // The css must stay byte-identical to compile without a source map.
                 expect($body)->toBe($withoutMap)
-                    ->and($body)->toBe('@import "theme.css";.block{color:#abc}');
+                    ->and($body)->toBe('@import"theme.css";.block{color:#abc}');
 
                 $map = new AxySourceMap(json_decode(
                     (string) file_get_contents($mapFile),
@@ -1070,7 +1056,7 @@ describe('Compiler', function () {
         },
     );
 
-    it('shifts compressed mappings down by one line when a charset is prepended', function () {
+    it('shifts compressed mappings past the UTF-8 BOM', function () {
         $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
         mkdir(
@@ -1090,18 +1076,21 @@ describe('Compiler', function () {
         try {
             $css = (new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
                 sourceMapFile: $mapFile,
             )))->compileString($source);
 
-            expect($css)->toStartWith('@charset "UTF-8";' . "\n");
+            expect($css)->toStartWith("\xEF\xBB\xBF" . '.icon{content:"→"}');
 
-            $map = new AxySourceMap(json_decode((string) file_get_contents($mapFile), true));
+            $map = new AxySourceMap(json_decode(
+                (string) file_get_contents($mapFile),
+                true,
+            ));
 
-            // The charset line pushes every mapping to generated line 1 (0-based).
-            foreach ($map->find() as $position) {
-                expect($position->generated->line)->toBe(1);
-            }
+            $selector = $map->getPosition(0, strlen("\xEF\xBB\xBF"));
+
+            expect($selector)->not->toBeNull()
+                ->and($selector->generated->column)->toBe(3)
+                ->and($selector->source->line)->toBe(0);
         } finally {
             if (file_exists($mapFile)) {
                 unlink($mapFile);

@@ -9,8 +9,6 @@ use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Unknown callable keyword parameters', function () {
@@ -23,7 +21,6 @@ describe('Unknown callable keyword parameters', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -387,7 +384,7 @@ describe('Unknown callable keyword parameters', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{function:(extra:1);mixin:(extra:2);content:(extra:3)}
+            .audit{function:(extra: 1);mixin:(extra: 2);content:(extra: 3)}
             RESULT,
         ],
         'unknown-valid-rest-forward' => [

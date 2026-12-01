@@ -26,8 +26,6 @@ final readonly class Selector
         private Style $style,
         private SelectorTokenizer $tokenizer,
         private ExtendsResolver $extends,
-        private bool $reduceDeclarations = true,
-        private bool $canonicalCompressedSyntax = false,
     ) {
         $this->optimizer = new SelectorRuleOptimizer();
     }
@@ -168,15 +166,12 @@ final readonly class Selector
 
     public function optimizeRuleBlock(string $ruleBlock): string
     {
-        return $this->optimizer->optimizeRuleBlock(
-            $ruleBlock,
-            $this->style === Style::COMPRESSED && $this->reduceDeclarations,
-        );
+        return $this->optimizer->optimizeRuleBlock($ruleBlock);
     }
 
     public function optimizeAdjacentSiblingRuleBlocks(string $block): string
     {
-        return $this->canonicalCompressedSyntax ? $block : $this->optimizer->optimizeAdjacentSiblingRuleBlocks(
+        return $this->style === Style::COMPRESSED ? $block : $this->optimizer->optimizeAdjacentSiblingRuleBlocks(
             $block,
         );
     }

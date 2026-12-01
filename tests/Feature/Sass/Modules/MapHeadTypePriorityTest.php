@@ -9,8 +9,6 @@ use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -25,7 +23,6 @@ describe('Map head type error priority', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -292,7 +289,7 @@ describe('Map head type error priority', function () {
               v: (a: 1, b: 2);
             }
             RESULT,
-            '.a{v:(a:1,b:2)}',
+            '.a{v:(a: 1, b: 2)}',
         ],
         'map-head-types-merge-bad-second' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.merge((a:1),false,$extra:false));}',
@@ -548,7 +545,7 @@ describe('Map head type error priority', function () {
               v: (a: 1, b: false);
             }
             RESULT,
-            '.a{v:(a:1,b:false)}',
+            '.a{v:(a: 1, b: false)}',
         ],
         'map-head-types-set-bad-second' => [
             '@use "sass:meta"; @use "sass:map"; .a {v:meta.inspect(map.set((a:1),a,false,$extra:false));}',
@@ -588,7 +585,7 @@ describe('Map head type error priority', function () {
               m: (a: (b: 2, c: 3));
             }
             RESULT,
-            '.a{v:(a:(b:false));m:(a:(b:2,c:3))}',
+            '.a{v:(a: (b: false));m:(a: (b: 2, c: 3))}',
         ],
     ])->with([Style::EXPANDED, Style::COMPRESSED]);
 });

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 use Tests\Support\MemoryLoader;
@@ -25,20 +23,18 @@ describe('Output Formatting', function () {
     it('shortens 6-char hex literals in compressed style', function () {
         $compiler = new Compiler(new CompilerOptions(
             style: Style::COMPRESSED,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
 
         $css = $compiler->compileString('.a { color: #ff0000; background: #003366; }');
 
-        expect($css)->toBe('.a{color:#f00;background:#036}');
+        expect($css)->toBe('.a{color:red;background:#036}');
     });
 
     it(
-        'shortens 8-char hex literals with alpha in compressed style when all pairs match',
+        'preserves alpha from eight-digit hex literals in compressed style',
         function () {
             $compiler = new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             ));
 
             $css = $compiler->compileString(
@@ -66,7 +62,6 @@ describe('Output Formatting', function () {
     it('does not shorten hex inside strings in compressed style', function () {
         $compiler = new Compiler(new CompilerOptions(
             style: Style::COMPRESSED,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
 
         $css = $compiler->compileString('.a { content: "#ff0000"; }');
@@ -75,11 +70,10 @@ describe('Output Formatting', function () {
     });
 
     it(
-        'converts functional notation for oklch results to hex in compressed style',
+        'preserves fractional color channels from oklch operations in compressed style',
         function () {
             $compiler = new Compiler(new CompilerOptions(
                 style: Style::COMPRESSED,
-                profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
             ));
 
             $scss = <<<'SCSS'
@@ -93,14 +87,15 @@ describe('Output Formatting', function () {
 
             $css = $compiler->compileString($scss);
 
-            expect($css)->toBe('.color-oklch{scale:#aa91aa;mix:#604b85}');
+            expect($css)->toBe(
+                '.color-oklch{scale:rgb(66.7264198057%,56.710619738%,66.7126514142%);mix:rgb(37.622088384%,29.2426327658%,52.2385328393%)}',
+            );
         },
     );
 
-    it('converts fractional rgb functions to hex in compressed style', function () {
+    it('keeps fractional rgb channels in compressed style', function () {
         $compiler = new Compiler(new CompilerOptions(
             style: Style::COMPRESSED,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
 
         $scss = <<<'SCSS'
@@ -114,7 +109,9 @@ describe('Output Formatting', function () {
 
         $css = $compiler->compileString($scss);
 
-        expect($css)->toBe('.a{mix:#698aa2;scale:#800000;invert:#673d3b}');
+        expect($css)->toBe(
+            '.a{mix:rgb(41.1764705882%,54.1176470588%,63.3333333333%);scale:rgb(50%,0%,0%);invert:rgb(40.5857918438%,24.0674867532%,23.306133858%)}',
+        );
     });
 
     it('passes through css relative color functions', function () {

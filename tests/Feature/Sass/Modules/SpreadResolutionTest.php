@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -20,7 +18,6 @@ describe('Resolved spread arguments', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -170,7 +167,7 @@ describe('Resolved spread arguments', function () {
               type: list;
             }
             RESULT,
-            '.a{v:[a,b];type:list}',
+            '.a{v:[a, b];type:list}',
         ],
         'spread-resolution-nested-list-list' => [
             '@use "sass:meta"; @use "sass:list"; @use "sass:string"; @function f($value){@return $value;} .a{v:meta.inspect(f(([a,b],)...));type:meta.type-of(f(([a,b],)...));}',
@@ -182,7 +179,7 @@ describe('Resolved spread arguments', function () {
               type: list;
             }
             RESULT,
-            '.a{v:[a,b];type:list}',
+            '.a{v:[a, b];type:list}',
         ],
         'spread-resolution-calculation-map' => [
             '@use "sass:meta"; @use "sass:list"; @use "sass:string"; @function f($value){@return $value;} .a{v:meta.inspect(f((value:calc(100% - 2px))...));type:meta.type-of(f((value:calc(100% - 2px))...));}',
@@ -242,7 +239,7 @@ describe('Resolved spread arguments', function () {
               type: color;
             }
             RESULT,
-            '.a{v:#123;type:color}',
+            '.a{v:#112233;type:color}',
         ],
         'spread-resolution-color-list' => [
             '@use "sass:meta"; @use "sass:list"; @use "sass:string"; @function f($value){@return $value;} .a{v:meta.inspect(f((#112233,)...));type:meta.type-of(f((#112233,)...));}',
@@ -254,7 +251,7 @@ describe('Resolved spread arguments', function () {
               type: color;
             }
             RESULT,
-            '.a{v:#123;type:color}',
+            '.a{v:#112233;type:color}',
         ],
         'spread-resolution-forward' => [
             '@use "sass:meta"; @function target($value){@return $value;} @function forward($args...){@return target($args...);} .a{v:meta.inspect(forward((value:[a,b])...));}',
@@ -265,7 +262,7 @@ describe('Resolved spread arguments', function () {
               v: [a, b];
             }
             RESULT,
-            '.a{v:[a,b]}',
+            '.a{v:[a, b]}',
         ],
         'spread-resolution-override' => [
             '@function f($value){@return $value;} .a{v:f($value:1,(value:2)...);}',
@@ -287,7 +284,7 @@ describe('Resolved spread arguments', function () {
               v: (1: false, 01: null);
             }
             RESULT,
-            '.a{v:(1:false,01:null)}',
+            '.a{v:(1: false, 01: null)}',
         ],
         'spread-resolution-literal-keys' => [
             '@use "sass:meta"; @function f($args...){@return meta.keywords($args);} .a{v:meta.inspect(f((some_name:1,some-name:2)...));}',
@@ -298,7 +295,7 @@ describe('Resolved spread arguments', function () {
               v: (some_name: 1, some-name: 2);
             }
             RESULT,
-            '.a{v:(some_name:1,some-name:2)}',
+            '.a{v:(some_name: 1, some-name: 2)}',
         ],
         'spread-resolution-builtin' => [
             '@use "sass:string"; .a{v:string.slice((string:abcd,start-at:2)...);}',
@@ -387,7 +384,7 @@ describe('Resolved spread arguments', function () {
               v: custom(1px, 2px);
             }
             RESULT,
-            '.a{v:custom(1px,2px)}',
+            '.a{v:custom(1px, 2px)}',
         ],
         'spread-resolution-slash-rest-list' => [
             '@use "sass:list"; c {d:list.join(1/2 3/4...);}',

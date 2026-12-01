@@ -15,7 +15,7 @@
 - Keep normalization, tokenization, parsing, syntax AST, and syntax errors in the parser package. Pass raw source through `CompilerFrontend` and use the public parser API. [Parser repository](https://github.com/dragomano/scss-parser)
 - Keep runtime state per `CompilationSession` and restore temporary state in `finally`. Use `SassNull` for Sass null and PHP `null` for an absent binding.
 - Reuse shared argument binders, value serializers, and `NumberArithmetic`. Evaluation strategy support must depend only on the concrete node class.
-- Preserve original source locations through reparsing, even with source maps disabled. Keep output rules in `OutputProfiles` and preserve Custom CSS unless the task changes it.
+- Preserve original source locations through reparsing, even with source maps disabled. Keep output rules in `OutputProfiles`. Put browser-equivalent size reductions in the opt-in `OptimizedOutputProfile`.
 
 ## PHP and tests
 

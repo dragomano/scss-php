@@ -9,8 +9,6 @@ use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -25,7 +23,6 @@ describe('Keyword argument list query', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -362,7 +359,7 @@ describe('Keyword argument list query', function () {
               v: (a: false, b: null);
             }
             RESULT,
-            '.a{v:(a:false,b:null)}',
+            '.a{v:(a: false, b: null)}',
         ],
         'keywords-query-valid-empty' => [
             '@use "sass:meta"; @function f($args...){@return meta.keywords($args);} .a{v:meta.inspect(f());}',
@@ -384,7 +381,7 @@ describe('Keyword argument list query', function () {
               v: (1: false, 01: null);
             }
             RESULT,
-            '.a{v:(1:false,01:null)}',
+            '.a{v:(1: false, 01: null)}',
         ],
         'keywords-query-valid-forward' => [
             '@use "sass:meta"; @function f($args...){@return meta.keywords($args);} @function forward($args...){@return f($args...);} .a{v:meta.inspect(forward((some_name:false,some-name:null)...));}',
@@ -395,7 +392,7 @@ describe('Keyword argument list query', function () {
               v: (some_name: false, some-name: null);
             }
             RESULT,
-            '.a{v:(some_name:false,some-name:null)}',
+            '.a{v:(some_name: false, some-name: null)}',
         ],
         'keywords-query-valid-alias' => [
             '@use "sass:meta"; @function f($args...){$alias:$args; @return meta.keywords($alias);} .a{v:meta.inspect(f($a:2));}',
@@ -406,7 +403,7 @@ describe('Keyword argument list query', function () {
               v: (a: 2);
             }
             RESULT,
-            '.a{v:(a:2)}',
+            '.a{v:(a: 2)}',
         ],
         'keywords-query-function-reference' => [
             '@use "sass:meta"; .a{v:meta.keywords(meta.get-function(inspect,$module:meta));}',
@@ -431,7 +428,7 @@ describe('Keyword argument list query', function () {
               v: (a: 2);
             }
             RESULT,
-            '.a{v:(a:2)}',
+            '.a{v:(a: 2)}',
         ],
         'keywords-query-content-args' => [
             '@use "sass:meta"; @mixin f {@content($a:2);} .a{@include f using($args...){v:meta.inspect(meta.keywords($args));}}',
@@ -442,7 +439,7 @@ describe('Keyword argument list query', function () {
               v: (a: 2);
             }
             RESULT,
-            '.a{v:(a:2)}',
+            '.a{v:(a: 2)}',
         ],
         'keywords-query-forwarded' => [
             '@use "forwarded" as f; .a{v:f.m-keywords(false);}',

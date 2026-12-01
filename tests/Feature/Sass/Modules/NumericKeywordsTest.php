@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 
 describe('Numeric string keyword names', function () {
@@ -19,7 +17,6 @@ describe('Numeric string keyword names', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -185,7 +182,7 @@ describe('Numeric string keyword names', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(1:false)}
+            .audit{value:(1: false)}
             RESULT,
         ],
         'numeric-rest-mixin' => [
@@ -199,7 +196,7 @@ describe('Numeric string keyword names', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(0:null,1:false,-1:0)}
+            .audit{value:(0: null, 1: false, -1: 0)}
             RESULT,
         ],
         'numeric-rest-content' => [
@@ -213,7 +210,7 @@ describe('Numeric string keyword names', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(1:"")}
+            .audit{value:(1: "")}
             RESULT,
         ],
         'numeric-rest-saved-mixin' => [
@@ -227,7 +224,7 @@ describe('Numeric string keyword names', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(1:0)}
+            .audit{value:(1: 0)}
             RESULT,
         ],
         'numeric-rest-key-type' => [
@@ -269,7 +266,7 @@ describe('Numeric string keyword names', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(1:false)}
+            .audit{value:(1: false)}
             RESULT,
         ],
         'numeric-forward-mixin' => [
@@ -283,7 +280,7 @@ describe('Numeric string keyword names', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(1:false)}
+            .audit{value:(1: false)}
             RESULT,
         ],
         'numeric-forward-content' => [
@@ -297,7 +294,7 @@ describe('Numeric string keyword names', function () {
             }
             RESULT,
             <<<'RESULT'
-            .audit{value:(1:false)}
+            .audit{value:(1: false)}
             RESULT,
         ],
         'numeric-forward-fixed' => [

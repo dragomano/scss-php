@@ -7,8 +7,6 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
-use Bugo\SCSS\Output\CustomOutputProfile;
-use Bugo\SCSS\Output\OutputProfiles;
 use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
@@ -23,7 +21,6 @@ describe('Keyword argument names', function () {
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
-            profiles: new OutputProfiles(compressed: new CustomOutputProfile()),
         ), loader: new MemoryLoader($files, '/'));
         $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
@@ -59,7 +56,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-forwarded-quoted-some_name' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));}@function forward($args...){@return f($args...);} .a{v:meta.inspect(forward(("some_name":2)...));}',
@@ -70,7 +67,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-fixed-unquoted-some_name' => [
             '@use "sass:meta"; @function f($some-name:9){@return $some-name;} .a{v:meta.inspect(f((some_name:2)...));}',
@@ -88,7 +85,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-forwarded-unquoted-some_name' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));}@function forward($args...){@return f($args...);} .a{v:meta.inspect(forward((some_name:2)...));}',
@@ -99,7 +96,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-fixed-quoted-some-name' => [
             '@use "sass:meta"; @function f($some-name:9){@return $some-name;} .a{v:meta.inspect(f(("some-name":2)...));}',
@@ -121,7 +118,7 @@ describe('Keyword argument names', function () {
               v: 2, ();
             }
             RESULT,
-            '.a{v:2,()}',
+            '.a{v:2, ()}',
         ],
         'keyword-names-forwarded-quoted-some-name' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));}@function forward($args...){@return f($args...);} .a{v:meta.inspect(forward(("some-name":2)...));}',
@@ -132,7 +129,7 @@ describe('Keyword argument names', function () {
               v: 2, ();
             }
             RESULT,
-            '.a{v:2,()}',
+            '.a{v:2, ()}',
         ],
         'keyword-names-fixed-unquoted-some-name' => [
             '@use "sass:meta"; @function f($some-name:9){@return $some-name;} .a{v:meta.inspect(f((some-name:2)...));}',
@@ -154,7 +151,7 @@ describe('Keyword argument names', function () {
               v: 2, ();
             }
             RESULT,
-            '.a{v:2,()}',
+            '.a{v:2, ()}',
         ],
         'keyword-names-forwarded-unquoted-some-name' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));}@function forward($args...){@return f($args...);} .a{v:meta.inspect(forward((some-name:2)...));}',
@@ -165,7 +162,7 @@ describe('Keyword argument names', function () {
               v: 2, ();
             }
             RESULT,
-            '.a{v:2,()}',
+            '.a{v:2, ()}',
         ],
         'keyword-names-fixed-quoted-1' => [
             '@use "sass:meta"; @function f($some-name:9){@return $some-name;} .a{v:meta.inspect(f(("1":2)...));}',
@@ -183,7 +180,7 @@ describe('Keyword argument names', function () {
               v: 9, (1: 2);
             }
             RESULT,
-            '.a{v:9,(1:2)}',
+            '.a{v:9, (1: 2)}',
         ],
         'keyword-names-forwarded-quoted-1' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));}@function forward($args...){@return f($args...);} .a{v:meta.inspect(forward(("1":2)...));}',
@@ -194,7 +191,7 @@ describe('Keyword argument names', function () {
               v: 9, (1: 2);
             }
             RESULT,
-            '.a{v:9,(1:2)}',
+            '.a{v:9, (1: 2)}',
         ],
         'keyword-names-fixed-quoted-01' => [
             '@use "sass:meta"; @function f($some-name:9){@return $some-name;} .a{v:meta.inspect(f(("01":2)...));}',
@@ -212,7 +209,7 @@ describe('Keyword argument names', function () {
               v: 9, (01: 2);
             }
             RESULT,
-            '.a{v:9,(01:2)}',
+            '.a{v:9, (01: 2)}',
         ],
         'keyword-names-forwarded-quoted-01' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));}@function forward($args...){@return f($args...);} .a{v:meta.inspect(forward(("01":2)...));}',
@@ -223,7 +220,7 @@ describe('Keyword argument names', function () {
               v: 9, (01: 2);
             }
             RESULT,
-            '.a{v:9,(01:2)}',
+            '.a{v:9, (01: 2)}',
         ],
         'keyword-names-builtin-explicit' => [
             '@use "sass:string"; .a {v:string.slice($string:abcd,$start_at:2);}',
@@ -295,7 +292,7 @@ describe('Keyword argument names', function () {
               v: 1, (some_name: 2);
             }
             RESULT,
-            '.a{v:1,(some_name:2)}',
+            '.a{v:1, (some_name: 2)}',
         ],
         'keyword-names-both-literal' => [
             '@use "sass:meta"; @function f($args...){@return meta.keywords($args);} .a {v:meta.inspect(f((some_name:1,some-name:2)...));}',
@@ -306,7 +303,7 @@ describe('Keyword argument names', function () {
               v: (some_name: 1, some-name: 2);
             }
             RESULT,
-            '.a{v:(some_name:1,some-name:2)}',
+            '.a{v:(some_name: 1, some-name: 2)}',
         ],
         'keyword-names-mixed-overwrite' => [
             '@use "sass:meta"; @function f($args...){@return meta.keywords($args);} .a {v:meta.inspect(f($some_name:1,(some-name:2)...));}',
@@ -317,7 +314,7 @@ describe('Keyword argument names', function () {
               v: (some-name: 2);
             }
             RESULT,
-            '.a{v:(some-name:2)}',
+            '.a{v:(some-name: 2)}',
         ],
         'keyword-names-saved-user' => [
             '@use "sass:meta"; @function f($some-name:9,$args...){@return ($some-name,meta.keywords($args));} $f:meta.get-function(f); .a {v:meta.inspect(meta.call($f,(some_name:2)...));}',
@@ -328,7 +325,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-saved-builtin' => [
             '@use "sass:meta"; @use "sass:string"; $f:meta.get-function(slice,$module:string); .a {v:meta.call($f,(string:abcd,start_at:2)...);}',
@@ -364,7 +361,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-content-rest' => [
             '@use "sass:meta"; @mixin f {@content((some_name:2)...);} .a {@include f using($some-name:9,$args...){v:meta.inspect(($some-name,meta.keywords($args)));}}',
@@ -375,7 +372,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-saved-mixin' => [
             '@use "sass:meta"; @mixin f($some-name:9,$args...){v:meta.inspect(($some-name,meta.keywords($args)));} $f:meta.get-mixin(f); .a {@include meta.apply($f,(some_name:2)...);}',
@@ -386,7 +383,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
         'keyword-names-var-explicit' => [
             ' .a {v:var($some_name:2);}',
@@ -405,7 +402,7 @@ describe('Keyword argument names', function () {
               count: 1;
             }
             RESULT,
-            '.a{v:9,(some_name:2);count:1}',
+            '.a{v:9, (some_name: 2);count:1}',
         ],
         'keyword-names-module-forward' => [
             '@use "forwarded" as f; @use "sass:meta"; .a{v:meta.inspect(f.f((some_name:2)...));}',
@@ -416,7 +413,7 @@ describe('Keyword argument names', function () {
               v: 9, (some_name: 2);
             }
             RESULT,
-            '.a{v:9,(some_name:2)}',
+            '.a{v:9, (some_name: 2)}',
         ],
     ])->with([Style::EXPANDED, Style::COMPRESSED]);
 });

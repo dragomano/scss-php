@@ -96,13 +96,15 @@ echo "CSS скомпилирован!\n";
 
 ### Профили вывода CSS
 
-`DefaultOutputProfile` использует стандартные правила вывода для каждого стиля. Встроенный `CustomOutputProfile` включает дополнительные оптимизации размера в сжатом режиме. В обычном режиме он использует правила `Default`.
+`DefaultOutputProfile` использует стандартные правила вывода для каждого стиля. Подключите `OutputProfiles::both(new OptimizedOutputProfile())`, чтобы уменьшить CSS в обоих режимах. Этот профиль сокращает точные литералы цвета, удаляет гарантированно избыточные декларации и объединяет одинаковые селекторы там, где это допускает каскад. При включённых картах исходников профиль использует стандартные правила вывода.
 
-Реализуйте `OutputProfileInterface`, чтобы задать правила для каждого стиля и при необходимости преобразовать собранный CSS. В этом примере обычный CSS получает баннер, а сжатый использует встроенный профиль `Custom`.
+В сжатом режиме профиль также сокращает проверенные shorthand-значения, нулевые длины в известных свойствах и простые цепочки фильтров. В поддерживаемых свойствах он сокращает значения `rgb()` и `rgba()`, когда все каналы и прозрачность точно представимы в hex.
+
+Укажите только `expanded:` или только `compressed:` в `OutputProfiles`, чтобы во втором режиме использовался профиль по умолчанию. Реализуйте `OutputProfileInterface`, чтобы задать правила для каждого стиля и при необходимости преобразовать собранный CSS. В примере обычный CSS получает баннер, а сжатый использует `OptimizedOutputProfile`.
 
 ```php
 use Bugo\SCSS\CompilerOptions;
-use Bugo\SCSS\Output\CustomOutputProfile;
+use Bugo\SCSS\Output\OptimizedOutputProfile;
 use Bugo\SCSS\Output\OutputProfileInterface;
 use Bugo\SCSS\Output\OutputProfileRules;
 use Bugo\SCSS\Output\OutputProfiles;
@@ -114,6 +116,7 @@ final readonly class BannerProfile implements OutputProfileInterface
     {
         return new OutputProfileRules(
             transformCss: static fn(string $css): string => "/*! My application */\n" . $css,
+            dartSassCompatibility: $style === Style::COMPRESSED,
         );
     }
 
@@ -127,12 +130,12 @@ $options = new CompilerOptions(
     style: Style::COMPRESSED,
     profiles: new OutputProfiles(
         expanded: new BannerProfile(),
-        compressed: new CustomOutputProfile(),
+        compressed: new OptimizedOutputProfile(),
     ),
 );
 ```
 
-Вызов `OutputProfiles::both(new BannerProfile())` выбирает один профиль для обоих стилей. При кэшировании возвращайте отдельный `cacheKey()` для каждой конфигурации и версии правил, которые меняют результат. Функция преобразования получает собранный CSS до добавления кодировки и ссылки на карту исходников.
+Вызов `OutputProfiles::both(new BannerProfile())` выбирает один профиль для обоих стилей. Чтобы использовать встроенные оптимизации в своём профиле, включите `optimizeStyleRules` для нужных режимов. Для сжатого вывода можно дополнительно включить `compressStaticValues`. При кэшировании возвращайте отдельный `cacheKey()` для каждой конфигурации и версии правил, которые меняют результат. Функция преобразования получает собранный CSS до добавления кодировки и ссылки на карту исходников.
 
 ### Кэширование скомпилированных файлов через PSR-16
 
