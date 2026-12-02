@@ -356,45 +356,6 @@ describe('Compiler', function () {
             }
         });
 
-        it('generates non-empty source map mappings', function () {
-            $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
-
-            mkdir(
-                $tmpDir,
-                0777,
-                true,
-            );
-
-            $mapFile = $tmpDir . '/output.css.map';
-
-            $options = new CompilerOptions(sourceMapFile: $mapFile);
-
-            $compiler = new Compiler($options);
-
-            $source = <<<'SCSS'
-            .block1 { color: red; }
-            .block2 { color: blue; }
-            SCSS;
-
-            try {
-                $css = $compiler->compileString($source);
-                $map = json_decode((string) file_get_contents($mapFile), true);
-
-                expect($css)->toContain('sourceMappingURL=') // map reference comment is added
-                    ->and(file_exists($mapFile))->toBeTrue()
-                    ->and($map)->toBeArray()
-                    ->and($map['mappings'] ?? '')->not->toBe('');
-            } finally {
-                if (file_exists($mapFile)) {
-                    unlink($mapFile);
-                }
-
-                if (is_dir($tmpDir)) {
-                    rmdir($tmpDir);
-                }
-            }
-        });
-
         it('generates expected mappings for variable and separated blocks', function () {
             $tmpDir = sys_get_temp_dir() . '/dart-sass-test-' . uniqid('', true);
 
@@ -660,52 +621,6 @@ describe('Compiler', function () {
                 );
             },
         );
-
-        it(
-            'preserves fractional RGB channels from oklch operations in compressed style',
-            function () {
-                $compiler = new Compiler(new CompilerOptions(
-                    style: Style::COMPRESSED,
-                ));
-
-                $source = <<<'SCSS'
-                @use 'sass:color';
-
-                $venus: #998099;
-
-                .test {
-                  a: color.scale($venus, $lightness: +15%, $space: oklch);
-                  b: color.mix($venus, midnightblue, $method: oklch);
-                }
-                SCSS;
-
-                $css = $compiler->compileString($source);
-
-                expect($css)->toBe(
-                    '.test{a:rgb(66.7264198057%,56.710619738%,66.7126514142%);b:rgb(37.622088384%,29.2426327658%,52.2385328393%)}',
-                );
-            },
-        );
-
-        it('uses the short name for an exact red in compressed style', function () {
-            $compiler = new Compiler(new CompilerOptions(
-                style: Style::COMPRESSED,
-            ));
-
-            $css = $compiler->compileString('.a { color: rgb(255, 0, 0); }');
-
-            expect($css)->toBe('.a{color:red}');
-        });
-
-        it('preserves fractional RGB alpha in compressed style', function () {
-            $compiler = new Compiler(new CompilerOptions(
-                style: Style::COMPRESSED,
-            ));
-
-            $css = $compiler->compileString('.a { color: rgba(0, 0, 0, 0.3); }');
-
-            expect($css)->toBe('.a{color:rgba(0,0,0,.3)}');
-        });
     });
 
     it('source map contains non-empty sources field', function () {

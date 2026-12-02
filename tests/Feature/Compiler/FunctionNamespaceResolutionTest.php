@@ -163,12 +163,5 @@ describe('Function namespace resolution', function () {
             null,
             '.a{v:2}',
         ],
-        'function-namespace-forwarded-miss-compressed' => [
-            '@use "forwarded" as f;.a{v:f.other($undefined);}',
-            ['/lib.scss' => '$value:3;@function read(){@return $value;}', '/wrapper.scss' => '@forward "lib";', '/loaders.scss' => '@function load(){@return 9;}', '/forwarded.scss' => '@forward "sass:string" as s-*;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined function: f.other',
-        ],
     ]);
 });

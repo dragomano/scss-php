@@ -591,7 +591,7 @@ describe('Sass Color Module Feature', function () {
                 expect($css)->toEqualCss($expected);
             });
 
-            it('converts to hex in compressed style', function () {
+            it('uses the short color name for exact red in compressed style', function () {
                 $compiler = new Compiler(new CompilerOptions(
                     style: Style::COMPRESSED,
                 ));
@@ -638,7 +638,7 @@ describe('Sass Color Module Feature', function () {
                 expect($css)->toEqualCss($expected);
             });
 
-            it('converts to hex in compressed style', function () {
+            it('preserves fractional alpha in compressed style', function () {
                 $compiler = new Compiler(new CompilerOptions(
                     style: Style::COMPRESSED,
                 ));

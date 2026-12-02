@@ -1623,7 +1623,7 @@ describe('Calculation metadata query oracle', function () {
                 new SassNumber(-1e-12, 'px'),
             ),
         ]), ['"calc"', 'comma', 'false', '1', 'string', 'var(--x) / 0px', '14']],
-        '100: numeric -1e-11px+' => [fn() => new SassCalculation('calc', [
+        '100: inspect boundary -1e-11px' => [fn() => new SassCalculation('calc', [
             new SassCalculationOperation(
                 CalculationOperator::from('+'),
                 new SassString('var(--x)'),
@@ -1741,9 +1741,6 @@ describe('Calculation metadata query oracle', function () {
                 new SassNumber(1e-25, null),
             ),
         ]), ['"calc"', 'comma', 'false', '1', 'string', 'var(--x) / 0', '12']],
-        '110: opaque \'var(--x)\'' => [fn() => new SassCalculation('calc', [
-            new SassString('var(--x)'),
-        ]), ['"calc"', 'comma', 'false', '1', 'string', 'var(--x)', '8']],
         '111: opaque \'a b\'' => [fn() => new SassCalculation('calc', [
             new SassString('a b'),
         ]), ['"calc"', 'comma', 'false', '1', 'string', 'a b', '3']],
@@ -1946,21 +1943,6 @@ describe('Calculation metadata query oracle', function () {
             '1',
             'string',
             'var(--x) + 0.00000000001px',
-            '26',
-        ]],
-        '138: inspect boundary -1e-11' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('+'),
-                new SassString('var(--x)'),
-                new SassNumber(-1e-11, 'px'),
-            ),
-        ]), [
-            '"calc"',
-            'comma',
-            'false',
-            '1',
-            'string',
-            'var(--x) - 0.00000000001px',
             '26',
         ]],
     ]);

@@ -359,13 +359,6 @@ describe('Forwarded builtin exports', function () {
             null,
             '.a{v:3}',
         ],
-        'forwarded-exports-hide-hidden-compressed' => [
-            '@use "sass:meta";@use "sass:map";@use "fw" as f;.a{v:f.m-ceil($missing);}',
-            ['/fw.scss' => '@forward "sass:math" as m-* hide m-ceil;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined function: f.m-ceil',
-        ],
         'forwarded-exports-list-compressed' => [
             '@use "sass:meta";@use "sass:map";@use "fw" as f;.a{v:map.keys(meta.module-functions(f));}',
             ['/fw.scss' => '@forward "sass:math" as m-* show m-abs,m-round;'],
@@ -422,13 +415,6 @@ describe('Forwarded builtin exports', function () {
             null,
             '.a{v:"m-abs","s-to-upper-case";s:"ABC";m:2}',
         ],
-        'forwarded-exports-private-compressed' => [
-            '@use "sass:meta";@use "sass:map";@use "fw" as f;.a{v:f._m-abs($missing);}',
-            ['/fw.scss' => '@forward "sass:math" as _m-*;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined function: f._m-abs',
-        ],
         'forwarded-exports-canonical-alias-compressed' => [
             '@use "sass:meta";@use "sass:map";@use "fw" as f;.a{v:meta.call(meta.get-function("m-abs",$module:f),-4);}',
             ['/fw.scss' => '@use "sass:string" as math;@forward "sass:math" as m-* show m-abs;'],
@@ -470,20 +456,6 @@ describe('Forwarded builtin exports', function () {
             Style::COMPRESSED,
             null,
             '.a{v:3}',
-        ],
-        'forwarded-exports-chain-inner-hidden-compressed' => [
-            '@use "sass:meta";@use "sass:map";@use "fw" as f;.a{v:f.t-m-ceil($missing);}',
-            ['/fw.scss' => '@forward "base" as t-*;', '/base.scss' => '@forward "sass:math" as m-* show m-abs,m-round;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined function: f.t-m-ceil',
-        ],
-        'forwarded-exports-chain-outer-hidden-compressed' => [
-            '@use "sass:meta";@use "sass:map";@use "fw" as f;.a{v:f.t-m-round($missing);}',
-            ['/fw.scss' => '@forward "base" as t-* hide t-m-round;', '/base.scss' => '@forward "sass:math" as m-* show m-abs,m-round;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined function: f.t-m-round',
         ],
         'forwarded-exports-chain-no-prefix-compressed' => [
             '@use "sass:meta";@use "sass:map";@use "fw" as f;.a{v:f.m-abs(-3);}',

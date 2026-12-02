@@ -492,26 +492,12 @@ describe('Forwarded builtin mixins', function () {
             UndefinedSymbolException::class,
             'Undefined mixin: m-apply',
         ],
-        'forwarded-mixins-bare-forward-not-imported-compressed' => [
-            '@use "sass:meta"; @use "sass:map"; @use "fw" as f; $paint: meta.get-mixin("paint", $module: "f"); .a { @include m-apply($paint); }',
-            ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/private.scss' => '@forward "sass:meta" as _m-*;', '/private-outer.scss' => '@forward "private" as public-*;', '/theme.scss' => '.theme { color: red; }', '/math.scss' => '@forward "sass:math" as m-*;', '/override.scss' => '@forward "fw"; @mixin m-apply($x: 7) { owned: $x; }'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined mixin: m-apply',
-        ],
         'forwarded-mixins-math-valid-query-compressed' => [
             '@use "sass:meta"; @use "sass:map"; @use "fw" as f; @use "math" as m; .a { no: meta.mixin-exists("m-apply", "m"); empty: map.has-key(meta.module-mixins("m"), "m-apply"); }',
             ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/private.scss' => '@forward "sass:meta" as _m-*;', '/private-outer.scss' => '@forward "private" as public-*;', '/theme.scss' => '.theme { color: red; }', '/math.scss' => '@forward "sass:math" as m-*;', '/override.scss' => '@forward "fw"; @mixin m-apply($x: 7) { owned: $x; }'],
             Style::COMPRESSED,
             null,
             '.a{no:false;empty:false}',
-        ],
-        'forwarded-mixins-missing-before-args-compressed' => [
-            '@use "sass:meta"; @use "sass:map"; @use "fw" as f; .a { @include f.m-missing($missing); }',
-            ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/private.scss' => '@forward "sass:meta" as _m-*;', '/private-outer.scss' => '@forward "private" as public-*;', '/theme.scss' => '.theme { color: red; }', '/math.scss' => '@forward "sass:math" as m-*;', '/override.scss' => '@forward "fw"; @mixin m-apply($x: 7) { owned: $x; }'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined mixin: m-missing',
         ],
         'forwarded-mixins-missing-get-compressed' => [
             '@use "sass:meta"; @use "sass:map"; @use "fw" as f; $m: meta.get-mixin("m-missing", $module: "f");',

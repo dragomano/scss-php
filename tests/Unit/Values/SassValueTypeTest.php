@@ -35,7 +35,6 @@ describe('Sass value types', function () {
             $snapshot = serialize($value);
 
             expect(SassValueType::fromValue($value)->value)->toBe($expected)
-                ->and(SassValueType::fromValue($value)->value)->toBe($expected)
                 ->and(serialize($value))->toBe($snapshot);
         },
     )->with([

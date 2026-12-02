@@ -11,19 +11,18 @@ use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 
 describe('Meta call keyword forwarding', function () {
     it('binds the function head separately and preserves compiler reuse', function (
         string $source,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -43,7 +42,7 @@ describe('Meta call keyword forwarding', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'call-keyword-zero' => [
             <<<'SCSS'
             @use "sass:meta"; @use "sass:map"; @function f($rest...) { @return map.get(meta.keywords($rest),"0"); } .audit { value:meta.call(meta.get-function("f"),("0":false)...); }
@@ -120,9 +119,7 @@ describe('Meta call keyword forwarding', function () {
             <<<'RESULT'
             No parameters named $2, $-1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $2, $-1 or $01.
-            RESULT,
+            null,
         ],
         'call-keyword-named-head' => [
             <<<'SCSS'
@@ -238,9 +235,7 @@ describe('Meta call keyword forwarding', function () {
             <<<'RESULT'
             No parameter named $1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.
-            RESULT,
+            null,
         ],
         'call-keyword-color' => [
             <<<'SCSS'
@@ -250,9 +245,7 @@ describe('Meta call keyword forwarding', function () {
             <<<'RESULT'
             No parameter named $1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.
-            RESULT,
+            null,
         ],
         'call-keyword-head-conflict' => [
             <<<'SCSS'
@@ -406,9 +399,7 @@ describe('Meta call keyword forwarding', function () {
             <<<'RESULT'
             Argument $number was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $number was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'call-keyword-builtin-order' => [
             <<<'SCSS'
@@ -418,9 +409,7 @@ describe('Meta call keyword forwarding', function () {
             <<<'RESULT'
             No parameters named $2 or $-1.
             RESULT,
-            <<<'RESULT'
-            No parameters named $2 or $-1.
-            RESULT,
+            null,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

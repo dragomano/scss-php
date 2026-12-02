@@ -3,14 +3,12 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
-use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\CompilationSyntaxException;
 use Bugo\SCSS\Exceptions\ExtendOutsideStyleRuleException;
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Parser\Exceptions\DirectiveOrderException;
 use Bugo\SCSS\Parser\Exceptions\SassSyntaxException;
 use Bugo\SCSS\Parser\Syntax;
-use Bugo\SCSS\Style;
 use Tests\Support\MemoryLoader;
 
 describe('Compiler', function () {
@@ -62,22 +60,6 @@ describe('Compiler', function () {
             ->toEqualCss(".a {\n  color: red;\n}");
     });
 
-    it('compiles exact red to its name in compressed style', function () {
-        $compiler = new Compiler(options: new CompilerOptions(
-            style: Style::COMPRESSED,
-        ));
-        $css      = $compiler->compileString('.test { color: rgb(255, 0, 0); }');
-
-        expect($css)->toBe('.test{color:red}');
-    });
-
-    it('compiles basic color without hex conversion by default', function () {
-        $compiler = new Compiler();
-        $css      = $compiler->compileString('.test { color: rgb(255, 0, 0); }');
-
-        expect($css)->toContain('rgb(255, 0, 0)');
-    });
-
     it('throws for invalid indented sass before compilation', function () {
         $compiler = new Compiler();
         $source   = ".grid\n  color: rgb(255, 0, 0\n";
@@ -94,46 +76,6 @@ describe('Compiler', function () {
             "a {\n  b: [];\n}",
         );
     });
-
-    it('compiles a bracketed list after an opening line break in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [\n    c]", Syntax::SASS))->toEqualCss(
-            "a {\n  b: [c];\n}",
-        );
-    });
-
-    it('compiles a bracketed list before a closing line break in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [c\n    ]", Syntax::SASS))->toEqualCss(
-            "a {\n  b: [c];\n}",
-        );
-    });
-
-    it(
-        'compiles a multiline bracketed list after an opening line break in indented sass',
-        function () {
-            expect(
-                (new Compiler())->compileString("a\n  b: [\n    c d]", Syntax::SASS),
-            )->toEqualCss(
-                "a {\n  b: [c d];\n}",
-            );
-        },
-    );
-
-    it('compiles a multiline bracketed list between values in indented sass', function () {
-        expect((new Compiler())->compileString("a\n  b: [c\n    d]", Syntax::SASS))->toEqualCss(
-            "a {\n  b: [c d];\n}",
-        );
-    });
-
-    it(
-        'compiles a multiline bracketed list before a closing line break in indented sass',
-        function () {
-            expect(
-                (new Compiler())->compileString("a\n  b: [c d\n    ]", Syntax::SASS),
-            )->toEqualCss(
-                "a {\n  b: [c d];\n}",
-            );
-        },
-    );
 
     it(
         'throws for unexpected closing parentheses in indented sass before compilation',

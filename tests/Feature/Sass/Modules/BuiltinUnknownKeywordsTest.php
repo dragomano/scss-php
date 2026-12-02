@@ -9,6 +9,7 @@ use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 use Tests\Support\MemoryLoader;
 
 describe('Builtin unknown keyword workflow', function () {
@@ -16,15 +17,13 @@ describe('Builtin unknown keyword workflow', function () {
         string $source,
         array $files,
         string|array|null $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ), loader: new MemoryLoader($files, '/'));
 
-        $expected  = $style === Style::EXPANDED ? $expanded : $compressed;
         $exception = is_array($exception) ? ($exception[$style->name] ?? null) : $exception;
 
         if ($exception !== null) {
@@ -42,7 +41,7 @@ describe('Builtin unknown keyword workflow', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'builtin-unknown-math-single' => [
             <<<'SCSS'
             @use "sass:meta"; @use "sass:math"; .audit { value:math.abs(-2,$extra:false); }
@@ -65,9 +64,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $third, $first or $second.
             RESULT,
-            <<<'RESULT'
-            No parameters named $third, $first or $second.
-            RESULT,
+            null,
         ],
         'builtin-unknown-math-leading-zero' => [
             <<<'SCSS'
@@ -78,9 +75,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $01.
             RESULT,
-            <<<'RESULT'
-            No parameter named $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-math-mixed' => [
             <<<'SCSS'
@@ -91,9 +86,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $tail, $1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $tail, $1 or $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-math-duplicate' => [
             <<<'SCSS'
@@ -132,9 +125,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-string-plural' => [
             <<<'SCSS'
@@ -145,9 +136,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $third, $first or $second.
             RESULT,
-            <<<'RESULT'
-            No parameters named $third, $first or $second.
-            RESULT,
+            null,
         ],
         'builtin-unknown-string-leading-zero' => [
             <<<'SCSS'
@@ -158,9 +147,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $01.
             RESULT,
-            <<<'RESULT'
-            No parameter named $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-string-mixed' => [
             <<<'SCSS'
@@ -171,9 +158,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $tail, $1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $tail, $1 or $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-string-duplicate' => [
             <<<'SCSS'
@@ -184,9 +169,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             Argument $string was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $string was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'builtin-unknown-string-valid' => [
             <<<'SCSS'
@@ -212,9 +195,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-list-plural' => [
             <<<'SCSS'
@@ -225,9 +206,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $third, $first or $second.
             RESULT,
-            <<<'RESULT'
-            No parameters named $third, $first or $second.
-            RESULT,
+            null,
         ],
         'builtin-unknown-list-leading-zero' => [
             <<<'SCSS'
@@ -238,9 +217,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $01.
             RESULT,
-            <<<'RESULT'
-            No parameter named $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-list-mixed' => [
             <<<'SCSS'
@@ -251,9 +228,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $tail, $1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $tail, $1 or $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-list-duplicate' => [
             <<<'SCSS'
@@ -264,9 +239,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             Argument $list was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $list was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'builtin-unknown-list-valid' => [
             <<<'SCSS'
@@ -292,9 +265,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-map-plural' => [
             <<<'SCSS'
@@ -305,9 +276,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $third, $first or $second.
             RESULT,
-            <<<'RESULT'
-            No parameters named $third, $first or $second.
-            RESULT,
+            null,
         ],
         'builtin-unknown-map-leading-zero' => [
             <<<'SCSS'
@@ -318,9 +287,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $01.
             RESULT,
-            <<<'RESULT'
-            No parameter named $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-map-mixed' => [
             <<<'SCSS'
@@ -331,9 +298,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $tail, $1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $tail, $1 or $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-map-duplicate' => [
             <<<'SCSS'
@@ -344,9 +309,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             Argument $map was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $map was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'builtin-unknown-map-valid' => [
             <<<'SCSS'
@@ -372,9 +335,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-selector-plural' => [
             <<<'SCSS'
@@ -385,9 +346,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $third, $first or $second.
             RESULT,
-            <<<'RESULT'
-            No parameters named $third, $first or $second.
-            RESULT,
+            null,
         ],
         'builtin-unknown-selector-leading-zero' => [
             <<<'SCSS'
@@ -398,9 +357,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $01.
             RESULT,
-            <<<'RESULT'
-            No parameter named $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-selector-mixed' => [
             <<<'SCSS'
@@ -411,9 +368,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $tail, $1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $tail, $1 or $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-selector-duplicate' => [
             <<<'SCSS'
@@ -424,9 +379,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             Argument $selector was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $selector was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'builtin-unknown-selector-valid' => [
             <<<'SCSS'
@@ -452,9 +405,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-meta-plural' => [
             <<<'SCSS'
@@ -465,9 +416,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $third, $first or $second.
             RESULT,
-            <<<'RESULT'
-            No parameters named $third, $first or $second.
-            RESULT,
+            null,
         ],
         'builtin-unknown-meta-leading-zero' => [
             <<<'SCSS'
@@ -478,9 +427,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $01.
             RESULT,
-            <<<'RESULT'
-            No parameter named $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-meta-mixed' => [
             <<<'SCSS'
@@ -491,9 +438,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $tail, $1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $tail, $1 or $01.
-            RESULT,
+            null,
         ],
         'builtin-unknown-meta-duplicate' => [
             <<<'SCSS'
@@ -504,9 +449,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             Argument $value was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $value was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'builtin-unknown-meta-valid' => [
             <<<'SCSS'
@@ -532,9 +475,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-alias' => [
             <<<'SCSS'
@@ -545,9 +486,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-global' => [
             <<<'SCSS'
@@ -558,9 +497,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-forwarded' => [
             <<<'SCSS'
@@ -571,9 +508,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-saved-meta' => [
             <<<'SCSS'
@@ -584,9 +519,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-rest-math' => [
             <<<'SCSS'
@@ -597,9 +530,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-rest-list' => [
             <<<'SCSS'
@@ -610,9 +541,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-rest-selector' => [
             <<<'SCSS'
@@ -623,9 +552,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-rest-map' => [
             <<<'SCSS'
@@ -636,9 +563,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-zero-head' => [
             <<<'SCSS'
@@ -649,9 +574,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'builtin-unknown-underscore' => [
             <<<'SCSS'
@@ -662,9 +585,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameter named $raw-name.
             RESULT,
-            <<<'RESULT'
-            No parameter named $raw-name.
-            RESULT,
+            null,
         ],
         'builtin-unknown-case-unicode' => [
             <<<'SCSS'
@@ -675,9 +596,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             No parameters named $Extra or $имя.
             RESULT,
-            <<<'RESULT'
-            No parameters named $Extra or $имя.
-            RESULT,
+            null,
         ],
         'builtin-unknown-raw-error' => [
             <<<'SCSS'
@@ -803,9 +722,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             Undefined variable: $missing
             RESULT,
-            <<<'RESULT'
-            Undefined variable: $missing
-            RESULT,
+            null,
         ],
         'builtin-unknown-variable-duplicate' => [
             <<<'SCSS'
@@ -816,9 +733,7 @@ describe('Builtin unknown keyword workflow', function () {
             <<<'RESULT'
             Argument $name was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $name was passed both by position and by name.
-            RESULT,
+            null,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

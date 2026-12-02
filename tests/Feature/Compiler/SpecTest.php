@@ -18,7 +18,7 @@ $specDir = getenv('SASS_SPEC_DIR') ?: dirname(__DIR__, 3) . '/spec';
  * Note that differences in blank lines are not a reason to add an entry: `normalizeCss()`
  * already ignores them, matching the official sass-spec runner.
  *
- * @var array<string, string> $outdatedSpecCases
+ * @var list<string> $outdatedSpecCases
  */
 $outdatedSpecCases = [
     'libsass-todo-issues/issue_221262.hrx',
@@ -33,46 +33,26 @@ if (getenv('RUN_SASS_SPEC') && is_dir($specDir)) {
             $compiler = new Compiler();
 
             foreach ($groupFiles as $hxrPath) {
-                $relative  = $hxrPath['relative'];
+                $relative = $hxrPath['relative'];
+                if (in_array($relative, $outdatedSpecCases, true)) {
+                    continue;
+                }
+
                 $testCases = parseSpecFile($hxrPath['absolute'], $relative);
 
                 if ($testCases === []) {
                     continue;
                 }
 
-                it('checks ' . $relative, function () use (
-                    $compiler,
-                    $testCases,
-                    $relative,
-                    $outdatedSpecCases
-                ) {
+                it('checks ' . $relative, function () use ($compiler, $testCases) {
                     $failures = [];
 
                     foreach ($testCases as [$testName, $inputName, $input, $expectedCss, $files]) {
-                        if (in_array(
-                            $relative,
-                            $outdatedSpecCases,
-                            true,
-                        )) {
-                            continue;
-                        }
-
-                        $inputBase = basename($inputName);
-
-                        $hasExtraFiles = array_diff(
-                            array_map('basename', array_keys($files)),
-                            [$inputBase, 'output.css'],
-                        ) !== [];
-
-                        if (! $hasExtraFiles && hasExternalDependency($input)) {
-                            continue;
-                        }
-
-                        $testCompiler = $hasExtraFiles
-                            ? new Compiler(loader: new MemoryLoader($files, dirname(
-                                $inputName,
-                            )))
-                            : $compiler;
+                        $testCompiler = $files === []
+                            ? $compiler
+                            : new Compiler(
+                                loader: new MemoryLoader($files, dirname($inputName)),
+                            );
 
                         try {
                             $actualCss = $testCompiler->compileString(
@@ -175,7 +155,7 @@ function collectSpecFilesGrouped(string $specDir): array
  * Parses an HRX file and returns compilable Sass test cases.
  *
  * @return list<array{0: string, 1: string, 2: string, 3: string, 4: array<string, string>}>
- *         [testName, inputName, input, expectedCss, virtualFiles]
+ *         [testName, inputName, input, expectedCss, virtualFilesForLoader]
  */
 function parseSpecFile(string $hxrPath, string $relativePath): array
 {
@@ -230,8 +210,23 @@ function parseSpecFile(string $hxrPath, string $relativePath): array
             }
         }
 
+        $hasExtraFiles = array_diff(
+            array_map('basename', array_keys($virtualFiles)),
+            [$inputBase, 'output.css'],
+        ) !== [];
+
+        if (! $hasExtraFiles && hasExternalDependency($input)) {
+            continue;
+        }
+
         $inputName = $archiveBase . '/' . ($base === '' ? '' : $base . '/') . $inputBase;
-        $tests[]   = [$base, $inputName, $input, $groupFiles['output.css'], $virtualFiles];
+        $tests[]   = [
+            $base,
+            $inputName,
+            $input,
+            $groupFiles['output.css'],
+            $hasExtraFiles ? $virtualFiles : [],
+        ];
     }
 
     return $tests;

@@ -8,19 +8,18 @@ use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 
 describe('Meta apply reference validation', function () {
     it('validates the reference and preserves compiler reuse', function (
         string $source,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -40,7 +39,7 @@ describe('Meta apply reference validation', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'apply-invalid-quoted' => [
             <<<'SCSS'
             @use "sass:meta"; @mixin m($args...) { @error "body executed"; } .audit { @include meta.apply("m"); value:ok; }
@@ -61,9 +60,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got string.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got string.
-            RESULT,
+            null,
         ],
         'apply-invalid-qualified' => [
             <<<'SCSS'
@@ -73,9 +70,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got string.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got string.
-            RESULT,
+            null,
         ],
         'apply-invalid-empty' => [
             <<<'SCSS'
@@ -85,9 +80,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got string.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got string.
-            RESULT,
+            null,
         ],
         'apply-invalid-number' => [
             <<<'SCSS'
@@ -97,9 +90,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got number.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got number.
-            RESULT,
+            null,
         ],
         'apply-invalid-zero' => [
             <<<'SCSS'
@@ -109,9 +100,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got number.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got number.
-            RESULT,
+            null,
         ],
         'apply-invalid-false' => [
             <<<'SCSS'
@@ -121,9 +110,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got bool.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got bool.
-            RESULT,
+            null,
         ],
         'apply-invalid-true' => [
             <<<'SCSS'
@@ -133,9 +120,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got bool.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got bool.
-            RESULT,
+            null,
         ],
         'apply-invalid-null' => [
             <<<'SCSS'
@@ -145,9 +130,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got null.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got null.
-            RESULT,
+            null,
         ],
         'apply-invalid-list' => [
             <<<'SCSS'
@@ -157,9 +140,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got list.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got list.
-            RESULT,
+            null,
         ],
         'apply-invalid-map' => [
             <<<'SCSS'
@@ -169,9 +150,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got map.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got map.
-            RESULT,
+            null,
         ],
         'apply-invalid-empty-list' => [
             <<<'SCSS'
@@ -181,9 +160,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got list.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got list.
-            RESULT,
+            null,
         ],
         'apply-invalid-function' => [
             <<<'SCSS'
@@ -193,9 +170,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got function.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got function.
-            RESULT,
+            null,
         ],
         'apply-invalid-calculation' => [
             <<<'SCSS'
@@ -205,9 +180,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got calculation.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got calculation.
-            RESULT,
+            null,
         ],
         'apply-invalid-color' => [
             <<<'SCSS'
@@ -217,9 +190,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got color.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got color.
-            RESULT,
+            null,
         ],
         'apply-missing' => [
             <<<'SCSS'
@@ -241,9 +212,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() expects required argument '$mixin'.
             RESULT,
-            <<<'RESULT'
-            meta.apply() expects required argument '$mixin'.
-            RESULT,
+            null,
         ],
         'apply-named-invalid' => [
             <<<'SCSS'
@@ -253,9 +222,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got string.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got string.
-            RESULT,
+            null,
         ],
         'apply-spread-invalid' => [
             <<<'SCSS'
@@ -265,9 +232,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got bool.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got bool.
-            RESULT,
+            null,
         ],
         'apply-map-spread-invalid' => [
             <<<'SCSS'
@@ -277,9 +242,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got null.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got null.
-            RESULT,
+            null,
         ],
         'apply-saved-invalid' => [
             <<<'SCSS'
@@ -289,9 +252,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got string.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got string.
-            RESULT,
+            null,
         ],
         'apply-saved-missing' => [
             <<<'SCSS'
@@ -301,9 +262,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() expects required argument '$mixin'.
             RESULT,
-            <<<'RESULT'
-            meta.apply() expects required argument '$mixin'.
-            RESULT,
+            null,
         ],
         'apply-alias-invalid' => [
             <<<'SCSS'
@@ -313,9 +272,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got string.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got string.
-            RESULT,
+            null,
         ],
         'apply-exported-invalid' => [
             <<<'SCSS'
@@ -325,9 +282,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             meta.apply() $mixin expects a mixin reference, got bool.
             RESULT,
-            <<<'RESULT'
-            meta.apply() $mixin expects a mixin reference, got bool.
-            RESULT,
+            null,
         ],
         'apply-conflict-priority' => [
             <<<'SCSS'
@@ -434,9 +389,7 @@ describe('Meta apply reference validation', function () {
             <<<'RESULT'
             Argument $mixin was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $mixin was passed both by position and by name.
-            RESULT,
+            null,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

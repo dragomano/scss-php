@@ -8,6 +8,7 @@ use Bugo\SCSS\Exceptions\InvalidCssValueException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 use Tests\Support\MemoryLoader;
 
 describe('Keyword argument names', function () {
@@ -15,14 +16,12 @@ describe('Keyword argument names', function () {
         string $source,
         array $files,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ), loader: new MemoryLoader($files, '/'));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -39,7 +38,7 @@ describe('Keyword argument names', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'keyword-names-fixed-quoted-some_name' => [
             '@use "sass:meta"; @function f($some-name:9){@return $some-name;} .a{v:meta.inspect(f(("some_name":2)...));}',
             [],
@@ -74,7 +73,7 @@ describe('Keyword argument names', function () {
             [],
             UnknownParameterException::class,
             'No parameter named $some_name.',
-            'No parameter named $some_name.',
+            null,
         ],
         'keyword-names-rest-unquoted-some_name' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));} .a{v:meta.inspect(f((some_name:2)...));}',
@@ -169,7 +168,7 @@ describe('Keyword argument names', function () {
             [],
             UnknownParameterException::class,
             'No parameter named $1.',
-            'No parameter named $1.',
+            null,
         ],
         'keyword-names-rest-quoted-1' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));} .a{v:meta.inspect(f(("1":2)...));}',
@@ -198,7 +197,7 @@ describe('Keyword argument names', function () {
             [],
             UnknownParameterException::class,
             'No parameter named $01.',
-            'No parameter named $01.',
+            null,
         ],
         'keyword-names-rest-quoted-01' => [
             '@use "sass:meta"; @function f($some-name:9,$rest...){@return ($some-name,meta.keywords($rest));} .a{v:meta.inspect(f(("01":2)...));}',
@@ -256,7 +255,7 @@ describe('Keyword argument names', function () {
             [],
             UnknownParameterException::class,
             'No parameter named $some_name.',
-            'No parameter named $some_name.',
+            null,
         ],
         'keyword-names-user-explicit' => [
             '@function f($some_name){@return $some-name;} .a {v:f($some_name:2);}',
@@ -274,14 +273,14 @@ describe('Keyword argument names', function () {
             [],
             MissingArgumentException::class,
             'Missing argument $some-name.',
-            'Missing argument $some-name.',
+            null,
         ],
         'keyword-names-user-duplicate' => [
             '@function f($some-name){@return $some-name;} .a {v:f(1,(some_name:2)...);}',
             [],
             UnknownParameterException::class,
             'No parameter named $some_name.',
-            'No parameter named $some_name.',
+            null,
         ],
         'keyword-names-mixed-rest' => [
             '@use "sass:meta"; @function f($some-name:9,$args...){@return ($some-name,meta.keywords($args));} .a {v:meta.inspect(f($some_name:1,(some_name:2)...));}',
@@ -332,7 +331,7 @@ describe('Keyword argument names', function () {
             [],
             MissingArgumentException::class,
             'Missing argument $start-at.',
-            'Missing argument $start-at.',
+            null,
         ],
         'keyword-names-saved-builtin-explicit' => [
             '@use "sass:meta"; @use "sass:string"; $f:meta.get-function(slice,$module:string); .a {v:meta.call($f,$string:abcd,$start_at:2);}',
@@ -350,7 +349,7 @@ describe('Keyword argument names', function () {
             [],
             MissingArgumentException::class,
             'Missing argument $start-at.',
-            'Missing argument $start-at.',
+            null,
         ],
         'keyword-names-mixin-rest' => [
             '@use "sass:meta"; @mixin f($some-name:9,$args...){v:meta.inspect(($some-name,meta.keywords($args)));} .a {@include f((some_name:2)...);}',
@@ -415,5 +414,5 @@ describe('Keyword argument names', function () {
             RESULT,
             '.a{v:9, (some_name: 2)}',
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

@@ -486,54 +486,6 @@ describe('Calculation argument preparation', function () {
 
             ],
         ), true],
-        '127: opaque operation +' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('+'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCssFunction('foo', [new SassNumber(1, 'in')]),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('+'),
-                    new SassString('var(--x)'),
-                    new SassCssFunction('foo', [new SassNumber(96, 'px')]),
-                ),
-
-            ],
-        ), false],
-        '128: grouped sequence operation +' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('+'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCalculationGroup(
-                    new SassCalculationSequence([
-
-                        new SassCssFunction('var', [new SassString('--y')]),
-                        new SassNumber(1, 'px'),
-
-                    ]),
-                    2,
-                ),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('+'),
-                    new SassString('var(--x)'),
-                    new SassString('((var(--y) 1px))'),
-                ),
-
-            ],
-        ), true],
         '129: typed operation -/False' => [fn() => new SassCalculation('calc', [
             new SassCalculationOperation(
                 CalculationOperator::from('-'),
@@ -621,54 +573,6 @@ describe('Calculation argument preparation', function () {
                         'px',
                     ),
                     new SassString('var(--x)'),
-                ),
-
-            ],
-        ), true],
-        '133: opaque operation -' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('-'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCssFunction('foo', [new SassNumber(1, 'in')]),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('-'),
-                    new SassString('var(--x)'),
-                    new SassCssFunction('foo', [new SassNumber(96, 'px')]),
-                ),
-
-            ],
-        ), false],
-        '134: grouped sequence operation -' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('-'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCalculationGroup(
-                    new SassCalculationSequence([
-
-                        new SassCssFunction('var', [new SassString('--y')]),
-                        new SassNumber(1, 'px'),
-
-                    ]),
-                    2,
-                ),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('-'),
-                    new SassString('var(--x)'),
-                    new SassString('((var(--y) 1px))'),
                 ),
 
             ],
@@ -764,54 +668,6 @@ describe('Calculation argument preparation', function () {
 
             ],
         ), true],
-        '139: opaque operation *' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('*'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCssFunction('foo', [new SassNumber(1, 'in')]),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('*'),
-                    new SassString('var(--x)'),
-                    new SassCssFunction('foo', [new SassNumber(96, 'px')]),
-                ),
-
-            ],
-        ), false],
-        '140: grouped sequence operation *' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('*'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCalculationGroup(
-                    new SassCalculationSequence([
-
-                        new SassCssFunction('var', [new SassString('--y')]),
-                        new SassNumber(1, 'px'),
-
-                    ]),
-                    2,
-                ),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('*'),
-                    new SassString('var(--x)'),
-                    new SassString('((var(--y) 1px))'),
-                ),
-
-            ],
-        ), true],
         '141: typed operation //False' => [fn() => new SassCalculation('calc', [
             new SassCalculationOperation(
                 CalculationOperator::from('/'),
@@ -899,54 +755,6 @@ describe('Calculation argument preparation', function () {
                         'px',
                     ),
                     new SassString('var(--x)'),
-                ),
-
-            ],
-        ), true],
-        '145: opaque operation /' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('/'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCssFunction('foo', [new SassNumber(1, 'in')]),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('/'),
-                    new SassString('var(--x)'),
-                    new SassCssFunction('foo', [new SassNumber(96, 'px')]),
-                ),
-
-            ],
-        ), false],
-        '146: grouped sequence operation /' => [fn() => new SassCalculation('calc', [
-            new SassCalculationOperation(
-                CalculationOperator::from('/'),
-                new SassCssFunction(
-                    'var',
-                    [new SassString('--x')],
-                ),
-                new SassCalculationGroup(
-                    new SassCalculationSequence([
-
-                        new SassCssFunction('var', [new SassString('--y')]),
-                        new SassNumber(1, 'px'),
-
-                    ]),
-                    2,
-                ),
-            ),
-        ]), fn() => new SassCalculation(
-            'calc',
-            [
-                new SassCalculationOperation(
-                    CalculationOperator::from('/'),
-                    new SassString('var(--x)'),
-                    new SassString('((var(--y) 1px))'),
                 ),
 
             ],

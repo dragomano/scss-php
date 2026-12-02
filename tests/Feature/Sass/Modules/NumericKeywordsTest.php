@@ -6,19 +6,18 @@ use Bugo\SCSS\Compiler;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 
 describe('Numeric string keyword names', function () {
     it('preserves numeric names through direct calls and rest forwarding', function (
         string $source,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -38,7 +37,7 @@ describe('Numeric string keyword names', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'numeric-fixed-zero' => [
             <<<'SCSS'
             @use "sass:meta"; @use "sass:map"; @use "sass:list"; @function f($value:0) { @return ok; } .audit { value:f(("0":null)...); }
@@ -59,9 +58,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.
-            RESULT,
+            null,
         ],
         'numeric-fixed-negative' => [
             <<<'SCSS'
@@ -71,9 +68,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $-1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $-1.
-            RESULT,
+            null,
         ],
         'numeric-fixed-leading-zero' => [
             <<<'SCSS'
@@ -83,9 +78,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $01.
             RESULT,
-            <<<'RESULT'
-            No parameter named $01.
-            RESULT,
+            null,
         ],
         'numeric-fixed-decimal' => [
             <<<'SCSS'
@@ -95,9 +88,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $1.0.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.0.
-            RESULT,
+            null,
         ],
         'numeric-fixed-empty' => [
             <<<'SCSS'
@@ -107,9 +98,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $.
             RESULT,
-            <<<'RESULT'
-            No parameter named $.
-            RESULT,
+            null,
         ],
         'numeric-fixed-large' => [
             <<<'SCSS'
@@ -119,9 +108,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $9223372036854775808.
             RESULT,
-            <<<'RESULT'
-            No parameter named $9223372036854775808.
-            RESULT,
+            null,
         ],
         'numeric-fixed-mixin' => [
             <<<'SCSS'
@@ -131,9 +118,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.
-            RESULT,
+            null,
         ],
         'numeric-fixed-saved-mixin' => [
             <<<'SCSS'
@@ -143,9 +128,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.
-            RESULT,
+            null,
         ],
         'numeric-fixed-content' => [
             <<<'SCSS'
@@ -155,9 +138,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.
-            RESULT,
+            null,
         ],
         'numeric-fixed-order' => [
             <<<'SCSS'
@@ -167,9 +148,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameters named $2, $-1 or $01.
             RESULT,
-            <<<'RESULT'
-            No parameters named $2, $-1 or $01.
-            RESULT,
+            null,
         ],
         'numeric-rest-function' => [
             <<<'SCSS'
@@ -305,9 +284,7 @@ describe('Numeric string keyword names', function () {
             <<<'RESULT'
             No parameter named $1.
             RESULT,
-            <<<'RESULT'
-            No parameter named $1.
-            RESULT,
+            null,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

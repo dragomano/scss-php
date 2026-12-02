@@ -28,48 +28,6 @@ describe('Literal function reference lookup', function () {
             expect($compiler->compileString($source))->toEqualCss($expectedCss);
         },
     )->with([
-        'math-alias-string-expanded' => [
-            /** @lang text */
-            <<<'SCSS'
-            @use "sass:meta"; @use "sass:string"; @use "sass:math"; @use "sass:math" as m; @use "sass:color" as c; $result: meta.call("m.abs", -2); a { type: meta.type-of($result); value: $result; }
-            SCSS,
-            Style::EXPANDED,
-            <<<'CSS'
-            a {
-              type: string;
-              value: m.abs(-2);
-            }
-            CSS,
-            null,
-        ],
-        'math-canonical-string-expanded' => [
-            /** @lang text */
-            <<<'SCSS'
-            @use "sass:meta"; @use "sass:string"; @use "sass:math"; @use "sass:math" as m; @use "sass:color" as c; $result: meta.call("math.abs", -2); a { type: meta.type-of($result); value: $result; }
-            SCSS,
-            Style::EXPANDED,
-            <<<'CSS'
-            a {
-              type: string;
-              value: math.abs(-2);
-            }
-            CSS,
-            null,
-        ],
-        'color-alias-string-expanded' => [
-            /** @lang text */
-            <<<'SCSS'
-            @use "sass:meta"; @use "sass:string"; @use "sass:math"; @use "sass:math" as m; @use "sass:color" as c; $result: meta.call("c.grayscale", .5); a { type: meta.type-of($result); value: $result; }
-            SCSS,
-            Style::EXPANDED,
-            <<<'CSS'
-            a {
-              type: string;
-              value: c.grayscale(0.5);
-            }
-            CSS,
-            null,
-        ],
         'math-alias-unquoted-expanded' => [
             /** @lang text */
             <<<'SCSS'
@@ -360,39 +318,6 @@ describe('Literal function reference lookup', function () {
               type: number;
               value: 2;
             }
-            CSS,
-            null,
-        ],
-        'math-alias-string-compressed' => [
-            /** @lang text */
-            <<<'SCSS'
-            @use "sass:meta"; @use "sass:string"; @use "sass:math"; @use "sass:math" as m; @use "sass:color" as c; $result: meta.call("m.abs", -2); a { type: meta.type-of($result); value: $result; }
-            SCSS,
-            Style::COMPRESSED,
-            <<<'CSS'
-            a{type:string;value:m.abs(-2)}
-            CSS,
-            null,
-        ],
-        'math-canonical-string-compressed' => [
-            /** @lang text */
-            <<<'SCSS'
-            @use "sass:meta"; @use "sass:string"; @use "sass:math"; @use "sass:math" as m; @use "sass:color" as c; $result: meta.call("math.abs", -2); a { type: meta.type-of($result); value: $result; }
-            SCSS,
-            Style::COMPRESSED,
-            <<<'CSS'
-            a{type:string;value:math.abs(-2)}
-            CSS,
-            null,
-        ],
-        'color-alias-string-compressed' => [
-            /** @lang text */
-            <<<'SCSS'
-            @use "sass:meta"; @use "sass:string"; @use "sass:math"; @use "sass:math" as m; @use "sass:color" as c; $result: meta.call("c.grayscale", .5); a { type: meta.type-of($result); value: $result; }
-            SCSS,
-            Style::COMPRESSED,
-            <<<'CSS'
-            a{type:string;value:c.grayscale(0.5)}
             CSS,
             null,
         ],

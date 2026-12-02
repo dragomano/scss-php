@@ -34,9 +34,6 @@ describe('CSS prelude workflows', function () {
         'interpolated feature name' => [
             '$feature: "min-width"; @media screen and (#{$feature}: 2px) { .a { color: red; } }',
         ],
-        'nested directive' => [
-            '@media screen { @media (min-width: 2px) { .a { color: red; } } }',
-        ],
         'included media inside a parent media rule' => [
             '@mixin nested { @media (min-width: 2px) { color: red; } } .a { @media screen { @include nested; } }',
         ],

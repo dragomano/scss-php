@@ -654,20 +654,6 @@ describe('Builtin mixin imports', function () {
             null,
             '.a{owned:12}',
         ],
-        'mixin-imports-legacy-type-error-compressed' => [
-            '@use "sass:meta"; @use "sass:map"; @import "fw"; $paint: meta.get-mixin("paint"); .a { @include m-apply(1); }',
-            ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/theme.scss' => '.theme { color: red; }', '/wrapper.scss' => '@use "fw" as *; $paint: get-mixin("paint"); @mixin wrap($x) { @include m-apply($paint, $x); }', '/direct.scss' => '@use "sass:meta" as *; @mixin paint($x) { value: $x; } $paint: get-mixin("paint"); @mixin wrap($x) { @include apply($paint, $x); }', '/plain.scss' => '$plain: 1;', '/uses-only.scss' => '@use "fw" as *;', '/pre.scss' => '@forward "fw" as pre-*;'],
-            Style::COMPRESSED,
-            InvalidArgumentTypeException::class,
-            'meta.apply() $mixin expects a mixin reference, got number.',
-        ],
-        'mixin-imports-legacy-missing-before-args-compressed' => [
-            '@use "sass:meta"; @use "sass:map"; @import "fw"; $paint: meta.get-mixin("paint"); .a { @include missing($missing); }',
-            ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/theme.scss' => '.theme { color: red; }', '/wrapper.scss' => '@use "fw" as *; $paint: get-mixin("paint"); @mixin wrap($x) { @include m-apply($paint, $x); }', '/direct.scss' => '@use "sass:meta" as *; @mixin paint($x) { value: $x; } $paint: get-mixin("paint"); @mixin wrap($x) { @include apply($paint, $x); }', '/plain.scss' => '$plain: 1;', '/uses-only.scss' => '@use "fw" as *;', '/pre.scss' => '@forward "fw" as pre-*;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined mixin: missing',
-        ],
         'mixin-imports-legacy-function-namespace-compressed' => [
             '@use "sass:meta"; @use "sass:map"; @import "fw"; $paint: meta.get-mixin("paint"); @function m-apply() { @return 13; } .a { fn: m-apply(); @include m-apply($paint, 14); }',
             ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/theme.scss' => '.theme { color: red; }', '/wrapper.scss' => '@use "fw" as *; $paint: get-mixin("paint"); @mixin wrap($x) { @include m-apply($paint, $x); }', '/direct.scss' => '@use "sass:meta" as *; @mixin paint($x) { value: $x; } $paint: get-mixin("paint"); @mixin wrap($x) { @include apply($paint, $x); }', '/plain.scss' => '$plain: 1;', '/uses-only.scss' => '@use "fw" as *;', '/pre.scss' => '@forward "fw" as pre-*;'],
@@ -703,13 +689,6 @@ describe('Builtin mixin imports', function () {
             null,
             '.a{no:false;yes:true}',
         ],
-        'mixin-imports-hidden-call-compressed' => [
-            '@use "sass:meta"; @use "sass:map"; @use "hidden" as *; .a { @include m-apply($missing); }',
-            ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/theme.scss' => '.theme { color: red; }', '/wrapper.scss' => '@use "fw" as *; $paint: get-mixin("paint"); @mixin wrap($x) { @include m-apply($paint, $x); }', '/direct.scss' => '@use "sass:meta" as *; @mixin paint($x) { value: $x; } $paint: get-mixin("paint"); @mixin wrap($x) { @include apply($paint, $x); }', '/plain.scss' => '$plain: 1;', '/uses-only.scss' => '@use "fw" as *;', '/pre.scss' => '@forward "fw" as pre-*;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined mixin: m-apply',
-        ],
         'mixin-imports-not-reexported-compressed' => [
             '@use "sass:meta"; @use "sass:map"; @use "uses-only" as u; .a { no: meta.mixin-exists("m-apply", "u"); key: map.has-key(meta.module-mixins("u"), "m-apply"); }',
             ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/theme.scss' => '.theme { color: red; }', '/wrapper.scss' => '@use "fw" as *; $paint: get-mixin("paint"); @mixin wrap($x) { @include m-apply($paint, $x); }', '/direct.scss' => '@use "sass:meta" as *; @mixin paint($x) { value: $x; } $paint: get-mixin("paint"); @mixin wrap($x) { @include apply($paint, $x); }', '/plain.scss' => '$plain: 1;', '/uses-only.scss' => '@use "fw" as *;', '/pre.scss' => '@forward "fw" as pre-*;'],
@@ -737,13 +716,6 @@ describe('Builtin mixin imports', function () {
             Style::COMPRESSED,
             null,
             '.a{value:21}',
-        ],
-        'mixin-imports-unrelated-import-does-not-import-old-forwards-compressed' => [
-            '@use "sass:meta"; @use "sass:map"; @forward "fw"; @import "plain"; .a { @include m-apply($missing); }',
-            ['/fw.scss' => '@forward "sass:meta" as m-* show m-apply, m-load-css; @mixin paint($x: 3) { value: $x; @content; }', '/outer.scss' => '@forward "fw" as out-* show out-m-apply, out-m-load-css, out-paint;', '/hidden.scss' => '@forward "fw" hide m-apply;', '/theme.scss' => '.theme { color: red; }', '/wrapper.scss' => '@use "fw" as *; $paint: get-mixin("paint"); @mixin wrap($x) { @include m-apply($paint, $x); }', '/direct.scss' => '@use "sass:meta" as *; @mixin paint($x) { value: $x; } $paint: get-mixin("paint"); @mixin wrap($x) { @include apply($paint, $x); }', '/plain.scss' => '$plain: 1;', '/uses-only.scss' => '@use "fw" as *;', '/pre.scss' => '@forward "fw" as pre-*;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined mixin: m-apply',
         ],
         'mixin-imports-nested-import-compressed' => [
             '@use "sass:meta"; @use "sass:map"; @import "nested"; $p: meta.get-mixin("paint"); .a { @include m-apply($p, 22); }',

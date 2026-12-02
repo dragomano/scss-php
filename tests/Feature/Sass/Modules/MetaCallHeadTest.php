@@ -9,17 +9,16 @@ use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 
 describe('Meta call head workflow', function () {
     it('validates the head and preserves compiler reuse after errors', function (
         string $source,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(style: $style));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -36,7 +35,7 @@ describe('Meta call head workflow', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'call-head-null' => [
             <<<'SCSS'
             @use "sass:meta"; @mixin m {} .audit { value:meta.call(null); }
@@ -57,9 +56,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got null.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got null.
-            RESULT,
+            null,
         ],
         'call-head-false' => [
             <<<'SCSS'
@@ -69,9 +66,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got bool.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got bool.
-            RESULT,
+            null,
         ],
         'call-head-false-named' => [
             <<<'SCSS'
@@ -81,9 +76,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got bool.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got bool.
-            RESULT,
+            null,
         ],
         'call-head-number' => [
             <<<'SCSS'
@@ -93,9 +86,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got number.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got number.
-            RESULT,
+            null,
         ],
         'call-head-number-named' => [
             <<<'SCSS'
@@ -105,9 +96,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got number.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got number.
-            RESULT,
+            null,
         ],
         'call-head-empty-list' => [
             <<<'SCSS'
@@ -117,9 +106,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got list.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got list.
-            RESULT,
+            null,
         ],
         'call-head-empty-list-named' => [
             <<<'SCSS'
@@ -129,9 +116,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got list.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got list.
-            RESULT,
+            null,
         ],
         'call-head-list' => [
             <<<'SCSS'
@@ -141,9 +126,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got list.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got list.
-            RESULT,
+            null,
         ],
         'call-head-list-named' => [
             <<<'SCSS'
@@ -153,9 +136,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got list.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got list.
-            RESULT,
+            null,
         ],
         'call-head-map' => [
             <<<'SCSS'
@@ -165,9 +146,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got map.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got map.
-            RESULT,
+            null,
         ],
         'call-head-map-named' => [
             <<<'SCSS'
@@ -177,9 +156,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got map.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got map.
-            RESULT,
+            null,
         ],
         'call-head-calculation' => [
             <<<'SCSS'
@@ -189,9 +166,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got calculation.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got calculation.
-            RESULT,
+            null,
         ],
         'call-head-calculation-named' => [
             <<<'SCSS'
@@ -201,9 +176,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got calculation.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got calculation.
-            RESULT,
+            null,
         ],
         'call-head-color' => [
             <<<'SCSS'
@@ -213,9 +186,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got color.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got color.
-            RESULT,
+            null,
         ],
         'call-head-color-named' => [
             <<<'SCSS'
@@ -225,9 +196,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got color.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got color.
-            RESULT,
+            null,
         ],
         'call-head-mixin' => [
             <<<'SCSS'
@@ -237,9 +206,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got mixin.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got mixin.
-            RESULT,
+            null,
         ],
         'call-head-mixin-named' => [
             <<<'SCSS'
@@ -249,9 +216,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got mixin.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got mixin.
-            RESULT,
+            null,
         ],
         'call-head-module' => [
             <<<'SCSS'
@@ -261,9 +226,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got module.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got module.
-            RESULT,
+            null,
         ],
         'call-head-module-named' => [
             <<<'SCSS'
@@ -273,9 +236,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got module.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got module.
-            RESULT,
+            null,
         ],
         'call-head-missing' => [
             <<<'SCSS'
@@ -297,9 +258,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             Missing argument $function.
             RESULT,
-            <<<'RESULT'
-            Missing argument $function.
-            RESULT,
+            null,
         ],
         'call-head-missing-numeric' => [
             <<<'SCSS'
@@ -309,9 +268,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             Missing argument $function.
             RESULT,
-            <<<'RESULT'
-            Missing argument $function.
-            RESULT,
+            null,
         ],
         'call-head-duplicate-null' => [
             <<<'SCSS'
@@ -333,9 +290,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             Argument $function was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $function was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'call-head-alias' => [
             <<<'SCSS'
@@ -345,9 +300,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got bool.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got bool.
-            RESULT,
+            null,
         ],
         'call-head-saved' => [
             <<<'SCSS'
@@ -357,9 +310,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got null.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got null.
-            RESULT,
+            null,
         ],
         'call-head-nested' => [
             <<<'SCSS'
@@ -369,9 +320,7 @@ describe('Meta call head workflow', function () {
             <<<'RESULT'
             meta.call() $function expects a function reference or string, got null.
             RESULT,
-            <<<'RESULT'
-            meta.call() $function expects a function reference or string, got null.
-            RESULT,
+            null,
         ],
         'call-head-raw-error' => [
             <<<'SCSS'
@@ -455,5 +404,5 @@ describe('Meta call head workflow', function () {
             .audit{value:unknown(7)}
             RESULT,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

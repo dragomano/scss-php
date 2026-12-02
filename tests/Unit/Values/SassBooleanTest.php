@@ -35,11 +35,4 @@ describe('SassBoolean', function () {
     it('true and false instances are distinct', function () {
         expect(SassBoolean::fromBool(true))->not->toBe(SassBoolean::fromBool(false));
     });
-
-    it('__toString() returns css representation', function () {
-        expect((new ValueSerializer())->serialize(SassBoolean::fromBool(true)))->toBe('true')
-            ->and((new ValueSerializer())->serialize(SassBoolean::fromBool(false)))->toBe(
-                'false',
-            );
-    });
 });

@@ -8,6 +8,7 @@ use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 use Tests\Support\MemoryLoader;
 
 describe('CSS and Sass round invocation boundaries', function () {
@@ -15,14 +16,12 @@ describe('CSS and Sass round invocation boundaries', function () {
         string $source,
         array $files,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ), loader: new MemoryLoader($files, '/'));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -39,7 +38,7 @@ describe('CSS and Sass round invocation boundaries', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'round-boundaries-saved-0' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f);}',
             [],
@@ -52,7 +51,7 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             MissingArgumentException::class,
             'Missing argument $number.',
-            'Missing argument $number.',
+            null,
         ],
         'round-boundaries-direct-3' => [
             '.a {v:round(1.5);}',
@@ -110,7 +109,7 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-direct-9' => [
             '.a {v:round(nearest,15px,10px);}',
@@ -128,35 +127,35 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-qualified-9' => [
             '@use "sass:math"; .a {v:math.round(nearest,15px,10px);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-direct-12' => [
             '.a {v:round(1,2,3,4);}',
             [],
             TooManyArgumentsException::class,
             'Only 3 arguments allowed, but 4 were passed.',
-            'Only 3 arguments allowed, but 4 were passed.',
+            null,
         ],
         'round-boundaries-saved-12' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f,1,2,3,4);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 4 were passed.',
-            'Only 1 argument allowed, but 4 were passed.',
+            null,
         ],
         'round-boundaries-qualified-12' => [
             '@use "sass:math"; .a {v:math.round(1,2,3,4);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 4 were passed.',
-            'Only 1 argument allowed, but 4 were passed.',
+            null,
         ],
         'round-boundaries-direct-15' => [
             '.a {v:round(var(--size));}',
@@ -185,14 +184,14 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-qualified-18' => [
             '@use "sass:math"; .a {v:math.round(var(--size),10px);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-direct-21' => [
             '.a {v:round(nearest,var(--size),var(--step));}',
@@ -210,14 +209,14 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-qualified-21' => [
             '@use "sass:math"; .a {v:math.round(nearest,var(--size),var(--step));}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-direct-24' => [
             '.a {v:round(15px,var(--step));}',
@@ -235,14 +234,14 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-qualified-24' => [
             '@use "sass:math"; .a {v:math.round(15px,var(--step));}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-direct-27' => [
             '.a {v:round(1,$number:2);}',
@@ -256,14 +255,14 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             DuplicateArgumentException::class,
             'Argument $number was passed both by position and by name.',
-            'Argument $number was passed both by position and by name.',
+            null,
         ],
         'round-boundaries-qualified-27' => [
             '@use "sass:math"; .a {v:math.round(1,$number:2);}',
             [],
             DuplicateArgumentException::class,
             'Argument $number was passed both by position and by name.',
-            'Argument $number was passed both by position and by name.',
+            null,
         ],
         'round-boundaries-direct-30' => [
             '.a {v:round($number:1.5);}',
@@ -303,119 +302,119 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             DuplicateArgumentException::class,
             'Argument $number was passed both by position and by name.',
-            'Argument $number was passed both by position and by name.',
+            null,
         ],
         'round-boundaries-saved-33' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f,1,2,$number:3);}',
             [],
             DuplicateArgumentException::class,
             'Argument $number was passed both by position and by name.',
-            'Argument $number was passed both by position and by name.',
+            null,
         ],
         'round-boundaries-qualified-33' => [
             '@use "sass:math"; .a {v:math.round(1,2,$number:3);}',
             [],
             DuplicateArgumentException::class,
             'Argument $number was passed both by position and by name.',
-            'Argument $number was passed both by position and by name.',
+            null,
         ],
         'round-boundaries-direct-36' => [
             '.a {v:round(1,2,3,$extra:false);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 positional argument allowed, but 3 were passed.',
-            'Only 1 positional argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-saved-36' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f,1,2,3,$extra:false);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 positional argument allowed, but 3 were passed.',
-            'Only 1 positional argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-qualified-36' => [
             '@use "sass:math"; .a {v:math.round(1,2,3,$extra:false);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 positional argument allowed, but 3 were passed.',
-            'Only 1 positional argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-direct-42' => [
             '.a {v:round(false,2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-saved-42' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f,false,2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-qualified-42' => [
             '@use "sass:math"; .a {v:math.round(false,2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-direct-45' => [
             '.a {v:round("foo",2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-saved-45' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f,"foo",2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-qualified-45' => [
             '@use "sass:math"; .a {v:math.round("foo",2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-saved-48' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f,1,2,3);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-qualified-48' => [
             '@use "sass:math"; .a {v:math.round(1,2,3);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-direct-51' => [
             '.a {v:round((a:1),2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-saved-51' => [
             '@use "sass:meta"; $f:meta.get-function("round"); .a {v:meta.call($f,(a:1),2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-qualified-51' => [
             '@use "sass:math"; .a {v:math.round((a:1),2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-uppercase' => [
             '.a {v:ROUND(var(--size),var(--step));}',
@@ -444,21 +443,21 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-alias' => [
             '@use "sass:meta"; @use "sass:math" as numbers; $f:meta.get-function("round",$module:numbers); .a {v:meta.call($f,15px,10px);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-export' => [
             '@use "sass:meta"; @use "sass:math"; @use "sass:map"; $f:map.get(meta.module-functions("math"),"round"); .a {v:meta.call($f,15px,10px);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-shadow' => [
             '@use "sass:meta"; @function round($first,$second){@return $first+$second;} .a {v:round(1,2); s:meta.call(meta.get-function("round"),3,4);}',
@@ -477,14 +476,14 @@ describe('CSS and Sass round invocation boundaries', function () {
             ['/forwarded.scss' => '@forward "sass:math" as n-*;'],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-star' => [
             '@use "sass:meta"; @use "sass:math" as *; .a {v:meta.call(meta.get-function("round"),1,2);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-nested' => [
             '.a {v:calc(round(var(--size),var(--step)) + 1px);}',
@@ -535,7 +534,7 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-shape-4' => [
             '.a {v:round(env(safe-area-inset-top),2);}',
@@ -553,28 +552,28 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-shape-7' => [
             '.a {v:round(1,false);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 2 were passed.',
-            'Only 1 argument allowed, but 2 were passed.',
+            null,
         ],
         'round-boundaries-shape-8' => [
             '.a {v:round(nearest,1,false);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 3 were passed.',
-            'Only 1 argument allowed, but 3 were passed.',
+            null,
         ],
         'round-boundaries-shape-9' => [
             '.a {v:round(false,1,2,3);}',
             [],
             TooManyArgumentsException::class,
             'Only 1 argument allowed, but 4 were passed.',
-            'Only 1 argument allowed, but 4 were passed.',
+            null,
         ],
         'round-boundaries-shape-10' => [
             '.a {v:round(var(--bundle));}',
@@ -603,7 +602,7 @@ describe('CSS and Sass round invocation boundaries', function () {
             [],
             DuplicateArgumentException::class,
             'Argument $number was passed both by position and by name.',
-            'Argument $number was passed both by position and by name.',
+            null,
         ],
         'round-boundaries-locked' => [
             '@use "sass:meta"; @use "sass:math"; @function round($a,$b){@return $a+$b;} $f:meta.get-function("round"); @function round($a){@return $a*10;} .a {locked:meta.call($f,1,2); current:round(3); builtin:math.round(1.5);}',
@@ -629,5 +628,5 @@ describe('CSS and Sass round invocation boundaries', function () {
             RESULT,
             '.a{v:round(1, 2, 3, 4)}',
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

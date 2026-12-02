@@ -387,26 +387,12 @@ describe('Forwarded module variable exports', function () {
             null,
             '.a{v:3}.outer{v:3}',
         ],
-        'forwarded-variable-exports-callable-default-compressed' => [
-            '@use "wrap"; .outer{v:wrap.$value;}',
-            ['/wrap.scss' => '@forward "inner"; @mixin write{$value:$missing !global !default;} @include write;', '/inner.scss' => '$value:7;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined variable: $missing',
-        ],
         'forwarded-variable-exports-callable-write-compressed' => [
             '@use "wrap"; .outer{v:wrap.$value;}',
             ['/wrap.scss' => '@forward "inner"; @mixin write{$value:3 !global;} @include write;', '/inner.scss' => '$value:7;'],
             Style::COMPRESSED,
             null,
             '.outer{v:3}',
-        ],
-        'forwarded-variable-exports-local-function-compressed' => [
-            '@use "wrap"; .outer{v:wrap.$value;}',
-            ['/wrap.scss' => '@forward "inner"; @function read(){@return $value;} .a{v:read();}', '/inner.scss' => '$value:7;'],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined variable: $value',
         ],
         'forwarded-variable-exports-namespace-compressed' => [
             '@use "wrap"; .a{v:wrap.$value;}',

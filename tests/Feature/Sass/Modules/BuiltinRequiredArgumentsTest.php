@@ -7,6 +7,7 @@ use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 use Tests\Support\MemoryLoader;
 
 describe('Builtin required parameter workflow', function () {
@@ -14,15 +15,13 @@ describe('Builtin required parameter workflow', function () {
         string $source,
         array $files,
         string|array|null $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ), loader: new MemoryLoader($files, '/'));
 
-        $expected  = $style === Style::EXPANDED ? $expanded : $compressed;
         $exception = is_array($exception) ? ($exception[$style->name] ?? null) : $exception;
 
         if ($exception !== null) {
@@ -40,7 +39,7 @@ describe('Builtin required parameter workflow', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'builtin-required-math-abs-missing' => [
             <<<'SCSS'
             @use "sass:meta"; @use "sass:math"; .audit { value:math.abs(); }
@@ -63,9 +62,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $number.
             RESULT,
-            <<<'RESULT'
-            Missing argument $number.
-            RESULT,
+            null,
         ],
         'builtin-required-math-pow-missing' => [
             <<<'SCSS'
@@ -76,9 +73,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $exponent.
             RESULT,
-            <<<'RESULT'
-            Missing argument $exponent.
-            RESULT,
+            null,
         ],
         'builtin-required-math-pow-unknown' => [
             <<<'SCSS'
@@ -89,9 +84,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $exponent.
             RESULT,
-            <<<'RESULT'
-            Missing argument $exponent.
-            RESULT,
+            null,
         ],
         'builtin-required-string-length-missing' => [
             <<<'SCSS'
@@ -102,9 +95,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $string.
             RESULT,
-            <<<'RESULT'
-            Missing argument $string.
-            RESULT,
+            null,
         ],
         'builtin-required-string-length-unknown' => [
             <<<'SCSS'
@@ -115,9 +106,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $string.
             RESULT,
-            <<<'RESULT'
-            Missing argument $string.
-            RESULT,
+            null,
         ],
         'builtin-required-string-insert-missing' => [
             <<<'SCSS'
@@ -128,9 +117,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $index.
             RESULT,
-            <<<'RESULT'
-            Missing argument $index.
-            RESULT,
+            null,
         ],
         'builtin-required-string-insert-unknown' => [
             <<<'SCSS'
@@ -141,9 +128,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $index.
             RESULT,
-            <<<'RESULT'
-            Missing argument $index.
-            RESULT,
+            null,
         ],
         'builtin-required-string-slice-missing' => [
             <<<'SCSS'
@@ -154,9 +139,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $start-at.
             RESULT,
-            <<<'RESULT'
-            Missing argument $start-at.
-            RESULT,
+            null,
         ],
         'builtin-required-string-slice-unknown' => [
             <<<'SCSS'
@@ -167,9 +150,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $start-at.
             RESULT,
-            <<<'RESULT'
-            Missing argument $start-at.
-            RESULT,
+            null,
         ],
         'builtin-required-string-split-missing' => [
             <<<'SCSS'
@@ -180,9 +161,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $separator.
             RESULT,
-            <<<'RESULT'
-            Missing argument $separator.
-            RESULT,
+            null,
         ],
         'builtin-required-string-split-unknown' => [
             <<<'SCSS'
@@ -193,9 +172,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $separator.
             RESULT,
-            <<<'RESULT'
-            Missing argument $separator.
-            RESULT,
+            null,
         ],
         'builtin-required-list-length-missing' => [
             <<<'SCSS'
@@ -206,9 +183,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $list.
             RESULT,
-            <<<'RESULT'
-            Missing argument $list.
-            RESULT,
+            null,
         ],
         'builtin-required-list-length-unknown' => [
             <<<'SCSS'
@@ -219,9 +194,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $list.
             RESULT,
-            <<<'RESULT'
-            Missing argument $list.
-            RESULT,
+            null,
         ],
         'builtin-required-list-append-missing' => [
             <<<'SCSS'
@@ -232,9 +205,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $val.
             RESULT,
-            <<<'RESULT'
-            Missing argument $val.
-            RESULT,
+            null,
         ],
         'builtin-required-list-append-unknown' => [
             <<<'SCSS'
@@ -245,9 +216,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $val.
             RESULT,
-            <<<'RESULT'
-            Missing argument $val.
-            RESULT,
+            null,
         ],
         'builtin-required-list-join-missing' => [
             <<<'SCSS'
@@ -258,9 +227,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $list2.
             RESULT,
-            <<<'RESULT'
-            Missing argument $list2.
-            RESULT,
+            null,
         ],
         'builtin-required-list-join-unknown' => [
             <<<'SCSS'
@@ -271,9 +238,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $list2.
             RESULT,
-            <<<'RESULT'
-            Missing argument $list2.
-            RESULT,
+            null,
         ],
         'builtin-required-map-keys-missing' => [
             <<<'SCSS'
@@ -284,9 +249,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $map.
             RESULT,
-            <<<'RESULT'
-            Missing argument $map.
-            RESULT,
+            null,
         ],
         'builtin-required-map-keys-unknown' => [
             <<<'SCSS'
@@ -297,9 +260,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $map.
             RESULT,
-            <<<'RESULT'
-            Missing argument $map.
-            RESULT,
+            null,
         ],
         'builtin-required-map-get-missing' => [
             <<<'SCSS'
@@ -310,9 +271,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $key.
             RESULT,
-            <<<'RESULT'
-            Missing argument $key.
-            RESULT,
+            null,
         ],
         'builtin-required-map-get-unknown' => [
             <<<'SCSS'
@@ -323,9 +282,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $key.
             RESULT,
-            <<<'RESULT'
-            Missing argument $key.
-            RESULT,
+            null,
         ],
         'builtin-required-map-deep-remove-missing' => [
             <<<'SCSS'
@@ -336,9 +293,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $key.
             RESULT,
-            <<<'RESULT'
-            Missing argument $key.
-            RESULT,
+            null,
         ],
         'builtin-required-map-deep-remove-unknown' => [
             <<<'SCSS'
@@ -349,9 +304,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $key.
             RESULT,
-            <<<'RESULT'
-            Missing argument $key.
-            RESULT,
+            null,
         ],
         'builtin-required-map-remove-missing' => [
             <<<'SCSS'
@@ -362,9 +315,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $map.
             RESULT,
-            <<<'RESULT'
-            Missing argument $map.
-            RESULT,
+            null,
         ],
         'builtin-required-map-remove-unknown' => [
             <<<'SCSS'
@@ -375,9 +326,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $map.
             RESULT,
-            <<<'RESULT'
-            Missing argument $map.
-            RESULT,
+            null,
         ],
         'builtin-required-selector-parse-missing' => [
             <<<'SCSS'
@@ -388,9 +337,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $selector.
             RESULT,
-            <<<'RESULT'
-            Missing argument $selector.
-            RESULT,
+            null,
         ],
         'builtin-required-selector-parse-unknown' => [
             <<<'SCSS'
@@ -401,9 +348,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $selector.
             RESULT,
-            <<<'RESULT'
-            Missing argument $selector.
-            RESULT,
+            null,
         ],
         'builtin-required-selector-extend-missing' => [
             <<<'SCSS'
@@ -414,9 +359,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $extender.
             RESULT,
-            <<<'RESULT'
-            Missing argument $extender.
-            RESULT,
+            null,
         ],
         'builtin-required-selector-extend-unknown' => [
             <<<'SCSS'
@@ -427,9 +370,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $extender.
             RESULT,
-            <<<'RESULT'
-            Missing argument $extender.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-inspect-missing' => [
             <<<'SCSS'
@@ -440,9 +381,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-inspect-unknown' => [
             <<<'SCSS'
@@ -453,9 +392,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-get-function-missing' => [
             <<<'SCSS'
@@ -466,9 +403,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $name.
             RESULT,
-            <<<'RESULT'
-            Missing argument $name.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-get-function-unknown' => [
             <<<'SCSS'
@@ -479,9 +414,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $name.
             RESULT,
-            <<<'RESULT'
-            Missing argument $name.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-function-exists-missing' => [
             <<<'SCSS'
@@ -492,9 +425,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $name.
             RESULT,
-            <<<'RESULT'
-            Missing argument $name.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-function-exists-unknown' => [
             <<<'SCSS'
@@ -505,9 +436,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $name.
             RESULT,
-            <<<'RESULT'
-            Missing argument $name.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-variable-exists-missing' => [
             <<<'SCSS'
@@ -518,9 +447,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $name.
             RESULT,
-            <<<'RESULT'
-            Missing argument $name.
-            RESULT,
+            null,
         ],
         'builtin-required-meta-variable-exists-unknown' => [
             <<<'SCSS'
@@ -531,9 +458,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $name.
             RESULT,
-            <<<'RESULT'
-            Missing argument $name.
-            RESULT,
+            null,
         ],
         'builtin-required-missing-before-late-duplicate' => [
             <<<'SCSS'
@@ -557,9 +482,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $string.
             RESULT,
-            <<<'RESULT'
-            Missing argument $string.
-            RESULT,
+            null,
         ],
         'builtin-required-early-missing-late-conflict' => [
             <<<'SCSS'
@@ -570,9 +493,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $string.
             RESULT,
-            <<<'RESULT'
-            Missing argument $string.
-            RESULT,
+            null,
         ],
         'builtin-required-map-deep-remove-no-key' => [
             <<<'SCSS'
@@ -583,9 +504,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $key.
             RESULT,
-            <<<'RESULT'
-            Missing argument $key.
-            RESULT,
+            null,
         ],
         'builtin-required-rest-controls' => [
             <<<'SCSS'
@@ -664,9 +583,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $exponent.
             RESULT,
-            <<<'RESULT'
-            Missing argument $exponent.
-            RESULT,
+            null,
         ],
         'builtin-required-alias' => [
             <<<'SCSS'
@@ -677,9 +594,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $exponent.
             RESULT,
-            <<<'RESULT'
-            Missing argument $exponent.
-            RESULT,
+            null,
         ],
         'builtin-required-forwarded' => [
             <<<'SCSS'
@@ -690,9 +605,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $exponent.
             RESULT,
-            <<<'RESULT'
-            Missing argument $exponent.
-            RESULT,
+            null,
         ],
         'builtin-required-module-extension' => [
             <<<'SCSS'
@@ -791,9 +704,7 @@ describe('Builtin required parameter workflow', function () {
             <<<'RESULT'
             Missing argument $number.
             RESULT,
-            <<<'RESULT'
-            Missing argument $number.
-            RESULT,
+            null,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

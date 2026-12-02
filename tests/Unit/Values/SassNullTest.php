@@ -13,11 +13,7 @@ describe('SassNull', function () {
         expect($a)->toBe($b);
     });
 
-    it('toCss() returns "null"', function () {
-        expect((new ValueSerializer())->serialize(SassNull::instance()))->toBe('null');
-    });
-
-    it('__toString() returns "null"', function () {
+    it('serializes Sass null as the null keyword', function () {
         expect((new ValueSerializer())->serialize(SassNull::instance()))->toBe('null');
     });
 });

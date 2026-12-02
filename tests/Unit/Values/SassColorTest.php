@@ -26,12 +26,6 @@ describe('SassColor', function () {
         expect((new ValueSerializer())->serialize($color))->toBe('red');
     });
 
-    it('serializes its data through the output serializer', function () {
-        $color = (new ValueFactory())->fromAst(new ColorNode('blue'));
-
-        expect((new ValueSerializer())->serialize($color))->toBe('blue');
-    });
-
     it('lowercase six-digit hex is returned as-is', function () {
         $color = (new ValueFactory())->fromAst(new ColorNode('#aabbcc'));
 

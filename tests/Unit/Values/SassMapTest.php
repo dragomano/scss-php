@@ -29,12 +29,4 @@ describe('SassMap', function () {
 
         expect((new ValueSerializer())->serialize($map))->toBe('(a: 1, b: 2)');
     });
-
-    it('serializes its data through the output serializer', function () {
-        $map = new SassMap([
-            ['key' => new SassString('k'), 'value' => new SassString('v')],
-        ]);
-
-        expect((new ValueSerializer())->serialize($map))->toBe('(k: v)');
-    });
 });

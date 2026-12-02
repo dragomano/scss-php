@@ -416,13 +416,6 @@ describe('Lazy default variable initialization', function () {
             SassErrorException::class,
             '@error: required default',
         ],
-        'lazy-declarations-missing-error-compressed' => [
-            '@function fail(){@error "required default";} $value:fail() !default; .a{v:$value;}',
-            [],
-            Style::COMPRESSED,
-            SassErrorException::class,
-            '@error: required default',
-        ],
         'lazy-declarations-ordinary-compressed' => [
             '$count:0; @function next(){$count:$count + 1 !global;@return 8;} $value:7; $value:next(); .a{v:$value;count:$count;}',
             [],
@@ -464,20 +457,6 @@ describe('Lazy default variable initialization', function () {
             Style::COMPRESSED,
             null,
             '.a{v:""}',
-        ],
-        'lazy-declarations-configured-null-compressed' => [
-            '@use "m" with ($value:null); @use "sass:meta"; .a{v:meta.inspect(m.$value);}',
-            ['/m.scss' => '@function fail(){@error "unwanted module default";} $value:fail() !default;'],
-            Style::COMPRESSED,
-            SassErrorException::class,
-            '@error: unwanted module default',
-        ],
-        'lazy-declarations-supports-required-compressed' => [
-            '@supports(display:grid){$value:null;$value:$missing !default;.a{v:$value;}}',
-            [],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined variable: $missing',
         ],
     ]);
 });

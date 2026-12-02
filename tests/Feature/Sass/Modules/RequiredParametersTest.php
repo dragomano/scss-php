@@ -8,17 +8,16 @@ use Bugo\SCSS\Exceptions\DuplicateArgumentException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 
 describe('Required callable parameters', function () {
     it('validates parameters before defaults and preserves compiler reuse', function (
         string $source,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(style: $style));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -38,7 +37,7 @@ describe('Required callable parameters', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'required-function' => [
             <<<'SCSS'
             @use "sass:meta"; @function f($value) { @return ok; } .audit { value:f(); }
@@ -59,9 +58,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-function-spelling' => [
             <<<'SCSS'
@@ -71,9 +68,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $FoO_bar.
             RESULT,
-            <<<'RESULT'
-            Missing argument $FoO_bar.
-            RESULT,
+            null,
         ],
         'required-function-rest' => [
             <<<'SCSS'
@@ -83,9 +78,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-mixin' => [
             <<<'SCSS'
@@ -95,9 +88,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-mixin-reference' => [
             <<<'SCSS'
@@ -107,9 +98,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-mixin-captured' => [
             <<<'SCSS'
@@ -119,9 +108,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-mixin-spelling' => [
             <<<'SCSS'
@@ -131,9 +118,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $FoO_bar.
             RESULT,
-            <<<'RESULT'
-            Missing argument $FoO_bar.
-            RESULT,
+            null,
         ],
         'required-mixin-rest' => [
             <<<'SCSS'
@@ -143,9 +128,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-content' => [
             <<<'SCSS'
@@ -155,9 +138,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-content-empty' => [
             <<<'SCSS'
@@ -167,9 +148,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-content-captured' => [
             <<<'SCSS'
@@ -179,9 +158,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-content-spelling' => [
             <<<'SCSS'
@@ -191,9 +168,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $FoO_bar.
             RESULT,
-            <<<'RESULT'
-            Missing argument $FoO_bar.
-            RESULT,
+            null,
         ],
         'required-content-rest' => [
             <<<'SCSS'
@@ -203,9 +178,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-function-named-later' => [
             <<<'SCSS'
@@ -215,9 +188,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $first.
             RESULT,
-            <<<'RESULT'
-            Missing argument $first.
-            RESULT,
+            null,
         ],
         'required-mixin-named-later' => [
             <<<'SCSS'
@@ -227,9 +198,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $first.
             RESULT,
-            <<<'RESULT'
-            Missing argument $first.
-            RESULT,
+            null,
         ],
         'required-content-named-later' => [
             <<<'SCSS'
@@ -239,9 +208,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $first.
             RESULT,
-            <<<'RESULT'
-            Missing argument $first.
-            RESULT,
+            null,
         ],
         'required-mixin-body-priority' => [
             <<<'SCSS'
@@ -251,9 +218,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-content-body-priority' => [
             <<<'SCSS'
@@ -263,9 +228,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-function-body-priority' => [
             <<<'SCSS'
@@ -275,9 +238,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $value.
             RESULT,
-            <<<'RESULT'
-            Missing argument $value.
-            RESULT,
+            null,
         ],
         'required-mixin-raw-argument-error' => [
             <<<'SCSS'
@@ -299,9 +260,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $required.
             RESULT,
-            <<<'RESULT'
-            Missing argument $required.
-            RESULT,
+            null,
         ],
         'required-mixin-default-order' => [
             <<<'SCSS'
@@ -311,9 +270,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $required.
             RESULT,
-            <<<'RESULT'
-            Missing argument $required.
-            RESULT,
+            null,
         ],
         'required-content-default-order' => [
             <<<'SCSS'
@@ -323,9 +280,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Missing argument $required.
             RESULT,
-            <<<'RESULT'
-            Missing argument $required.
-            RESULT,
+            null,
         ],
         'required-valid-null' => [
             <<<'SCSS'
@@ -457,9 +412,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Argument $first was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $first was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'required-content-conflict-priority' => [
             <<<'SCSS'
@@ -469,9 +422,7 @@ describe('Required callable parameters', function () {
             <<<'RESULT'
             Argument $first was passed both by position and by name.
             RESULT,
-            <<<'RESULT'
-            Argument $first was passed both by position and by name.
-            RESULT,
+            null,
         ],
         'required-valid-default-later-bound' => [
             <<<'SCSS'
@@ -488,5 +439,5 @@ describe('Required callable parameters', function () {
             .audit{function:outer;mixin:outer}
             RESULT,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

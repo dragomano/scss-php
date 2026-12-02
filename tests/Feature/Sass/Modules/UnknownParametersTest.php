@@ -10,19 +10,18 @@ use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Style;
+use Tests\Support\CompilerStyleCases;
 
 describe('Unknown callable keyword parameters', function () {
     it('validates fixed signatures and preserves rest and compiler reuse', function (
         string $source,
         ?string $exception,
-        string $expanded,
-        string $compressed,
+        string $expected,
         Style $style,
     ) {
         $compiler = new Compiler(new CompilerOptions(
             style: $style,
         ));
-        $expected = $style === Style::EXPANDED ? $expanded : $compressed;
 
         if ($exception !== null) {
             expect(fn() => $compiler->compileString($source))->toThrow($exception, $expected);
@@ -42,7 +41,7 @@ describe('Unknown callable keyword parameters', function () {
         }
 
         expect($compiler->compileString($source))->toEqualCss($expected);
-    })->with([
+    })->with(CompilerStyleCases::expand([
         'unknown-function' => [
             <<<'SCSS'
             @use "sass:meta"; @function f($value:0) { @return ok; } .audit { value:f($extra:1); }
@@ -63,9 +62,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-function-zero' => [
             <<<'SCSS'
@@ -75,9 +72,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-mixin' => [
             <<<'SCSS'
@@ -87,9 +82,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-mixin-reference' => [
             <<<'SCSS'
@@ -99,9 +92,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-mixin-zero' => [
             <<<'SCSS'
@@ -111,9 +102,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-content' => [
             <<<'SCSS'
@@ -123,9 +112,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-content-empty' => [
             <<<'SCSS'
@@ -135,9 +122,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-content-zero' => [
             <<<'SCSS'
@@ -147,9 +132,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-two' => [
             <<<'SCSS'
@@ -159,9 +142,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameters named $second or $first.
             RESULT,
-            <<<'RESULT'
-            No parameters named $second or $first.
-            RESULT,
+            null,
         ],
         'unknown-three' => [
             <<<'SCSS'
@@ -171,9 +152,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameters named $third, $first or $second.
             RESULT,
-            <<<'RESULT'
-            No parameters named $third, $first or $second.
-            RESULT,
+            null,
         ],
         'unknown-spelling' => [
             <<<'SCSS'
@@ -183,9 +162,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $FoO-bar.
             RESULT,
-            <<<'RESULT'
-            No parameter named $FoO-bar.
-            RESULT,
+            null,
         ],
         'unknown-unicode' => [
             <<<'SCSS'
@@ -195,9 +172,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $имя-параметра.
             RESULT,
-            <<<'RESULT'
-            No parameter named $имя-параметра.
-            RESULT,
+            null,
         ],
         'unknown-map-spread' => [
             <<<'SCSS'
@@ -207,9 +182,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-map-spelling' => [
             <<<'SCSS'
@@ -219,9 +192,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $
             RESULT,
-            <<<'RESULT'
-            No parameter named $
-            RESULT,
+            null,
         ],
         'unknown-null' => [
             <<<'SCSS'
@@ -231,9 +202,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-false' => [
             <<<'SCSS'
@@ -243,9 +212,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-zero-value' => [
             <<<'SCSS'
@@ -255,9 +222,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-empty-value' => [
             <<<'SCSS'
@@ -267,9 +232,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-missing-priority' => [
             <<<'SCSS'
@@ -315,9 +278,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-mixin-body-priority' => [
             <<<'SCSS'
@@ -327,9 +288,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-content-body-priority' => [
             <<<'SCSS'
@@ -339,9 +298,7 @@ describe('Unknown callable keyword parameters', function () {
             <<<'RESULT'
             No parameter named $extra.
             RESULT,
-            <<<'RESULT'
-            No parameter named $extra.
-            RESULT,
+            null,
         ],
         'unknown-raw-error-priority' => [
             <<<'SCSS'
@@ -415,5 +372,5 @@ describe('Unknown callable keyword parameters', function () {
             .audit{value:ok}
             RESULT,
         ],
-    ])->with([Style::EXPANDED, Style::COMPRESSED]);
+    ]));
 });

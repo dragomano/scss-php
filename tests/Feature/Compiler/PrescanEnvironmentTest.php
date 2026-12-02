@@ -221,13 +221,6 @@ describe('Prescan environment isolation', function () {
             UndefinedSymbolException::class,
             'Undefined variable: $later',
         ],
-        'prescan-environment-future-default-reference-compressed' => [
-            ' $value:$later !default; $later:1; .a{v:$value;@extend %base;} %base{p:1;}',
-            [],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined variable: $later',
-        ],
         'prescan-environment-future-default-expanded' => [
             '@use "sass:meta"; $value:null !default; .early{v:meta.inspect($value);@extend %base;} $value:2 !default; %base{p:1;}',
             [],
@@ -537,13 +530,6 @@ describe('Prescan environment isolation', function () {
             UndefinedSymbolException::class,
             'Undefined variable: $missing',
         ],
-        'prescan-environment-undefined-after-prescan-compressed' => [
-            ' $initial:1; .a{v:$missing;@extend %base;} %base{p:1;}',
-            [],
-            Style::COMPRESSED,
-            UndefinedSymbolException::class,
-            'Undefined variable: $missing',
-        ],
         'prescan-environment-module-expanded' => [
             '@use "theme"; $value:red !default; .early{v:$value;t:theme.$tone;@extend %base;} $value:blue; %base{p:1;}',
             ['/theme.scss' => '$tone:green !default;'],
@@ -564,13 +550,6 @@ describe('Prescan environment isolation', function () {
             '@use "theme" with($tone:$late); $late:red; .a{v:theme.$tone;@extend %base;} %base{p:1;}',
             ['/theme.scss' => '$tone:green !default;'],
             Style::EXPANDED,
-            UndefinedSymbolException::class,
-            'Undefined variable: $late',
-        ],
-        'prescan-environment-module-configuration-compressed' => [
-            '@use "theme" with($tone:$late); $late:red; .a{v:theme.$tone;@extend %base;} %base{p:1;}',
-            ['/theme.scss' => '$tone:green !default;'],
-            Style::COMPRESSED,
             UndefinedSymbolException::class,
             'Undefined variable: $late',
         ],

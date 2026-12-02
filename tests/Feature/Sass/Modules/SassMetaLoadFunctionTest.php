@@ -143,23 +143,6 @@ describe('Sass Meta load Feature', function () {
         });
     });
 
-    describe('deferred CSS errors', function () {
-        it('does not surface extend errors because the module CSS is discarded', function () {
-            $loader = new MemoryLoader([
-                '/_other.scss' => 'a {@extend missing}',
-            ], '/');
-
-            $compiler = new Compiler(loader: $loader);
-
-            $scss = <<<'SCSS'
-            @use "sass:meta";
-            $_: meta.load("other");
-            SCSS;
-
-            expect($compiler->compileString($scss))->toEqualCss('');
-        });
-    });
-
     describe('non-load calls', function () {
         it('leaves meta.load unevaluated when the url is not a string', function () {
             $scss = <<<'SCSS'

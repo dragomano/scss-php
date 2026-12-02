@@ -18,12 +18,6 @@ describe('SassString', function () {
         expect((new ValueSerializer())->serialize($string))->toBe('"hello"');
     });
 
-    it('serializes its data through the output serializer', function () {
-        $string = new SassString('world');
-
-        expect((new ValueSerializer())->serialize($string))->toBe('world');
-    });
-
     it('empty unquoted string returns empty string', function () {
         $string = new SassString('');
 

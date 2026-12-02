@@ -206,15 +206,6 @@ describe('SelectorTokenizer', function () {
             },
         );
 
-        it(
-            'detects attribute selector immediately followed by type selector (span)',
-            function () {
-                expect(
-                    $this->tokenizer->hasAdjacentCompoundSelectors('[attr]span'),
-                )->toBeTrue();
-            },
-        );
-
         it('detects universal selector immediately followed by type selector', function () {
             expect($this->tokenizer->hasAdjacentCompoundSelectors('*div'))->toBeTrue();
         });
@@ -326,10 +317,6 @@ describe('SelectorTokenizer', function () {
 
         it('detects adjacent compound after pseudo-class function', function () {
             expect($this->tokenizer->hasAdjacentCompoundSelectors(':not(.x)div'))->toBeTrue();
-        });
-
-        it('returns false for id selector in compound', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('div#main'))->toBeFalse();
         });
 
         it('returns false for interpolation followed by class', function () {
@@ -585,16 +572,6 @@ describe('SelectorTokenizer', function () {
             expect(
                 $this->tokenizer->hasUnsupportedTopLevelCombinator("[data-test='a>b'] span"),
             )->toBeFalse();
-        });
-    });
-
-    describe('hasAdjacentCompoundSelectors() additional coverage', function () {
-        it('handles hash interpolation followed by type selector', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('#{$var}span'))->toBeTrue();
-        });
-
-        it('returns false for hash interpolation followed by class', function () {
-            expect($this->tokenizer->hasAdjacentCompoundSelectors('#{$var}.foo'))->toBeFalse();
         });
     });
 

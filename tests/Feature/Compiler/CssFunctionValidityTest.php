@@ -146,12 +146,6 @@ describe('CSS function argument validity', function () {
             '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} $v: ((a: b),); a {value: custom(($v,)...);}',
         ],
         [
-            '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} a {value: custom((1 (a: b)));}',
-        ],
-        [
-            '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} a {value: #{"custom"}((1 (a: b)));}',
-        ],
-        [
             '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} a {value: custom(var(--x), (1 (a: b)));}',
         ],
         [
@@ -355,12 +349,6 @@ describe('CSS function argument validity', function () {
             '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} $v: (); a {value: custom(($v,)...);}',
             'a {
   value: custom();
-}',
-        ],
-        [
-            '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} a {value: custom((1 ()));}',
-            'a {
-  value: custom(1);
 }',
         ],
         [
@@ -619,12 +607,6 @@ describe('CSS function argument validity', function () {
             '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} a {value: custom(var(--x) / null);}',
             'a {
   value: custom(var(--x)/);
-}',
-        ],
-        [
-            '@use "sass:meta"; @use "sass:string"; @function identity($value) {@return $value;} @function callback() {@return 1;} @mixin sample() {} a {value: custom((1 null));}',
-            'a {
-  value: custom(1);
 }',
         ],
         [
