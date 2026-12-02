@@ -682,6 +682,28 @@ describe('BuiltinFunctionRegistry', function () {
             ->and($binding->globalName)->toBeNull();
     });
 
+    it('uses the export spelling of a custom replacement for a default module', function () {
+        $registry = new FunctionRegistry();
+        $registry->registerUse('sass:math', null);
+        expect($registry->resolveBuiltinFunctionBinding('is-unitless', 'math')?->name)
+            ->toBe('is-unitless');
+
+        $replacement = mock(ModuleInterface::class);
+        $replacement->shouldReceive('getName')->andReturn('math');
+        $replacement->shouldReceive('getGlobalAliases')->once()->andReturn([]);
+        $replacement->shouldReceive('getFunctions')->andReturn(['is_unitless']);
+        $replacement->shouldReceive('call')->once()
+            ->with('is_unitless', [], [], Mockery::type(BuiltinCallContext::class))
+            ->andReturn(new SassString('replacement'));
+        $registry->registerModule($replacement);
+
+        expect($registry->resolveBuiltinFunctionBinding('is-unitless', 'math')?->name)
+            ->toBe('is_unitless')
+            ->and($registry->resolveBuiltinFunctionBinding('div', 'math'))->toBeNull()
+            ->and($registry->tryCall('math.is-unitless', new ResolvedCallArguments([], [])))
+            ->toEqual(new SassString('replacement'));
+    });
+
     it(
         'separates global callable names from module functions and other global aliases',
         function () {
@@ -703,6 +725,7 @@ describe('BuiltinFunctionRegistry', function () {
                 ->and($global->name)->toBe($module->name)
                 ->and($fade)->toBe($registry->resolveBuiltinFunctionBinding('fade-in'))
                 ->and($fade)->not->toBe($registry->resolveBuiltinFunctionBinding('opacify'))
+                ->and($registry->resolveBuiltinFunctionBinding('fade_in', 'color'))->toBeNull()
                 ->and($fade->globalName)->toBe('fade-in');
         },
     );

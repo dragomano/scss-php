@@ -41,9 +41,17 @@ describe('SassListModule', function () {
                 'slash',
                 'zip',
             ])
-            ->and($this->module->getGlobalAliases())->toHaveKeys([
-                'length', 'nth', 'set-nth', 'join', 'append', 'zip', 'index',
-                'list-separator', 'is-bracketed', 'list-slash',
+            ->and($this->module->getGlobalAliases())->toBe([
+                'append'         => 'append',
+                'index'          => 'index',
+                'is-bracketed'   => 'is-bracketed',
+                'join'           => 'join',
+                'length'         => 'length',
+                'nth'            => 'nth',
+                'set-nth'        => 'set-nth',
+                'zip'            => 'zip',
+                'list-separator' => 'separator',
+                'list-slash'     => 'slash',
             ]);
     });
 

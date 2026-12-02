@@ -25,65 +25,11 @@ use function is_nan;
 
 final class SassStringModule extends AbstractModule
 {
-    private const FUNCTIONS = [
-        'index',
-        'insert',
-        'length',
-        'quote',
-        'slice',
-        'split',
-        'to-lower-case',
-        'to-upper-case',
-        'unique-id',
-        'unquote',
-    ];
-
-    private const GLOBAL_FUNCTIONS = [
-        'quote',
-        'to-lower-case',
-        'to-upper-case',
-        'unique-id',
-        'unquote',
-    ];
-
-    private const GLOBAL_ALIASES = [
-        'str-index'  => 'index',
-        'str-insert' => 'insert',
-        'str-length' => 'length',
-        'str-slice'  => 'slice',
-    ];
-
-    /**
-     * @var array<string, array<string, bool>>
-     */
-    private const PARAMETERS = [
-        'index'         => ['string' => true, 'substring' => true],
-        'insert'        => ['string' => true, 'insert' => true, 'index' => true],
-        'length'        => ['string' => true],
-        'quote'         => ['string' => true],
-        'slice'         => ['string' => true, 'start-at' => true, 'end-at' => false],
-        'split'         => ['string' => true, 'separator' => true, 'limit' => false],
-        'to-lower-case' => ['string' => true],
-        'to-upper-case' => ['string' => true],
-        'unique-id'     => [],
-        'unquote'       => ['string' => true],
-    ];
-
     private int $uniqueId = 0;
 
     public function getName(): string
     {
         return 'string';
-    }
-
-    public function getFunctions(): array
-    {
-        return self::FUNCTIONS;
-    }
-
-    public function getGlobalAliases(): array
-    {
-        return $this->globalAliases(self::GLOBAL_FUNCTIONS, self::GLOBAL_ALIASES);
     }
 
     /**
@@ -99,26 +45,22 @@ final class SassStringModule extends AbstractModule
         $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
-            $parameters = self::PARAMETERS[$name] ?? null;
+            $function = BuiltinFunctionCatalog::for(self::class)->definitions[$name] ?? null;
+
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters,
+                $function['function']->parameters ?? null,
             )->validatedPositional();
 
-            return match ($name) {
-                'index'         => $this->index($positional, $context),
-                'insert'        => $this->insert($positional, $context),
-                'length'        => $this->length($positional, $context),
-                'quote'         => $this->quote($positional, $context),
-                'slice'         => $this->slice($positional, $context),
-                'split'         => $this->split($positional, $named, $context),
-                'to-lower-case' => $this->toLowerCase($positional, $context),
-                'to-upper-case' => $this->toUpperCase($positional, $context),
-                'unique-id'     => $this->uniqueId($context),
-                'unquote'       => $this->unquote($positional, $context),
-                default         => throw new UnknownSassFunctionException('string', $name),
-            };
+            if ($function === null) {
+                throw new UnknownSassFunctionException('string', $name);
+            }
+
+            /** @var SassValue $result */
+            $result = $this->{$function['method']}($positional, $context);
+
+            return $result;
         } finally {
             $this->endBuiltinCall($previousContext);
         }
@@ -127,6 +69,11 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction(
+        'insert',
+        ['string' => true, 'insert' => true, 'index' => true],
+        'str-insert',
+    )]
     private function insert(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'insert', $positional);
@@ -141,6 +88,7 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('index', ['string' => true, 'substring' => true], 'str-index')]
     private function index(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'index', $positional);
@@ -155,6 +103,7 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('length', ['string' => true], 'str-length')]
     private function length(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'length', $positional);
@@ -167,6 +116,7 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('quote', ['string' => true], 'quote')]
     private function quote(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'quote', $positional);
@@ -184,6 +134,11 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction(
+        'slice',
+        ['string' => true, 'start-at' => true, 'end-at' => false],
+        'str-slice',
+    )]
     private function slice(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'slice', $positional);
@@ -200,18 +155,17 @@ final class SassStringModule extends AbstractModule
 
     /**
      * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction('split', ['string' => true, 'separator' => true, 'limit' => false])]
     private function split(
         array $positional,
-        array $named,
         ?BuiltinCallContext $context,
     ): SassValue {
         $this->warnAboutDeprecatedStringFunction($context, 'split', $positional);
 
         $string    = $this->requireStringArg($positional, 0, 'string.split');
         $separator = $this->requireStringArg($positional, 1, 'string.split');
-        $limitNode = $named['limit'] ?? ($positional[2] ?? null);
+        $limitNode = $positional[2] ?? null;
 
         $limit = null;
 
@@ -236,6 +190,7 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('to-lower-case', ['string' => true], 'to-lower-case')]
     private function toLowerCase(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'to-lower-case', $positional);
@@ -246,6 +201,7 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('to-upper-case', ['string' => true], 'to-upper-case')]
     private function toUpperCase(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'to-upper-case', $positional);
@@ -253,9 +209,11 @@ final class SassStringModule extends AbstractModule
         return $this->requireStringArg($positional, 0, 'string.to-upper-case')->toUpperCase();
     }
 
-    private function uniqueId(?BuiltinCallContext $context): SassValue
+    /** @param array<int, SassValue> $positional */
+    #[BuiltinFunction('unique-id', [], 'unique-id')]
+    private function uniqueId(array $positional, ?BuiltinCallContext $context): SassValue
     {
-        $this->warnAboutDeprecatedStringFunction($context, 'unique-id');
+        $this->warnAboutDeprecatedStringFunction($context, 'unique-id', $positional);
 
         $this->uniqueId++;
 
@@ -265,6 +223,7 @@ final class SassStringModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('unquote', ['string' => true], 'unquote')]
     private function unquote(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedStringFunction($context, 'unquote', $positional);

@@ -613,6 +613,21 @@ final class FunctionRegistry
     {
         $normalizedName = $this->normalizeName($functionName);
 
+        if (
+            $module instanceof AbstractModule
+            && in_array($module::class, self::DEFAULT_MODULE_CLASSES, true)
+        ) {
+            $definition = BuiltinFunctionCatalog::for(
+                $module::class,
+            )->definitions[$normalizedName] ?? null;
+
+            if ($definition === null || ! $definition['function']->exported) {
+                return null;
+            }
+
+            return $definition['function']->name;
+        }
+
         foreach ($module->getFunctions() as $function) {
             if ($this->normalizeName($function) === $normalizedName) {
                 return $function;

@@ -53,104 +53,9 @@ final class SassMathModule extends AbstractModule
 {
     private const MAX_SAFE_INTEGER = 9007199254740991;
 
-    private const FUNCTIONS = [
-        'abs',
-        'acos',
-        'asin',
-        'atan',
-        'atan2',
-        'ceil',
-        'clamp',
-        'compatible',
-        'cos',
-        'div',
-        'floor',
-        'hypot',
-        'is-unitless',
-        'log',
-        'max',
-        'min',
-        'percentage',
-        'pow',
-        'random',
-        'round',
-        'sin',
-        'sqrt',
-        'tan',
-        'unit',
-    ];
-
-    private const GLOBAL_FUNCTIONS = [
-        'abs',
-        'acos',
-        'asin',
-        'atan',
-        'atan2',
-        'ceil',
-        'clamp',
-        'cos',
-        'floor',
-        'log',
-        'max',
-        'min',
-        'percentage',
-        'pow',
-        'random',
-        'round',
-        'sin',
-        'sqrt',
-        'tan',
-        'unit',
-    ];
-
-    private const GLOBAL_ALIASES = [
-        'comparable' => 'compatible',
-        'unitless'   => 'is-unitless',
-    ];
-
-    /**
-     * @var array<string, array<string, bool>>
-     */
-    private const PARAMETERS = [
-        'abs'         => ['number' => true],
-        'acos'        => ['number' => true],
-        'asin'        => ['number' => true],
-        'atan'        => ['number' => true],
-        'atan2'       => ['y' => true, 'x' => true],
-        'ceil'        => ['number' => true],
-        'clamp'       => ['min' => true, 'number' => true, 'max' => true],
-        'compatible'  => ['number1' => true, 'number2' => true],
-        'cos'         => ['number' => true],
-        'div'         => ['number1' => true, 'number2' => true],
-        'floor'       => ['number' => true],
-        'hypot'       => [],
-        'is-unitless' => ['number' => true],
-        'log'         => ['number' => true, 'base' => false],
-        'max'         => [],
-        'min'         => [],
-        'percentage'  => ['number' => true],
-        'pow'         => ['base' => true, 'exponent' => true],
-        'random'      => ['limit' => false],
-        'round'       => ['number' => true],
-        'sin'         => ['number' => true],
-        'sqrt'        => ['number' => true],
-        'tan'         => ['number' => true],
-        'unit'        => ['number' => true],
-    ];
-
     public function getName(): string
     {
         return 'math';
-    }
-
-    public function getFunctions(): array
-    {
-        return self::FUNCTIONS;
-    }
-
-    public function getGlobalAliases(): array
-    {
-        return $this->globalAliases(self::GLOBAL_FUNCTIONS, self::GLOBAL_ALIASES);
     }
 
     public function getVariables(): array
@@ -199,50 +104,43 @@ final class SassMathModule extends AbstractModule
                 }
             }
 
-            $isVariadic = in_array(
-                $name,
-                ['hypot', 'max', 'min'],
-                true,
-            );
+            $definition = BuiltinFunctionCatalog::for(self::class)->definitions[$name] ?? null;
+            $function   = $definition['function'] ?? null;
+            $isVariadic = $function->variadic ?? false;
 
             if ($isVariadic && $positional === []) {
                 throw new BuiltinArgumentException('At least one argument must be passed.');
             }
 
-            $parameters = self::PARAMETERS[$name] ?? null;
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters,
+                $function?->parameters,
                 variadic: $isVariadic,
             )->validatedPositional();
 
             return match ($name) {
-                'abs'         => $this->abs($positional, $context),
-                'acos'        => $this->inverseTrigonometric('acos', $positional),
-                'asin'        => $this->inverseTrigonometric('asin', $positional),
-                'atan'        => $this->inverseTrigonometric('atan', $positional),
-                'atan2'       => $this->atan2($positional),
-                'ceil'        => $this->ceil($positional, $context),
-                'clamp'       => $this->clamp($positional),
-                'compatible'  => $this->compatible($positional, $context),
-                'cos'         => $this->trigonometric('cos', $positional),
-                'div'         => $this->div($positional, $context),
-                'floor'       => $this->floor($positional, $context),
-                'hypot'       => $this->hypot($positional),
-                'is-unitless' => $this->isUnitless($positional, $context),
-                'log'         => $this->log($positional),
-                'max'         => $this->max($positional, $context),
-                'min'         => $this->min($positional, $context),
-                'percentage'  => $this->percentage($positional, $context),
-                'pow'         => $this->pow($positional),
-                'random'      => $this->random($positional, $context),
-                'round'       => $this->round($positional, $context),
-                'sin'         => $this->trigonometric('sin', $positional),
-                'sqrt'        => $this->sqrt($positional),
-                'tan'         => $this->trigonometric('tan', $positional),
-                'unit'        => $this->unit($positional, $context),
-                default       => throw new UnknownSassFunctionException('math', $name),
+                'abs'                  => $this->abs($positional, $context),
+                'acos', 'asin', 'atan' => $this->inverseTrigonometric($name, $positional),
+                'atan2'                => $this->atan2($positional),
+                'ceil'                 => $this->ceil($positional, $context),
+                'clamp'                => $this->clamp($positional),
+                'compatible'           => $this->compatible($positional, $context),
+                'cos', 'sin', 'tan'    => $this->trigonometric($name, $positional),
+                'div'                  => $this->div($positional, $context),
+                'floor'                => $this->floor($positional, $context),
+                'hypot'                => $this->hypot($positional),
+                'is-unitless'          => $this->isUnitless($positional, $context),
+                'log'                  => $this->log($positional),
+                'max'                  => $this->max($positional, $context),
+                'min'                  => $this->min($positional, $context),
+                'percentage'           => $this->percentage($positional, $context),
+                'pow'                  => $this->pow($positional),
+                'random'               => $this->random($positional, $context),
+                'round'                => $this->round($positional, $context),
+                'sqrt'                 => $this->sqrt($positional),
+                'unit'                 => $this->unit($positional, $context),
+                default                => throw new UnknownSassFunctionException('math', $name),
             };
         } finally {
             $this->endBuiltinCall($previousContext);
@@ -253,6 +151,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('abs', ['number' => true], 'abs')]
     private function abs(array $positional, ?BuiltinCallContext $context): SassValue
     {
         try {
@@ -275,6 +174,9 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @return SassValue
      */
+    #[BuiltinFunction('sin', ['number' => true], 'sin')]
+    #[BuiltinFunction('cos', ['number' => true], 'cos')]
+    #[BuiltinFunction('tan', ['number' => true], 'tan')]
     private function trigonometric(string $name, array $positional): SassValue
     {
         try {
@@ -309,6 +211,9 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @return SassValue
      */
+    #[BuiltinFunction('acos', ['number' => true], 'acos')]
+    #[BuiltinFunction('asin', ['number' => true], 'asin')]
+    #[BuiltinFunction('atan', ['number' => true], 'atan')]
     private function inverseTrigonometric(string $name, array $positional): SassValue
     {
         try {
@@ -331,6 +236,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('atan2', ['y' => true, 'x' => true], 'atan2')]
     private function atan2(array $positional): SassValue
     {
         try {
@@ -376,6 +282,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('ceil', ['number' => true], 'ceil')]
     private function ceil(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $number = $this->ensureNumber($positional[0], 'math.ceil');
@@ -391,6 +298,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('clamp', ['min' => true, 'number' => true, 'max' => true], 'clamp')]
     private function clamp(array $positional): SassValue
     {
         try {
@@ -434,6 +342,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('compatible', ['number1' => true, 'number2' => true], 'comparable')]
     private function compatible(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $a = $this->ensureNumber($positional[0], 'math.compatible');
@@ -447,6 +356,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('div', ['number1' => true, 'number2' => true])]
     private function div(array $positional, ?BuiltinCallContext $context): SassValue
     {
         try {
@@ -480,6 +390,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('floor', ['number' => true], 'floor')]
     private function floor(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $number = $this->ensureNumber($positional[0], 'math.floor');
@@ -494,6 +405,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('hypot', [], variadic: true)]
     private function hypot(array $positional): SassValue
     {
         $numbers = array_map(fn(SassValue $value): SassNumber
@@ -522,6 +434,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('is-unitless', ['number' => true], 'unitless')]
     private function isUnitless(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $number = $this->ensureNumber($positional[0], 'math.is-unitless');
@@ -535,6 +448,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('log', ['number' => true, 'base' => false], 'log')]
     private function log(array $positional): SassValue
     {
         try {
@@ -560,6 +474,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('max', [], 'max', variadic: true)]
     private function max(array $positional, ?BuiltinCallContext $context): SassValue
     {
         return $this->extrema($positional, true, $context);
@@ -569,6 +484,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('min', [], 'min', variadic: true)]
     private function min(array $positional, ?BuiltinCallContext $context): SassValue
     {
         return $this->extrema($positional, false, $context);
@@ -577,6 +493,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('percentage', ['number' => true], 'percentage')]
     private function percentage(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $number = $this->ensureNumber($positional[0], 'math.percentage');
@@ -597,6 +514,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('pow', ['base' => true, 'exponent' => true], 'pow')]
     private function pow(array $positional): SassValue
     {
         try {
@@ -616,6 +534,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('random', ['limit' => false], 'random')]
     private function random(array $positional, ?BuiltinCallContext $context): SassValue
     {
         if (! isset($positional[0]) || $positional[0] instanceof SassNull) {
@@ -643,6 +562,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('round', ['number' => true], 'round')]
     private function round(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $number = $this->ensureNumber($positional[0], 'math.round');
@@ -659,6 +579,7 @@ final class SassMathModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @throws SassThrowable
      */
+    #[BuiltinFunction('sqrt', ['number' => true], 'sqrt')]
     private function sqrt(array $positional): SassValue
     {
         try {
@@ -677,6 +598,7 @@ final class SassMathModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('unit', ['number' => true], 'unit')]
     private function unit(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $number = $this->ensureNumber($positional[0], 'math.unit');

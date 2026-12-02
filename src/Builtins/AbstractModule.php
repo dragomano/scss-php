@@ -18,15 +18,22 @@ abstract class AbstractModule implements ModuleInterface
 
     abstract public function getName(): string;
 
-    /**
-     * @return array<int, string>
-     */
-    abstract public function getFunctions(): array;
+    /** @return array<int, string> */
+    public function getFunctions(): array
+    {
+        return BuiltinFunctionCatalog::for(static::class)->exportedNames();
+    }
 
-    /**
-     * @return array<string, string>
-     */
-    abstract public function getGlobalAliases(): array;
+    /** @return array<string, string> */
+    public function getGlobalAliases(): array
+    {
+        $catalog = BuiltinFunctionCatalog::for(static::class);
+
+        return $this->globalAliases(
+            $catalog->identityGlobalFunctions(),
+            $catalog->mappedGlobalAliases(),
+        );
+    }
 
     /**
      * @param array<int, SassValue> $positional

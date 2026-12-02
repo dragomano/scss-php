@@ -24,70 +24,14 @@ use function array_values;
 use function count;
 use function get_debug_type;
 use function implode;
-use function in_array;
 use function is_int;
 use function round;
 
 final class SassListModule extends AbstractModule
 {
-    private const FUNCTIONS = [
-        'append',
-        'index',
-        'is-bracketed',
-        'join',
-        'length',
-        'nth',
-        'separator',
-        'set-nth',
-        'slash',
-        'zip',
-    ];
-
-    private const GLOBAL_FUNCTIONS = [
-        'append',
-        'index',
-        'is-bracketed',
-        'join',
-        'length',
-        'nth',
-        'set-nth',
-        'zip',
-    ];
-
-    private const GLOBAL_ALIASES = [
-        'list-separator' => 'separator',
-        'list-slash'     => 'slash',
-    ];
-
-    /**
-     * @var array<string, array<string, bool>>
-     */
-    private const PARAMETERS = [
-        'append'       => ['list' => true, 'val' => true, 'separator' => false, 'bracketed' => false],
-        'index'        => ['list' => true, 'value' => true],
-        'is-bracketed' => ['list' => true],
-        'join'         => ['list1' => true, 'list2' => true, 'separator' => false, 'bracketed' => false],
-        'length'       => ['list' => true],
-        'nth'          => ['list' => true, 'n' => true],
-        'separator'    => ['list' => true],
-        'set-nth'      => ['list' => true, 'n' => true, 'value' => true],
-        'slash'        => [],
-        'zip'          => [],
-    ];
-
     public function getName(): string
     {
         return 'list';
-    }
-
-    public function getFunctions(): array
-    {
-        return self::FUNCTIONS;
-    }
-
-    public function getGlobalAliases(): array
-    {
-        return $this->globalAliases(self::GLOBAL_FUNCTIONS, self::GLOBAL_ALIASES);
     }
 
     /**
@@ -107,16 +51,13 @@ final class SassListModule extends AbstractModule
                 throw new BuiltinArgumentException('At least two elements are required.');
             }
 
-            $parameters = self::PARAMETERS[$name] ?? null;
+            $function = BuiltinFunctionCatalog::for(self::class)->definitions[$name] ?? null;
+
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
                 $named,
-                $parameters,
-                variadic: in_array(
-                    $name,
-                    ['slash', 'zip'],
-                    true,
-                ),
+                $function['function']->parameters ?? null,
+                variadic: $function['function']->variadic ?? false,
             )->validatedPositional();
 
             return match ($name) {
@@ -141,6 +82,11 @@ final class SassListModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction(
+        'append',
+        ['list' => true, 'val' => true, 'separator' => false, 'bracketed' => false],
+        'append',
+    )]
     private function append(
         array $positional,
         array $named,
@@ -158,6 +104,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('index', ['list' => true, 'value' => true], 'index')]
     private function index(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedListFunction($context, 'index', $positional);
@@ -170,6 +117,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('is-bracketed', ['list' => true], 'is-bracketed')]
     private function isBracketed(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedListFunction($context, 'is-bracketed', $positional);
@@ -181,6 +129,11 @@ final class SassListModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction(
+        'join',
+        ['list1' => true, 'list2' => true, 'separator' => false, 'bracketed' => false],
+        'join',
+    )]
     private function join(
         array $positional,
         array $named,
@@ -200,6 +153,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('length', ['list' => true], 'length')]
     private function length(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedListFunction($context, 'length', $positional);
@@ -216,6 +170,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('nth', ['list' => true, 'n' => true], 'nth')]
     private function nth(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedListFunction($context, 'nth', $positional);
@@ -230,6 +185,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('separator', ['list' => true], 'list-separator')]
     private function separator(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedListFunction($context, 'separator', $positional);
@@ -242,6 +198,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('set-nth', ['list' => true, 'n' => true, 'value' => true], 'set-nth')]
     private function setNth(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedListFunction($context, 'set-nth', $positional);
@@ -256,6 +213,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('slash', [], 'list-slash', variadic: true)]
     private function slash(array $positional): SassValue
     {
         return new SassList(array_values($positional), 'slash');
@@ -264,6 +222,7 @@ final class SassListModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('zip', [], 'zip', variadic: true)]
     private function zip(array $positional, ?BuiltinCallContext $context): SassValue
     {
         if ($positional !== []) {

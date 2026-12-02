@@ -59,9 +59,29 @@ describe('SassMathModule', function () {
                 'max-number',
                 'min-number',
             ])
-            ->and($this->module->getGlobalAliases())->toHaveKeys([
-                'abs', 'ceil', 'floor', 'max', 'min', 'percentage',
-                'random', 'round', 'unit', 'unitless', 'comparable',
+            ->and($this->module->getGlobalAliases())->toBe([
+                'abs'        => 'abs',
+                'acos'       => 'acos',
+                'asin'       => 'asin',
+                'atan'       => 'atan',
+                'atan2'      => 'atan2',
+                'ceil'       => 'ceil',
+                'clamp'      => 'clamp',
+                'cos'        => 'cos',
+                'floor'      => 'floor',
+                'log'        => 'log',
+                'max'        => 'max',
+                'min'        => 'min',
+                'percentage' => 'percentage',
+                'pow'        => 'pow',
+                'random'     => 'random',
+                'round'      => 'round',
+                'sin'        => 'sin',
+                'sqrt'       => 'sqrt',
+                'tan'        => 'tan',
+                'unit'       => 'unit',
+                'comparable' => 'compatible',
+                'unitless'   => 'is-unitless',
             ]);
     });
 

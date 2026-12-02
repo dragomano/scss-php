@@ -46,10 +46,8 @@ use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
 use LogicException;
 
-use function array_diff;
 use function array_map;
 use function array_slice;
-use function array_values;
 use function get_debug_type;
 use function implode;
 use function in_array;
@@ -64,74 +62,15 @@ final class SassMetaModule extends AbstractModule
         'custom-property',
     ];
 
-    private const FUNCTIONS = [
-        'accepts-content',
-        'calc-args',
-        'calc-name',
-        'call',
-        'content-exists',
-        'feature-exists',
-        'function-exists',
-        'get-function',
-        'get-mixin',
-        'get-module',
-        'global-variable-exists',
-        'inspect',
-        'keywords',
-        'mixin-exists',
-        'module-functions',
-        'module-mixins',
-        'module-variables',
-        'type-of',
-        'variable-exists',
-    ];
-
-    /**
-     * @var array<string, array<string, bool>>
-     */
-    private const PARAMETERS = [
-        'accepts-content'        => ['mixin' => true],
-        'calc-args'              => ['calc' => true],
-        'calc-name'              => ['calc' => true],
-        'content-exists'         => [],
-        'feature-exists'         => ['feature' => true],
-        'function-exists'        => ['name' => true, 'module' => false],
-        'get-function'           => ['name' => true, 'css' => false, 'module' => false],
-        'get-mixin'              => ['name' => true, 'module' => false],
-        'get-module'             => ['module' => true],
-        'global-variable-exists' => ['name' => true, 'module' => false],
-        'inspect'                => ['value' => true],
-        'keywords'               => ['args' => true],
-        'mixin-exists'           => ['name' => true, 'module' => false],
-        'module-functions'       => ['module' => true],
-        'module-mixins'          => ['module' => true],
-        'module-variables'       => ['module' => true],
-        'type-of'                => ['value' => true],
-        'variable-exists'        => ['name' => true, 'module' => false],
-    ];
-
     public function __construct(
-        private readonly ValueInspector $inspector = new ValueInspector(),
-        private readonly CalculationIntrospection $calculations = new CalculationIntrospection(),
-        private readonly ArgumentListKeywordAccess $keywordAccess = new ArgumentListKeywordAccess(),
+        private ?ValueInspector $inspector = null,
+        private ?CalculationIntrospection $calculations = null,
+        private ?ArgumentListKeywordAccess $keywordAccess = null,
     ) {}
 
     public function getName(): string
     {
         return 'meta';
-    }
-
-    public function getFunctions(): array
-    {
-        return self::FUNCTIONS;
-    }
-
-    public function getGlobalAliases(): array
-    {
-        return $this->globalAliases(array_values(array_diff(
-            self::FUNCTIONS,
-            ['calc-args', 'calc-name', 'get-module'],
-        )));
     }
 
     /**
@@ -147,13 +86,18 @@ final class SassMetaModule extends AbstractModule
         $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
-            if ($name === 'call') {
+            $definition = BuiltinFunctionCatalog::for(self::class)->definitions[$name] ?? null;
+            $method     = $definition['method'] ?? null;
+
+            if ($method === 'callFunction') {
                 return $this->callFunction($positional, $named, $context);
             }
 
+            $function = $definition['function'] ?? null;
+
             $parameters = $context?->dartSassCompatibility && $name === 'variable-exists'
                 ? ['name' => true]
-                : (self::PARAMETERS[$name] ?? null);
+                : $function?->parameters;
 
             $positional = BuiltinArgumentBinder::bind(
                 $positional,
@@ -161,38 +105,30 @@ final class SassMetaModule extends AbstractModule
                 $parameters,
             )->validatedPositional();
 
-            return match ($name) {
-                'accepts-content'        => $this->acceptsContent($positional, $context),
-                'calc-args'              => $this->calcArgs($positional),
-                'calc-name'              => $this->calcName($positional),
-                'content-exists'         => $this->contentExists($context),
-                'feature-exists'         => $this->featureExists($positional, $context),
-                'function-exists'        => $this->functionExists(
+            return match ($method) {
+                'acceptsContent'        => $this->acceptsContent($positional, $context),
+                'calcArgs'              => $this->calcArgs($positional),
+                'calcName'              => $this->calcName($positional),
+                'contentExists'         => $this->contentExists($context),
+                'featureExists'         => $this->featureExists($positional, $context),
+                'functionExists'        => $this->functionExists($positional, $named, $context),
+                'getFunction'           => $this->getFunction($positional, $named, $context),
+                'getMixin'              => $this->getMixin($positional, $named, $context),
+                'getModule'             => $this->getModule($positional, $context),
+                'globalVariableExists'  => $this->globalVariableExists(
                     $positional,
                     $named,
                     $context,
                 ),
-                'get-function'           => $this->getFunction($positional, $named, $context),
-                'get-mixin'              => $this->getMixin($positional, $named, $context),
-                'get-module'             => $this->getModule($positional, $context),
-                'global-variable-exists' => $this->globalVariableExists(
-                    $positional,
-                    $named,
-                    $context,
-                ),
-                'inspect'                => $this->inspect($positional),
-                'keywords'               => $this->keywords($positional[0], $context),
-                'mixin-exists'           => $this->mixinExists($positional, $named, $context),
-                'module-functions'       => $this->moduleFunctions($positional, $context),
-                'module-mixins'          => $this->moduleMixins($positional, $context),
-                'module-variables'       => $this->moduleVariables($positional, $context),
-                'type-of'                => $this->typeOf($positional[0], $context),
-                'variable-exists'        => $this->variableExists(
-                    $positional,
-                    $context,
-                    $named,
-                ),
-                default                  => throw new UnknownSassFunctionException(
+                'inspect'               => $this->inspect($positional),
+                'keywords'              => $this->keywords($positional[0], $context),
+                'mixinExists'           => $this->mixinExists($positional, $named, $context),
+                'moduleFunctions'       => $this->moduleFunctions($positional, $context),
+                'moduleMixins'          => $this->moduleMixins($positional, $context),
+                'moduleVariables'       => $this->moduleVariables($positional, $context),
+                'typeOf'                => $this->typeOf($positional[0], $context),
+                'variableExists'        => $this->variableExists($positional, $context, $named),
+                default                 => throw new UnknownSassFunctionException(
                     'meta',
                     $name,
                 ),
@@ -205,6 +141,7 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('accepts-content', ['mixin' => true], 'accepts-content')]
     private function acceptsContent(
         array $positional,
         ?BuiltinCallContext $context,
@@ -246,6 +183,7 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('calc-args', ['calc' => true])]
     private function calcArgs(array $positional): SassValue
     {
         $calc = $positional[0];
@@ -257,12 +195,13 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
-        return $this->calculations->arguments($calc);
+        return $this->calculations()->arguments($calc);
     }
 
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('calc-name', ['calc' => true])]
     private function calcName(array $positional): SassValue
     {
         $calc = $positional[0];
@@ -274,13 +213,14 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
-        return $this->calculations->name($calc);
+        return $this->calculations()->name($calc);
     }
 
     /**
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction('call', globalName: 'call')]
     private function callFunction(
         array $positional,
         array $named,
@@ -334,6 +274,7 @@ final class SassMetaModule extends AbstractModule
         );
     }
 
+    #[BuiltinFunction('content-exists', [], 'content-exists')]
     private function contentExists(?BuiltinCallContext $context): SassValue
     {
         $scope   = $this->scopeFromContext($context);
@@ -345,6 +286,7 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('feature-exists', ['feature' => true], 'feature-exists')]
     private function featureExists(array $positional, ?BuiltinCallContext $context): SassValue
     {
         if (! ($positional[0] instanceof SassString)) {
@@ -367,6 +309,11 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction(
+        'function-exists',
+        ['name' => true, 'module' => false],
+        'function-exists',
+    )]
     private function functionExists(
         array $positional,
         array $named,
@@ -426,6 +373,11 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction(
+        'get-function',
+        ['name' => true, 'css' => false, 'module' => false],
+        'get-function',
+    )]
     private function getFunction(
         array $positional,
         array $named,
@@ -508,6 +460,7 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction('get-mixin', ['name' => true, 'module' => false], 'get-mixin')]
     private function getMixin(
         array $positional,
         array $named,
@@ -569,6 +522,7 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('get-module', ['module' => true])]
     private function getModule(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $name  = $this->requiredString($positional, 'meta.get-module');
@@ -592,6 +546,11 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction(
+        'global-variable-exists',
+        ['name' => true, 'module' => false],
+        'global-variable-exists',
+    )]
     private function globalVariableExists(
         array $positional,
         array $named,
@@ -621,14 +580,17 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('inspect', ['value' => true], 'inspect')]
     private function inspect(array $positional): SassValue
     {
-        return new SassString($this->inspector->inspect($positional[0]));
+        return new SassString($this->inspector()->inspect($positional[0]));
     }
 
+    #[BuiltinFunction('keywords', ['args' => true], 'keywords')]
     private function keywords(SassValue $value, ?BuiltinCallContext $context): SassMap
     {
-        $access = $context->environment->keywordAccess ?? $this->keywordAccess;
+        $access = $context->environment->keywordAccess
+            ?? ($this->keywordAccess ??= new ArgumentListKeywordAccess());
 
         return $access->keywords($value, $this->builtinCallReference('meta.keywords'));
     }
@@ -637,6 +599,7 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction('mixin-exists', ['name' => true, 'module' => false], 'mixin-exists')]
     private function mixinExists(
         array $positional,
         array $named,
@@ -669,6 +632,7 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('module-functions', ['module' => true], 'module-functions')]
     private function moduleFunctions(
         array $positional,
         ?BuiltinCallContext $context,
@@ -730,6 +694,7 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('module-mixins', ['module' => true], 'module-mixins')]
     private function moduleMixins(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $module = $this->resolveModuleValue(
@@ -774,6 +739,7 @@ final class SassMetaModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('module-variables', ['module' => true], 'module-variables')]
     private function moduleVariables(
         array $positional,
         ?BuiltinCallContext $context,
@@ -789,6 +755,7 @@ final class SassMetaModule extends AbstractModule
         return new SassMap($pairs);
     }
 
+    #[BuiltinFunction('type-of', ['value' => true], 'type-of')]
     private function typeOf(SassValue $value, ?BuiltinCallContext $context): SassString
     {
         $type = $context?->dartSassCompatibility && $value instanceof SassCssFunction
@@ -802,6 +769,11 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction(
+        'variable-exists',
+        ['name' => true, 'module' => false],
+        'variable-exists',
+    )]
     private function variableExists(
         array $positional,
         ?BuiltinCallContext $context,
@@ -935,7 +907,7 @@ final class SassMetaModule extends AbstractModule
     {
         $value = $positional[0];
         if ($value instanceof SassCssFunction) {
-            return $this->inspector->inspect($value);
+            return $this->inspector()->inspect($value);
         }
 
         if (! $value instanceof SassString) {
@@ -1070,6 +1042,16 @@ final class SassMetaModule extends AbstractModule
         $environment = $context->environment;
 
         return $environment->getCurrentScope();
+    }
+
+    private function calculations(): CalculationIntrospection
+    {
+        return $this->calculations ??= new CalculationIntrospection();
+    }
+
+    private function inspector(): ValueInspector
+    {
+        return $this->inspector ??= new ValueInspector();
     }
 
     private function formatValue(SassValue $node): string

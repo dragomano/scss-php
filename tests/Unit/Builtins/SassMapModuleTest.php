@@ -39,9 +39,14 @@ describe('SassMapModule', function () {
                 'set',
                 'values',
             ])
-            ->and($this->module->getGlobalAliases())->toHaveKeys([
-                'map-get', 'map-has-key', 'map-keys', 'map-values',
-                'map-merge', 'map-remove', 'map-set',
+            ->and($this->module->getGlobalAliases())->toBe([
+                'map-get'     => 'get',
+                'map-has-key' => 'has-key',
+                'map-keys'    => 'keys',
+                'map-merge'   => 'merge',
+                'map-remove'  => 'remove',
+                'map-set'     => 'set',
+                'map-values'  => 'values',
             ]);
     });
 

@@ -13,6 +13,7 @@ use Bugo\SCSS\Nodes\DirectiveNode;
 use Bugo\SCSS\Nodes\ElseIfNode;
 use Bugo\SCSS\Nodes\IfNode;
 use Bugo\SCSS\Nodes\RuleNode;
+use Bugo\SCSS\Output\ValueInspector;
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Runtime\ContentBlock;
 use Bugo\SCSS\Runtime\Environment;
@@ -66,23 +67,23 @@ describe('SassMetaModule', function () {
                 'type-of',
                 'variable-exists',
             ])
-            ->and($this->module->getGlobalAliases())->toHaveKeys([
-                'feature-exists',
-                'inspect',
-                'type-of',
-                'keywords',
-                'global-variable-exists',
-                'variable-exists',
-                'function-exists',
-                'mixin-exists',
-                'get-function',
-                'get-mixin',
-                'call',
-                'module-variables',
-                'module-functions',
-                'module-mixins',
-                'content-exists',
-                'accepts-content',
+            ->and($this->module->getGlobalAliases())->toBe([
+                'accepts-content'        => 'accepts-content',
+                'call'                   => 'call',
+                'content-exists'         => 'content-exists',
+                'feature-exists'         => 'feature-exists',
+                'function-exists'        => 'function-exists',
+                'get-function'           => 'get-function',
+                'get-mixin'              => 'get-mixin',
+                'global-variable-exists' => 'global-variable-exists',
+                'inspect'                => 'inspect',
+                'keywords'               => 'keywords',
+                'mixin-exists'           => 'mixin-exists',
+                'module-functions'       => 'module-functions',
+                'module-mixins'          => 'module-mixins',
+                'module-variables'       => 'module-variables',
+                'type-of'                => 'type-of',
+                'variable-exists'        => 'variable-exists',
             ]);
     });
 
@@ -608,6 +609,16 @@ describe('SassMetaModule', function () {
         );
 
         expect($result->value)->toBe('(a: 1, b: (x, y))');
+    });
+
+    it('uses the inspector supplied to the module constructor', function () {
+        $argument = new SassString('input');
+        $inspector = mock(ValueInspector::class);
+        $inspector->shouldReceive('inspect')->once()->with($argument)->andReturn('custom');
+
+        $module = new SassMetaModule(inspector: $inspector);
+
+        expect($module->call('inspect', [$argument], []))->toEqual(new SassString('custom'));
     });
 
     it('evaluates inspect for scalar values', function () {

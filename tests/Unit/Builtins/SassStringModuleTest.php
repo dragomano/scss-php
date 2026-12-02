@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Bugo\SCSS\Builtins\SassStringModule;
 use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\UnknownParameterException;
+use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Nodes\ColorNode;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
@@ -36,10 +38,29 @@ describe('SassStringModule', function () {
                 'unique-id',
                 'unquote',
             ])
-            ->and($this->module->getGlobalAliases())->toHaveKeys([
-                'str-length', 'str-insert', 'str-index', 'str-slice',
-                'to-upper-case', 'to-lower-case', 'quote', 'unquote', 'unique-id',
+            ->and($this->module->getGlobalAliases())->toBe([
+                'quote'         => 'quote',
+                'to-lower-case' => 'to-lower-case',
+                'to-upper-case' => 'to-upper-case',
+                'unique-id'     => 'unique-id',
+                'unquote'       => 'unquote',
+                'str-index'     => 'index',
+                'str-insert'    => 'insert',
+                'str-length'    => 'length',
+                'str-slice'     => 'slice',
             ]);
+    });
+
+    it('rejects calls to unexported methods after validating named arguments', function () {
+        $value = new SassString('example');
+
+        expect(fn() => $this->module->call('describeValue', [$value], []))
+            ->toThrow(
+                UnknownSassFunctionException::class,
+                "Unknown sass:string function 'describeValue'.",
+            )
+            ->and(fn() => $this->module->call('describeValue', [], ['value' => $value]))
+            ->toThrow(UnknownParameterException::class, 'No parameter named $value.');
     });
 
     it('evaluates index', function () {
@@ -218,21 +239,15 @@ describe('SassStringModule', function () {
         expect($result->value)->toBe('AB');
     });
 
-    it('evaluates unique-id', function () {
-        $first  = $this->module->call(
-            'unique-id',
-            [],
-            [],
-        );
-        $second = $this->module->call(
-            'unique-id',
-            [],
-            [],
-        );
+    it('evaluates unique-id with a separate sequence for each module instance', function () {
+        $first   = $this->module->call('unique-id', [], []);
+        $second  = $this->module->call('unique-id', [], []);
+        $another = (new SassStringModule())->call('unique-id', [], []);
 
         expect($first)->toBeInstanceOf(SassString::class)
             ->and($second)->toBeInstanceOf(SassString::class)
-            ->and($first->value)->not->toBe($second->value);
+            ->and($first->value)->not->toBe($second->value)
+            ->and($another)->toEqual($first);
     });
 
     it('evaluates unquote', function () {

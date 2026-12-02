@@ -26,43 +26,6 @@ use function in_array;
 
 final class SassMapModule extends AbstractModule
 {
-    private const FUNCTIONS = [
-        'deep-merge',
-        'deep-remove',
-        'get',
-        'has-key',
-        'keys',
-        'merge',
-        'remove',
-        'set',
-        'values',
-    ];
-
-    private const GLOBAL_ALIASES = [
-        'map-get'     => 'get',
-        'map-has-key' => 'has-key',
-        'map-keys'    => 'keys',
-        'map-merge'   => 'merge',
-        'map-remove'  => 'remove',
-        'map-set'     => 'set',
-        'map-values'  => 'values',
-    ];
-
-    /**
-     * @var array<string, array<string, bool>>
-     */
-    private const PARAMETERS = [
-        'deep-merge'  => ['map1' => true, 'map2' => true],
-        'deep-remove' => ['map' => true, 'key' => true],
-        'get'         => ['map' => true, 'key' => true],
-        'has-key'     => ['map' => true, 'key' => true],
-        'keys'        => ['map' => true],
-        'merge'       => ['map1' => true, 'map2' => true],
-        'remove'      => ['map' => true, 'key' => false],
-        'set'         => ['map' => true, 'key' => true, 'value' => true],
-        'values'      => ['map' => true],
-    ];
-
     /** @var array<string, array<int, string>> */
     private const VARIADIC_ARGUMENT_ERRORS = [
         'merge' => [
@@ -80,16 +43,6 @@ final class SassMapModule extends AbstractModule
         return 'map';
     }
 
-    public function getFunctions(): array
-    {
-        return self::FUNCTIONS;
-    }
-
-    public function getGlobalAliases(): array
-    {
-        return $this->globalAliases([], self::GLOBAL_ALIASES);
-    }
-
     /**
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
@@ -103,33 +56,32 @@ final class SassMapModule extends AbstractModule
         $previousContext = $this->beginBuiltinCall($name, $context);
 
         try {
-            $parameters = self::PARAMETERS[$name] ?? null;
+            $definition = BuiltinFunctionCatalog::for(self::class)->definitions[$name] ?? null;
 
-            $hasVariadicArguments = in_array(
-                $name,
-                ['deep-remove', 'get', 'has-key', 'merge', 'remove', 'set'],
-                true,
-            );
-
+            $method                   = $definition['method'] ?? null;
+            $parameters               = $definition['function']->parameters ?? null;
+            $hasVariadicArguments     = $definition !== null && $definition['function']->variadic;
             $requiredPositionalErrors = [];
 
             $isVariadicOverload = in_array(
-                $name,
+                $method,
                 ['merge', 'set'],
                 true,
             )
+                && $hasVariadicArguments
                 && (
                     count($positional) + count($named) !== count($parameters ?? [])
                     || array_diff_key($named, $parameters ?? []) !== []
                 );
 
             if ($isVariadicOverload) {
-                $parameters               = array_slice(
+                $parameters = array_slice(
                     $parameters ?? [],
                     0,
                     1,
                     true,
                 );
+
                 $requiredPositionalErrors = self::VARIADIC_ARGUMENT_ERRORS[$name];
             }
 
@@ -149,7 +101,7 @@ final class SassMapModule extends AbstractModule
                     }
                 }
 
-                if ($name === 'merge') {
+                if ($method === 'merge') {
                     $map2 = $this->asMap(
                         $binding->positional[count($binding->positional) - 1],
                         'map.merge',
@@ -162,22 +114,19 @@ final class SassMapModule extends AbstractModule
 
                 $positional = $binding->validatedPositional();
 
-                return match ($name) {
-                    'deep-remove' => $this->deepRemove($positional, $map),
-                    'get'         => $this->get($positional, $context, $map),
-                    'has-key'     => $this->hasKey($positional, $context, $map),
-                    'remove'      => $this->remove($positional, $context, $map),
-                    'set'         => $this->set($positional, $context, $map),
-                };
+                /** @var SassValue $result */
+                $result = $this->{$definition['method']}($positional, $context, $map);
+
+                return $result;
             }
 
             $positional = $binding->validatedPositional();
 
-            return match ($name) {
-                'deep-merge'  => $this->deepMerge($positional),
-                'keys'        => $this->keys($positional, $context),
-                'values'      => $this->values($positional, $context),
-                default       => throw new UnknownSassFunctionException('map', $name),
+            return match ($method) {
+                'deepMerge' => $this->deepMerge($positional),
+                'keys'      => $this->keys($positional, $context),
+                'values'    => $this->values($positional, $context),
+                default     => throw new UnknownSassFunctionException('map', $name),
             };
         } finally {
             $this->endBuiltinCall($previousContext);
@@ -187,6 +136,7 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('deep-merge', ['map1' => true, 'map2' => true])]
     private function deepMerge(array $positional): SassValue
     {
         $map1 = $positional[0];
@@ -200,14 +150,19 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
-    private function deepRemove(array $positional, SassMap $map): SassValue
-    {
+    #[BuiltinFunction('deep-remove', ['map' => true, 'key' => true], variadic: true)]
+    private function deepRemove(
+        array $positional,
+        ?BuiltinCallContext $context,
+        SassMap $map,
+    ): SassValue {
         return $map->withoutPath($positional[1], ...array_slice($positional, 2));
     }
 
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('get', ['map' => true, 'key' => true], 'map-get', variadic: true)]
     private function get(
         array $positional,
         ?BuiltinCallContext $context,
@@ -224,6 +179,7 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('has-key', ['map' => true, 'key' => true], 'map-has-key', variadic: true)]
     private function hasKey(
         array $positional,
         ?BuiltinCallContext $context,
@@ -239,6 +195,7 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('keys', ['map' => true], 'map-keys')]
     private function keys(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedMapFunction($context, 'keys', $positional);
@@ -251,6 +208,12 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction(
+        'merge',
+        ['map1' => true, 'map2' => true],
+        'map-merge',
+        variadic: true,
+    )]
     private function merge(
         array $positional,
         ?BuiltinCallContext $context,
@@ -279,6 +242,7 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('remove', ['map' => true, 'key' => false], 'map-remove', variadic: true)]
     private function remove(
         array $positional,
         ?BuiltinCallContext $context,
@@ -292,6 +256,12 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction(
+        'set',
+        ['map' => true, 'key' => true, 'value' => true],
+        'map-set',
+        variadic: true,
+    )]
     private function set(
         array $positional,
         ?BuiltinCallContext $context,
@@ -315,6 +285,7 @@ final class SassMapModule extends AbstractModule
     /**
      * @param array<int, SassValue> $positional
      */
+    #[BuiltinFunction('values', ['map' => true], 'map-values')]
     private function values(array $positional, ?BuiltinCallContext $context): SassValue
     {
         $this->warnAboutDeprecatedMapFunction($context, 'values', $positional);

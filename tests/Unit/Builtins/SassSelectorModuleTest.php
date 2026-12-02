@@ -6,6 +6,8 @@ use Bugo\SCSS\Builtins\SassSelectorModule;
 use Bugo\SCSS\Exceptions\BuiltinArgumentException;
 use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\SassErrorException;
+use Bugo\SCSS\Exceptions\UnknownParameterException;
+use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNull;
@@ -56,16 +58,28 @@ describe('SassSelectorModule', function () {
                 'simple-selectors',
                 'unify',
             ])
-            ->and($this->module->getGlobalAliases())->toHaveKeys([
-                'is-superselector',
-                'simple-selectors',
-                'selector-parse',
-                'selector-nest',
-                'selector-append',
-                'selector-extend',
-                'selector-replace',
-                'selector-unify',
+            ->and($this->module->getGlobalAliases())->toBe([
+                'is-superselector' => 'is-superselector',
+                'simple-selectors' => 'simple-selectors',
+                'selector-append'  => 'append',
+                'selector-extend'  => 'extend',
+                'selector-nest'    => 'nest',
+                'selector-parse'   => 'parse',
+                'selector-replace' => 'replace',
+                'selector-unify'   => 'unify',
             ]);
+    });
+
+    it('rejects calls to unexported methods after validating named arguments', function () {
+        $value = new SassString('.example');
+
+        expect(fn() => $this->module->call('selectorTextArgument', [$value], []))
+            ->toThrow(
+                UnknownSassFunctionException::class,
+                "Unknown sass:selector function 'selectorTextArgument'.",
+            )
+            ->and(fn() => $this->module->call('selectorTextArgument', [], ['value' => $value]))
+            ->toThrow(UnknownParameterException::class, 'No parameter named $value.');
     });
 
     it('evaluates append', function () {

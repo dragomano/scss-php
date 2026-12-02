@@ -100,6 +100,20 @@ describe('Builtin positional argument limit binding', function () {
             );
     });
 
+    it('checks required positions when the argument count matches', function () {
+        $first      = SassNull::instance();
+        $second     = new SassNumber(2);
+        $parameters = ['first' => true, 'second' => true];
+
+        $bound = BuiltinArgumentBinder::bind([$first, $second], [], $parameters);
+
+        expect($bound->validatedPositional())->toBe([$first, $second]);
+        expect(
+            fn() => BuiltinArgumentBinder::bind([0 => $first, 2 => $second], [], $parameters),
+        )
+            ->toThrow(MissingArgumentException::class, 'Missing argument $second.');
+    });
+
     it('preserves sparse optional binding and supplied value identity', function () {
         $module = new SassStringModule();
         $string = new SassString('abcd');

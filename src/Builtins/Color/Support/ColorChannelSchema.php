@@ -147,17 +147,17 @@ final readonly class ColorChannelSchema
         }
 
         return str_starts_with($space, 'xyz')
-            ? match ($channel) {
+            ? (match ($channel) {
                 'x'     => 0,
                 'y'     => 1,
                 'z'     => 2,
                 default => null,
-            }
-        : match ($channel) {
-            'red'   => 0,
-            'green' => 1,
-            'blue'  => 2,
-            default => null,
-        };
+            })
+            : match ($channel) {
+                'red'   => 0,
+                'green' => 1,
+                'blue'  => 2,
+                default => null,
+            };
     }
 }

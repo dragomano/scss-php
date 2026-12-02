@@ -57,102 +57,9 @@ use function trim;
 
 final class SassColorModule extends AbstractModule
 {
-    private const FUNCTIONS = [
-        'adjust',
-        'alpha',
-        'blackness',
-        'blue',
-        'change',
-        'channel',
-        'complement',
-        'grayscale',
-        'green',
-        'hue',
-        'hwb',
-        'ie-hex-str',
-        'invert',
-        'is-in-gamut',
-        'is-legacy',
-        'is-missing',
-        'is-powerless',
-        'lightness',
-        'mix',
-        'opacity',
-        'red',
-        'same',
-        'saturation',
-        'scale',
-        'space',
-        'to-gamut',
-        'to-space',
-        'whiteness',
-    ];
-
-    private const GLOBAL_FUNCTIONS = [
-        'adjust-color',
-        'adjust-hue',
-        'alpha',
-        'blackness',
-        'blue',
-        'change-color',
-        'color',
-        'complement',
-        'darken',
-        'desaturate',
-        'fade-in',
-        'fade-out',
-        'grayscale',
-        'green',
-        'hsl',
-        'hsla',
-        'hue',
-        'hwb',
-        'ie-hex-str',
-        'invert',
-        'lab',
-        'lch',
-        'lighten',
-        'lightness',
-        'mix',
-        'oklab',
-        'oklch',
-        'opacify',
-        'opacity',
-        'red',
-        'rgb',
-        'rgba',
-        'saturate',
-        'saturation',
-        'scale-color',
-        'transparentize',
-        'whiteness',
-    ];
-
-    private const OPTIONS = [
-        'channel'        => ['channel', 'space'],
-        'is-missing'     => ['channel'],
-        'is-powerless'   => ['channel', 'space'],
-        'invert'         => ['weight', 'space'],
-        'complement'     => ['space'],
-        'mix'            => ['color2', 'weight', 'method'],
-        'is-in-gamut'    => ['space'],
-        'to-gamut'       => ['space', 'method'],
-        'to-space'       => ['space'],
-        'same'           => ['color2'],
-        'adjust-hue'     => ['degrees'],
-        'darken'         => ['amount'],
-        'lighten'        => ['amount'],
-        'saturate'       => ['amount'],
-        'desaturate'     => ['amount'],
-        'fade-in'        => ['amount'],
-        'fade-out'       => ['amount'],
-        'opacify'        => ['amount'],
-        'transparentize' => ['amount'],
-    ];
-
     public function __construct(
-        private readonly ColorValueConverter $colors = new ColorValueConverter(),
-        private readonly ColorChannelSchema $schema = new ColorChannelSchema(),
+        private ?ColorValueConverter $colors = null,
+        private ?ColorChannelSchema $schema = null,
     ) {}
 
     public function getName(): string
@@ -160,16 +67,90 @@ final class SassColorModule extends AbstractModule
         return 'color';
     }
 
-    public function getFunctions(): array
-    {
-        return self::FUNCTIONS;
-    }
-
-    public function getGlobalAliases(): array
-    {
-        return $this->globalAliases(self::GLOBAL_FUNCTIONS);
-    }
-
+    #[BuiltinFunction('alpha', ['color' => true], 'alpha')]
+    #[BuiltinFunction('blackness', ['color' => true], 'blackness')]
+    #[BuiltinFunction('blue', ['color' => true], 'blue')]
+    #[BuiltinFunction(
+        'channel',
+        ['color' => true, 'channel' => true, 'space' => false],
+    )]
+    #[BuiltinFunction('complement', ['color' => true, 'space' => false], 'complement')]
+    #[BuiltinFunction('grayscale', ['color' => true], 'grayscale')]
+    #[BuiltinFunction('green', ['color' => true], 'green')]
+    #[BuiltinFunction('hue', ['color' => true], 'hue')]
+    #[BuiltinFunction('ie-hex-str', ['color' => true], 'ie-hex-str')]
+    #[BuiltinFunction(
+        'invert',
+        ['color' => true, 'weight' => false, 'space' => false],
+        'invert',
+    )]
+    #[BuiltinFunction('is-in-gamut', ['color' => true, 'space' => false])]
+    #[BuiltinFunction('is-legacy', ['color' => true])]
+    #[BuiltinFunction('is-missing', ['color' => true, 'channel' => true])]
+    #[BuiltinFunction('is-powerless', ['color' => true, 'channel' => true, 'space' => false])]
+    #[BuiltinFunction('lightness', ['color' => true], 'lightness')]
+    #[BuiltinFunction(
+        'mix',
+        ['color1' => true, 'color2' => true, 'weight' => false, 'method' => false],
+        'mix',
+    )]
+    #[BuiltinFunction('opacity', ['color' => true], 'opacity')]
+    #[BuiltinFunction('red', ['color' => true], 'red')]
+    #[BuiltinFunction('same', ['color1' => true, 'color2' => true])]
+    #[BuiltinFunction('saturation', ['color' => true], 'saturation')]
+    #[BuiltinFunction('space', ['color' => true])]
+    #[BuiltinFunction('to-gamut', ['color' => true, 'space' => false, 'method' => false])]
+    #[BuiltinFunction('to-space', ['color' => true, 'space' => true])]
+    #[BuiltinFunction('whiteness', ['color' => true], 'whiteness')]
+    #[BuiltinFunction(
+        'adjust-hue',
+        ['color' => true, 'degrees' => true],
+        'adjust-hue',
+        exported: false,
+    )]
+    #[BuiltinFunction('darken', ['color' => true, 'amount' => true], 'darken', exported: false)]
+    #[BuiltinFunction(
+        'desaturate',
+        ['color' => true, 'amount' => true],
+        'desaturate',
+        exported: false,
+    )]
+    #[BuiltinFunction(
+        'fade-in',
+        ['color' => true, 'amount' => true],
+        'fade-in',
+        exported: false,
+    )]
+    #[BuiltinFunction(
+        'fade-out',
+        ['color' => true, 'amount' => true],
+        'fade-out',
+        exported: false,
+    )]
+    #[BuiltinFunction(
+        'lighten',
+        ['color' => true, 'amount' => true],
+        'lighten',
+        exported: false,
+    )]
+    #[BuiltinFunction(
+        'opacify',
+        ['color' => true, 'amount' => true],
+        'opacify',
+        exported: false,
+    )]
+    #[BuiltinFunction(
+        'saturate',
+        ['color' => true, 'amount' => true],
+        'saturate',
+        exported: false,
+    )]
+    #[BuiltinFunction(
+        'transparentize',
+        ['color' => true, 'amount' => true],
+        'transparentize',
+        exported: false,
+    )]
     public function call(
         string $name,
         array $positional,
@@ -203,6 +184,7 @@ final class SassColorModule extends AbstractModule
                 array_values($positional),
                 $named,
             );
+
             if ($filter !== null) {
                 return $filter;
             }
@@ -222,21 +204,8 @@ final class SassColorModule extends AbstractModule
                 );
             }
 
-            $parameters = [$name === 'mix' || $name === 'same' ? 'color1' : 'color' => true];
-
-            foreach (self::OPTIONS[$name] ?? [] as $option) {
-                $parameters[$option] = in_array(
-                    $option,
-                    [
-                        'channel',
-                        'color2',
-                        'amount',
-                        'degrees',
-                    ],
-                    true,
-                )
-                    || ($name === 'to-space' && $option === 'space');
-            }
+            $function   = BuiltinFunctionCatalog::for(self::class)->definitions[$name] ?? null;
+            $parameters = $function['function']->parameters ?? ['color' => true];
 
             $args = BuiltinArgumentBinder::bind(
                 $positional,
@@ -428,6 +397,16 @@ final class SassColorModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction('hwb', globalName: 'hwb')]
+    #[BuiltinFunction('color', globalName: 'color', exported: false)]
+    #[BuiltinFunction('hsl', globalName: 'hsl', exported: false)]
+    #[BuiltinFunction('hsla', globalName: 'hsla', exported: false)]
+    #[BuiltinFunction('lab', globalName: 'lab', exported: false)]
+    #[BuiltinFunction('lch', globalName: 'lch', exported: false)]
+    #[BuiltinFunction('oklab', globalName: 'oklab', exported: false)]
+    #[BuiltinFunction('oklch', globalName: 'oklch', exported: false)]
+    #[BuiltinFunction('rgb', globalName: 'rgb', exported: false)]
+    #[BuiltinFunction('rgba', globalName: 'rgba', exported: false)]
     private function construct(string $name, array $positional, array $named): SassValue
     {
         $space     = ColorChannelSchema::spaceForFunction($name, caseSensitive: true);
@@ -439,7 +418,7 @@ final class SassColorModule extends AbstractModule
         }
 
         $result = (new ColorConstructorArguments(
-            $this->schema,
+            $this->schema(),
             new ValueSerializer(),
         ))->evaluate(
             $name,
@@ -537,7 +516,7 @@ final class SassColorModule extends AbstractModule
     {
         $channelsThatExpand = ['var', 'attr'];
 
-        $channels = new ColorConstructorArguments($this->schema, new ValueSerializer());
+        $channels = new ColorConstructorArguments($this->schema(), new ValueSerializer());
 
         if (! $input instanceof SassColor) {
             if (
@@ -603,6 +582,12 @@ final class SassColorModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[BuiltinFunction('adjust')]
+    #[BuiltinFunction('change')]
+    #[BuiltinFunction('scale')]
+    #[BuiltinFunction('adjust-color', globalName: 'adjust-color', exported: false)]
+    #[BuiltinFunction('change-color', globalName: 'change-color', exported: false)]
+    #[BuiltinFunction('scale-color', globalName: 'scale-color', exported: false)]
     private function modify(string $name, array $positional, array $named): SassColor
     {
         if (count($positional) > 1) {
@@ -652,7 +637,7 @@ final class SassColorModule extends AbstractModule
         $channels = [];
         foreach ($named as $key => $value) {
             $channel = strtolower((string) $key);
-            $index   = $this->schema->indexForSpace($space, $channel);
+            $index   = $this->schema()->indexForSpace($space, $channel);
 
             if ($index === null) {
                 throw new UnknownColorChannelException($space, $channel);
@@ -913,13 +898,18 @@ final class SassColorModule extends AbstractModule
         }
 
         $color = $value instanceof SassString && ! $value->quoted
-            ? $this->colors->fromLiteral($value->value)
+            ? ($this->colors ??= new ColorValueConverter())->fromLiteral($value->value)
             : null;
 
         return $color ?? throw new MissingFunctionArgumentsException(
             $this->builtinCallReference($function),
             'color arguments',
         );
+    }
+
+    private function schema(): ColorChannelSchema
+    {
+        return $this->schema ??= new ColorChannelSchema();
     }
 
     private function toSpace(SassColor $color, SassValue $argument): SassColor

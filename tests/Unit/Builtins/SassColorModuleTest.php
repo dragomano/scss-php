@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Builtins\SassColorModule;
+use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
+use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Output\ValueSerializer;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassColor;
@@ -50,15 +52,57 @@ describe('SassColorModule', function () {
                 'to-space',
                 'whiteness',
             ])
-            ->and($this->module->getGlobalAliases())->toHaveKeys([
-                'mix',
-                'lighten',
-                'darken',
-                'grayscale',
-                'ie-hex-str',
-                'fade-in',
-                'fade-out',
+            ->and($this->module->getGlobalAliases())->toBe([
+                'adjust-color'   => 'adjust-color',
+                'adjust-hue'     => 'adjust-hue',
+                'alpha'          => 'alpha',
+                'blackness'      => 'blackness',
+                'blue'           => 'blue',
+                'change-color'   => 'change-color',
+                'color'          => 'color',
+                'complement'     => 'complement',
+                'darken'         => 'darken',
+                'desaturate'     => 'desaturate',
+                'fade-in'        => 'fade-in',
+                'fade-out'       => 'fade-out',
+                'grayscale'      => 'grayscale',
+                'green'          => 'green',
+                'hsl'            => 'hsl',
+                'hsla'           => 'hsla',
+                'hue'            => 'hue',
+                'hwb'            => 'hwb',
+                'ie-hex-str'     => 'ie-hex-str',
+                'invert'         => 'invert',
+                'lab'            => 'lab',
+                'lch'            => 'lch',
+                'lighten'        => 'lighten',
+                'lightness'      => 'lightness',
+                'mix'            => 'mix',
+                'oklab'          => 'oklab',
+                'oklch'          => 'oklch',
+                'opacify'        => 'opacify',
+                'opacity'        => 'opacity',
+                'red'            => 'red',
+                'rgb'            => 'rgb',
+                'rgba'           => 'rgba',
+                'saturate'       => 'saturate',
+                'saturation'     => 'saturation',
+                'scale-color'    => 'scale-color',
+                'transparentize' => 'transparentize',
+                'whiteness'      => 'whiteness',
             ]);
+    });
+
+    it('validates the color argument before rejecting an unknown function', function () {
+        $color = (new ColorValueConverter())->fromLiteral('#ff0000');
+
+        expect(fn() => $this->module->call('unknown', [], []))
+            ->toThrow(MissingArgumentException::class, 'Missing argument $color.')
+            ->and(fn() => $this->module->call('unknown', [], ['color' => $color]))
+            ->toThrow(
+                UnknownSassFunctionException::class,
+                "Unknown sass:color function 'unknown'.",
+            );
     });
 
     it('evaluates adjust-hue', function () {

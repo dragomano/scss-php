@@ -9,6 +9,7 @@ use Bugo\SCSS\Exceptions\MissingArgumentException;
 use Bugo\SCSS\Exceptions\TooManyArgumentsException;
 use Bugo\SCSS\Values\SassValue;
 
+use function array_is_list;
 use function count;
 use function ksort;
 
@@ -25,6 +26,15 @@ final class BuiltinArgumentBinder
         ?array $parameters,
         bool $variadic = false,
     ): BuiltinArgumentBinding {
+        if (
+            $named === []
+            && $parameters !== null
+            && count($positional) === count($parameters)
+            && array_is_list($positional)
+        ) {
+            return new BuiltinArgumentBinding($positional, []);
+        }
+
         $merged  = $positional;
         $known   = [];
         $unknown = [];
