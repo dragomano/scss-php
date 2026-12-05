@@ -33,7 +33,7 @@
   "require": {
     "php": "^8.2",
     "ext-ctype": "*",
-    "bugo/iris": "^0.4",
+    "bugo/iris": "^0.5",
     "bugo/scss-parser": "^0.1",
     "psr/log": "^3.0",
     "psr/simple-cache": "^3.0",

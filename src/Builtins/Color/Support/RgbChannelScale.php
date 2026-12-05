@@ -8,23 +8,18 @@ use Bugo\Iris\Spaces\RgbColor;
 
 final class RgbChannelScale
 {
-    public static function toNormalized(RgbColor $rgb): RgbColor
-    {
-        return new RgbColor(
-            r: $rgb->rValue() / 255.0,
-            g: $rgb->gValue() / 255.0,
-            b: $rgb->bValue() / 255.0,
-            a: $rgb->a,
-        );
+    public static function toNormalized(
+        float $red,
+        float $green,
+        float $blue,
+        float $alpha = 1.0,
+    ): RgbColor {
+        return new RgbColor(r: $red / 255.0, g: $green / 255.0, b: $blue / 255.0, a: $alpha);
     }
 
-    public static function toByte(RgbColor $rgb): RgbColor
+    /** @return array{0: float, 1: float, 2: float} */
+    public static function toByteChannels(RgbColor $rgb): array
     {
-        return new RgbColor(
-            r: $rgb->rValue() * 255.0,
-            g: $rgb->gValue() * 255.0,
-            b: $rgb->bValue() * 255.0,
-            a: $rgb->a,
-        );
+        return [$rgb->rValue() * 255.0, $rgb->gValue() * 255.0, $rgb->bValue() * 255.0];
     }
 }

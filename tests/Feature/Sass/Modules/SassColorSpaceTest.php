@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Bugo\SCSS\Compiler;
+use Bugo\SCSS\CompilerOptions;
+use Bugo\SCSS\Style;
 use Tests\Support\ArrayLogger;
 
 describe('Sass Color Module Feature', function () {
@@ -62,6 +64,60 @@ describe('Sass Color Module Feature', function () {
 
             expect($css)->toEqualCss($expected);
         });
+
+        it(
+            'compiles modern rgb conversions and target-space channel queries',
+            function (Style $style): void {
+                $scss = <<<'SCSS'
+                @use "sass:color";
+                $p3: color(display-p3 1 0 0);
+                $srgb: color(srgb 0.2 none 0.6 / 0.5);
+                $missing: color.to-space(color(display-p3 none 0.2 0.3 / none), srgb);
+                $gray: color.to-space(color(srgb 0.5 0.5 0.5), display-p3);
+                .colors {
+                  p3: color.to-space($srgb, display-p3);
+                  srgb: color.to-space($p3, srgb);
+                  p3-red: color.channel($srgb, "red", $space: display-p3);
+                  srgb-green: color.channel($p3, "green", $space: srgb);
+                  missing: $missing;
+                  red-missing: color.is-missing($missing, "red");
+                  alpha-missing: color.is-missing($missing, "alpha");
+                  missing-channel: color.channel($srgb, "green", $space: display-p3);
+                  missing-hue: color.is-missing(color.to-space($gray, oklch), "hue");
+                  powerless-hue: color.is-powerless($gray, "hue", $space: oklch);
+                }
+                SCSS;
+
+                $expanded   = /** @lang text */ <<<'CSS'
+                .colors {
+                  p3: color(display-p3 0.1800562342 none 0.5754215518 / 0.5);
+                  srgb: color(srgb 1.0930663624 -0.2267419736 -0.1501345809);
+                  p3-red: 0.1800562342;
+                  srgb-green: -0.2267419736;
+                  missing: color(srgb none 0.2044149221 0.3091143468 / 0);
+                  red-missing: true;
+                  alpha-missing: false;
+                  missing-channel: 0;
+                  missing-hue: true;
+                  powerless-hue: true;
+                }
+                CSS;
+                $compressed = '.colors{p3:color(display-p3 .1800562342 none .5754215518/.5);'
+                    . 'srgb:color(srgb 1.0930663624 -.2267419736 -.1501345809);'
+                    . 'p3-red:.1800562342;srgb-green:-.2267419736;'
+                    . 'missing:color(srgb none .2044149221 .3091143468/0);'
+                    . 'red-missing:true;alpha-missing:false;missing-channel:0;'
+                    . 'missing-hue:true;powerless-hue:true}';
+                $compiler   = new Compiler(new CompilerOptions(style: $style));
+
+                expect($compiler->compileString($scss))->toEqualCss(
+                    $style === Style::EXPANDED ? $expanded : $compressed,
+                );
+            },
+        )->with([
+            'expanded'   => Style::EXPANDED,
+            'compressed' => Style::COMPRESSED,
+        ]);
 
         it(
             'compiles color.to-space() from wide-gamut display-p3 without collapsing to srgb first',

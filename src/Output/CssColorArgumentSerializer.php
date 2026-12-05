@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Output;
 
 use Bugo\Iris\Serializers\LiteralSerializer;
-use Bugo\Iris\Spaces\RgbColor;
 use Bugo\SCSS\Builtins\Color\Conversion\DartColorMath;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
@@ -243,11 +242,11 @@ final readonly class CssColorArgumentSerializer
     /** @param array{0: float, 1: float, 2: float} $channels */
     private function serializeRgbLiteral(array $channels): string
     {
-        return $this->literals->serialize(RgbChannelScale::toNormalized(new RgbColor(
-            r: $channels[0],
-            g: $channels[1],
-            b: $channels[2],
-        )));
+        return $this->literals->serialize(RgbChannelScale::toNormalized(
+            $channels[0],
+            $channels[1],
+            $channels[2],
+        ));
     }
 
     /** @param array{0: ?float, 1: ?float, 2: ?float} $channels */

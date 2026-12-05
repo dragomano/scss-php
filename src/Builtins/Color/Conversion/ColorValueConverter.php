@@ -42,14 +42,9 @@ final readonly class ColorValueConverter
             return null;
         }
 
-        $rgb = RgbChannelScale::toByte($parsed);
+        $channels = RgbChannelScale::toByteChannels($parsed);
 
-        return new SassColor(
-            'rgb',
-            [$rgb->rValue(), $rgb->gValue(), $rgb->bValue()],
-            $rgb->a,
-            representation: $literal,
-        );
+        return new SassColor('rgb', $channels, $parsed->a, representation: $literal);
     }
 
     public function fromFunction(SassCssFunction $function): ?SassColor

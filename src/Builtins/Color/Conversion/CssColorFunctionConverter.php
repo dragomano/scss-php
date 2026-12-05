@@ -348,15 +348,10 @@ final readonly class CssColorFunctionConverter
             ];
         }
 
-        $xyzD65 = $this->colorSpaceConverter->lchToXyzD65($lightness, $channel2, $channel3);
-
-        [$x, $y, $z] = $this->colorSpaceConverter->d65ToD50(
-            (float) $xyzD65->x,
-            (float) $xyzD65->y,
-            (float) $xyzD65->z,
-        );
-
-        return [new XyzColor($x, $y, $z), $opacity];
+        return [
+            $this->colorSpaceConverter->lchToXyzD50($lightness, $channel2, $channel3),
+            $opacity,
+        ];
     }
 
     /**

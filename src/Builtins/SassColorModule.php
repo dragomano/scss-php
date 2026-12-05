@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Builtins;
 
 use Bugo\Iris\Converters\ModelConverter;
-use Bugo\Iris\Spaces\RgbColor;
 use Bugo\SCSS\Builtins\Color\Conversion\ColorValueConverter;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
@@ -850,12 +849,12 @@ final class SassColorModule extends AbstractModule
             $rgb = $color->toSpace('rgb');
 
             $hsl = (new ModelConverter())->rgbToHslColor(
-                RgbChannelScale::toNormalized(new RgbColor(
+                RgbChannelScale::toNormalized(
                     $rgb->channels[0] ?? 0.0,
                     $rgb->channels[1] ?? 0.0,
                     $rgb->channels[2] ?? 0.0,
                     $rgb->alpha ?? 0.0,
-                )),
+                ),
             );
 
             $current = $channel === 'lightness' ? $hsl->lValue() : $hsl->sValue();

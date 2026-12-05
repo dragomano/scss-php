@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Bugo\SCSS\Builtins\Color\Conversion\DartColorMath;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
 use Bugo\SCSS\Values\SassColor;
 use Bugo\SCSS\Values\SassCssFunction;
@@ -209,6 +210,59 @@ describe('Color conversion', function () {
             ->and($result->representation)->toBeNull()
             ->and($source->representation)->toBe('#369')
             ->and($source->channels)->toBe([210.0, 20.0, 40.0]);
+    });
+
+    it(
+        'converts between srgb and display-p3 with Sass channel precision',
+        function (string $space, string $target, array $channels): void {
+            $source   = new SassColor($space, $channels, 0.37);
+            $result   = $source->toSpace($target);
+            $expected = (new DartColorMath())->convertNumeric($space, $target, $channels);
+
+            expect($result->space)->toBe($target)
+                ->and($result->alpha)->toBe(0.37);
+
+            foreach (['red', 'green', 'blue'] as $index => $channel) {
+                expect($result->channels[$index])->toBeCloseTo($expected[$index], 1e-10)
+                    ->and($source->channel($channel, $target)->value)
+                    ->toBeCloseTo($expected[$index], 1e-10);
+            }
+        },
+    )->with([
+        'srgb in gamut'       => ['srgb', 'display-p3', [0.2, 0.4, 0.6]],
+        'display-p3 red'      => ['display-p3', 'srgb', [1.0, 0.0, 0.0]],
+        'extended srgb'       => ['srgb', 'display-p3', [-1.0, 0.4, 2.0]],
+        'extended display-p3' => ['display-p3', 'srgb', [-1.0, 0.4, 2.0]],
+        'srgb transfer'       => ['srgb', 'display-p3', [0.040449, 0.04045, -0.040451]],
+        'display-p3 transfer' => ['display-p3', 'srgb', [0.040449, 0.04045, -0.040451]],
+    ]);
+
+    it(
+        'keeps Sass precision for large extended rgb channels',
+        function (string $space, string $target): void {
+            $channels = [-999999.0, 0.0, 0.0];
+            $result   = (new SassColor($space, $channels, 0.5))->toSpace($target);
+            $expected = (new DartColorMath())->convertNumeric($space, $target, $channels);
+
+            expect($result->channels)->toBe($expected);
+        },
+    )->with([
+        'srgb to display-p3' => ['srgb', 'display-p3'],
+        'display-p3 to srgb' => ['display-p3', 'srgb'],
+    ]);
+
+    it('uses the precise srgb origin for display-p3', function (): void {
+        $origin   = [1.1, -0.2, 0.3];
+        $source   = new SassColor('hwb', [210.0, 20.0, 40.0], 0.4, 'hwb', $origin);
+        $result   = $source->toSpace('display-p3');
+        $expected = (new DartColorMath())->convertNumeric('srgb', 'display-p3', $origin);
+
+        expect($result->alpha)->toBe(0.4)
+            ->and($result->originSrgbChannels)->toBeNull();
+
+        foreach ($expected as $index => $channel) {
+            expect($result->channels[$index])->toBeCloseTo($channel, 1e-10);
+        }
     });
 
     it('retains out of gamut channels through round trips', function () {

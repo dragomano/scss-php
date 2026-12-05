@@ -6,41 +6,29 @@ use Bugo\Iris\Spaces\RgbColor;
 use Bugo\SCSS\Builtins\Color\Support\RgbChannelScale;
 
 describe('RgbChannelScale', function (): void {
-    it('converts byte channels to the normalized range', function (): void {
-        $normalized = RgbChannelScale::toNormalized(new RgbColor(
-            r: 51.0,
-            g: 102.0,
-            b: 153.0,
-            a: 0.5,
-        ), );
+    it('converts byte channels to normalized RGB and preserves alpha', function (): void {
+        $normalized = RgbChannelScale::toNormalized(51.0, 102.0, 153.0, 0.5);
 
-        expect($normalized->rValue())->toBeCloseTo(0.2, 10)
-            ->and($normalized->gValue())->toBeCloseTo(0.4, 10)
-            ->and($normalized->bValue())->toBeCloseTo(0.6, 10)
+        expect($normalized->rValue())->toBe(0.2)
+            ->and($normalized->gValue())->toBe(0.4)
+            ->and($normalized->bValue())->toBe(0.6)
             ->and($normalized->a)->toBe(0.5);
     });
 
-    it('converts normalized channels back to bytes', function (): void {
-        $bytes = RgbChannelScale::toByte(new RgbColor(r: 0.2, g: 0.4, b: 0.6, a: 0.5));
+    it('preserves fractional and extended values when scaling to bytes', function (): void {
+        $rgb = new RgbColor(r: -0.5, g: 0.125, b: 1.25, a: 0.5);
 
-        expect($bytes->rValue())->toBeCloseTo(51.0, 10)
-            ->and($bytes->gValue())->toBeCloseTo(102.0, 10)
-            ->and($bytes->bValue())->toBeCloseTo(153.0, 10)
-            ->and($bytes->a)->toBe(0.5);
+        expect(RgbChannelScale::toByteChannels($rgb))->toBe([-127.5, 31.875, 318.75]);
     });
 
-    it('round-trips byte channels without loss', function (): void {
-        $rgb = new RgbColor(
-            r: 200.0,
-            g: 10.0,
-            b: 45.0,
-            a: 1.0,
-        );
+    it('round-trips extended byte channels with default alpha', function (): void {
+        $normalized = RgbChannelScale::toNormalized(-63.75, 95.625, 286.875);
 
-        $roundTrip = RgbChannelScale::toByte(RgbChannelScale::toNormalized($rgb));
+        expect($normalized->rValue())->toBe(-0.25)
+            ->and($normalized->gValue())->toBe(0.375)
+            ->and($normalized->bValue())->toBe(1.125)
+            ->and($normalized->a)->toBe(1.0);
 
-        expect($roundTrip->rValue())->toBeCloseTo($rgb->rValue(), 10)
-            ->and($roundTrip->gValue())->toBeCloseTo($rgb->gValue(), 10)
-            ->and($roundTrip->bValue())->toBeCloseTo($rgb->bValue(), 10);
+        expect(RgbChannelScale::toByteChannels($normalized))->toBe([-63.75, 95.625, 286.875]);
     });
 });

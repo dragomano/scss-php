@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Values;
 
+use Bugo\Iris\SpaceRouter;
 use Bugo\SCSS\Builtins\Color\Conversion\DartColorMath;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelDecoder;
 use Bugo\SCSS\Builtins\Color\Support\ColorChannelSchema;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
 
+use function abs;
 use function in_array;
 
 /**
@@ -17,6 +19,8 @@ use function in_array;
  */
 final class ColorConversion
 {
+    private const MAX_IRIS_RGB_CHANNEL_MAGNITUDE = 2.0;
+
     public static function toSpace(SassColor $color, string $space): SassColor
     {
         $space  = self::requireSpace($space);
@@ -118,14 +122,30 @@ final class ColorConversion
             return $channels;
         }
 
-        $mathSpace = $originSrgbChannels === null ? $space : 'srgb';
-        $math      = new DartColorMath();
+        $mathSpace    = $originSrgbChannels === null ? $space : 'srgb';
+        $mathChannels = $originSrgbChannels ?? $channels;
+        $red          = $mathChannels[0] ?? 0.0;
+        $green        = $mathChannels[1] ?? 0.0;
+        $blue         = $mathChannels[2] ?? 0.0;
+        $math         = new DartColorMath();
+        $spaces       = [$mathSpace, $target];
 
-        $result = $math->convertNumeric(
-            $mathSpace === 'xyz' ? 'xyz-d65' : $mathSpace,
-            $target === 'xyz' ? 'xyz-d65' : $target,
-            $originSrgbChannels ?? $channels,
-        );
+        // Large extended RGB channels can expose rounding differences from Sass's direct matrices.
+        if (
+            in_array($spaces, [['srgb', 'display-p3'], ['display-p3', 'srgb']], true)
+            && abs($red) <= self::MAX_IRIS_RGB_CHANNEL_MAGNITUDE
+            && abs($green) <= self::MAX_IRIS_RGB_CHANNEL_MAGNITUDE
+            && abs($blue) <= self::MAX_IRIS_RGB_CHANNEL_MAGNITUDE
+        ) {
+            $router = new SpaceRouter();
+            $result = $router->convertChannels($mathSpace, $target, $red, $green, $blue);
+        } else {
+            $result = $math->convertNumeric(
+                $mathSpace === 'xyz' ? 'xyz-d65' : $mathSpace,
+                $target === 'xyz' ? 'xyz-d65' : $target,
+                $mathChannels,
+            );
+        }
 
         $hueIndex = (new ColorChannelSchema())->indexForSpace($target, 'hue');
 
@@ -158,8 +178,7 @@ final class ColorConversion
             )
         ) {
             $result = ColorChannelDecoder::normalizeNaNChannels(
-                [
-                    $result[0], $result[1], $result[2]],
+                [$result[0], $result[1], $result[2]],
             );
         }
 
