@@ -9,6 +9,8 @@ use function count;
 
 final class Environment
 {
+    public bool $plainCss = false;
+
     /** @var array<int, Scope> */
     private array $scopeStack = [];
 

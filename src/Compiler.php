@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Bugo\SCSS;
 
 use Bugo\SCSS\Nodes\RootNode;
-use Bugo\SCSS\Nodes\StatementNode;
 use Bugo\SCSS\Parser\Support\StringEscapeDecoder;
 use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
@@ -112,7 +111,9 @@ final readonly class Compiler implements CompilerInterface
                 $importDirectory,
             );
 
-            $compiled = $this->compileAst($ast, $environment);
+            $compiled = $syntax === Syntax::CSS
+                ? $this->runtime->plainCssRenderer()->render($ast, $environment)
+                : $this->runtime->dispatcher()->compile($ast, $environment);
 
             $maps->stopCollection();
 
@@ -130,11 +131,6 @@ final readonly class Compiler implements CompilerInterface
         $this->runtime->extendsGraph()->finalize($ast, $importDirectory, $collectExtends);
 
         return new Environment(keywordAccess: $this->ctx->session()->keywordAccess);
-    }
-
-    private function compileAst(StatementNode $ast, Environment $environment): string
-    {
-        return $this->runtime->dispatcher()->compile($ast, $environment);
     }
 
     private function postProcess(string $compiled, string $source): string

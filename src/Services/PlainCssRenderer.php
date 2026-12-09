@@ -33,7 +33,15 @@ final readonly class PlainCssRenderer
 
     public function render(RootNode $root, Environment $env): string
     {
-        return $this->renderChildren($root->children, $env, 0, true);
+        $previous = $env->plainCss;
+
+        $env->plainCss = true;
+
+        try {
+            return $this->renderChildren($root->children, $env, 0, true);
+        } finally {
+            $env->plainCss = $previous;
+        }
     }
 
     private function renderChild(

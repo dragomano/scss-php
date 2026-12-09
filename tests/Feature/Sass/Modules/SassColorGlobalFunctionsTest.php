@@ -769,7 +769,7 @@ describe('Sass Color Module Feature', function () {
             ->and($messages)->toContain('rgb(10%, 0%, 40%)')
             ->and($messages)->toContain('alpha(opacity=20)')
             ->and($messages)->toContain(
-                'alpha() is deprecated. Suggestion: color.channel(#e1d7d2, "alpha")',
+                '[color-opacity] alpha() is deprecated. Suggestion: color.channel($color, "alpha")',
             )
             ->and($messages)->toContain(
                 'color.blackness() is deprecated. Suggestion: color.channel(#e1d7d2, "blackness", $space: hwb)',

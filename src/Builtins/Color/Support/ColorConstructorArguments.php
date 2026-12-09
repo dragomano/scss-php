@@ -565,7 +565,7 @@ final readonly class ColorConstructorArguments
             $value = $this->divisionHead($value->items) ?? $value;
         }
 
-        return $this->isCall($value, self::SPECIAL_NUMBERS)
+        return $this->isSpecialNumber($value)
             || ($allowCalculations && ($value instanceof SassCalculation
                 || ($value instanceof SassCssFunction && SassCalculation::isCalculationFunctionName(
                     $value->name,
@@ -611,6 +611,11 @@ final readonly class ColorConstructorArguments
         }
 
         return false;
+    }
+
+    public function isSpecialNumber(SassValue $value): bool
+    {
+        return $this->isCall($value, self::SPECIAL_NUMBERS);
     }
 
     private function visibleOperand(SassValue $value): ?SassValue

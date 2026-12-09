@@ -14,6 +14,14 @@ final class InvalidColorChannelsException extends SassArgumentException
         return new self('Expected an alpha value after "/".');
     }
 
+    public static function deprecatedAlpha(string $function): self
+    {
+        return new self(
+            $function . '() is only supported for legacy colors. '
+            . 'Please use color.channel() instead.',
+        );
+    }
+
     public static function constructorArguments(int $count, int $maximum = 1): self
     {
         $noun = $maximum === 1 ? 'argument' : 'arguments';

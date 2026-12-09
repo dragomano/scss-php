@@ -99,6 +99,10 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
      */
     public function evaluate(FunctionNode $node, Environment $env): SassValue
     {
+        if ($env->plainCss && ($node->name === 'alpha' || $node->name === 'opacity')) {
+            return $this->evaluateCssFunction($node, $env);
+        }
+
         if ($node->dynamicName !== null) {
             $dynamicNameNode = $this->valueEvaluator->evaluate($node->dynamicName, $env);
 
@@ -108,7 +112,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
                 line: $node->line,
             );
 
-            return $this->evaluateDynamicNameCssFunction($node, $env);
+            return $this->evaluateCssFunction($node, $env);
         }
 
         if (
@@ -393,7 +397,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         );
     }
 
-    private function evaluateDynamicNameCssFunction(
+    private function evaluateCssFunction(
         FunctionNode $node,
         Environment $env,
     ): SassValue {

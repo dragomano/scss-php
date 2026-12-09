@@ -16,6 +16,7 @@ use Bugo\SCSS\Exceptions\InvalidArgumentTypeException;
 use Bugo\SCSS\Exceptions\InvalidColorChannelsException;
 use Bugo\SCSS\Exceptions\MissingFunctionArgumentsException;
 use Bugo\SCSS\Exceptions\UnknownColorChannelException;
+use Bugo\SCSS\Exceptions\UnknownParameterException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Exceptions\UnsupportedColorSpaceException;
 use Bugo\SCSS\Output\ValueSerializer;
@@ -39,16 +40,16 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
-use function ctype_alnum;
-use function ctype_alpha;
 use function explode;
 use function in_array;
 use function min;
+use function ord;
 use function round;
-use function rtrim;
 use function sprintf;
 use function strlen;
+use function str_replace;
 use function strpos;
+use function strspn;
 use function strtolower;
 use function strval;
 use function substr;
@@ -56,6 +57,13 @@ use function trim;
 
 final class SassColorModule extends AbstractModule
 {
+    private const FILTER_UNICODE_WHITESPACE = [
+        "\u{00A0}", "\u{1680}", "\u{2000}", "\u{2001}", "\u{2002}", "\u{2003}",
+        "\u{2004}", "\u{2005}", "\u{2006}", "\u{2007}", "\u{2008}", "\u{2009}",
+        "\u{200A}", "\u{2028}", "\u{2029}", "\u{202F}", "\u{205F}", "\u{3000}",
+        "\u{FEFF}",
+    ];
+
     public function __construct(
         private ?ColorValueConverter $colors = null,
         private ?ColorChannelSchema $schema = null,
@@ -178,11 +186,9 @@ final class SassColorModule extends AbstractModule
                 return $this->modify($name, $positional, $named);
             }
 
-            $filter = $this->cssFilter(
-                $name,
-                array_values($positional),
-                $named,
-            );
+            $filter = $name === 'alpha'
+                ? $this->microsoftAlphaFilter(array_values($positional), $named)
+                : $this->cssFilter($name, array_values($positional), $named);
 
             if ($filter !== null) {
                 return $filter;
@@ -212,10 +218,13 @@ final class SassColorModule extends AbstractModule
                 $parameters,
             )->validatedPositional();
 
+            if ($name === 'alpha' || $name === 'opacity') {
+                return $this->colorOpacity($name, $args[0]);
+            }
+
             $color = $this->requireColor($args[0], $name);
 
             return match ($name) {
-                'alpha', 'opacity' => $this->deprecatedChannel($color, 'alpha'),
                 'red', 'green', 'blue' => $this->deprecatedChannel($color, $name, 'rgb'),
                 'hue', 'saturation', 'lightness' => $this->deprecatedChannel(
                     $color,
@@ -305,7 +314,7 @@ final class SassColorModule extends AbstractModule
     {
         if (! in_array(
             $name,
-            ['alpha', 'opacity', 'invert', 'grayscale', 'saturate'],
+            ['invert', 'grayscale', 'saturate'],
             true,
         )) {
             return null;
@@ -330,24 +339,12 @@ final class SassColorModule extends AbstractModule
             return null;
         }
 
-        if ($name === 'alpha' && ! $global && $this->isMicrosoftFilter($positional)) {
-            $context = $this->activeBuiltinContext;
-            $context?->warn(
-                (new ValueSerializer())->serialize(new SassCssFunction('alpha', $positional)),
-            );
-
-            throw new DeferToCssFunctionException('Emit the alpha() filter as CSS.');
-        }
-
         if (! $global && ! (
-            ($name === 'opacity' && $first instanceof SassNumber && $first->unit === null && count(
-                $positional,
-            ) === 1)
-            || (in_array(
+            in_array(
                 $name,
                 ['invert', 'grayscale'],
                 true,
-            ) && ! $first instanceof SassCssFunction && ! $first instanceof SassCalculation)
+            ) && ! $first instanceof SassCssFunction && ! $first instanceof SassCalculation
         )) {
             return null;
         }
@@ -359,9 +356,47 @@ final class SassColorModule extends AbstractModule
         ) . ' should be emitted as a CSS function.', );
     }
 
+    /**
+     * @param list<SassValue> $positional
+     * @param array<array-key, SassValue> $named
+     */
+    private function microsoftAlphaFilter(
+        array $positional,
+        array $named,
+    ): ?SassCssFunction {
+        $arguments = $positional;
+        if ($positional === [] && count($named) === 1 && isset($named['color'])) {
+            $arguments = [$named['color']];
+        }
+
+        if (! $this->isMicrosoftFilter($arguments)) {
+            return null;
+        }
+
+        $filter  = new SassCssFunction('alpha', $arguments);
+        $context = $this->activeBuiltinContext;
+
+        if ($context?->isGlobalBuiltinCall() === false) {
+            $context->warn(
+                '[color-module-compat] Using color.alpha() for a Microsoft filter is '
+                . 'deprecated. Recommendation: ' . (new ValueSerializer())->serialize($filter),
+            );
+        }
+
+        if ($positional !== [] && $named !== []) {
+            throw new UnknownParameterException(...array_map(strval(...), array_keys($named)));
+        }
+
+        return $filter;
+    }
+
     /** @param list<SassValue> $arguments */
     private function isMicrosoftFilter(array $arguments): bool
     {
+        if ($arguments === []) {
+            return false;
+        }
+
         foreach ($arguments as $argument) {
             if (! $argument instanceof SassString || $argument->quoted) {
                 return false;
@@ -372,20 +407,18 @@ final class SassColorModule extends AbstractModule
                 return false;
             }
 
-            $name = rtrim(substr($argument->value, 0, $equals));
-            if ($name === '') {
-                return false;
-            }
+            $nameLength = strspn(
+                $argument->value,
+                'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',
+            );
 
-            for ($index = 0, $length = strlen($name); $index < $length; $index++) {
-                $char = $name[$index];
-                if ($char !== '-' && $char !== '_'
-                    && ($char >= "\x80" || ! ($index === 0 ? ctype_alpha($char) : ctype_alnum(
-                        $char,
-                    )))
-                ) {
-                    return false;
-                }
+            $padding = substr($argument->value, $nameLength, $equals - $nameLength);
+
+            if ($nameLength === 0 || trim(
+                str_replace(self::FILTER_UNICODE_WHITESPACE, ' ', $padding),
+                " \t\n\v\f\r",
+            ) !== '') {
+                return false;
             }
         }
 
@@ -782,32 +815,93 @@ final class SassColorModule extends AbstractModule
     private function deprecatedChannel(
         SassColor $color,
         string $channel,
-        ?string $space = null,
+        string $space,
     ): SassNumber {
         $context = $this->activeBuiltinContext;
 
-        if (
-            $context !== null
-            && $context->logWarning !== null
-            && (
-                $space !== null
-                || $context->isGlobalBuiltinCall()
-            )
-        ) {
+        if ($context?->logWarning !== null) {
             $source = (new ValueSerializer())->serialize($color);
-
-            $suggestion = 'color.channel(' . $source . ', "' . $channel . '"'
-                . ($space === null ? '' : ', $space: ' . $space) . ')';
 
             $context->warnAboutDeprecatedBuiltinFunction(
                 $context->builtinDisplayName ?? $channel,
-                $suggestion,
+                'color.channel(' . $source . ', "' . $channel . '", $space: '
+                    . $space . ')',
             );
         }
 
         $value = $color->channel($channel, $space);
 
         return $space === 'rgb' ? new SassNumber(round($value->value)) : $value;
+    }
+
+    private function colorOpacity(string $name, SassValue $value): SassNumber|SassCssFunction
+    {
+        $context     = $this->activeBuiltinContext;
+        $global      = $context?->isGlobalBuiltinCall() ?? true;
+        $displayName = $global ? $name : 'color.' . $name;
+
+        if (
+            $name === 'opacity'
+            && ($value instanceof SassNumber || ($global && $this->isCssOpacityValue($value)))
+        ) {
+            CssValueValidator::validateArguments([$value]);
+            if (! $global) {
+                $number = (new ValueSerializer())->serialize($value);
+
+                $context?->warn(
+                    '[color-module-compat] Passing a number (' . $number
+                    . ') to color.opacity() is deprecated. Recommendation: opacity('
+                    . $number . ')',
+                );
+            }
+
+            return new SassCssFunction('opacity', [$value]);
+        }
+
+        if ($name === 'alpha' && $value instanceof SassColor && ! $this->isLegacy($value)) {
+            throw InvalidColorChannelsException::deprecatedAlpha($displayName);
+        }
+
+        if ($global && $name === 'opacity') {
+            $context?->warn(
+                '[global-builtin] Global built-in functions are deprecated and will be '
+                . 'removed in Dart Sass 3.0.0. Use color.opacity instead.',
+            );
+        } else {
+            $context?->warn(
+                '[color-opacity] ' . $displayName
+                . '() is deprecated. Suggestion: color.channel($color, "alpha")',
+            );
+        }
+
+        $color = $this->requireColor($value, $name, false);
+
+        return $color->channel('alpha');
+    }
+
+    private function isCssOpacityValue(SassValue $value): bool
+    {
+        if ($value instanceof SassCalculation) {
+            return true;
+        }
+
+        $serializer = new ValueSerializer();
+        if (! (new ColorConstructorArguments($this->schema(), $serializer))->isSpecialNumber($value)) {
+            return false;
+        }
+
+        $text = $value instanceof SassString ? $value->value : $serializer->serialize($value);
+
+        // Dart Sass's six-character check counts UTF-16 code units.
+        $codeUnits = 0;
+        for ($index = 0, $length = strlen($text); $index < $length && $codeUnits < 6; $index++) {
+            $byte = ord($text[$index]);
+            if (($byte & 0xC0) !== 0x80) {
+                $codeUnits += $byte >= 0xF0 ? 2 : 1;
+            }
+        }
+
+        return $codeUnits >= 6;
     }
 
     private function warnLegacyAdjustment(
@@ -890,13 +984,17 @@ final class SassColorModule extends AbstractModule
         ));
     }
 
-    private function requireColor(SassValue $value, string $function): SassColor
+    private function requireColor(
+        SassValue $value,
+        string $function,
+        bool $allowLiteral = true,
+    ): SassColor
     {
         if ($value instanceof SassColor) {
             return $value;
         }
 
-        $color = $value instanceof SassString && ! $value->quoted
+        $color = $allowLiteral && $value instanceof SassString && ! $value->quoted
             ? ($this->colors ??= new ColorValueConverter())->fromLiteral($value->value)
             : null;
 

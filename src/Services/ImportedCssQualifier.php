@@ -32,7 +32,7 @@ final readonly class ImportedCssQualifier
         foreach ($lines as $line) {
             $trimmed = trim($line);
 
-            if ($depth === 0 && $wrapDepth === 0) {
+            if ($depth === 0) {
                 if (
                     $trimmed !== ''
                     && str_ends_with($trimmed, '{')
