@@ -71,7 +71,11 @@ final readonly class MixinHandler
             throw UndefinedSymbolException::mixin($node->name);
         }
 
-        $resolved = $this->callArguments->resolveCallArguments($node->arguments, $ctx->env);
+        $resolved = $this->callArguments->resolveCallArguments(
+            $node->arguments,
+            $ctx->env,
+            callSite: $node,
+        );
 
         if ($mixin instanceof BuiltinMixinBinding) {
             return $this->invokeBuiltinMixin($mixin, $resolved, $node, $ctx);

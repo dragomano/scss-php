@@ -131,25 +131,28 @@ describe('Native color channels in builtins', function () {
         [new SassColor('rgb', [128.0, 128.0, 128.0]), 'hue', 'oklch', true],
     ]);
 
-    it('returns CSS for valid proprietary alpha filters in a module call', function (string $filter) {
-        $warnings = [];
-        $context = new BuiltinCallContext(
-            logWarning: static function (string $warning) use (&$warnings): void {
-                $warnings[] = $warning;
-            },
-            builtinDisplayName: 'color.alpha',
-        );
+    it(
+        'returns CSS for valid proprietary alpha filters in a module call',
+        function (string $filter) {
+            $warnings = [];
+            $context = new BuiltinCallContext(
+                logWarning: static function (string $warning) use (&$warnings): void {
+                    $warnings[] = $warning;
+                },
+                builtinDisplayName: 'color.alpha',
+            );
 
-        $result = $this->module->call('alpha', [new SassString($filter)], [], $context);
+            $result = $this->module->call('alpha', [new SassString($filter)], [], $context);
 
-        expect($result)->toBeInstanceOf(SassCssFunction::class)
-            ->and($result->name)->toBe('alpha')
-            ->and($result->arguments)->toEqual([new SassString($filter)])
-            ->and($warnings)->toBe([
-                '[color-module-compat] Using color.alpha() for a Microsoft filter is deprecated.'
-                . " Recommendation: alpha($filter)",
-            ]);
-    })->with(['ab=1', "ab\u{00A0}=1"]);
+            expect($result)->toBeInstanceOf(SassCssFunction::class)
+                ->and($result->name)->toBe('alpha')
+                ->and($result->arguments)->toEqual([new SassString($filter)])
+                ->and($warnings)->toBe([
+                    '[color-module-compat] Using color.alpha() for a Microsoft filter is deprecated.'
+                    . " Recommendation: alpha($filter)",
+                ]);
+        },
+    )->with(['ab=1', "ab\u{00A0}=1"]);
 
     it('rejects invalid proprietary alpha filter identifiers', function (SassString $input) {
         expect(fn() => $this->module->call(

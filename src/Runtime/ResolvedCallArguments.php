@@ -10,6 +10,7 @@ use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Closure;
 
 final readonly class ResolvedCallArguments
 {
@@ -23,7 +24,8 @@ final readonly class ResolvedCallArguments
         public string $separator = 'comma',
     ) {}
 
-    public static function fromSpreadValue(SassValue $value): self
+    /** @param (Closure(SassString): void)|null $onKeyword */
+    public static function fromSpreadValue(SassValue $value, ?Closure $onKeyword = null): self
     {
         if ($value instanceof SassMap) {
             $named = [];
@@ -36,6 +38,8 @@ final readonly class ResolvedCallArguments
                         'Keyword argument names from spread maps must be strings.',
                     );
                 }
+
+                $onKeyword?->__invoke($key);
 
                 $named[$key->value] = $pair['value'];
             }

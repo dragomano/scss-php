@@ -12,6 +12,7 @@ use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Exceptions\UnknownSassFunctionException;
 use Bugo\SCSS\Nodes\FunctionNode;
 use Bugo\SCSS\Nodes\ListNode;
+use Bugo\SCSS\Nodes\SpreadArgumentNode;
 use Bugo\SCSS\Nodes\StringNode;
 use Bugo\SCSS\Nodes\VariableReferenceNode;
 use Bugo\SCSS\Output\CssArgumentSerializer;
@@ -148,7 +149,11 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         $target = $this->resolveFunctionTarget($name, $currentScope, $namespace);
 
         if ($target !== null && ! $target instanceof BuiltinFunctionBinding) {
-            $arguments = $this->callArguments->resolveCallArguments($node->arguments, $env);
+            $arguments = $this->callArguments->resolveCallArguments(
+                $node->arguments,
+                $env,
+                callSite: $node,
+            );
 
             return $this->userFunction->executeDefinition(
                 $target['name'],
@@ -365,7 +370,11 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
 
     private function handleMetaLoad(FunctionNode $node, Environment $env): SassValue
     {
-        $resolved = $this->callArguments->resolveCallArguments($node->arguments, $env);
+        $resolved = $this->callArguments->resolveCallArguments(
+            $node->arguments,
+            $env,
+            callSite: $node,
+        );
         $urlNode  = $resolved->positional[0] ?? $resolved->named['url'] ?? null;
 
         if (! ($urlNode instanceof SassString)) {
@@ -464,6 +473,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
                 $env,
                 $isCalculation,
                 explicitKeywordsWin: true,
+                callSite: $this->spreadWarningSite($node, $binding),
             );
         } catch (Throwable $throwable) {
             if ($binding === null && $lowerName === 'if' && ! $node->modernSyntax) {
@@ -598,6 +608,34 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
         return $value instanceof SassCssFunction || $value instanceof SassCalculation
             ? new SassString($this->format($value))
             : $value;
+    }
+
+    private function spreadWarningSite(
+        FunctionNode $node,
+        ?BuiltinFunctionBinding $binding,
+    ): ?FunctionNode {
+        if ($this->logger instanceof NullLogger) {
+            return null;
+        }
+
+        if ($binding !== null) {
+            return $node;
+        }
+
+        foreach ($node->arguments as $argument) {
+            if (! $argument instanceof SpreadArgumentNode) {
+                continue;
+            }
+
+            $parts = NameHelper::splitQualifiedName($node->name);
+            $known = $parts['member'] === null
+                ? $this->functionRegistry->hasFunction($node->name)
+                : $this->functionRegistry->hasFunction($parts['member'], $parts['namespace']);
+
+            return $known ? $node : null;
+        }
+
+        return null;
     }
 
     private function format(SassValue $value): string

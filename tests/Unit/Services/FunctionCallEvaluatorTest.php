@@ -333,6 +333,7 @@ describe('FunctionCallEvaluator', function () {
             $this->env,
             false,
             true,
+            null,
         )
             ->andReturn(new ResolvedCallArguments([], []));
         $this->calculation->shouldNotReceive('simplifyFunction');
@@ -364,6 +365,7 @@ describe('FunctionCallEvaluator', function () {
                 $this->env,
                 false,
                 true,
+                null,
             )
                 ->andReturn(new ResolvedCallArguments([], []));
             $this->values->shouldNotReceive('evaluate');
@@ -851,6 +853,9 @@ describe('FunctionCallEvaluator', function () {
             $this->arguments->shouldReceive('resolveCallArguments')->once()->with(
                 $node->arguments,
                 $this->env,
+                false,
+                false,
+                $node,
             )
                 ->andReturn(new ResolvedCallArguments([
                     new SassString('theme'),
@@ -874,6 +879,9 @@ describe('FunctionCallEvaluator', function () {
         $this->arguments->shouldReceive('resolveCallArguments')->once()->with(
             $node->arguments,
             $this->env,
+            false,
+            false,
+            $node,
         )
             ->andReturn(new ResolvedCallArguments([new SassString('sass:math')], []));
         $this->modules->shouldNotReceive('loadModuleReference');
@@ -891,6 +899,9 @@ describe('FunctionCallEvaluator', function () {
         $this->arguments->shouldReceive('resolveCallArguments')->once()->with(
             $node->arguments,
             $this->env,
+            false,
+            false,
+            $node,
         )
             ->andReturn(new ResolvedCallArguments([new SassString('missing')], []));
         $this->modules->shouldReceive('loadModuleReference')->once()->with(
@@ -1044,7 +1055,13 @@ describe('FunctionCallEvaluator', function () {
 
             $node = new FunctionNode('work');
 
-            $this->arguments->shouldReceive('resolveCallArguments')->twice()->with([], $env)
+            $this->arguments->shouldReceive('resolveCallArguments')->twice()->with(
+                [],
+                $env,
+                false,
+                false,
+                $node,
+            )
                 ->andReturn(new ResolvedCallArguments([], []));
             $results->shouldReceive('evaluate')->once()
                 ->andReturnUsing(static function () use ($context): SassNumber {

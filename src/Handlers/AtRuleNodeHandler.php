@@ -140,7 +140,11 @@ final readonly class AtRuleNodeHandler
         $isDirectAtRootContent  = $executionRuleState->isInsideAtRootWithoutRule();
         $ruleIsCloserThanAtRule = $executionRuleState->isEnclosingRuleCloserThanAtRule();
 
-        $resolved = $this->callArguments->resolveCallArguments($node->arguments, $ctx->env);
+        $resolved = $this->callArguments->resolveCallArguments(
+            $node->arguments,
+            $ctx->env,
+            callSite: $node,
+        );
 
         $ctx->env->enterScope($contentScope);
 

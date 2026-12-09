@@ -33,6 +33,7 @@ use Bugo\SCSS\Runtime\Scope;
 use Bugo\SCSS\Runtime\ScopedCallableDefinition;
 use Bugo\SCSS\Runtime\VariableDefinition;
 use Bugo\SCSS\Services\BuiltinMixinResolver;
+use Bugo\SCSS\Services\MetaEscapeDeprecation;
 use Bugo\SCSS\Values\CalculationIntrospection;
 use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassCalculation;
@@ -61,6 +62,8 @@ final class SassMetaModule extends AbstractModule
         'at-error',
         'custom-property',
     ];
+
+    private ?MetaEscapeDeprecation $metaEscape = null;
 
     public function __construct(
         private ?ValueInspector $inspector = null,
@@ -111,23 +114,19 @@ final class SassMetaModule extends AbstractModule
                 'calcName'              => $this->calcName($positional),
                 'contentExists'         => $this->contentExists($context),
                 'featureExists'         => $this->featureExists($positional, $context),
-                'functionExists'        => $this->functionExists($positional, $named, $context),
-                'getFunction'           => $this->getFunction($positional, $named, $context),
-                'getMixin'              => $this->getMixin($positional, $named, $context),
+                'functionExists'        => $this->functionExists($positional, $context),
+                'getFunction'           => $this->getFunction($positional, $context),
+                'getMixin'              => $this->getMixin($positional, $context),
                 'getModule'             => $this->getModule($positional, $context),
-                'globalVariableExists'  => $this->globalVariableExists(
-                    $positional,
-                    $named,
-                    $context,
-                ),
+                'globalVariableExists'  => $this->globalVariableExists($positional, $context),
                 'inspect'               => $this->inspect($positional),
                 'keywords'              => $this->keywords($positional[0], $context),
-                'mixinExists'           => $this->mixinExists($positional, $named, $context),
+                'mixinExists'           => $this->mixinExists($positional, $context),
                 'moduleFunctions'       => $this->moduleFunctions($positional, $context),
                 'moduleMixins'          => $this->moduleMixins($positional, $context),
                 'moduleVariables'       => $this->moduleVariables($positional, $context),
                 'typeOf'                => $this->typeOf($positional[0], $context),
-                'variableExists'        => $this->variableExists($positional, $context, $named),
+                'variableExists'        => $this->variableExists($positional, $context),
                 default                 => throw new UnknownSassFunctionException(
                     'meta',
                     $name,
@@ -305,10 +304,7 @@ final class SassMetaModule extends AbstractModule
         ));
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
-     */
+    /** @param array<int, SassValue> $positional */
     #[BuiltinFunction(
         'function-exists',
         ['name' => true, 'module' => false],
@@ -316,14 +312,13 @@ final class SassMetaModule extends AbstractModule
     )]
     private function functionExists(
         array $positional,
-        array $named,
         ?BuiltinCallContext $context,
     ): SassValue {
         $this->warnAboutDeprecatedMetaFunction($context, 'function-exists', $positional);
 
         $name   = $this->requiredString($positional, 'meta.function-exists');
         $scope  = $this->scopeFromContext($context);
-        $module = $this->resolveModule($positional, $named, $scope);
+        $module = $this->resolveModule($positional[1] ?? null, $scope, 'meta.function-exists');
 
         if ($module !== null) {
             $moduleName = $module->name;
@@ -369,10 +364,7 @@ final class SassMetaModule extends AbstractModule
         return SassBoolean::fromBool($hasUser || $hasBuiltin);
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
-     */
+    /** @param array<int, SassValue> $positional */
     #[BuiltinFunction(
         'get-function',
         ['name' => true, 'css' => false, 'module' => false],
@@ -380,22 +372,30 @@ final class SassMetaModule extends AbstractModule
     )]
     private function getFunction(
         array $positional,
-        array $named,
         ?BuiltinCallContext $context,
     ): SassValue {
+        $moduleNode = $positional[2] ?? null;
+
+        $module = $moduleNode === null ? null : $this->resolveModuleValue(
+            $moduleNode,
+            $this->scopeFromContext($context),
+            'meta.get-function',
+        );
+
+        if (
+            $module !== null
+            && $module->scope === null
+            && ! ($context?->registry?->isBuiltinAlias($module->name ?? '') ?? false)
+        ) {
+            throw ModuleResolutionException::unknownNamespace($module->name ?? '');
+        }
+
         $name     = $this->requiredString($positional, 'meta.get-function');
-        $cssValue = $named['css'] ?? null;
+        $cssValue = $positional[1] ?? null;
 
         if ($cssValue instanceof SassBoolean && $cssValue->value) {
             return new SassFunctionRef($name, css: true);
         }
-
-        $scope      = $this->scopeFromContext($context);
-        $moduleNode = $named['module'] ?? null;
-
-        $module = $moduleNode === null
-            ? null
-            : $this->resolveModuleValue($moduleNode, $scope);
 
         if ($module !== null) {
             $moduleName = $module->name;
@@ -433,6 +433,7 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
+        $scope      = $this->scopeFromContext($context);
         $definition = $scope->findFunction($name);
 
         if ($definition !== null) {
@@ -456,19 +457,15 @@ final class SassMetaModule extends AbstractModule
         return new SassFunctionRef($name, builtinBinding: $builtinBinding);
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
-     */
+    /** @param array<int, SassValue> $positional */
     #[BuiltinFunction('get-mixin', ['name' => true, 'module' => false], 'get-mixin')]
     private function getMixin(
         array $positional,
-        array $named,
         ?BuiltinCallContext $context,
     ): SassValue {
         $name   = $this->requiredString($positional, 'meta.get-mixin');
         $scope  = $this->scopeFromContext($context);
-        $module = $this->resolveModule($positional, $named, $scope);
+        $module = $this->resolveModule($positional[1] ?? null, $scope, 'meta.get-module');
 
         if ($module !== null) {
             $moduleScope      = $module->scope;
@@ -542,10 +539,7 @@ final class SassMetaModule extends AbstractModule
         throw ModuleResolutionException::unknownNamespace($name);
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
-     */
+    /** @param array<int, SassValue> $positional */
     #[BuiltinFunction(
         'global-variable-exists',
         ['name' => true, 'module' => false],
@@ -553,14 +547,17 @@ final class SassMetaModule extends AbstractModule
     )]
     private function globalVariableExists(
         array $positional,
-        array $named,
         ?BuiltinCallContext $context,
     ): SassValue {
         $this->warnAboutDeprecatedMetaFunction($context, 'global-variable-exists', $positional);
 
         $name   = $this->requiredString($positional, 'meta.global-variable-exists');
         $scope  = $this->scopeFromContext($context);
-        $module = $this->resolveModule($positional, $named, $scope);
+        $module = $this->resolveModule(
+            $positional[1] ?? null,
+            $scope,
+            'meta.global-variable-exists',
+        );
 
         if ($module !== null) {
             $moduleScope = $this->requireModuleScope($module);
@@ -595,21 +592,17 @@ final class SassMetaModule extends AbstractModule
         return $access->keywords($value, $this->builtinCallReference('meta.keywords'));
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
-     */
+    /** @param array<int, SassValue> $positional */
     #[BuiltinFunction('mixin-exists', ['name' => true, 'module' => false], 'mixin-exists')]
     private function mixinExists(
         array $positional,
-        array $named,
         ?BuiltinCallContext $context,
     ): SassValue {
         $this->warnAboutDeprecatedMetaFunction($context, 'mixin-exists', $positional);
 
         $name   = $this->requiredString($positional, 'meta.mixin-exists');
         $scope  = $this->scopeFromContext($context);
-        $module = $this->resolveModule($positional, $named, $scope);
+        $module = $this->resolveModule($positional[1] ?? null, $scope, 'meta.mixin-exists');
 
         if ($module !== null) {
             $moduleScope = $this->requireModuleScope($module);
@@ -765,10 +758,7 @@ final class SassMetaModule extends AbstractModule
         return new SassString($type->value);
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
-     */
+    /** @param array<int, SassValue> $positional */
     #[BuiltinFunction(
         'variable-exists',
         ['name' => true, 'module' => false],
@@ -777,13 +767,12 @@ final class SassMetaModule extends AbstractModule
     private function variableExists(
         array $positional,
         ?BuiltinCallContext $context,
-        array $named = [],
     ): SassValue {
         $this->warnAboutDeprecatedMetaFunction($context, 'variable-exists', $positional);
 
         $name   = $this->requiredString($positional, 'meta.variable-exists');
         $scope  = $this->scopeFromContext($context);
-        $module = $this->resolveModule($positional, $named, $scope);
+        $module = $this->resolveModule($positional[1] ?? null, $scope, 'meta.variable-exists');
 
         if ($module !== null) {
             $moduleScope = $this->requireModuleScope($module);
@@ -907,7 +896,7 @@ final class SassMetaModule extends AbstractModule
     {
         $value = $positional[0];
         if ($value instanceof SassCssFunction) {
-            return $this->inspector()->inspect($value);
+            $value = new SassString($this->inspector()->inspect($value));
         }
 
         if (! $value instanceof SassString) {
@@ -915,6 +904,22 @@ final class SassMetaModule extends AbstractModule
                 $this->builtinErrorContext($context),
                 'a string argument',
             );
+        }
+
+        return $this->identifierText($value, $context);
+    }
+
+    private function identifierText(SassString $value, string $context): string
+    {
+        $warning = $this->activeBuiltinContext?->logWarning;
+        if ($warning !== null) {
+            $message = ($this->metaEscape ??= new MetaEscapeDeprecation())->warning(
+                $value,
+                $context,
+            );
+            if ($message !== null) {
+                $warning($message);
+            }
         }
 
         return $value->value;
@@ -993,24 +998,29 @@ final class SassMetaModule extends AbstractModule
         return $definition->line() < $callLine;
     }
 
-    /**
-     * @param array<int, SassValue> $positional
-     * @param array<array-key, SassValue> $named
-     */
     private function resolveModule(
-        array $positional,
-        array $named,
+        ?SassValue $moduleNode,
         Scope $scope,
+        string $context,
     ): ?ResolvedModule {
-        $moduleNode = $named['module'] ?? ($positional[1] ?? null);
-
-        return $moduleNode === null ? null : $this->resolveModuleValue($moduleNode, $scope);
+        return $moduleNode === null ? null : $this->resolveModuleValue(
+            $moduleNode,
+            $scope,
+            $context,
+        );
     }
 
-    private function resolveModuleValue(SassValue $moduleNode, Scope $scope): ResolvedModule
-    {
+    private function resolveModuleValue(
+        SassValue $moduleNode,
+        Scope $scope,
+        string $context = 'meta.get-module',
+    ): ResolvedModule {
         if ($moduleNode instanceof SassModule) {
             return new ResolvedModule($moduleNode->scope, $moduleNode->builtinName);
+        }
+
+        if ($moduleNode instanceof SassCssFunction) {
+            $moduleNode = new SassString($this->inspector()->inspect($moduleNode));
         }
 
         if (! ($moduleNode instanceof SassString)) {
@@ -1021,7 +1031,9 @@ final class SassMetaModule extends AbstractModule
             );
         }
 
-        return new ResolvedModule($scope->getModule($moduleNode->value), $moduleNode->value);
+        $name = $this->identifierText($moduleNode, $context);
+
+        return new ResolvedModule($scope->getModule($name), $name);
     }
 
     private function requireModuleScope(ResolvedModule $module): Scope

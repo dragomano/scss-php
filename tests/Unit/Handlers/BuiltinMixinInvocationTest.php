@@ -74,6 +74,9 @@ describe('Builtin mixin invocation', function () {
             $callArguments->shouldReceive('resolveCallArguments')->once()->with(
                 $node->arguments,
                 $ctx->env,
+                false,
+                false,
+                $node,
             )->andReturn(new ResolvedCallArguments($arguments, []));
 
             $chunks = mock(DeferredChunkManager::class);

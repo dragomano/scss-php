@@ -46,8 +46,8 @@ use function min;
 use function ord;
 use function round;
 use function sprintf;
-use function strlen;
 use function str_replace;
+use function strlen;
 use function strpos;
 use function strspn;
 use function strtolower;
@@ -842,7 +842,13 @@ final class SassColorModule extends AbstractModule
 
         if (
             $name === 'opacity'
-            && ($value instanceof SassNumber || ($global && $this->isCssOpacityValue($value)))
+            && (
+                $value instanceof SassNumber
+                || (
+                    $global
+                    && $this->isCssOpacityValue($value)
+                )
+            )
         ) {
             CssValueValidator::validateArguments([$value]);
             if (! $global) {
@@ -886,7 +892,9 @@ final class SassColorModule extends AbstractModule
         }
 
         $serializer = new ValueSerializer();
-        if (! (new ColorConstructorArguments($this->schema(), $serializer))->isSpecialNumber($value)) {
+        if (! (new ColorConstructorArguments($this->schema(), $serializer))->isSpecialNumber(
+            $value,
+        )) {
             return false;
         }
 
@@ -894,7 +902,9 @@ final class SassColorModule extends AbstractModule
 
         // Dart Sass's six-character check counts UTF-16 code units.
         $codeUnits = 0;
-        for ($index = 0, $length = strlen($text); $index < $length && $codeUnits < 6; $index++) {
+        for ($index = 0, $length = strlen(
+            $text,
+        ); $index < $length && $codeUnits < 6; $index++) {
             $byte = ord($text[$index]);
             if (($byte & 0xC0) !== 0x80) {
                 $codeUnits += $byte >= 0xF0 ? 2 : 1;
@@ -988,8 +998,7 @@ final class SassColorModule extends AbstractModule
         SassValue $value,
         string $function,
         bool $allowLiteral = true,
-    ): SassColor
-    {
+    ): SassColor {
         if ($value instanceof SassColor) {
             return $value;
         }

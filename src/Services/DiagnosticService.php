@@ -6,6 +6,8 @@ namespace Bugo\SCSS\Services;
 
 use Bugo\SCSS\Exceptions\SassErrorException;
 use Bugo\SCSS\Nodes\AstNode;
+use Bugo\SCSS\Nodes\FunctionNode;
+use Bugo\SCSS\Nodes\MapNode;
 use Bugo\SCSS\States\SourceMapState;
 use Closure;
 use Psr\Log\LoggerInterface;
@@ -58,6 +60,22 @@ final readonly class DiagnosticService
     public function warning(string $message, ?int $line = null, ?AstNode $origin = null): void
     {
         $this->log(DiagnosticType::WARNING, $message, $line, origin: $origin);
+    }
+
+    public function warningAt(string $message, AstNode $node, AstNode $callSite): void
+    {
+        $sourceMaps = $this->sourceMaps === null ? null : ($this->sourceMaps)();
+        $span       = $sourceMaps?->span($node) ?? $sourceMaps?->span($callSite);
+        $located    = $node instanceof MapNode ? ($node->pairs[0]->key ?? $node) : $node;
+        $position   = $span?->position() ?? $located->sourcePosition() ?? $callSite->sourcePosition();
+
+        $this->emit(
+            DiagnosticType::WARNING,
+            $message,
+            $span->file ?? ($this->sourceFile)(),
+            $position->line ?? ($callSite instanceof FunctionNode ? $callSite->line : null),
+            $position->column ?? null,
+        );
     }
 
     public function error(string $message, ?int $line = null, ?int $column = null): never

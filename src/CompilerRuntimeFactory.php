@@ -332,6 +332,7 @@ final class CompilerRuntimeFactory
             $this->slashDivision,
             $this->slashDivision,
             $skipConcatenation,
+            $logger instanceof NullLogger ? null : $this->diagnostics(),
         );
 
         $this->parameterBinder = new CallableParameterBinder();

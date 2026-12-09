@@ -44,13 +44,23 @@ describe('Sass Color Module Feature', function () {
             $messages   = array_column($this->logger->records, 'message');
             $suggestion = '. Suggestion: color.channel($color, "alpha")';
 
-            expect(array_column($this->logger->records, 'level'))->toBe(array_fill(0, 6, 'warning'))
-                ->and($messages[0])->toBe('input.scss:3 >>> [color-opacity] color.alpha() is deprecated' . $suggestion)
-                ->and($messages[1])->toBe('input.scss:4 >>> [color-opacity] color.opacity() is deprecated' . $suggestion)
-                ->and($messages[2])->toBe('input.scss:5 >>> [color-opacity] alpha() is deprecated' . $suggestion)
+            expect(array_column($this->logger->records, 'level'))->toBe(
+                array_fill(0, 6, 'warning'),
+            )
+                ->and($messages[0])->toBe(
+                    'input.scss:3 >>> [color-opacity] color.alpha() is deprecated' . $suggestion,
+                )
+                ->and($messages[1])->toBe(
+                    'input.scss:4 >>> [color-opacity] color.opacity() is deprecated' . $suggestion,
+                )
+                ->and($messages[2])->toBe(
+                    'input.scss:5 >>> [color-opacity] alpha() is deprecated' . $suggestion,
+                )
                 ->and($messages[3])->toStartWith('input.scss:6 >>> [global-builtin] ')
                 ->and($messages[3])->toContain('Use color.opacity instead.')
-                ->and($messages[4])->toBe('input.scss:7 >>> [color-opacity] color.opacity() is deprecated' . $suggestion)
+                ->and($messages[4])->toBe(
+                    'input.scss:7 >>> [color-opacity] color.opacity() is deprecated' . $suggestion,
+                )
                 ->and($messages[5])->toStartWith('input.scss:8 >>> [global-builtin] ');
         });
 
@@ -93,7 +103,9 @@ describe('Sass Color Module Feature', function () {
 
             $messages = array_column($this->logger->records, 'message');
 
-            expect(array_column($this->logger->records, 'level'))->toBe(['warning', 'warning', 'warning'])
+            expect(array_column($this->logger->records, 'level'))->toBe(
+                ['warning', 'warning', 'warning'],
+            )
                 ->and($messages[0])->toStartWith('input.scss:9 >>> [color-module-compat] ')
                 ->and($messages[0])->toContain('Recommendation: alpha(opacity=40)')
                 ->and($messages[1])->toStartWith('input.scss:10 >>> [color-module-compat] ')
@@ -127,14 +139,17 @@ describe('Sass Color Module Feature', function () {
                 ->and($this->logger->records)->toBeEmpty();
         });
 
-        it('rejects named arguments after a proprietary alpha filter', function (string $call, array $warnings) {
-            $scss = "@use 'sass:color'; a { value: $call; }";
+        it(
+            'rejects named arguments after a proprietary alpha filter',
+            function (string $call, array $warnings) {
+                $scss = "@use 'sass:color'; a { value: $call; }";
 
-            expect(fn() => $this->compiler->compileString($scss))->toThrow(
-                SassArgumentException::class,
-                'No parameter named $extra.',
-            )->and(array_column($this->logger->records, 'message'))->toBe($warnings);
-        })->with([
+                expect(fn() => $this->compiler->compileString($scss))->toThrow(
+                    SassArgumentException::class,
+                    'No parameter named $extra.',
+                )->and(array_column($this->logger->records, 'message'))->toBe($warnings);
+            },
+        )->with([
             ['alpha(opacity=40, $extra: 1)', []],
             ['color.alpha(opacity=40, $extra: 1)', [
                 'input.scss:1 >>> [color-module-compat] Using color.alpha() for a Microsoft filter '
@@ -151,13 +166,20 @@ describe('Sass Color Module Feature', function () {
             )->and($this->logger->records)->toBeEmpty();
         })->with(['alpha', 'color.alpha']);
 
-        it('reports deprecation before rejecting an invalid color', function (string $call, string $id) {
-            $scss = "@use 'sass:color'; @use 'sass:string'; a { value: $call; }";
+        it(
+            'reports deprecation before rejecting an invalid color',
+            function (string $call, string $id) {
+                $scss = "@use 'sass:color'; @use 'sass:string'; a { value: $call; }";
 
-            expect(fn() => $this->compiler->compileString($scss))->toThrow(SassArgumentException::class)
-                ->and(array_column($this->logger->records, 'level'))->toBe(['warning'])
-                ->and($this->logger->records[0]['message'])->toStartWith("input.scss:1 >>> [$id] ");
-        })->with([
+                expect(fn() => $this->compiler->compileString($scss))->toThrow(
+                    SassArgumentException::class,
+                )
+                    ->and(array_column($this->logger->records, 'level'))->toBe(['warning'])
+                    ->and($this->logger->records[0]['message'])->toStartWith(
+                        "input.scss:1 >>> [$id] ",
+                    );
+            },
+        )->with([
             ['alpha(2)', 'color-opacity'],
             ['color.alpha(2)', 'color-opacity'],
             ['opacity(foo)', 'global-builtin'],
@@ -169,20 +191,26 @@ describe('Sass Color Module Feature', function () {
             ['color.opacity(var(--opacity))', 'color-opacity'],
         ]);
 
-        it('rejects invalid alpha and opacity arity before warning', function (string $call, string $error) {
-            $scss = "@use 'sass:color'; a { value: $call; }";
+        it(
+            'rejects invalid alpha and opacity arity before warning',
+            function (string $call, string $error) {
+                $scss = "@use 'sass:color'; a { value: $call; }";
 
-            expect(fn() => $this->compiler->compileString($scss))->toThrow(
-                SassArgumentException::class,
-                $error,
-            )
-                ->and($this->logger->records)->toBeEmpty();
-        })->with([
+                expect(fn() => $this->compiler->compileString($scss))->toThrow(
+                    SassArgumentException::class,
+                    $error,
+                )
+                    ->and($this->logger->records)->toBeEmpty();
+            },
+        )->with([
             ['alpha()', 'Missing argument $color.'],
             ['alpha(red, blue)', 'Only 1 argument allowed, but 2 were passed.'],
             ['opacity(0.4, 0.5)', 'Only 1 argument allowed, but 2 were passed.'],
             ['color.opacity(0.4, 0.5)', 'Only 1 argument allowed, but 2 were passed.'],
-            ['opacity(0.4, $color: 0.5)', 'Argument $color was passed both by position and by name.'],
+            [
+                'opacity(0.4, $color: 0.5)',
+                'Argument $color was passed both by position and by name.',
+            ],
         ]);
     });
 
