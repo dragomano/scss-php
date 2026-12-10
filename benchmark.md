@@ -34,9 +34,9 @@ The benchmark runs inside a Docker container based on [FrankenPHP](https://frank
 
 | Compiler | Time (sec) | CSS Size (KB) | Memory (MB) |
 |------------|-------------|---------------|-------------|
-| bugo/scss-php | 0.2868 | 397.66 | 47.34 |
-| bugo/scss-php (with cache) | 0.0018 | 397.66 | 30.53 |
-| bugo/sass-embedded-php (cli) | 0.1083 | 397.66 | 1.70 |
-| bugo/sass-embedded-php | 0.0670 | 397.66 | 2.38 |
-| scssphp/scssphp | 0.8438 | 318.38 | 43.99 |
-| shyim/sasso-ffi | 0.0172 | 397.66 | 1.15 |
+| bugo/scss-php | 0.2715 | 397.66 | 47.48 |
+| bugo/scss-php (with cache) | 0.0017 | 397.66 | 30.52 |
+| bugo/sass-embedded-php (cli) | 0.1030 | 397.66 | 1.70 |
+| bugo/sass-embedded-php | 0.0627 | 397.66 | 2.38 |
+| scssphp/scssphp | 0.8203 | 318.38 | 43.99 |
+| shyim/sasso-ffi | 0.0167 | 397.66 | 1.15 |
