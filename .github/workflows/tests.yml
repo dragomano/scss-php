@@ -11,6 +11,9 @@ on:
       - "tests/**"
       - "composer.json"
       - "phpunit.xml"
+      - "rector.php"
+      - ".github/workflows/tests.yml"
+      - ".github/workflows/coverage.yml"
 
 jobs:
   checks:
