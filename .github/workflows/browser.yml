@@ -1,0 +1,41 @@
+name: Chromium browser tests
+
+on:
+  workflow_call:
+
+  workflow_dispatch:
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/Browser
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.3
+          extensions: sockets, zip
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Configure GitHub token
+        run: composer config github-oauth.github.com "${{ secrets.GITHUB_TOKEN }}"
+
+      - name: Install dependencies
+        run: |
+          composer install --no-interaction --no-progress
+          npm ci
+          npx playwright install --no-remove --with-deps chromium
+
+      - name: Run browser tests
+        working-directory: .
+        run: composer test-browser

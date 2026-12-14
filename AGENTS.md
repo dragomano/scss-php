@@ -41,7 +41,9 @@ Run commands from the repository root.
 | Run static analysis | `composer phpstan`, then `composer psalm` if PHPStan passes |
 
 The Chromium suite in `tests/Browser` uses PHP with `ext-sockets` enabled. CI runs Playwright with Node.js 24.
+Its `phpunit.xml` lets Pest start when PHP runs with `zend.assertions=-1`.
 Playwright is pinned to 1.65.2 because its 1.66.0 server exits when Pest 4 starts it with closed stdin.
+To run only the browser tests in GitHub Actions, choose **Chromium browser tests** and click **Run workflow**.
 
 ```sh
 cd tests/Browser
