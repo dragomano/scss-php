@@ -1,0 +1,35 @@
+{
+    "name": "bugo/scss-php-browser-tests",
+    "description": "Browser tests for the SCSS/Sass compiler",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../..",
+            "options": {
+                "reference": "config",
+                "versions": {
+                    "bugo/scss-php": "dev-main"
+                }
+            }
+        }
+    ],
+    "require": {
+        "php": "^8.3"
+    },
+    "require-dev": {
+        "bugo/scss-php": "@dev",
+        "pestphp/pest": "^4|^5",
+        "pestphp/pest-plugin-browser": "^4.3.1|^5.3",
+        "symfony/process": "^7.4|^8.1"
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "scripts": {
+        "test": "@php vendor/bin/pest tests --browser chrome"
+    }
+}

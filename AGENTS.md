@@ -35,9 +35,22 @@ Run commands from the repository root.
 | Run focused tests | `composer test -- tests/Unit/CompilerOptionsTest.php` or `composer test -- --filter="test name"` |
 | Run the full suite | `composer test` |
 | Run the Sass spec alone | `composer test-spec` |
+| Run Chromium browser tests | `composer test-browser` |
 | Run coverage with the Sass spec | `composer test-coverage -- --exclude-group=performance` |
 | Check style and Rector | `composer cs` and `composer check` |
 | Run static analysis | `composer phpstan`, then `composer psalm` if PHPStan passes |
+
+The Chromium suite in `tests/Browser` uses PHP with `ext-sockets` enabled. CI runs Playwright with Node.js 24.
+Playwright is pinned to 1.65.2 because its 1.66.0 server exits when Pest 4 starts it with closed stdin.
+
+```sh
+cd tests/Browser
+composer install
+npm ci
+npx playwright install --no-remove chromium
+cd ../..
+composer test-browser
+```
 
 - For production changes, run focused tests, the full suite if behavior changes materially, then coverage and static analysis. Maintain 100% coverage of `src/`. For direct Pest runs with PCOV, set `-d pcov.directory=src`.
 - For test-only changes, start with the affected tests. For docs-only changes, check the affected links, examples, or commands.

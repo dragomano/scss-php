@@ -1,5 +1,6 @@
 .idea/
 .opencode/
+.openidea/
 .ecs.cache
 .phpunit.cache/
 .phpunit.result.cache
@@ -15,12 +16,15 @@ generated.scss
 output.css.map
 result-*
 vendor/
+/tests/Browser/node_modules/
 
 spec/
 
 *.yaml
 *.json
 !composer.json
+!/tests/Browser/package.json
+!/tests/Browser/package-lock.json
 
 run_spec*
 

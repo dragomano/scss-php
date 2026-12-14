@@ -46,7 +46,7 @@
     "dg/bypass-finals": "^1.11",
     "mockery/mockery": "^1.6",
     "monolog/monolog": "^3",
-    "pestphp/pest": "^3|^4|^5",
+    "pestphp/pest": "^4|^5",
     "phpstan/phpstan": "^2",
     "rector/rector": "^2",
     "scssphp/scssphp": "^2.1",
@@ -66,6 +66,7 @@
     "psalm": "vendor/bin/psalm --stats --no-cache",
     "benchmark": "php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=128M -d pcov.enabled=0 benchmark.php 6",
     "test": "vendor/bin/pest -d memory_limit=1G --colors=always --display-warnings",
+    "test-browser": "@composer --working-dir=tests/Browser test --",
     "test-coverage": [
       "@putenv RUN_SASS_SPEC=1",
       "@php -d pcov.directory=src vendor/bin/pest -d memory_limit=8G --colors=always --coverage --min=100"
