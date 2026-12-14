@@ -15,6 +15,7 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function array_map;
 use function floor;
@@ -27,6 +28,7 @@ final class SassStringModule extends AbstractModule
 {
     private int $uniqueId = 0;
 
+    #[Override]
     public function getName(): string
     {
         return 'string';
@@ -36,6 +38,7 @@ final class SassStringModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[Override]
     public function call(
         string $name,
         array $positional,

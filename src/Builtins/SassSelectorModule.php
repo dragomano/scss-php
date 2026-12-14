@@ -18,6 +18,7 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
+use Override;
 
 use function array_filter;
 use function array_flip;
@@ -57,6 +58,7 @@ final class SassSelectorModule extends AbstractModule
         return $this->tokenizer ??= new SelectorTokenizer();
     }
 
+    #[Override]
     public function getName(): string
     {
         return 'selector';
@@ -66,6 +68,7 @@ final class SassSelectorModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[Override]
     public function call(
         string $name,
         array $positional,

@@ -11,12 +11,14 @@ use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\FunctionCallEvaluator;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 use Throwable;
 
 final readonly class FunctionNodeStrategy implements EvaluationStrategyInterface
 {
     public function __construct(private FunctionCallEvaluator $functionCalls) {}
 
+    #[Override]
     public function supports(AstNode $node): bool
     {
         return $node instanceof FunctionNode;
@@ -25,6 +27,7 @@ final readonly class FunctionNodeStrategy implements EvaluationStrategyInterface
     /**
      * @throws Throwable
      */
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

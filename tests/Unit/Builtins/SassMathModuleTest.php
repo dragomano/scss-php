@@ -15,6 +15,8 @@ use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 describe('SassMathModule', function () {
     beforeEach(function () {
@@ -485,31 +487,50 @@ describe('SassMathModule', function () {
         expect($result->value)->toBe(8.0);
     });
 
-    it('evaluates random without limit', function () {
-        $result = $this->module->call(
-            'random',
-            [],
-            [],
-        );
+    it('evaluates random without a numeric limit', function (bool $passNull) {
+        $arguments = $passNull ? [SassNull::instance()] : [];
+        $result    = $this->module->call('random', $arguments, []);
 
-        expect($result->value)->toBeGreaterThanOrEqual(0)->toBeLessThanOrEqual(1);
+        expect($result->value)->toBeFloat()->toBeGreaterThanOrEqual(0)->toBeLessThan(1)
+            ->and($result->unit)->toBeNull();
+    })->with([
+        'omitted' => false,
+        'null'    => true,
+    ]);
+
+    it('evaluates random with an inclusive integer limit', function (int|float $limit) {
+        $result = $this->module->call('random', [new SassNumber($limit)], []);
+
+        expect($result->value)->toBeInt()->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(
+            $limit,
+        );
+    })->with([1, 3, 3.0, PHP_INT_MAX]);
+
+    it('reproduces random results with a seeded engine', function () {
+        $expected = new Randomizer(new Mt19937(42));
+        $module   = new SassMathModule(new Randomizer(new Mt19937(42)));
+
+        expect($module->call('random', [], []))->toEqual(new SassNumber($expected->nextFloat()))
+            ->and($module->call('random', [new SassNumber(3)], []))
+            ->toEqual(new SassNumber($expected->getInt(1, 3)));
     });
 
-    it('evaluates random with integer limit', function () {
-        $result = $this->module->call(
-            'random',
-            [new SassNumber(3)],
-            [],
-        );
+    it('throws for invalid random limits', function (int|float $limit) {
+        expect(fn() => $this->module->call('random', [new SassNumber($limit)], []))
+            ->toThrow(BuiltinArgumentException::class, 'limit must be a positive integer');
+    })->with([
+        'zero'              => 0,
+        'negative'          => -1,
+        'fractional'        => 1.5,
+        'infinite'          => INF,
+        'NaN'               => NAN,
+        'above PHP int max' => PHP_INT_MAX + 1.0,
+    ]);
 
-        expect($result->value)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(3);
-    });
+    it('ignores units on the random limit', function () {
+        $result = $this->module->call('random', [new SassNumber(1, 'px')], []);
 
-    it('throws for invalid random limit', function () {
-        expect(fn() => $this->module->call('random', [new SassNumber(0)], []))
-            ->toThrow(BuiltinArgumentException::class)
-            ->and(fn() => $this->module->call('random', [new SassNumber(1.5)], []))
-            ->toThrow(BuiltinArgumentException::class);
+        expect($result)->toEqual(new SassNumber(1));
     });
 
     it('evaluates round', function () {

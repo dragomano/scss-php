@@ -20,7 +20,7 @@ use function round;
 
 final readonly class HexColorConverter
 {
-    private const ROUND_EPSILON = 1e-9;
+    private const float ROUND_EPSILON = 1e-9;
 
     public function __construct(
         private HexEncoder $hexColorEncoder = new HexEncoder(),

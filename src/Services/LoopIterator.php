@@ -8,7 +8,7 @@ use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 
 final readonly class LoopIterator
 {
-    public const MAX_ITERATIONS = 10000;
+    public const int MAX_ITERATIONS = 10000;
 
     /**
      * @param callable(int $i): bool $body Return false to stop iterating.

@@ -37,7 +37,7 @@ use function substr_count;
 
 final readonly class Render
 {
-    public const CONTINUATION_MARK = "\x00";
+    public const string CONTINUATION_MARK = "\x00";
 
     /**
      * @param Closure(): OutputState $outputState

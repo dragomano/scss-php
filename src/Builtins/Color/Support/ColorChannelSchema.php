@@ -12,7 +12,7 @@ use function strtolower;
 
 final readonly class ColorChannelSchema
 {
-    public const GENERIC_COLOR_SPACES = [
+    public const array GENERIC_COLOR_SPACES = [
         'srgb',
         'srgb-linear',
         'display-p3',
@@ -25,7 +25,7 @@ final readonly class ColorChannelSchema
         'xyz-d65',
     ];
 
-    public const SPACE_CHANNEL_TYPES = [
+    public const array SPACE_CHANNEL_TYPES = [
         'rgb'               => ['byte', 'byte', 'byte'],
         'hsl'               => ['hue', 'percent-sat', 'percent-flex'],
         'hwb'               => ['hue', 'percent-flex', 'percent-flex'],
@@ -44,7 +44,7 @@ final readonly class ColorChannelSchema
         'oklch'             => ['fraction01', 'oklch-c', 'hue'],
     ];
 
-    private const FUNCTION_CHANNELS = [
+    private const array FUNCTION_CHANNELS = [
         'rgb'   => ['red' => 0, 'green' => 1, 'blue' => 2, 'alpha' => 3],
         'rgba'  => ['red' => 0, 'green' => 1, 'blue' => 2, 'alpha' => 3],
         'hsl'   => ['hue' => 0, 'saturation' => 1, 'lightness' => 2, 'alpha' => 3],

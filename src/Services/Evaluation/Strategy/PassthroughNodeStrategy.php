@@ -14,11 +14,13 @@ use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\ValueFactory;
+use Override;
 
 final readonly class PassthroughNodeStrategy implements EvaluationStrategyInterface
 {
     public function __construct(private ValueFactory $values = new ValueFactory()) {}
 
+    #[Override]
     public function supports(AstNode $node): bool
     {
         return $node instanceof BooleanNode
@@ -27,6 +29,7 @@ final readonly class PassthroughNodeStrategy implements EvaluationStrategyInterf
             || $node instanceof NumberNode;
     }
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

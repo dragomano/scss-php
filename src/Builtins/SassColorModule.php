@@ -33,6 +33,7 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function abs;
 use function array_key_first;
@@ -57,7 +58,7 @@ use function trim;
 
 final class SassColorModule extends AbstractModule
 {
-    private const FILTER_UNICODE_WHITESPACE = [
+    private const array FILTER_UNICODE_WHITESPACE = [
         "\u{00A0}", "\u{1680}", "\u{2000}", "\u{2001}", "\u{2002}", "\u{2003}",
         "\u{2004}", "\u{2005}", "\u{2006}", "\u{2007}", "\u{2008}", "\u{2009}",
         "\u{200A}", "\u{2028}", "\u{2029}", "\u{202F}", "\u{205F}", "\u{3000}",
@@ -69,11 +70,13 @@ final class SassColorModule extends AbstractModule
         private ?ColorChannelSchema $schema = null,
     ) {}
 
+    #[Override]
     public function getName(): string
     {
         return 'color';
     }
 
+    #[Override]
     #[BuiltinFunction('alpha', ['color' => true], 'alpha')]
     #[BuiltinFunction('blackness', ['color' => true], 'blackness')]
     #[BuiltinFunction('blue', ['color' => true], 'blue')]

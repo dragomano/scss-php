@@ -13,7 +13,7 @@ use function str_replace;
 
 final readonly class OutputOptimizer
 {
-    public const CHARSET_DECLARATION = "@charset \"UTF-8\";\n";
+    public const string CHARSET_DECLARATION = "@charset \"UTF-8\";\n";
 
     public function __construct(
         private CompressedCssFormatter $compressedCssFormatter = new CompressedCssFormatter(),

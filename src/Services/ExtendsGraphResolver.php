@@ -86,9 +86,9 @@ use function str_starts_with;
  */
 final readonly class ExtendsGraphResolver
 {
-    private const MAX_DEPTH = 20;
+    private const int MAX_DEPTH = 20;
 
-    private const ROOT_ID = '';
+    private const string ROOT_ID = '';
 
     /**
      * @param Closure(): ExtendsState $extendsState

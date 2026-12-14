@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Handlers\Rule;
 
 use Bugo\SCSS\Handlers\Block\DeferredChunkManager;
 use Bugo\SCSS\Services\Render;
+use Override;
 
 use function array_pop;
 
@@ -16,6 +17,7 @@ final readonly class NestedPropertyCheckStep implements CompilationStepInterface
         private Render $render,
     ) {}
 
+    #[Override]
     public function execute(RuleCompilationContext $ruleCtx): ?string
     {
         $compiled = $this->chunks->compileNestedPropertyBlock(

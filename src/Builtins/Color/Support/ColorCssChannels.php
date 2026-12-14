@@ -9,7 +9,7 @@ use function round;
 
 final class ColorCssChannels
 {
-    private const CANONICAL_EPSILON = 0.00000000001;
+    private const float CANONICAL_EPSILON = 0.00000000001;
 
     public static function isOutOfPercentageRange(float ...$channels): bool
     {

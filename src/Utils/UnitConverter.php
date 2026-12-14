@@ -15,7 +15,7 @@ use function strtolower;
 
 final class UnitConverter
 {
-    private const RELATIVE_LENGTH_UNITS = [
+    private const array RELATIVE_LENGTH_UNITS = [
         'em', 'ex', 'cap', 'ch', 'ic', 'lh', 'rem', 'rex', 'rcap', 'rch', 'ric', 'rlh',
         'vw', 'vh', 'vi', 'vb', 'vmin', 'vmax',
         'svw', 'svh', 'svi', 'svb', 'svmin', 'svmax',
@@ -28,7 +28,7 @@ final class UnitConverter
      * @var array<string, array{group: string, factor: float}>
      * @pest-mutate-ignore
     */
-    private const CONVERSIONS = [
+    private const array CONVERSIONS = [
         'px'   => ['group' => 'length', 'factor' => 1.0],
         'in'   => ['group' => 'length', 'factor' => 96.0],
         'cm'   => ['group' => 'length', 'factor' => 96.0 / 2.54],

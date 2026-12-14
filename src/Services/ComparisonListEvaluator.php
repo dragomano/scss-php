@@ -9,6 +9,7 @@ use Bugo\SCSS\Values\SassBoolean;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function array_slice;
 use function count;
@@ -24,6 +25,7 @@ final readonly class ComparisonListEvaluator implements ComparisonListEvaluatorI
         private SlashDivisionEvaluator $slashDivision,
     ) {}
 
+    #[Override]
     public function evaluate(SassList $list, Environment $env): ?SassValue
     {
         if ($list->separator !== 'space' || count($list->items) < 3) {

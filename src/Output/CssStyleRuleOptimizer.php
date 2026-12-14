@@ -33,9 +33,9 @@ use function trim;
  */
 final readonly class CssStyleRuleOptimizer
 {
-    private const WHITESPACE = " \t\r\n\f";
+    private const string WHITESPACE = " \t\r\n\f";
 
-    private const GROUPS = [
+    private const array GROUPS = [
         '@media',
         '@supports',
         '@container',
@@ -44,12 +44,12 @@ final readonly class CssStyleRuleOptimizer
         '@starting-style',
     ];
 
-    private const BASIC_COLORS = [
+    private const array BASIC_COLORS = [
         'aqua', 'black', 'blue', 'fuchsia', 'gray', 'green', 'lime', 'maroon',
         'navy', 'olive', 'purple', 'red', 'silver', 'teal', 'white', 'yellow',
     ];
 
-    private const COLOR_PROPERTIES = [
+    private const array COLOR_PROPERTIES = [
         'color', 'background', 'background-color',
         'border-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
         'border-block-color', 'border-block-start-color', 'border-block-end-color',

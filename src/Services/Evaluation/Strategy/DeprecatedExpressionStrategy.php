@@ -13,6 +13,7 @@ use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\Evaluation\ValueEvaluatorInterface;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 final readonly class DeprecatedExpressionStrategy implements EvaluationStrategyInterface
 {
@@ -21,11 +22,13 @@ final readonly class DeprecatedExpressionStrategy implements EvaluationStrategyI
         private DiagnosticService $diagnostics,
     ) {}
 
+    #[Override]
     public function supports(AstNode $node): bool
     {
         return $node instanceof DeprecatedExpressionNode;
     }
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

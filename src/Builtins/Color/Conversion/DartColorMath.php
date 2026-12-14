@@ -28,18 +28,18 @@ use const NAN;
  */
 final readonly class DartColorMath
 {
-    private const D50 = [0.96429567642956771, 1.0, 0.82510460251046025];
+    private const array D50 = [0.96429567642956771, 1.0, 0.82510460251046025];
 
-    private const LAB_KAPPA = 903.2962962962963;
+    private const float LAB_KAPPA = 903.2962962962963;
 
-    private const LAB_EPSILON = 0.0088564516790356311;
+    private const float LAB_EPSILON = 0.0088564516790356311;
 
     /**
      * Row-major transformation matrices
      *
      * @var array<string, array<int, float>>
      */
-    private const MATRICES = [
+    private const array MATRICES = [
         'oklabToLms' => [
             01.00000000000000020, 00.39633777737617490, 00.21580375730991360,
             00.99999999999999980, -0.10556134581565854, -0.06385417282581334,

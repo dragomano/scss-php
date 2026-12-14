@@ -32,25 +32,25 @@ use function trim;
 
 final readonly class CssCompressedValueOptimizer
 {
-    private const FOUR_SIDED = [
+    private const array FOUR_SIDED = [
         'margin', 'padding', 'border-width', 'border-style', 'border-color',
         'border-radius', 'inset', 'scroll-margin', 'scroll-padding',
     ];
 
-    private const TWO_SIDED = [
+    private const array TWO_SIDED = [
         'margin-block', 'margin-inline', 'padding-block', 'padding-inline',
         'inset-block', 'inset-inline', 'scroll-margin-block', 'scroll-margin-inline',
         'scroll-padding-block', 'scroll-padding-inline',
     ];
 
-    private const ZERO_LENGTHS = ['0px', '0em', '0ex', '0cm', '0mm', '0in', '0pc', '0pt'];
+    private const array ZERO_LENGTHS = ['0px', '0em', '0ex', '0cm', '0mm', '0in', '0pc', '0pt'];
 
-    private const LENGTH_UNITS = [
+    private const array LENGTH_UNITS = [
         'px', 'em', 'ex', 'cm', 'mm', 'in', 'pc', 'pt',
         'rem', 'ch', 'vw', 'vh', 'vmin', 'vmax',
     ];
 
-    private const LENGTH_PROPERTIES = [
+    private const array LENGTH_PROPERTIES = [
         'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
         'top', 'right', 'bottom', 'left',
         'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
@@ -61,11 +61,11 @@ final readonly class CssCompressedValueOptimizer
         'outline-width', 'outline-offset', 'letter-spacing', 'word-spacing',
     ];
 
-    private const BORDER_STYLES = [
+    private const array BORDER_STYLES = [
         'none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset',
     ];
 
-    private const FILTER_FUNCTIONS = [
+    private const array FILTER_FUNCTIONS = [
         'blur', 'brightness', 'contrast', 'grayscale', 'hue-rotate', 'invert',
         'opacity', 'saturate', 'sepia',
     ];

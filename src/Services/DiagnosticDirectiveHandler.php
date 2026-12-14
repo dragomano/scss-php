@@ -11,6 +11,7 @@ use Bugo\SCSS\Style;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function get_object_vars;
 use function is_int;
@@ -24,6 +25,7 @@ final readonly class DiagnosticDirectiveHandler implements DiagnosticDirectiveHa
         private DiagnosticService $diagnostics,
     ) {}
 
+    #[Override]
     public function handle(
         DiagnosticType $type,
         AstNode $message,

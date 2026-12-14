@@ -18,6 +18,7 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\ValueFactory;
 use Closure;
+use Override;
 
 use function count;
 use function in_array;
@@ -38,11 +39,13 @@ final readonly class ListNodeStrategy implements EvaluationStrategyInterface
         private ValueFactory $values = new ValueFactory(),
     ) {}
 
+    #[Override]
     public function supports(AstNode $node): bool
     {
         return $node instanceof ListNode;
     }
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

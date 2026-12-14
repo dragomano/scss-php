@@ -8,6 +8,7 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function count;
 
@@ -15,6 +16,7 @@ final readonly class EachLoopBinder implements EachLoopBinderInterface
 {
     public function __construct(private SlashDivisionEvaluator $slashDivision) {}
 
+    #[Override]
     public function items(SassValue $iterableValue): array
     {
         return $iterableValue instanceof SassNull ? [] : SassList::fromValue(
@@ -22,6 +24,7 @@ final readonly class EachLoopBinder implements EachLoopBinderInterface
         )->items;
     }
 
+    #[Override]
     public function assign(array $variables, SassValue $item, Environment $env): void
     {
         $item = $this->slashDivision->applySlashArithmetic($item);

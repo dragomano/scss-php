@@ -16,6 +16,7 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function abs;
 use function array_map;
@@ -29,6 +30,7 @@ use function round;
 
 final class SassListModule extends AbstractModule
 {
+    #[Override]
     public function getName(): string
     {
         return 'list';
@@ -38,6 +40,7 @@ final class SassListModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[Override]
     public function call(
         string $name,
         array $positional,

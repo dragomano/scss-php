@@ -29,7 +29,7 @@ use function trim;
 
 final readonly class CssArgumentEvaluator
 {
-    private const OPERATORS = ['==', '!=', '>=', '<=', '>', '<', 'and', 'or', 'not'];
+    private const array OPERATORS = ['==', '!=', '>=', '<=', '>', '<', 'and', 'or', 'not'];
 
     public function __construct(
         private AstValueEvaluatorInterface $valueEvaluator,

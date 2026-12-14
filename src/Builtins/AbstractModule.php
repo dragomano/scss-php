@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Builtins;
 
 use Bugo\SCSS\Runtime\BuiltinCallContext;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function array_combine;
 use function array_merge;
@@ -16,15 +17,18 @@ abstract class AbstractModule implements ModuleInterface
 {
     protected ?BuiltinCallContext $activeBuiltinContext = null;
 
+    #[Override]
     abstract public function getName(): string;
 
     /** @return array<int, string> */
+    #[Override]
     public function getFunctions(): array
     {
         return BuiltinFunctionCatalog::for(static::class)->exportedNames();
     }
 
     /** @return array<string, string> */
+    #[Override]
     public function getGlobalAliases(): array
     {
         $catalog = BuiltinFunctionCatalog::for(static::class);
@@ -39,6 +43,7 @@ abstract class AbstractModule implements ModuleInterface
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[Override]
     abstract public function call(
         string $name,
         array $positional,
@@ -49,6 +54,7 @@ abstract class AbstractModule implements ModuleInterface
     /**
      * @return array<string, SassValue>
      */
+    #[Override]
     public function getVariables(): array
     {
         return [];

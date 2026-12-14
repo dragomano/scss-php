@@ -29,6 +29,7 @@ use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use LogicException;
+use Override;
 
 use function implode;
 use function in_array;
@@ -57,6 +58,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         );
     }
 
+    #[Override]
     public function serialize(SassValue $value, Style $style = Style::EXPANDED): string
     {
         $css = $this->serializeValue($value, $style, true);
@@ -74,6 +76,7 @@ final readonly class ValueSerializer implements ValueSerializerInterface
         return $css;
     }
 
+    #[Override]
     public function serializeCalculationOperand(
         SassNumber $number,
         Style $style = Style::EXPANDED,

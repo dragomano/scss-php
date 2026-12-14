@@ -8,6 +8,7 @@ use Bugo\SCSS\Services\DiagnosticService;
 use Bugo\SCSS\Services\Interpolation;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
+use Override;
 
 use function array_pop;
 use function ctype_digit;
@@ -27,6 +28,7 @@ final readonly class SelectorResolutionStep implements CompilationStepInterface
         private DiagnosticService $diagnostics,
     ) {}
 
+    #[Override]
     public function execute(RuleCompilationContext $ruleCtx): ?string
     {
         $node  = $ruleCtx->node;

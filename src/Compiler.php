@@ -10,6 +10,7 @@ use Bugo\SCSS\Parser\Syntax;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\SyntaxDetector;
 use Bugo\SCSS\SourceMap\SourceMapEmitter;
+use Override;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -50,6 +51,7 @@ final readonly class Compiler implements CompilerInterface
         );
     }
 
+    #[Override]
     public function compileString(
         string $source,
         ?Syntax $syntax = null,
@@ -62,6 +64,7 @@ final readonly class Compiler implements CompilerInterface
         );
     }
 
+    #[Override]
     public function compileFile(string $path): string
     {
         $loaded = $this->loader->load($path);

@@ -12,7 +12,7 @@ use function in_array;
 
 final class ColorGamut
 {
-    public const UNBOUNDED_SPACES = ['xyz', 'xyz-d50', 'lab', 'lch', 'oklab', 'oklch'];
+    public const array UNBOUNDED_SPACES = ['xyz', 'xyz-d50', 'lab', 'lch', 'oklab', 'oklch'];
 
     /**
      * @param array{0: ?float, 1: ?float, 2: ?float} $channels

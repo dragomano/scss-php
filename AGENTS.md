@@ -11,7 +11,7 @@
 
 ## Compiler boundaries
 
-- The SCSS/Sass compiler requires PHP 8.2 or later. Compiler code is in `src/` and the Pest suite is in `tests/`.
+- The SCSS/Sass compiler requires PHP 8.3 or later. Compiler code is in `src/` and the Pest suite is in `tests/`.
 - Keep normalization, tokenization, parsing, syntax AST, and syntax errors in the parser package. Pass raw source through `CompilerFrontend` and use the public parser API. [Parser repository](https://github.com/dragomano/scss-parser)
 - Keep runtime state per `CompilationSession` and restore temporary state in `finally`. Use `SassNull` for Sass null and PHP `null` for an absent binding.
 - Reuse shared argument binders, value serializers, and `NumberArithmetic`. Evaluation strategy support must depend only on the concrete node class.
@@ -20,6 +20,7 @@
 ## PHP and tests
 
 - Follow surrounding code and [the ECS configuration](ecs.php). Use `declare(strict_types=1);` and explicit types.
+- Add `#[\Override]` to methods that override an inherited method or implement an interface method. PHPStan and Psalm target PHP 8.3.
 - Use string functions or byte scans for syntax. Avoid `preg_*` and PHP `assert()`. Call `ctype_*` only on ASCII bytes and preserve complete UTF-8 sequences.
 - Use exceptions from `src/Exceptions/` for compiler errors. Include Sass context and preserve the cause when wrapping an exception.
 - Test public behavior with Pest and use `toEqualCss()` for CSS assertions.

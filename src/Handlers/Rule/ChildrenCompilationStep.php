@@ -22,6 +22,7 @@ use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Selector\BubblingNodeNormalizer;
 use Bugo\SCSS\Services\AtRootCompiler;
 use Bugo\SCSS\Services\Render;
+use Override;
 
 use function count;
 use function ltrim;
@@ -37,6 +38,7 @@ final readonly class ChildrenCompilationStep implements CompilationStepInterface
         private ?AtRootCompiler $inPlaceAtRoot = null,
     ) {}
 
+    #[Override]
     public function execute(RuleCompilationContext $ruleCtx): ?string
     {
         $lastRenderedLine = $ruleCtx->node->layoutOpenBraceLine();

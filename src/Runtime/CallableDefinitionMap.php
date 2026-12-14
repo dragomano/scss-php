@@ -6,6 +6,7 @@ namespace Bugo\SCSS\Runtime;
 
 use ArrayIterator;
 use IteratorAggregate;
+use Override;
 use Traversable;
 
 use function array_key_exists;
@@ -36,6 +37,7 @@ final class CallableDefinitionMap implements IteratorAggregate
     /**
      * @return Traversable<string, CallableDefinition>
      */
+    #[Override]
     public function getIterator(): Traversable
     {
         return new ArrayIterator($this->items);

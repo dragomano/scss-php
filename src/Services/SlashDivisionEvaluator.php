@@ -15,6 +15,7 @@ use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SlashList;
+use Override;
 
 use function count;
 
@@ -25,6 +26,7 @@ final readonly class SlashDivisionEvaluator implements AstValueEvaluatorInterfac
         private ?EvaluationOptions $options = null,
     ) {}
 
+    #[Override]
     public function evaluate(AstNode $node, Environment $env): SassValue
     {
         return $this->applySlashArithmetic($this->evaluation->evaluate(

@@ -36,6 +36,7 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Closure;
+use Override;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
@@ -57,7 +58,7 @@ use function substr;
  */
 final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
 {
-    private const STRING_FUNCTION_NAMES = [
+    private const array STRING_FUNCTION_NAMES = [
         'quote'                => true,
         'str-index'            => true,
         'str-insert'           => true,
@@ -196,6 +197,7 @@ final readonly class FunctionCallEvaluator implements FunctionInvokerInterface
     }
 
     /** @param Closure(string): void|null $logWarning */
+    #[Override]
     public function invokeFunctionReference(
         SassFunctionRef $reference,
         ResolvedCallArguments $arguments,

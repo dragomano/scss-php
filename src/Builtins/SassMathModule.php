@@ -25,6 +25,8 @@ use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
+use Override;
+use Random\Randomizer;
 use Stringable;
 
 use function abs;
@@ -35,9 +37,10 @@ use function fdiv;
 use function floor;
 use function implode;
 use function in_array;
+use function is_finite;
+use function is_float;
+use function is_int;
 use function is_nan;
-use function mt_getrandmax;
-use function mt_rand;
 use function round;
 use function sqrt;
 use function str_contains;
@@ -48,16 +51,21 @@ use const M_E;
 use const M_PI;
 use const PHP_FLOAT_EPSILON;
 use const PHP_FLOAT_MAX;
+use const PHP_INT_MAX;
 
 final class SassMathModule extends AbstractModule
 {
-    private const MAX_SAFE_INTEGER = 9007199254740991;
+    private const int|float MAX_SAFE_INTEGER = 9007199254740991;
 
+    public function __construct(private readonly ?Randomizer $randomizer = null) {}
+
+    #[Override]
     public function getName(): string
     {
         return 'math';
     }
 
+    #[Override]
     public function getVariables(): array
     {
         return [
@@ -76,6 +84,7 @@ final class SassMathModule extends AbstractModule
      * @param array<array-key, SassValue> $named
      * @throws SassThrowable
      */
+    #[Override]
     public function call(
         string $name,
         array $positional,
@@ -537,16 +546,26 @@ final class SassMathModule extends AbstractModule
     #[BuiltinFunction('random', ['limit' => false], 'random')]
     private function random(array $positional, ?BuiltinCallContext $context): SassValue
     {
+        $randomizer = $this->randomizer ?? new Randomizer();
+
         if (! isset($positional[0]) || $positional[0] instanceof SassNull) {
             $this->warnAboutDeprecatedMathFunction($context, 'random', $positional);
 
-            return new SassNumber(mt_rand() / mt_getrandmax());
+            return new SassNumber($randomizer->nextFloat());
         }
 
         $limit   = $this->ensureNumber($positional[0], 'math.random');
-        $rounded = round($limit->value);
+        $rounded = is_int($limit->value) ? $limit->value : round($limit->value);
 
-        if (abs((float) $limit->value - $rounded) > 1e-10 || $rounded < 1) {
+        if (
+            ! is_finite($rounded)
+            || abs((float) $limit->value - (float) $rounded) > 1e-10
+            || $rounded < 1
+            || (
+                is_float($rounded)
+                && $rounded >= (float) PHP_INT_MAX + 1.0
+            )
+        ) {
             throw BuiltinArgumentException::mustBePositiveInteger(
                 $this->builtinCallReference('math.random'),
                 'limit',
@@ -555,7 +574,7 @@ final class SassMathModule extends AbstractModule
 
         $this->warnAboutDeprecatedMathFunction($context, 'random', $positional);
 
-        return new SassNumber(mt_rand(1, (int) $rounded));
+        return new SassNumber($randomizer->getInt(1, (int) $rounded));
     }
 
     /**

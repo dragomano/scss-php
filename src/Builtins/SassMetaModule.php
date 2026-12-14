@@ -46,6 +46,7 @@ use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
 use LogicException;
+use Override;
 
 use function array_map;
 use function array_slice;
@@ -55,7 +56,7 @@ use function in_array;
 
 final class SassMetaModule extends AbstractModule
 {
-    private const SUPPORTED_FEATURES = [
+    private const array SUPPORTED_FEATURES = [
         'global-variable-shadowing',
         'extend-selector-pseudoclass',
         'units-level-3',
@@ -71,6 +72,7 @@ final class SassMetaModule extends AbstractModule
         private ?ArgumentListKeywordAccess $keywordAccess = null,
     ) {}
 
+    #[Override]
     public function getName(): string
     {
         return 'meta';
@@ -80,6 +82,7 @@ final class SassMetaModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[Override]
     public function call(
         string $name,
         array $positional,

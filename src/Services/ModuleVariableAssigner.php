@@ -10,6 +10,7 @@ use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Exceptions\UndefinedSymbolException;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Runtime\Environment;
+use Override;
 
 final readonly class ModuleVariableAssigner implements ModuleVariableAssignerInterface
 {
@@ -18,6 +19,7 @@ final readonly class ModuleVariableAssigner implements ModuleVariableAssignerInt
         private AstValueEvaluatorInterface $evaluation,
     ) {}
 
+    #[Override]
     public function assign(ModuleVarDeclarationNode $node, Environment $env): void
     {
         if ($this->registry->isBuiltinAlias($node->module)) {

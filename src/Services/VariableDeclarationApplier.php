@@ -8,6 +8,7 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Nodes\ModuleVarDeclarationNode;
 use Bugo\SCSS\Nodes\VariableDeclarationNode;
 use Bugo\SCSS\Runtime\Environment;
+use Override;
 
 final readonly class VariableDeclarationApplier implements VariableDeclarationApplierInterface
 {
@@ -16,6 +17,7 @@ final readonly class VariableDeclarationApplier implements VariableDeclarationAp
         private VariableAssignment $variables,
     ) {}
 
+    #[Override]
     public function apply(AstNode $node, Environment $env): bool
     {
         if ($node instanceof VariableDeclarationNode) {

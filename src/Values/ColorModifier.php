@@ -23,7 +23,7 @@ use const INF;
 
 final readonly class ColorModifier
 {
-    private const RANGES = [
+    private const array RANGES = [
         'byte'         => [0.0, 255.0],
         'unit01'       => [0.0, 1.0],
         'percent'      => [0.0, 100.0],
@@ -37,7 +37,7 @@ final readonly class ColorModifier
         'alpha'        => [0.0, 1.0],
     ];
 
-    private const BOUNDS = [
+    private const array BOUNDS = [
         'byte'        => [0.0, 255.0],
         'percent'     => [0.0, 100.0],
         'percent-sat' => [0.0, INF],

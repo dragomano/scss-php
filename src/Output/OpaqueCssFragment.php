@@ -6,9 +6,9 @@ namespace Bugo\SCSS\Output;
 
 final class OpaqueCssFragment
 {
-    public const START = "\x1E";
+    public const string START = "\x1E";
 
-    public const END = "\x1F";
+    public const string END = "\x1F";
 
     public static function wrap(string $css): string
     {

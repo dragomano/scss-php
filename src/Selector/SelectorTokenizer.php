@@ -50,7 +50,7 @@ use function trim;
  */
 final readonly class SelectorTokenizer
 {
-    private const SUBSELECTOR_PSEUDO_NAMES = [
+    private const array SUBSELECTOR_PSEUDO_NAMES = [
         'is',
         'matches',
         'where',
@@ -59,28 +59,39 @@ final readonly class SelectorTokenizer
         'nth-last-child',
     ];
 
-    private const SELECTOR_PSEUDO_ARGUMENT_NAMES = [
+    private const array SELECTOR_PSEUDO_ARGUMENT_NAMES = [
         'not', 'is', 'matches', 'any', 'where', 'has', 'host', 'host-context', 'slotted', 'current',
     ];
 
-    private const FLATTENABLE_PSEUDO_BASE_NAMES = ['is', 'matches', 'where', 'any', 'current'];
+    private const array FLATTENABLE_PSEUDO_BASE_NAMES = [
+        'is',
+        'matches',
+        'where',
+        'any',
+        'current',
+    ];
 
-    private const NOT_PSEUDO_BASE_NAME = 'not';
+    private const string NOT_PSEUDO_BASE_NAME = 'not';
 
-    private const NTH_OF_PSEUDO_BASE_NAMES = ['nth-child', 'nth-last-child'];
+    private const array NTH_OF_PSEUDO_BASE_NAMES = ['nth-child', 'nth-last-child'];
 
-    private const PLAIN_INSERT_PSEUDO_BASE_NAMES = ['has', 'host', 'host-context', 'slotted'];
+    private const array PLAIN_INSERT_PSEUDO_BASE_NAMES = [
+        'has',
+        'host',
+        'host-context',
+        'slotted',
+    ];
 
-    private const NTH_PSEUDO_NAMES = [
+    private const array NTH_PSEUDO_NAMES = [
         'nth-child',
         'nth-last-child',
         'nth-of-type',
         'nth-last-of-type',
     ];
 
-    private const NTH_RAW_PSEUDO_NAMES = ['nth-of-type', 'nth-last-of-type'];
+    private const array NTH_RAW_PSEUDO_NAMES = ['nth-of-type', 'nth-last-of-type'];
 
-    private const SELECTOR_LIST_PSEUDO_BASE_NAMES = [
+    private const array SELECTOR_LIST_PSEUDO_BASE_NAMES = [
         'not',
         'is',
         'matches',

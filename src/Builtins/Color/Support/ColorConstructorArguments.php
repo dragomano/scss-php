@@ -39,7 +39,16 @@ use function trim;
 
 final readonly class ColorConstructorArguments
 {
-    private const SPECIAL_NUMBERS = ['attr', 'calc', 'clamp', 'env', 'if', 'max', 'min', 'var'];
+    private const array SPECIAL_NUMBERS = [
+        'attr',
+        'calc',
+        'clamp',
+        'env',
+        'if',
+        'max',
+        'min',
+        'var',
+    ];
 
     public function __construct(
         private ColorChannelSchema $schema,

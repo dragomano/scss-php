@@ -20,11 +20,11 @@ use function strtolower;
 
 final readonly class CalculationSimplifier
 {
-    private const TRIGONOMETRIC = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2'];
+    private const array TRIGONOMETRIC = ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2'];
 
-    private const EXPONENTIAL = ['pow', 'sqrt', 'log'];
+    private const array EXPONENTIAL = ['pow', 'sqrt', 'log'];
 
-    private const SCALAR = ['abs', 'min', 'max', 'hypot', 'sign', 'exp', 'mod', 'rem'];
+    private const array SCALAR = ['abs', 'min', 'max', 'hypot', 'sign', 'exp', 'mod', 'rem'];
 
     public function simplify(
         SassCalculation|SassCalculationOperation|SassCalculationGroup|SassCalculationSequence $value,

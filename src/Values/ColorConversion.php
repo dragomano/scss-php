@@ -19,7 +19,7 @@ use function in_array;
  */
 final class ColorConversion
 {
-    private const MAX_IRIS_RGB_CHANNEL_MAGNITUDE = 2.0;
+    private const float MAX_IRIS_RGB_CHANNEL_MAGNITUDE = 2.0;
 
     public static function toSpace(SassColor $color, string $space): SassColor
     {

@@ -8,6 +8,7 @@ use Bugo\SCSS\Nodes\AstNode;
 use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Values\SassValue;
 use LogicException;
+use Override;
 
 final class EvaluationStrategyRegistry implements ValueEvaluatorInterface
 {
@@ -17,6 +18,7 @@ final class EvaluationStrategyRegistry implements ValueEvaluatorInterface
     /** @param list<EvaluationStrategyInterface> $strategies */
     public function __construct(private readonly array $strategies) {}
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

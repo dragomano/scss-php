@@ -15,6 +15,7 @@ use Bugo\SCSS\Services\ParentSelectorValue;
 use Bugo\SCSS\Values\SassSlashOperator;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function str_contains;
 use function str_starts_with;
@@ -24,11 +25,13 @@ final readonly class StringNodeStrategy implements EvaluationStrategyInterface
 {
     public function __construct(private Interpolation $interpolation) {}
 
+    #[Override]
     public function supports(AstNode $node): bool
     {
         return $node instanceof StringNode;
     }
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

@@ -48,7 +48,7 @@ final class FunctionRegistry
 
     private bool $allDefaultModulesLoaded = false;
 
-    private const DEFAULT_MODULE_CLASSES = [
+    private const array DEFAULT_MODULE_CLASSES = [
         'color'    => SassColorModule::class,
         'list'     => SassListModule::class,
         'map'      => SassMapModule::class,

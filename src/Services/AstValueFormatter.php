@@ -32,6 +32,7 @@ use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassNumber;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\ValueFactory;
+use Override;
 
 use function array_map;
 use function count;
@@ -57,6 +58,7 @@ final readonly class AstValueFormatter implements AstValueFormatterInterface
         $this->hexColorConverter = new HexColorConverter();
     }
 
+    #[Override]
     public function format(AstNode $node, Environment $env): string
     {
         if ($node instanceof VariableReferenceNode) {

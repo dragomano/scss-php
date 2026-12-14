@@ -21,9 +21,9 @@ use function strtolower;
  */
 final readonly class ColorGamutMapper
 {
-    private const LOCAL_MINDE_JND = 0.02;
+    private const float LOCAL_MINDE_JND = 0.02;
 
-    private const LOCAL_MINDE_EPSILON = 0.0001;
+    private const float LOCAL_MINDE_EPSILON = 0.0001;
 
     public function __construct(private DartColorMath $math = new DartColorMath()) {}
 

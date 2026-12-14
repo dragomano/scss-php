@@ -18,6 +18,7 @@ use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassValue;
 use Closure;
+use Override;
 
 use function count;
 
@@ -31,11 +32,13 @@ final readonly class MapNodeStrategy implements EvaluationStrategyInterface
         private ?ValueComparator $compareKeys = null,
     ) {}
 
+    #[Override]
     public function supports(AstNode $node): bool
     {
         return $node instanceof MapNode;
     }
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

@@ -23,7 +23,7 @@ use function trim;
 final readonly class ArithmeticEvaluator
 {
     /** @var array<string, true> */
-    private const ARITHMETIC_OPERATORS = [
+    private const array ARITHMETIC_OPERATORS = [
         '+' => true,
         '-' => true,
         '*' => true,

@@ -13,9 +13,9 @@ use function round;
 
 final class NumberComparison
 {
-    private const EPSILON = 0.00000000001;
+    private const float EPSILON = 0.00000000001;
 
-    private const INVERSE_EPSILON = 100000000000.0;
+    private const float INVERSE_EPSILON = 100000000000.0;
 
     public static function isNegativeBeyondPrecision(float $value): bool
     {

@@ -36,7 +36,7 @@ use function trim;
 
 final readonly class StringConcatenationEvaluator
 {
-    private const OPERATOR_WORDS = ['+', '-', '*', '/', '%', 'and', 'or', 'not'];
+    private const array OPERATOR_WORDS = ['+', '-', '*', '/', '%', 'and', 'or', 'not'];
 
     /**
      * @param ValueSerializerInterface $serializer

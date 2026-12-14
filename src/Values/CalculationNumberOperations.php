@@ -41,7 +41,7 @@ use const PHP_INT_MIN;
  */
 final class CalculationNumberOperations
 {
-    public const ROUNDING_STRATEGIES = ['nearest', 'up', 'down', 'to-zero'];
+    public const array ROUNDING_STRATEGIES = ['nearest', 'up', 'down', 'to-zero'];
 
     /**
      * @param NumberOperand|null $step

@@ -18,6 +18,7 @@ use Bugo\SCSS\SourceMap\SourceMapBuilder;
 use Bugo\SCSS\States\SourceMapState;
 use Bugo\SCSS\StylesheetParserInterface;
 use Closure;
+use Override;
 
 use function strlen;
 use function strpos;
@@ -54,6 +55,7 @@ final readonly class CompilerFrontend implements ExpressionParserInterface
         }
     }
 
+    #[Override]
     public function parseInlineExpression(
         string $expr,
         ParseOptions $options = new ParseOptions(),

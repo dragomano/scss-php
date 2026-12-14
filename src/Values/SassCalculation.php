@@ -12,7 +12,7 @@ use function strtolower;
 final readonly class SassCalculation implements SassValue
 {
     /** @var array<int, string> */
-    public const SUPPORTED_FUNCTIONS = [
+    public const array SUPPORTED_FUNCTIONS = [
         'abs',
         'acos',
         'asin',

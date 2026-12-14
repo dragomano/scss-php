@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Bugo\SCSS\Output;
 
+use Override;
+
 final readonly class GroupStartChunk implements OutputChunk
 {
     public function __construct(
@@ -18,6 +20,7 @@ final readonly class GroupStartChunk implements OutputChunk
         return $this->inner;
     }
 
+    #[Override]
     public function content(): string
     {
         return $this->inner->content();

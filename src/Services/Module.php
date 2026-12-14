@@ -26,6 +26,7 @@ use Bugo\SCSS\Utils\NameNormalizer;
 use Bugo\SCSS\Values\SassModule;
 use Bugo\SCSS\Values\SassValue;
 use Closure;
+use Override;
 use Throwable;
 
 use function array_keys;
@@ -427,6 +428,7 @@ final readonly class Module implements ModuleReferenceLoaderInterface
     /**
      * @param array<string, VariableEntry> $configuration
      */
+    #[Override]
     public function loadModuleReference(
         string $path,
         array $configuration = [],

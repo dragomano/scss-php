@@ -9,6 +9,7 @@ use Bugo\SCSS\Runtime\Environment;
 use Bugo\SCSS\Services\AstValueEvaluatorInterface;
 use Bugo\SCSS\Values\SassValue;
 use LogicException;
+use Override;
 
 final class RecursiveValueEvaluator implements AstValueEvaluatorInterface, ValueEvaluatorInterface
 {
@@ -23,6 +24,7 @@ final class RecursiveValueEvaluator implements AstValueEvaluatorInterface, Value
         $this->evaluator = $evaluator;
     }
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

@@ -11,16 +11,19 @@ use Bugo\SCSS\Services\Evaluation\EvaluationOptions;
 use Bugo\SCSS\Services\Evaluation\EvaluationStrategyInterface;
 use Bugo\SCSS\Services\VariableResolver;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 final readonly class VariableReferenceStrategy implements EvaluationStrategyInterface
 {
     public function __construct(private VariableResolver $variables) {}
 
+    #[Override]
     public function supports(AstNode $node): bool
     {
         return $node instanceof VariableReferenceNode;
     }
 
+    #[Override]
     public function evaluate(
         AstNode $node,
         Environment $env,

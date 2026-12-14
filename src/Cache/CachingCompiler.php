@@ -7,6 +7,7 @@ namespace Bugo\SCSS\Cache;
 use Bugo\SCSS\CompilerInterface;
 use Bugo\SCSS\CompilerOptions;
 use Bugo\SCSS\Parser\Syntax;
+use Override;
 use Psr\SimpleCache\CacheInterface;
 use Psr\SimpleCache\InvalidArgumentException;
 
@@ -22,7 +23,7 @@ use function is_string;
 
 final readonly class CachingCompiler implements CompilerInterface
 {
-    private const SOURCE_MAP_CACHE_VERSION = 'source-map-v4';
+    private const string SOURCE_MAP_CACHE_VERSION = 'source-map-v4';
 
     public function __construct(
         private CompilerInterface $inner,
@@ -32,6 +33,7 @@ final readonly class CachingCompiler implements CompilerInterface
         private int $ttl = 0,
     ) {}
 
+    #[Override]
     public function compileString(
         string $source,
         ?Syntax $syntax = null,
@@ -43,6 +45,7 @@ final readonly class CachingCompiler implements CompilerInterface
     /**
      * @throws InvalidArgumentException
      */
+    #[Override]
     public function compileFile(string $path): string
     {
         $resolvedPath = $this->trackingLoader->load($path)->path;

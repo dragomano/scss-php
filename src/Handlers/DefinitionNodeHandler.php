@@ -21,7 +21,7 @@ use function strtolower;
 
 final readonly class DefinitionNodeHandler
 {
-    private const DEPRECATED_FUNCTION_NAMES = ['url', 'expression', 'element'];
+    private const array DEPRECATED_FUNCTION_NAMES = ['url', 'expression', 'element'];
 
     /** @param Closure(): string $importDirectory */
     public function __construct(

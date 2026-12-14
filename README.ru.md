@@ -1,6 +1,6 @@
 # Sass/SCSS PHP Compiler
 
-![PHP](https://img.shields.io/badge/PHP-^8.2-blue.svg?style=flat)
+![PHP](https://img.shields.io/badge/PHP-^8.3-blue.svg?style=flat)
 [![Coverage Status](https://coveralls.io/repos/github/dragomano/scss-php/badge.svg?branch=main)](https://coveralls.io/github/dragomano/scss-php?branch=main)
 
 [English](README.md)

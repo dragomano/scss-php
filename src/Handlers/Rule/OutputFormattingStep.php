@@ -11,6 +11,7 @@ use Bugo\SCSS\Output\OutputChunk;
 use Bugo\SCSS\Services\Render;
 use Bugo\SCSS\Services\Selector;
 use Bugo\SCSS\States\OutputState;
+use Override;
 
 use function array_pop;
 use function array_values;
@@ -25,6 +26,7 @@ final readonly class OutputFormattingStep implements CompilationStepInterface
         private DeferredChunkManager $chunks,
     ) {}
 
+    #[Override]
     public function execute(RuleCompilationContext $ruleCtx): string
     {
         if ($ruleCtx->hasRenderedChildren) {

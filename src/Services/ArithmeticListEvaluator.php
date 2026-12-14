@@ -12,6 +12,7 @@ use Bugo\SCSS\Values\SassCssFunction;
 use Bugo\SCSS\Values\SassList;
 use Bugo\SCSS\Values\SassString;
 use Bugo\SCSS\Values\SassValue;
+use Override;
 
 use function count;
 use function in_array;
@@ -25,6 +26,7 @@ final readonly class ArithmeticListEvaluator implements ArithmeticListEvaluatorI
         private Style $style,
     ) {}
 
+    #[Override]
     public function evaluate(
         SassList $list,
         bool $strict,

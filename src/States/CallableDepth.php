@@ -8,7 +8,7 @@ use Bugo\SCSS\Exceptions\MaxIterationsExceededException;
 
 final class CallableDepth
 {
-    private const LIMIT = 100;
+    private const int LIMIT = 100;
 
     private int $depth = 0;
 

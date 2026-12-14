@@ -16,6 +16,7 @@ use Bugo\SCSS\Values\SassMap;
 use Bugo\SCSS\Values\SassNull;
 use Bugo\SCSS\Values\SassValue;
 use Bugo\SCSS\Values\SassValueType;
+use Override;
 
 use function array_diff_key;
 use function array_map;
@@ -27,7 +28,7 @@ use function in_array;
 final class SassMapModule extends AbstractModule
 {
     /** @var array<string, array<int, string>> */
-    private const VARIADIC_ARGUMENT_ERRORS = [
+    private const array VARIADIC_ARGUMENT_ERRORS = [
         'merge' => [
             1 => 'Expected $args to contain a key.',
             2 => 'Expected $args to contain a map.',
@@ -38,6 +39,7 @@ final class SassMapModule extends AbstractModule
         ],
     ];
 
+    #[Override]
     public function getName(): string
     {
         return 'map';
@@ -47,6 +49,7 @@ final class SassMapModule extends AbstractModule
      * @param array<int, SassValue> $positional
      * @param array<array-key, SassValue> $named
      */
+    #[Override]
     public function call(
         string $name,
         array $positional,

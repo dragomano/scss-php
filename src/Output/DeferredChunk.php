@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Bugo\SCSS\Output;
 
 use Bugo\SCSS\SourceMap\SourceMapMapping;
+use Override;
 
 final readonly class DeferredChunk implements OutputChunk
 {
@@ -18,6 +19,7 @@ final readonly class DeferredChunk implements OutputChunk
         public array $mappings,
     ) {}
 
+    #[Override]
     public function content(): string
     {
         return $this->content;

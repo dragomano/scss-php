@@ -7,6 +7,7 @@ namespace Bugo\SCSS;
 use Bugo\SCSS\Exceptions\ModuleResolutionException;
 use Bugo\SCSS\Services\ModuleUrl;
 use Closure;
+use Override;
 use Symfony\Component\Filesystem\Path;
 
 use function array_merge;
@@ -61,6 +62,7 @@ final class Loader implements RelativeLoaderInterface
         }
     }
 
+    #[Override]
     public function addPath(string $path): void
     {
         $real = realpath($path);
@@ -80,6 +82,7 @@ final class Loader implements RelativeLoaderInterface
         }
     }
 
+    #[Override]
     public function load(
         string $url,
         bool $fromImport = false,
